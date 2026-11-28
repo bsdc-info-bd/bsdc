@@ -287,7 +287,8 @@ const modFeedback = (
 ).rows;
 check(modFeedback.length === 1 && modFeedback[0].target_url === '/moderation', 'filing report notifies staff moderators with feedback kind');
 
-await as('authenticated', adminUid, 'owner', `select public.resolve_report('${reportId}', 'warn', 'warning issued')`);
+const longDecision = `A clear explanation of the reviewed report, the relevant community rule, what evidence was considered, why a warning was proportionate, and what the member can do to avoid another report. ${'Specific guidance for the member. '.repeat(8)}`;
+await as('authenticated', adminUid, 'owner', `select public.resolve_report('${reportId}', 'warn', $reason$${longDecision}$reason$)`);
 const reporterFeedback = (
   await db.query(`select kind::text from public.notifications where uid = '${karim}' and kind = 'feedback'`)
 ).rows;

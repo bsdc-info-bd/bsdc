@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   isDetailError: false,
   isQueueLoading: false,
   isQueueError: false,
-  queueError: null as unknown,
+  queueError: { code: '' },
 }));
 
 vi.mock('@/components/seo/Seo', () => ({ Seo: () => null }));
@@ -151,7 +151,7 @@ beforeEach(() => {
   mocks.isDetailError = false;
   mocks.isQueueLoading = false;
   mocks.isQueueError = false;
-  mocks.queueError = null;
+  mocks.queueError = { code: '' };
 });
 
 describe('job application review queue', () => {

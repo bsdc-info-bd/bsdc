@@ -95,7 +95,7 @@ export function initI18n(): Promise<void> {
         partialBundledLanguages: true,
         // The initialisation above must be complete when this promise resolves,
         // not one tick later.
-        initImmediate: false,
+        initAsync: false,
       });
     }
     await loadLanguageBundle(initialLanguage);

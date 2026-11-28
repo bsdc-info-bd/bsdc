@@ -120,7 +120,7 @@ beforeEach(() => {
   answers = [];
   transportFailures = 0;
   getIdToken.mockClear();
-  vi.stubGlobal('XMLHttpRequest', FakeXMLHttpRequest as unknown as typeof XMLHttpRequest);
+  vi.stubGlobal('XMLHttpRequest', FakeXMLHttpRequest);
   setUploadCapabilities(EDGE_UP);
 });
 

@@ -261,7 +261,7 @@ export default function EventPage() {
                       try {
                         await ownerActions.remove(event.id);
                         toast.success(t('events.manage.deleted'));
-                        navigate(ROUTES.events);
+                        await navigate(ROUTES.events);
                       } catch (error) {
                         toast.error(t(dataErrorKey(error)));
                       }
@@ -321,7 +321,7 @@ export default function EventPage() {
               const saved = await ownerActions.save(event.id, draft);
               setEditing(false);
               toast.success(t('events.manage.saved'));
-              if (saved.length > 0 && saved !== event.slug) navigate(eventPath(saved));
+              if (saved.length > 0 && saved !== event.slug) await navigate(eventPath(saved));
             } catch (error) {
               toast.error(t(dataErrorKey(error)));
             }

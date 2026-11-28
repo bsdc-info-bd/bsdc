@@ -121,7 +121,7 @@ export default function AdminPage() {
 
             <div className="mt-4 flex flex-wrap gap-2">
               {permissions.includes('moderation.read') ? (
-                <LinkButton to={ROUTES.adminModeration}>{t('admin.goModeration')}</LinkButton>
+                <LinkButton to={ROUTES.moderation}>{t('admin.goModeration')}</LinkButton>
               ) : null}
               {permissions.includes('plugins.read') ? (
                 <LinkButton to={ROUTES.adminPlugins} variant="secondary">

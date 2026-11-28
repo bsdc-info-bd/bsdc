@@ -1,5 +1,4 @@
 import { getSupabase } from '@/lib/supabase/client';
-import type { Json } from '@/lib/supabase/types';
 import type { MkCartLine } from './mk-types';
 
 /**
@@ -10,5 +9,5 @@ import type { MkCartLine } from './mk-types';
 export async function fetchMyCart(): Promise<MkCartLine[]> {
   const { data, error } = await getSupabase().rpc('mk_my_cart');
   if (error) throw error;
-  return data as unknown as Json as unknown as MkCartLine[];
+  return data as unknown as MkCartLine[];
 }

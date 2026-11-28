@@ -1,6 +1,6 @@
 import { getSupabase } from '@/lib/supabase/client';
 import { toDataError } from '@/lib/supabase/errors';
-import type { DbMediaPurpose, MediaAssetRow } from '@/lib/supabase/types';
+import type { MediaAssetRow } from '@/lib/supabase/types';
 import type { MediaPurpose, UploadResult } from '@/lib/storage/upload';
 import {
   cursorAfterPage,
@@ -9,6 +9,10 @@ import {
   type GalleryImage,
   type GalleryPage,
 } from '@/lib/media/gallery';
+
+function asText(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
 
 // Never request provider deletion credentials from the browser-facing table.
 // `purpose` is in the list because 0132 granted it deliberately, and a row that
@@ -48,7 +52,7 @@ function buildAssetRow(
     bytes: result.bytes,
     mime_type: result.mimeType,
     checksum: '',
-    purpose: purpose as DbMediaPurpose,
+    purpose: purpose,
     created_at: new Date().toISOString(),
   };
 }
@@ -138,7 +142,7 @@ export async function recordMediaAsset(
     p_bytes: result.bytes,
     p_mime_type: result.mimeType,
     p_expires_at: result.expiresAt,
-    p_purpose: purpose as DbMediaPurpose,
+    p_purpose: purpose,
   };
 
   let { data, error } = await getSupabase().rpc('record_media_asset', rpcArgs);
@@ -171,7 +175,7 @@ export async function recordMediaAsset(
       bytes: result.bytes,
       mime_type: result.mimeType,
       checksum: '',
-      purpose: purpose as DbMediaPurpose,
+      purpose: purpose,
     })
     .select(DISPLAY_COLUMNS)
     .maybeSingle();
@@ -231,21 +235,21 @@ export async function listGallery(
 
   const rows = (data ?? []) as unknown as GalleryRow[];
   const items: GalleryImage[] = rows.map((row) => ({
-    id: String(row.id ?? ''),
-    url: String(row.url ?? ''),
-    thumbUrl: String(row.thumb_url ?? ''),
-    purpose: String(row.purpose ?? 'other'),
+    id: asText(row.id),
+    url: asText(row.url),
+    thumbUrl: asText(row.thumb_url),
+    purpose: asText(row.purpose, 'other'),
     width: row.width === null || row.width === undefined ? null : Number(row.width),
     height: row.height === null || row.height === undefined ? null : Number(row.height),
     bytes: Number(row.bytes ?? 0),
-    mimeType: String(row.mime_type ?? ''),
-    createdAt: String(row.created_at ?? ''),
+    mimeType: asText(row.mime_type),
+    createdAt: asText(row.created_at),
     expiresAt:
-      row.expires_at === null || row.expires_at === undefined ? null : String(row.expires_at),
+      row.expires_at === null || row.expires_at === undefined ? null : asText(row.expires_at),
     inUse: row.in_use === true,
     uses: Number(row.uses ?? 0),
     surfaces: Array.isArray(row.surfaces) ? (row.surfaces as unknown[]).map(String) : [],
-    altText: String(row.alt_text ?? ''),
+    altText: asText(row.alt_text),
   }));
 
   // The cursor is derived from what came back rather than handed to the caller to

@@ -63,7 +63,7 @@ export default function PostPage() {
       toast.success(t('post.movedToTrash'));
       void queryClient.invalidateQueries({ queryKey: ['post', user?.uid ?? 'anon', slug] });
       void queryClient.invalidateQueries({ queryKey: ['feed'] });
-      navigate(ROUTES.trash);
+      void navigate(ROUTES.trash);
     },
     onError: (error) => {
       toast.error(t(dataErrorKey(error)));
@@ -79,7 +79,7 @@ export default function PostPage() {
       setConfirmingDelete(false);
       toast.success(t('post.deletedForever'));
       void queryClient.invalidateQueries({ queryKey: ['feed'] });
-      navigate(ROUTES.home);
+      void navigate(ROUTES.home);
     },
     onError: (error) => {
       toast.error(t(dataErrorKey(error)));
@@ -266,12 +266,12 @@ export default function PostPage() {
 
           {post.author ? (
             <div className="mt-4 flex items-center gap-3">
-              <Link to={profilePath(post.author.username)} className="shrink-0">
+              <Link to={profilePath(post.author.username, post.author.uid)} className="shrink-0">
                 <Avatar src={post.author.avatarUrl} name={post.author.displayName} size="md" />
               </Link>
               <div className="min-w-0">
                 <Link
-                  to={profilePath(post.author.username)}
+                  to={profilePath(post.author.username, post.author.uid)}
                   className="fab-truncate block font-semibold hover:underline"
                 >
                   {post.author.displayName}

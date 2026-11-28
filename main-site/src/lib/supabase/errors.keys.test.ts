@@ -28,8 +28,8 @@ function resolve(bundle: Node, key: string): unknown {
 
 describe('every error key resolves in both languages', () => {
   const bundles: [string, Node][] = [
-    ['en', en as unknown as Node],
-    ['bn', bn as unknown as Node],
+    ['en', en],
+    ['bn', bn],
   ];
 
   it('covers more than the two generic fallbacks', () => {

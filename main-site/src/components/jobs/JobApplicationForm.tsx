@@ -123,7 +123,7 @@ export function JobApplicationForm({
           type="button"
           onClick={() => {
             onClose();
-            navigate(ROUTES.myJobApplications);
+            void void navigate(ROUTES.myJobApplications);
           }}
         >
           {t('jobs.application.myApplications')}
