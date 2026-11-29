@@ -272,6 +272,10 @@ for (const name of consoles) {
         const page = await context.newPage();
         const missing = [];
         const pageErrors = [];
+        const consoleErrors = [];
+        page.on('console', (message) => {
+          if (message.type() === 'error') consoleErrors.push(message.text());
+        });
         page.on('response', (response) => {
           if (response.url().includes('/assets/') && response.status() === 404) {
             missing.push(response.url().split('/').pop());
@@ -322,7 +326,7 @@ for (const name of consoles) {
         });
         assert.ok(
           expectedTabStops.length > 0,
-          `${name}: the first screen exposes keyboard controls`,
+          `${name}: the first screen exposes keyboard controls (body: ${JSON.stringify(await page.locator('body').innerText())}; page errors: ${JSON.stringify(pageErrors)}; console errors: ${JSON.stringify(consoleErrors)})`,
         );
         const reached = new Set();
         const focusProblems = [];

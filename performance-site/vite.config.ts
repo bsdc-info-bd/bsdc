@@ -10,6 +10,7 @@ const kit = fileURLToPath(new URL('../corporate-kit/src', import.meta.url));
 export default defineConfig({
   plugins: [react()],
   resolve: {
+    dedupe: ['react', 'react-dom'],
     alias: [
       { find: /^@kit$/, replacement: `${kit}/index.ts` },
       { find: '@kit', replacement: kit },
