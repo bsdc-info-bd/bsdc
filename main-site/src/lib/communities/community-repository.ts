@@ -210,7 +210,7 @@ export async function joinGroup(groupId: string, message = ''): Promise<JoinStat
   });
   if (error) throw toDataError(error);
   wakePushDelivery();
-  return (data as JoinStatus | null) ?? 'pending';
+  return data ?? 'pending';
 }
 
 export async function leaveGroup(groupId: string): Promise<void> {

@@ -77,7 +77,7 @@ export default function MarketProductPage() {
       return;
     }
     const params = new URLSearchParams({ product: id, qty: String(picked) });
-    navigate(`/marketplace/checkout/${shopSlug}?${params.toString()}`);
+    void navigate(`/marketplace/checkout/${shopSlug}?${params.toString()}`);
   }
 
   return (

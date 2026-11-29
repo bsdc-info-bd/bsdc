@@ -201,7 +201,7 @@ describe('the lightbox', () => {
     const originalFetch = globalThis.fetch;
     const prevCreateDesc = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
     const prevRevokeDesc = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    globalThis.fetch = fetchMock;
     Object.defineProperty(URL, 'createObjectURL', {
       configurable: true,
       writable: true,

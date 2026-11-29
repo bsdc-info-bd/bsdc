@@ -570,7 +570,7 @@ function DangerPanel() {
     try {
       await deleteMyAccount();
       toast.success(t('settings.danger.deletedTitle'));
-      navigate(ROUTES.home, { replace: true });
+      await navigate(ROUTES.home, { replace: true });
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
       // Only three outcomes are possible, and each has its own instruction. A
@@ -726,7 +726,7 @@ export default function SettingsPage() {
             activeId={active.id}
             onChange={(id) => {
               const next = PANELS.find((entry) => entry.id === id);
-              if (next) navigate(next.path);
+              if (next) void navigate(next.path);
             }}
             label={t('settings.title')}
           />

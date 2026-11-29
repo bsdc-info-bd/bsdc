@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommentThread } from '@/components/interactions/CommentThread';
 import type { CommentNode } from '@/lib/interactions/interaction-types';
+import type { UseCommentsResult } from '@/hooks/use-comments';
 
 /**
  * Editing a comment starts from the comment.
@@ -20,7 +21,7 @@ import type { CommentNode } from '@/lib/interactions/interaction-types';
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
 
-const threadState = vi.hoisted(() => ({ current: null as unknown }));
+const threadState = vi.hoisted(() => ({ current: null as UseCommentsResult | null }));
 
 vi.mock('@/hooks/use-comments', () => ({
   useComments: () => threadState.current,
@@ -114,8 +115,10 @@ describe('editing a comment', () => {
   });
 
   it('keeps the picture the comment already carries', async () => {
+    const currentThread = threadState.current;
+    if (currentThread === null) throw new Error('Comment thread fixture was not initialized');
     threadState.current = {
-      ...(threadState.current as Record<string, unknown>),
+      ...currentThread,
       tree: [
         node({
           image: {

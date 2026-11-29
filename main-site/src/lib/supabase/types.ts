@@ -1793,6 +1793,21 @@ export type ModerationQueueRow = {
   created_at: string;
 };
 
+/** The caller's own report, or an action on their own content; never includes reporter identity. */
+export type MyModerationHistoryRow = {
+  id: string;
+  created_at: string;
+  subject_type: string;
+  subject_id: string;
+  event_type: 'reporter' | 'subject';
+  reason: string;
+  details: string;
+  status: DbReportStatus;
+  action: string | null;
+  resolution: string;
+  handled_at: string | null;
+};
+
 export type AdminOverviewRow = {
   members_total: number;
   members_today: number;
@@ -2921,6 +2936,14 @@ export type Database = {
       resolve_report: {
         Args: { p_report_id: string; p_action: string; p_reason?: string };
         Returns: DbReportStatus;
+      };
+      my_moderation_history: {
+        Args: { p_limit?: number };
+        Returns: MyModerationHistoryRow[];
+      };
+      my_moderation_case: {
+        Args: { p_report_id: string; p_utc_date: string };
+        Returns: MyModerationHistoryRow[];
       };
       admin_overview: { Args: Record<never, never>; Returns: AdminOverviewRow[] };
       admin_pending_shops: {

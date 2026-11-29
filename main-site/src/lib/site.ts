@@ -88,6 +88,8 @@ export const ROUTES = {
   adminAnalytics: '/admin/analytics',
   adminReports: '/admin/reports',
   adminPlugins: '/admin/plugins',
+  moderation: '/moderation',
+  userModeration: '/u/moderation',
   adminModeration: '/admin/moderation',
   adminPeople: '/admin/people',
   ads: '/ads',

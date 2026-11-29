@@ -66,7 +66,7 @@ class ImmediateResizeObserver {
   observe(target: Element): void {
     this.callback(
       [{ target, contentRect: { height: 320 } } as unknown as ResizeObserverEntry],
-      this as unknown as ResizeObserver,
+      this,
     );
   }
   unobserve(): void {}

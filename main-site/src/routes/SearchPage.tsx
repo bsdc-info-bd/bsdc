@@ -187,7 +187,7 @@ export default function SearchPage() {
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={() => {
                         setShowSuggestions(false);
-                        navigate(target);
+                        void navigate(target);
                       }}
                       className="fab-tap flex w-full items-center gap-3 px-3 py-2 text-start hover:bg-surface-2"
                     >

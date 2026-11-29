@@ -53,7 +53,7 @@ export default function ProjectPage() {
       await ownerActions.remove(projectId);
       setConfirmingDelete(false);
       toast.success(t('projects.deleted'));
-      navigate(ROUTES.projects);
+      await navigate(ROUTES.projects);
     } catch {
       // Ownership is enforced by the database, so a refusal means this project
       // is not the caller's or is already gone. Either way the member is told

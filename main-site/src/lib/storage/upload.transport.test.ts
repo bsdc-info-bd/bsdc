@@ -62,7 +62,7 @@ class FakeXMLHttpRequest {
 
 beforeEach(() => {
   requests.length = 0;
-  vi.stubGlobal('XMLHttpRequest', FakeXMLHttpRequest as unknown as typeof XMLHttpRequest);
+  vi.stubGlobal('XMLHttpRequest', FakeXMLHttpRequest);
 });
 
 describe('provider transport', () => {

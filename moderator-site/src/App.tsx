@@ -255,8 +255,10 @@ function Queue(): ReactElement {
                       <TextArea
                         label="Reason"
                         rows={3}
+                        minLength={300}
+                        maxLength={500}
                         value={decision.reason}
-                        hint="The member is shown this, so write it to them."
+                        hint="The member can read this full explanation. Use at least 300 non-space characters (up to 500)."
                         error={problems[0] ?? ''}
                         onChange={(event) =>
                           setDecision({ ...decision, reason: event.target.value })
@@ -302,8 +304,11 @@ function Queue(): ReactElement {
         />
         <TextArea
           label="Shared Reason (shown to reporter/author)"
-          rows={1}
+          rows={2}
+          minLength={300}
+          maxLength={500}
           value={bulkReason}
+          hint="The affected member sees this. Provide at least 300 non-space characters (maximum 500)."
           onChange={(e) => setBulkReason(e.target.value)}
         />
         <Button

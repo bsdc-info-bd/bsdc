@@ -20,7 +20,6 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import type {
   Circle as LeafletCircle,
-  LatLngBoundsExpression,
   LeafletMouseEvent,
   Map as LeafletMap,
   Marker as LeafletMarker,
@@ -426,7 +425,7 @@ function useLeafletView(active: boolean, options: LeafletViewOptions): LeafletVi
             opacity: 0,
             fillOpacity: 0,
           }).addTo(map);
-          map.fitBounds(probe.getBounds() as LatLngBoundsExpression, {
+          map.fitBounds(probe.getBounds(), {
             paddingTopLeft: [32, start.reservedTop + 32],
             paddingBottomRight: [32, start.reservedBottom + 32],
             maxZoom: 15,
@@ -545,7 +544,7 @@ function useLeafletView(active: boolean, options: LeafletViewOptions): LeafletVi
         dashArray: '8 6',
       }).addTo(map);
       circleRef.current = ring;
-      map.fitBounds(ring.getBounds() as LatLngBoundsExpression, {
+      map.fitBounds(ring.getBounds(), {
         paddingTopLeft: [32, latest.current.reservedTop + 32],
         paddingBottomRight: [32, latest.current.reservedBottom + 32],
         maxZoom: 15,

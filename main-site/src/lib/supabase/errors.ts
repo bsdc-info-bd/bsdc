@@ -124,21 +124,20 @@ export function asDatabaseError(error: unknown): Error {
   if (error instanceof Error) return error;
   const message =
     typeof error === 'object' && error !== null && 'message' in error
-      ? String((error as { message: unknown }).message)
+      ? String(error.message)
       : 'data/unknown';
   return Object.assign(new Error(message || 'data/unknown'), {
     code:
       typeof error === 'object' && error !== null && 'code' in error
-        ? String((error as { code: unknown }).code ?? '')
+        ? typeof error.code === 'string'
+          ? error.code
+          : typeof error.code === 'number'
+            ? error.code.toString()
+            : ''
         : '',
     details:
-      typeof error === 'object' && error !== null && 'details' in error
-        ? (error as { details: unknown }).details
-        : null,
-    hint:
-      typeof error === 'object' && error !== null && 'hint' in error
-        ? (error as { hint: unknown }).hint
-        : null,
+      typeof error === 'object' && error !== null && 'details' in error ? error.details : null,
+    hint: typeof error === 'object' && error !== null && 'hint' in error ? error.hint : null,
   });
 }
 

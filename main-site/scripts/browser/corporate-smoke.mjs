@@ -424,7 +424,13 @@ try {
     await page.getByLabel('Email address').fill('staff@example.test');
     await page.getByLabel('Password').fill('browser-test');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await page.getByRole('button', { name: 'Sign out' }).waitFor({ timeout: 20000 });
+    try {
+      await page.getByRole('button', { name: 'Sign out' }).waitFor({ timeout: 20000 });
+    } catch (error) {
+      throw new Error(
+        `Sign-in did not complete for ${app}; page text: ${JSON.stringify(await page.locator('body').innerText())}; page errors: ${JSON.stringify(errors)}; cause: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   };
   const saveDownload = async (locator, filename) => {
     const [download] = await Promise.all([page.waitForEvent('download'), locator.click()]);

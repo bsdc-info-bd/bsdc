@@ -300,7 +300,7 @@ export default function JobPage() {
                       try {
                         await ownerActions.remove(job.id, job.applications > 0);
                         toast.success(t('jobs.manage.deleted'));
-                        navigate(ROUTES.jobs);
+                        await navigate(ROUTES.jobs);
                       } catch (error) {
                         toast.error(t(dataErrorKey(error)));
                       }
@@ -342,7 +342,7 @@ export default function JobPage() {
               const saved = await ownerActions.save(job.id, draft);
               setEditing(false);
               toast.success(t('jobs.manage.saved'));
-              if (saved.length > 0 && saved !== job.slug) navigate(jobPath(saved));
+              if (saved.length > 0 && saved !== job.slug) await navigate(jobPath(saved));
             } catch (error) {
               toast.error(t(dataErrorKey(error)));
             }

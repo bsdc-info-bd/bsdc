@@ -186,7 +186,7 @@ export default function OnboardingPage() {
       const saved = await saveProfile(user.uid, draft);
       setProfile(saved);
       toast.success(t('onboarding.saved'));
-      navigate(profilePath(saved.username, saved.uid), { replace: true });
+      await navigate(profilePath(saved.username, saved.uid), { replace: true });
     } catch (error) {
       if (error instanceof Error && error.message === 'profile/username-taken') {
         setAvailability('taken');

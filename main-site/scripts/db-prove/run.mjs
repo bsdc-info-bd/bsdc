@@ -253,6 +253,7 @@ const HARNESSES = [
     '0149: a budget that needs three breaches, an incident that keeps its internal note private, and a verification desk that cannot enumerate',
   ],
   ['t110.mjs', '0150: internal catalogs carry explicit deny-all row policies'],
+  ['t111.mjs', '0151: members can read their own complete moderation cases, and staff must explain outcomes'],
   ['rls-proof-run.mjs', "the repository's own scripts/rls-proof.sql, the CI gate"],
 ];
 

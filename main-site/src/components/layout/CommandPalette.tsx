@@ -71,7 +71,7 @@ export function CommandPalette() {
 
   const close = () => setOpen(false);
   const go = (path: string) => () => {
-    navigate(path);
+    void navigate(path);
     close();
   };
 

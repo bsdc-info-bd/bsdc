@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as I18nModule from 'react-i18next';
 import type * as ChunkRecovery from '@/lib/site/chunk-recovery';
 
-const state = vi.hoisted(() => ({
-  error: null as unknown,
+const state: { error: unknown; recover: ReturnType<typeof vi.fn> } = vi.hoisted(() => ({
+  error: null,
   recover: vi.fn(),
 }));
 

@@ -92,9 +92,10 @@ jobs:
         with:
           node-version: 20
 
-      # No lockfiles are committed: the applications share one pinned set of
-      # dependency ranges, and a lockfile per application would be eight
-      # copies of the same resolution to keep in step.
+      # main-site has a checked-in package lock; standalone consoles do not.
+      # The lockless npm peer resolver currently crashes on this matrix graph,
+      # so use its compatibility mode only for apps without a lockfile. Direct
+      # versions and each app's tests still verify the supported pairings.
       - name: Check Firebase runtime binding preparation
         if: matrix.app == 'main-site'
         run: |
@@ -102,7 +103,12 @@ jobs:
           node ../scripts/sync-push-secrets.mjs --self-test
 
       - name: Install
-        run: npm install --no-audit --no-fund
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --legacy-peer-deps --no-audit --no-fund
+          fi
 
       # The corporate consoles compile the shared kit from source, so its
       # dependencies have to resolve from the kit's own directory.
@@ -112,7 +118,7 @@ jobs:
         working-directory: .
         run: |
           if grep -q '"@kit"' "${{ matrix.app }}/tsconfig.json" 2>/dev/null; then
-            cd corporate-kit && npm install --no-audit --no-fund
+            cd corporate-kit && npm install --legacy-peer-deps --no-audit --no-fund
           else
             echo "${{ matrix.app }} does not use the corporate kit"
           fi
@@ -289,7 +295,7 @@ jobs:
         # it resolves anything. The matrix jobs all use `npm install` for the same
         # reason; this one was missed, and the whole job failed on its fourth step
         # for it.
-        run: npm install --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
       - name: Typecheck
         run: npm run typecheck
       - name: Format check

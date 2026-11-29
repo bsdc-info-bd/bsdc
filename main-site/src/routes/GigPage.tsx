@@ -337,7 +337,7 @@ export default function GigPage() {
                         // the server asks for.
                         await ownerActions.remove(gig.id, gig.proposals > 0);
                         toast.success(t('freelance.manage.deleted'));
-                        navigate(ROUTES.freelance);
+                        await navigate(ROUTES.freelance);
                       } catch (error) {
                         toast.error(t(dataErrorKey(error)));
                       }
@@ -379,7 +379,7 @@ export default function GigPage() {
               const saved = await ownerActions.save(gig.id, draft);
               setEditing(false);
               toast.success(t('freelance.manage.saved'));
-              if (saved.length > 0 && saved !== gig.slug) navigate(gigPath(saved));
+              if (saved.length > 0 && saved !== gig.slug) await navigate(gigPath(saved));
             } catch (error) {
               toast.error(t(dataErrorKey(error)));
             }

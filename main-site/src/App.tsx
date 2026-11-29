@@ -56,6 +56,7 @@ const AdminPluginsPage = lazy(() => import('@/routes/AdminPluginsPage'));
 const AdminAnalyticsPage = lazy(() => import('@/routes/AdminAnalyticsPage'));
 const AdminReportsPage = lazy(() => import('@/routes/AdminReportsPage'));
 const AdminModerationPage = lazy(() => import('@/routes/AdminModerationPage'));
+const UserModerationPage = lazy(() => import('@/routes/UserModerationPage'));
 const AdminPeoplePage = lazy(() => import('@/routes/AdminPeoplePage'));
 const ShopApplyPage = lazy(() => import('@/routes/ShopApplyPage'));
 const VendorConsolePage = lazy(() => import('@/routes/VendorConsolePage'));
@@ -141,6 +142,11 @@ const router = createBrowserRouter([
           // database refuses the write besides.
           { path: `${ROUTES.compose}/:postId`, element: withSuspense(<ComposePage />) },
           { path: ROUTES.notifications, element: withSuspense(<NotificationsPage />) },
+          { path: ROUTES.userModeration, element: withSuspense(<UserModerationPage />) },
+          {
+            path: `${ROUTES.userModeration}/:date/:id`,
+            element: withSuspense(<UserModerationPage />),
+          },
           { path: ROUTES.myJobApplications, element: withSuspense(<MyJobApplicationsPage />) },
           { path: ROUTES.bookmarks, element: withSuspense(<BookmarksPage />) },
           { path: ROUTES.trash, element: withSuspense(<TrashPage />) },
@@ -150,12 +156,16 @@ const router = createBrowserRouter([
           // Vendor console. Ownership is enforced again in the database.
           { path: ROUTES.ads, element: withSuspense(<AdsPage />) },
 
+          // Moderation is a first-class destination for authorised staff. Keep the
+          // former admin URL working as a canonical redirect.
+          { path: ROUTES.moderation, element: withSuspense(<AdminModerationPage />) },
+          { path: ROUTES.adminModeration, element: <Navigate to={ROUTES.moderation} replace /> },
+
           // Admin. Every surface re-checks its permission in the database.
           { path: ROUTES.admin, element: withSuspense(<AdminPage />) },
           { path: ROUTES.adminPlugins, element: withSuspense(<AdminPluginsPage />) },
           { path: ROUTES.adminAnalytics, element: withSuspense(<AdminAnalyticsPage />) },
           { path: ROUTES.adminReports, element: withSuspense(<AdminReportsPage />) },
-          { path: ROUTES.adminModeration, element: withSuspense(<AdminModerationPage />) },
           { path: ROUTES.adminPeople, element: withSuspense(<AdminPeoplePage />) },
           // The open-store vendor pages were retired for cash-on-delivery marketplace sales (0100).
           { path: ROUTES.vendor, element: <Navigate to={ROUTES.vendorConsole} replace /> },

@@ -29,7 +29,7 @@ function observe(type: string, handle: (entry: PerformanceEntry) => void): void 
     const observer = new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) handle(entry);
     });
-    observer.observe({ type, buffered: true } as PerformanceObserverInit);
+    observer.observe({ type, buffered: true });
   } catch {
     // An engine without this entry type simply contributes nothing. A
     // missing measurement is a gap in a chart; a thrown error is a broken

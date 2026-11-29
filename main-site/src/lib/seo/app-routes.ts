@@ -39,6 +39,9 @@ export const APP_ROUTES: readonly string[] = [
   '/admin/analytics',
   '/admin/reports',
   '/admin/moderation',
+  '/moderation',
+  '/u/moderation',
+  '/u/moderation/:date/:id',
   '/admin/people',
   '/vendor',
   '/vendor/products',
@@ -160,6 +163,7 @@ const NOINDEX_PREFIXES: readonly string[] = [
   '/auth',
   '/search',
   '/system-check',
+  '/moderation',
   '/u',
 ];
 

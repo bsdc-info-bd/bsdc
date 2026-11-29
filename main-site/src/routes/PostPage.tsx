@@ -63,7 +63,7 @@ export default function PostPage() {
       toast.success(t('post.movedToTrash'));
       void queryClient.invalidateQueries({ queryKey: ['post', user?.uid ?? 'anon', slug] });
       void queryClient.invalidateQueries({ queryKey: ['feed'] });
-      navigate(ROUTES.trash);
+      void navigate(ROUTES.trash);
     },
     onError: (error) => {
       toast.error(t(dataErrorKey(error)));
@@ -79,7 +79,7 @@ export default function PostPage() {
       setConfirmingDelete(false);
       toast.success(t('post.deletedForever'));
       void queryClient.invalidateQueries({ queryKey: ['feed'] });
-      navigate(ROUTES.home);
+      void navigate(ROUTES.home);
     },
     onError: (error) => {
       toast.error(t(dataErrorKey(error)));

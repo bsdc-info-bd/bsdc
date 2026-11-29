@@ -58,7 +58,7 @@ function gig(overrides: Partial<Gig> = {}): Gig {
     status: 'open',
     coverUrl: '',
     ...overrides,
-  } as Gig;
+  };
 }
 
 function state(overrides: Record<string, unknown> = {}) {

@@ -374,7 +374,7 @@ export default function GroupPage() {
                         try {
                           await ownerActions.remove(group.id);
                           toast.success(t('groups.manage.deleted'));
-                          navigate(ROUTES.groups);
+                          await navigate(ROUTES.groups);
                         } catch (error) {
                           toast.error(t(dataErrorKey(error)));
                         }

@@ -132,6 +132,14 @@ describe('matching an address', () => {
   it('ignores a trailing slash and matches static segments case-insensitively', () => {
     expect(matchAppRoute('/about/')).toEqual({ kind: 'static', path: '/about' });
     expect(matchAppRoute('/About')).toEqual({ kind: 'static', path: '/about' });
+    expect(matchAppRoute('/moderation')).toEqual({ kind: 'static', path: '/moderation' });
+    expect(matchAppRoute('/u/moderation')).toEqual({ kind: 'static', path: '/u/moderation' });
+    expect(matchAppRoute('/u/moderation/2026-11-23/report-123')).toEqual({
+      kind: 'param',
+      pattern: '/u/moderation/:date/:id',
+    });
+    expect(isEdgeNoindexPath('/moderation')).toBe(true);
+    expect(isEdgeNoindexPath('/u/moderation/2026-11-23/report-123')).toBe(true);
     expect(matchAppRoute('/JOBS/senior-backend')).toEqual({
       kind: 'param',
       pattern: '/jobs/:slug',

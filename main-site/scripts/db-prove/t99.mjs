@@ -353,7 +353,7 @@ if (reportId.rows.length === 1) {
   const resolved = await as(
     OWNER,
     `select public.resolve_report('${reportId.rows[0].id}', 'hide_content',
-       'Post hidden and the author warned')`,
+       $reason$Post hidden and the author warned after reviewing the evidence and the relevant community rule. The member has been told which behavior must stop, why the content was removed, and how they can participate safely in future. This explanation is intentionally detailed and visible on the member's private moderation case page. Additional specific guidance for the member. Additional specific guidance for the member. Additional specific guidance for the member.$reason$)`,
   );
   check(resolved.error === null, 'an owner resolves the report', resolved.error?.message ?? '');
 

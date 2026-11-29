@@ -353,7 +353,7 @@ export default function ProfilePage() {
   async function startConversation() {
     if (!profile) return;
     if (!currentUser) {
-      navigate(ROUTES.login);
+      void navigate(ROUTES.login);
       return;
     }
     if (currentUser.uid === profile.uid) {
@@ -364,7 +364,7 @@ export default function ProfilePage() {
     try {
       const { openDirectConversation } = await import('@/lib/messaging/message-repository');
       const id = await openDirectConversation(profile.uid);
-      navigate(conversationPath(id));
+      await navigate(conversationPath(id));
     } catch (error) {
       toast.error(t(dataErrorKey(error)));
     } finally {
