@@ -146,7 +146,7 @@ jobs:
         run: |
           cd main-site && npm ci --no-audit --no-fund && cd ..
           for app in corporate-kit admin-site users-admin-site users-moderator-site moderator-site certificate-site notice-site config-site customize-site ip-site performance-site connect-site status-site vf-site; do
-            (cd "$app" && npm install --no-audit --no-fund)
+            (cd "$app" && npm install --legacy-peer-deps --no-audit --no-fund)
           done
       - name: Build every console for the cross-console browser gate
         run: |
