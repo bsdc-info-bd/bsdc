@@ -311,6 +311,7 @@ jobs:
           DEPLOYMENT_URL: ${{ steps.pages.outputs.deployment-url }}
         run: |
           set -euo pipefail
+          trap 'status=$?; echo "::error title=Production verification failed::command at shell line ${BASH_LINENO[0]:-unknown} exited ${status}"; exit "$status"' ERR
           test -n "$DEPLOYMENT_URL"
           curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 20 \
             "$DEPLOYMENT_URL/api/auth/claims" | node -e '
