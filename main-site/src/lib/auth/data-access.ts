@@ -30,9 +30,10 @@ async function checkAccountAccess(user: User): Promise<void> {
       body: JSON.stringify({ checkOnly: true }),
     });
   } catch {
-    // A temporary edge/database outage must not lock every member out; database
-    // RLS remains the enforcement layer for a ban once the request reaches it.
-    return;
+    // Access cannot be established without the edge decision. The middleware
+    // and database both enforce standing, so an unavailable check must not let
+    // profile bootstrap or subsequent database reads continue.
+    throw new DataAccessBootstrapError(503);
   }
   if (response.status === 451 || response.status === 403) {
     const body = (await response.json().catch(() => ({}))) as {
@@ -58,6 +59,7 @@ async function checkAccountAccess(user: User): Promise<void> {
       throw new DataAccessBootstrapError(response.status, true);
     }
   }
+  if (!response.ok) throw new DataAccessBootstrapError(response.status || 503);
 }
 
 /** Capture a trusted Cloudflare edge address after the member profile exists. */

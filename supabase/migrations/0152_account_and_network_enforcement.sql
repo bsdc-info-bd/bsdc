@@ -63,6 +63,23 @@ alter table public.security_edge_config enable row level security;
 alter table public.account_ip_observations enable row level security;
 alter table public.permanent_ip_bans enable row level security;
 alter table public.permanent_email_bans enable row level security;
+
+-- These tables contain signing material, visit histories, and durable sanctions.
+-- Access is exclusively through SECURITY DEFINER routines with explicit checks;
+-- browser roles must never see rows even if somebody adds a broad grant later.
+drop policy if exists security_edge_config_internal_deny on public.security_edge_config;
+create policy security_edge_config_internal_deny
+  on public.security_edge_config for all using (false) with check (false);
+drop policy if exists account_ip_observations_internal_deny on public.account_ip_observations;
+create policy account_ip_observations_internal_deny
+  on public.account_ip_observations for all using (false) with check (false);
+drop policy if exists permanent_ip_bans_internal_deny on public.permanent_ip_bans;
+create policy permanent_ip_bans_internal_deny
+  on public.permanent_ip_bans for all using (false) with check (false);
+drop policy if exists permanent_email_bans_internal_deny on public.permanent_email_bans;
+create policy permanent_email_bans_internal_deny
+  on public.permanent_email_bans for all using (false) with check (false);
+
 revoke all on public.security_edge_config, public.account_ip_observations,
   public.permanent_ip_bans, public.permanent_email_bans from public, anon, authenticated;
 

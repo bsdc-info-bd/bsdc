@@ -167,9 +167,14 @@ security definer
 set search_path = public, bsdc, extensions, pg_temp
 as $$
 declare
-  v_me text := bsdc.current_uid();
+  -- A suspended or permanently restricted member still needs to read the
+  -- decision record about themselves. Use only their verified JWT subject here;
+  -- all other staff access continues to use current_uid()/audit.read below.
+  v_me text := nullif(current_setting('request.jwt.claims', true)::jsonb ->> 'sub', '');
 begin
-  if v_me is null then
+  if v_me is null or not exists (
+    select 1 from public.profiles p where p.uid = v_me and p.status <> 'deleted'
+  ) then
     raise exception 'Sign in to read a receipt' using errcode = '42501';
   end if;
 
@@ -213,9 +218,13 @@ security definer
 set search_path = public, bsdc, extensions, pg_temp
 as $$
 declare
-  v_me text := bsdc.current_uid();
+  -- Restricted members can still read their own decision history to support
+  -- notice, review, and appeal flows; this exposes no other account's rows.
+  v_me text := nullif(current_setting('request.jwt.claims', true)::jsonb ->> 'sub', '');
 begin
-  if v_me is null then
+  if v_me is null or not exists (
+    select 1 from public.profiles p where p.uid = v_me and p.status <> 'deleted'
+  ) then
     raise exception 'Sign in to read your receipts' using errcode = '42501';
   end if;
   if p_limit is null or p_limit < 1 or p_limit > 200 then

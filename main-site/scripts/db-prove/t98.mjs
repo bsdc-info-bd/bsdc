@@ -345,6 +345,16 @@ await asSystem(`
                          'Suspended for the timeline proof');
   commit;
 `);
+// The account was suspended above, so first restore it through the same
+// audited path. A suspended account cannot open a staff session or call the
+// member timeline RPC; the proof below is for an active member's own history.
+await asSystem(`
+  begin;
+  update public.profiles set status = 'active' where uid = '${MEMBER}';
+  select bsdc.audit_full('people.restore', 'person:${MEMBER}', '{"to":"active"}'::jsonb,
+                         null, 'Restored so the member can read their own timeline');
+  commit;
+`);
 await as(MEMBER, `select * from public.start_staff_session('member-dev-1', 'Firefox', 'BD')`);
 
 const timeline = await as(OWNER, `select * from public.person_timeline('${MEMBER}', 100)`);
@@ -377,6 +387,19 @@ check(
 const managerTimeline = await as(OWNER, `select * from public.person_timeline('${MANAGER}', 100)`);
 const leaked = managerTimeline.rows.filter((row) => row.subject === 'person:' + MEMBER);
 check(leaked.length === 0, "another account's timeline does not contain these rows", `${leaked.length}`);
+
+// The timeline proof temporarily promoted this fixture to moderator above.
+// Return it to the member role before checking that it cannot read another
+// account's timeline, otherwise its elevated audit.read permission invalidates
+// the negative case.
+await asSystem(`
+  begin;
+  update public.profiles set role = 'member' where uid = '${MEMBER}';
+  select bsdc.audit_full('people.role', 'person:${MEMBER}', '{}'::jsonb,
+                         '{"role":{"before":"moderator","after":"member"}}'::jsonb,
+                         'Returned to member role for the timeline permission proof');
+  commit;
+`);
 
 // A member reads their own timeline, and not somebody else's.
 const ownTimeline = await as(MEMBER, `select * from public.person_timeline('${MEMBER}', 100)`);

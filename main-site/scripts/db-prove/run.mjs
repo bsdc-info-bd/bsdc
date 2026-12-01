@@ -254,6 +254,7 @@ const HARNESSES = [
   ],
   ['t110.mjs', '0150: internal catalogs carry explicit deny-all row policies'],
   ['t111.mjs', '0151: members can read their own complete moderation cases, and staff must explain outcomes'],
+  ['t112.mjs', '0152: account and network evidence tables are explicitly deny-all'],
   ['rls-proof-run.mjs', "the repository's own scripts/rls-proof.sql, the CI gate"],
 ];
 

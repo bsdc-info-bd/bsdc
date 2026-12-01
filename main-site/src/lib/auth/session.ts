@@ -199,8 +199,13 @@ export function startAuthListener(handlers: SessionHandlers): () => void {
   if (channel) {
     channel.onmessage = (event: MessageEvent<{ type?: string; uid?: string | null }>) => {
       const currentUid = auth.currentUser?.uid ?? null;
-      if (event.data?.type === 'session' && event.data.uid !== currentUid) {
-        void auth.currentUser?.reload();
+      const currentUser = auth.currentUser;
+      if (
+        event.data?.type === 'session' &&
+        event.data.uid !== currentUid &&
+        typeof currentUser?.reload === 'function'
+      ) {
+        void currentUser.reload().catch(() => undefined);
       }
     };
   }
