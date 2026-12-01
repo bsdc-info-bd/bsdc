@@ -388,14 +388,24 @@ jobs:
                 }
                 console.log("Verified: /api/push/config responded cleanly (enabled=" + cfg.enabled + ").");
               });'
-          WAKE_CODE=$(curl -sS -o /tmp/bsdc-wake-check.json -w "%{http_code}" \
-            -X POST -H "content-type: application/json" --data '{}' \
-            "$DEPLOYMENT_URL/api/push/wake" || echo "000")
-          rm -f /tmp/bsdc-wake-check.json
+          WAKE_CODE=000
+          for attempt in 1 2 3 4 5; do
+            WAKE_CODE=$(curl -sS -o /tmp/bsdc-wake-check.json -w "%{http_code}" \
+              -X POST -H "content-type: application/json" --data '{}' \
+              "$DEPLOYMENT_URL/api/push/wake" || echo "000")
+            case "$WAKE_CODE" in
+              404|000|5??) ;;
+              *) break ;;
+            esac
+            echo "Attempt $attempt: /api/push/wake answered HTTP $WAKE_CODE; waiting for the Pages Function to become active."
+            sleep $((attempt * 5))
+          done
           if [ "$WAKE_CODE" != "401" ]; then
             echo "::error title=Push wake endpoint check failed::POST $DEPLOYMENT_URL/api/push/wake answered HTTP $WAKE_CODE instead of 401."
+            cat /tmp/bsdc-wake-check.json || true
             exit 1
           fi
+          rm -f /tmp/bsdc-wake-check.json
 
       - name: Record where it went
         if: steps.scope.outputs.run == 'true'
