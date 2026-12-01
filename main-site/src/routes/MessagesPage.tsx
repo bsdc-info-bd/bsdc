@@ -282,7 +282,7 @@ export default function MessagesPage() {
       setNewChat(false);
       setUsername('');
       setMemberSearchQuery('');
-      navigate(conversationPath(conversationId));
+      await navigate(conversationPath(conversationId));
     } catch (error) {
       toast.error(t(dataErrorKey(error)));
     } finally {
@@ -309,7 +309,7 @@ export default function MessagesPage() {
       setMembers('');
       setSelectedMembers([]);
       setMemberSearchQuery('');
-      navigate(conversationPath(conversationId));
+      await navigate(conversationPath(conversationId));
     } catch (error) {
       toast.error(t(dataErrorKey(error)));
     } finally {

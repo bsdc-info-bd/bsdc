@@ -294,7 +294,11 @@ export function rankFeedWithReport(
     return {
       report,
       ranked: report.kept
-        .map((candidate) => ({ ...candidate, score: 0, reasons: ['fresh' as FeedReason] }))
+        .map<ScoredCandidate>((candidate) => ({
+          ...candidate,
+          score: 0,
+          reasons: ['fresh' satisfies FeedReason],
+        }))
         .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()),
     };
   }

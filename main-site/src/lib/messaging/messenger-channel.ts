@@ -170,7 +170,7 @@ function openConversationChannel(
       (payload) => {
         const row = (payload.eventType === 'DELETE' ? payload.old : payload.new) as MessageRow;
         if (row !== undefined && row !== null && typeof row.id === 'string') {
-          handlers.onMessage?.(row, payload.eventType as LiveEvent);
+          handlers.onMessage?.(row, payload.eventType);
         } else {
           handlers.onMessageMeta?.();
         }
@@ -205,8 +205,9 @@ function openConversationChannel(
       const when = payload?.at;
       if (typeof who !== 'string' || who === uid) return;
       if (when === null || when === undefined) signals.set(who, Date.now());
-      else
-        signals.set(who, typeof when === 'number' ? when : Date.parse(String(when)) || Date.now());
+      else if (typeof when === 'number') signals.set(who, when);
+      else if (typeof when === 'string') signals.set(who, Date.parse(when) || Date.now());
+      else signals.set(who, Date.now());
       emitTypers();
     })
     .on('broadcast', { event: 'ping' }, (message) => {
@@ -215,7 +216,7 @@ function openConversationChannel(
       handlers.onLatency?.(Math.max(0, Date.now() - payload.at));
     })
     .on('presence', { event: 'sync' }, () => {
-      handlers.onPresence?.(presenceUids(channel.presenceState() as Record<string, unknown[]>));
+      handlers.onPresence?.(presenceUids(channel.presenceState()));
     });
 
   // Authenticate the intended account before subscribing. Failed token

@@ -6,7 +6,7 @@ import { PenLine } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { isConfigured } from '@/lib/env';
 import { getSupabase } from '@/lib/supabase/client';
-import { TRENDING_LIMIT, rankTags, tagPath, type TagRow } from '@/lib/tags/trending';
+import { TRENDING_LIMIT, rankTags, tagPath } from '@/lib/tags/trending';
 import { ROUTES } from '@/lib/site';
 
 /**
@@ -102,7 +102,7 @@ export function TrendingTags({ className }: { className?: string }): ReactNode {
         .order('posts_count', { ascending: false })
         .limit(TRENDING_LIMIT * 3);
       if (error) throw error;
-      return (rows ?? []) as TagRow[];
+      return rows ?? [];
     },
   });
 

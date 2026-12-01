@@ -13,8 +13,8 @@ function keyPaths(value: Node, prefix = ''): string[] {
 
 describe('translations', () => {
   it('has identical key coverage in Bangla and English', () => {
-    const enKeys = keyPaths(en as unknown as Node).sort();
-    const bnKeys = keyPaths(bn as unknown as Node).sort();
+    const enKeys = keyPaths(en).sort();
+    const bnKeys = keyPaths(bn).sort();
     expect(bnKeys).toEqual(enKeys);
   });
 

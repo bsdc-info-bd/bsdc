@@ -300,20 +300,20 @@ export default function ComposePage() {
       const saved = await savePost(draftToSave, status);
       if (isEditing) {
         toast.success(t('compose.updated'));
-        navigate(`/p/${saved.slug}`);
+        await navigate(`/p/${saved.slug}`);
         return;
       }
       clearLocalDraft();
       attachments.clear();
       toast.success(status === 'published' ? t('compose.published') : t('compose.savedDraft'));
-      navigate(status === 'published' ? `/p/${saved.slug}` : ROUTES.home);
+      await navigate(status === 'published' ? `/p/${saved.slug}` : ROUTES.home);
     } catch (error) {
       // A save failure is a data problem, not a draft problem: it belongs to
       // its own alert, and a missing profile sends the member to onboarding.
       const classified = classifyComposeSaveError(error);
       if (classified.kind === 'onboarding') {
         toast.error(t(classified.messageKey));
-        navigate(ROUTES.onboarding);
+        await navigate(ROUTES.onboarding);
       } else {
         setSaveErrorKey(classified.messageKey);
       }

@@ -156,7 +156,7 @@ export function queueHealth(rows: readonly ReportRow[], now: Date = new Date()):
  * moderator's shift.
  */
 export const ACTIONS = [
-  { id: 'dismiss', label: 'No action needed', needsReason: false },
+  { id: 'dismiss', label: 'No action needed', needsReason: true },
   { id: 'warn', label: 'Warn the member', needsReason: true },
   { id: 'hide_content', label: 'Hide the content', needsReason: true },
   { id: 'restore_content', label: 'Restore the content', needsReason: true },
@@ -165,17 +165,17 @@ export const ACTIONS = [
 export type ActionId = (typeof ACTIONS)[number]['id'];
 
 /**
- * A reason is published to the person it affects, so an empty one is not
- * allowed and a two-word one is not useful. Moderation without an
- * explanation is indistinguishable from malice.
+ * Every decision is copied into the member's private case history. A short
+ * reason cannot explain a serious action, so all outcomes require a substantial
+ * explanation; the database independently enforces the same limits.
  */
 export function decisionProblems(action: string, reason: string): readonly string[] {
   const spec = ACTIONS.find((candidate) => candidate.id === action);
   if (!spec) return ['Choose what to do.'];
-  if (!spec.needsReason) return [];
-  const words = reason.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return ['The member is told this reason, so it cannot be empty.'];
-  if (words.length < 4) return ['Write a reason the member can understand and act on.'];
-  if (reason.trim().length > 300) return ['Keep the reason under 300 characters.'];
+  const trimmed = reason.trim();
+  const characters = Array.from(trimmed);
+  if (characters.length > 500) return ['Keep the explanation within 500 characters.'];
+  const information = characters.filter((character) => !/\s/u.test(character)).length;
+  if (information < 300) return ['Write at least 300 non-space characters for the member.'];
   return [];
 }

@@ -10,9 +10,67 @@ const DATA_ROLE = 'authenticated';
  * claim before the first profile/database request.
  */
 export class DataAccessBootstrapError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly restricted = false,
+  ) {
     super('auth/data-access-bootstrap-failed');
     this.name = 'DataAccessBootstrapError';
+  }
+}
+
+/** Checks account standing before any profile/bootstrap database writes. */
+async function checkAccountAccess(user: User): Promise<void> {
+  const token = await user.getIdToken();
+  let response: Response;
+  try {
+    response = await fetch('/api/security/session', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ checkOnly: true }),
+    });
+  } catch {
+    // A temporary edge/database outage must not lock every member out; database
+    // RLS remains the enforcement layer for a ban once the request reaches it.
+    return;
+  }
+  if (response.status === 451 || response.status === 403) {
+    const body = (await response.json().catch(() => ({}))) as {
+      blocked?: unknown;
+      legalNotice?: unknown;
+      reason?: unknown;
+    };
+    if (response.status === 451 || body.blocked === true) {
+      try {
+        sessionStorage.setItem(
+          'bsdc-access-restriction',
+          JSON.stringify({
+            notice: typeof body.legalNotice === 'string' ? body.legalNotice : '',
+            reason: typeof body.reason === 'string' ? body.reason : '',
+          }),
+        );
+      } catch {
+        // The destination shows a safe generic notice if storage is unavailable.
+      }
+      if (typeof window !== 'undefined' && window.location.pathname !== '/access-restricted') {
+        window.location.replace('/access-restricted');
+      }
+      throw new DataAccessBootstrapError(response.status, true);
+    }
+  }
+}
+
+/** Capture a trusted Cloudflare edge address after the member profile exists. */
+export async function recordCurrentAccess(user: User): Promise<void> {
+  const token = await user.getIdToken();
+  try {
+    await fetch('/api/security/session', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: '{}',
+    });
+  } catch {
+    // Observation is best-effort; account access must remain available offline.
   }
 }
 
@@ -40,6 +98,7 @@ export function bootstrapRole(claims: Record<string, unknown>) {
  * refreshes the Firebase token before the caller continues to the data layer.
  */
 async function bootstrapDataAccess(user: User): Promise<IdTokenResult> {
+  await checkAccountAccess(user);
   let current = await user.getIdTokenResult();
   if (hasDataRole(current) && isExpiringSoon(current)) {
     current = await user.getIdTokenResult(true);

@@ -99,6 +99,60 @@ export async function fetchPeople(search: string, limit = 50): Promise<Person[]>
   }));
 }
 
+export interface PersonIpAddress {
+  ipAddress: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  visits: number;
+  isBanned: boolean;
+  ipBanReason: string | null;
+}
+
+export async function fetchPersonIpAddresses(uid: string): Promise<PersonIpAddress[]> {
+  const { data, error } = await getSupabase()
+    .rpc('admin_person_ip_addresses', { p_uid: uid })
+    .returns<
+      {
+        ip_address: string;
+        first_seen_at: string;
+        last_seen_at: string;
+        visits: number;
+        is_banned: boolean;
+        ip_ban_reason: string | null;
+      }[]
+    >();
+  if (error) throw toDataError(error);
+  return (data ?? []).map((row) => ({
+    ipAddress: row.ip_address,
+    firstSeenAt: row.first_seen_at,
+    lastSeenAt: row.last_seen_at,
+    visits: row.visits,
+    isBanned: row.is_banned,
+    ipBanReason: row.ip_ban_reason,
+  }));
+}
+
+export async function permanentlyBanIp(ip: string, reason: string): Promise<void> {
+  const { error } = await getSupabase().rpc('permanently_ban_ip', { p_ip: ip, p_reason: reason });
+  if (error) throw toDataError(error);
+}
+
+export async function revokePermanentIpBan(ip: string, reason: string): Promise<void> {
+  const { error } = await getSupabase().rpc('revoke_permanent_ip_ban', {
+    p_ip: ip,
+    p_reason: reason,
+  });
+  if (error) throw toDataError(error);
+}
+
+export async function permanentlyBanAccount(uid: string, reason: string): Promise<void> {
+  const { error } = await getSupabase().rpc('permanently_ban_account', {
+    p_uid: uid,
+    p_reason: reason,
+  });
+  if (error) throw toDataError(error);
+}
+
 export async function setUserRole(uid: string, role: Role): Promise<Role> {
   const { data, error } = await getSupabase().rpc('set_user_role', { p_uid: uid, p_role: role });
   if (error) throw toDataError(error);

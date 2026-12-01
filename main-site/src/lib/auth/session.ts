@@ -2,7 +2,7 @@ import { getRedirectResult, onAuthStateChanged, onIdTokenChanged, type User } fr
 import { getFirebaseAuth } from '@/lib/firebase';
 import { clearQueryCache } from '@/lib/query-client';
 import { bootstrapDisplayName, ensureProfile, fetchProfile } from '@/lib/profile/profile-service';
-import { ensureDataAccess } from '@/lib/auth/data-access';
+import { ensureDataAccess, recordCurrentAccess } from '@/lib/auth/data-access';
 import { syncRoleWithDatabase } from '@/lib/auth/db-role';
 import { authErrorKey } from '@/lib/auth/errors';
 import {
@@ -148,6 +148,7 @@ export function startAuthListener(handlers: SessionHandlers): () => void {
         handlers.onSession(user, tokenClaims);
         const outcome = await loadOrBootstrapProfile(user);
         if (!isCurrent()) return { outcome, claims: tokenClaims };
+        if (outcome.kind === 'profile') await recordCurrentAccess(user).catch(() => undefined);
         // The database is the authority on rank: it is what the server
         // enforces, and a token can predate a promotion — or, for the first
         // administrator of a deployment, name a rank the token was never

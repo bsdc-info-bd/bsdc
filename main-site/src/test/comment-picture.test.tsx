@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommentForm } from '@/components/interactions/CommentForm';
 import { CommentThread } from '@/components/interactions/CommentThread';
 import type { CommentImage, CommentNode } from '@/lib/interactions/interaction-types';
+import type { UseCommentsResult } from '@/hooks/use-comments';
 import type { GalleryPickerDialogProps } from '@/components/media/GalleryPickerDialog';
 import type { PickedMedia } from '@/lib/media/gallery';
 
@@ -85,7 +86,7 @@ const PICKED: PickedMedia = {
   purpose: 'comment-image',
 };
 
-const threadState = vi.hoisted(() => ({ current: null as unknown }));
+const threadState = vi.hoisted(() => ({ current: null as UseCommentsResult | null }));
 
 vi.mock('@/hooks/use-comments', () => ({
   useComments: () => threadState.current,
@@ -388,8 +389,10 @@ describe('a comment that carries a picture', () => {
   });
 
   it('still gives the picture a name when the member did not describe it', () => {
+    const currentThread = threadState.current;
+    if (currentThread === null) throw new Error('Comment thread fixture was not initialized');
     threadState.current = {
-      ...(threadState.current as Record<string, unknown>),
+      ...currentThread,
       tree: [node({ image: { ...IMAGE, alt: '' } })],
     };
     render(

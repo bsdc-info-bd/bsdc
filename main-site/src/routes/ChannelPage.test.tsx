@@ -6,7 +6,7 @@ import type { Channel, Group } from '@/lib/communities/community-types';
 import type { Post } from '@/lib/content/post-repository';
 import ChannelPage from './ChannelPage';
 
-const auth = vi.hoisted(() => ({ user: { uid: 'u1' } as { uid: string } | null }));
+const auth: { user: { uid: string } | null } = vi.hoisted(() => ({ user: { uid: 'u1' } }));
 
 const hooks = vi.hoisted(() => ({
   useGroup: vi.fn(),
