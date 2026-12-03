@@ -9,13 +9,13 @@ name: Deploy
 # is uploaded that was not built in the same job from the same commit.
 #
 # Pull requests get a preview deployment with its URL written into the run
-# summary. Pushes to any branch (and non-preview manual dispatches) publish
-# straight to production — including server-only Cloudflare Pages runtime
-# secrets and `push-worker` (`bsdc-push`), so no merge to `main` is required.
+# summary. Production deployments happen only from main or an explicit
+# workflow_dispatch targeting production; feature-branch pushes never publish
+# to the live Pages projects.
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -24,7 +24,7 @@ on:
         type: string
         default: ''
       target:
-        description: 'Target environment (auto deploys production on pushes and manual runs; preview deploys previews)'
+        description: 'Main pushes deploy production; pull requests deploy previews; manual runs can select either'
         type: choice
         options: [auto, production, preview]
         default: auto

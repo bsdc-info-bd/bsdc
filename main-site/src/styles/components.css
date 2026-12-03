@@ -65,6 +65,20 @@
     color: var(--bsdc-on-hero);
   }
 
+  .profile-cover-placeholder {
+    background-image: radial-gradient(
+        ellipse at 20% 20%,
+        color-mix(in srgb, var(--bsdc-green-300) 42%, transparent),
+        transparent 48%
+      ),
+      radial-gradient(
+        ellipse at 85% 70%,
+        color-mix(in srgb, var(--bsdc-blue) 24%, transparent),
+        transparent 46%
+      ),
+      linear-gradient(125deg, var(--bsdc-green-900), var(--bsdc-blue) 58%, var(--bsdc-green-800));
+  }
+
   .bsdc-route-progress {
     position: fixed;
     inset-block-start: 0;

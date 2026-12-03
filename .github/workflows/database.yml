@@ -6,8 +6,8 @@ name: Database
 #             then applies it a second time, then asserts the invariants the
 #             platform depends on. Runs on every pull request and every push.
 #   deploy  — applies the missing migrations and push settings to the real
-#             project. Runs after verify on pushes from any branch (no merge
-#             to main required) and manual production dispatches.
+#             project only after a verified push to main or explicit production
+#             dispatch. Feature branches never mutate production.
 #
 # A migration that has not been proved against an empty database has not been
 # proved at all: the file that works on your machine is working against six
@@ -15,7 +15,7 @@ name: Database
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
     paths:
       - 'supabase/**'
       - 'scripts/sql-schema-check.py'
@@ -309,7 +309,7 @@ jobs:
     needs: verify
     if: |
       (github.event_name == 'workflow_dispatch' && inputs.target == 'production')
-      || github.event_name == 'push'
+      || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     environment:
       name: production
