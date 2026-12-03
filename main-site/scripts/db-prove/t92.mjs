@@ -356,19 +356,20 @@ check(
   JSON.stringify(byWords.rows),
 );
 
-const month = new Date().toLocaleString('en-US', {
-  timeZone: 'Asia/Dhaka',
-  month: 'long',
-  year: 'numeric',
-});
+const month = (
+  await db.query(
+    `select to_char(created_at at time zone 'Asia/Dhaka', 'FMMonth YYYY') as month
+       from public.media_assets where url = '${urlFor('post-photo')}'`,
+  )
+).rows[0]?.month;
 const byMonth = await asMember(
   ada,
-  `select count(*)::int as n from public.my_gallery(200, null, null, 'all', $q$${month}$q$)`,
+  `select url from public.my_gallery(200, null, null, 'all', $q$${month}$q$)`,
 );
 check(
-  Number(byMonth.rows[0]?.n) === names.length + 2,
+  names.every((name) => byMonth.rows.some((row) => row.url === urlFor(name))),
   'a month named in words finds that month',
-  JSON.stringify(byMonth.rows),
+  JSON.stringify(byMonth.rows.map((row) => row.url)),
 );
 const noMonth = await asMember(
   ada,

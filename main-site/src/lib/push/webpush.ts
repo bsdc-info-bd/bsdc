@@ -207,7 +207,7 @@ async function hkdfSha256(
       hash: 'SHA-256',
       salt: salt ?? new Uint8Array(0),
       info,
-    } as unknown as Parameters<SubtleCrypto['deriveBits']>[0],
+    },
     key,
     length * 8,
   );
@@ -244,14 +244,17 @@ export async function encryptWebPushPayload(input: {
     );
     if (!('privateKey' in ephemeralRaw) || !('publicKey' in ephemeralRaw)) return null;
 
+    // Cloudflare's worker declarations use `$public` for this WebCrypto member,
+    // while browsers and the WebCrypto standard use `public`. Keep the standard
+    // runtime shape and confine the type bridge to this call.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Worker declarations rename the standard `public` key to `$public`.
+    const deriveEcdhBits = crypto.subtle.deriveBits.bind(crypto.subtle) as unknown as (
+      algorithm: { name: string; public: CryptoKey },
+      baseKey: CryptoKey,
+      length: number,
+    ) => Promise<ArrayBuffer>;
     const ecdhSecret = new Uint8Array(
-      await crypto.subtle.deriveBits(
-        { name: 'ECDH', public: receiverKey } as unknown as Parameters<
-          SubtleCrypto['deriveBits']
-        >[0],
-        ephemeralRaw.privateKey,
-        256,
-      ),
+      await deriveEcdhBits({ name: 'ECDH', public: receiverKey }, ephemeralRaw.privateKey, 256),
     );
     const exportedSender = await crypto.subtle.exportKey('raw', ephemeralRaw.publicKey);
     if (!(exportedSender instanceof ArrayBuffer)) return null;

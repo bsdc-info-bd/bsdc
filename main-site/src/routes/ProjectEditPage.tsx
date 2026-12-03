@@ -156,7 +156,7 @@ export default function ProjectEditPage() {
       const savedSlug = await actions.save(project.id, { ...draft, coverUrl }, gallery);
       toast.success(t('projects.saved'));
       cover.reset();
-      navigate(projectPath(savedSlug.length > 0 ? savedSlug : project.slug));
+      await navigate(projectPath(savedSlug.length > 0 ? savedSlug : project.slug));
     } catch (error) {
       const key =
         error instanceof MediaError

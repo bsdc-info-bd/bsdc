@@ -44,7 +44,7 @@ export default function VerifyEmailPage() {
       await user.reload();
       if (user.emailVerified) {
         await user.getIdToken(true);
-        navigate(nextPath, { replace: true });
+        await navigate(nextPath, { replace: true });
         return;
       }
       setNotice({ tone: 'warning', messageKey: 'auth.verify.stillPending' });

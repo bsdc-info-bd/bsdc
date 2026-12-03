@@ -22,6 +22,10 @@ import type {
   WalletEntry,
 } from './ads-types';
 
+function asText(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
 function toServed(row: ServedAdRow): ServedAd {
   return {
     creativeId: row.creative_id,
@@ -242,13 +246,13 @@ function toPaymentRequest(row: unknown): AdPaymentRequest {
   const r = asObject(row);
   const status = r.status === 'approved' || r.status === 'rejected' ? r.status : 'pending';
   return {
-    id: String(r.id ?? ''),
-    campaignId: String(r.campaign_id ?? ''),
+    id: asText(r.id),
+    campaignId: asText(r.campaign_id),
     amountPoisha: Number(r.amount_poisha ?? 0),
-    txnId: String(r.txn_id ?? ''),
+    txnId: asText(r.txn_id),
     status,
-    reviewNote: String(r.review_note ?? ''),
-    createdAt: String(r.created_at ?? ''),
+    reviewNote: asText(r.review_note),
+    createdAt: asText(r.created_at),
     decidedAt: typeof r.decided_at === 'string' ? r.decided_at : null,
   };
 }
@@ -346,13 +350,13 @@ export interface AdCreditQueueRow {
 
 function toCreditRequest(r: Record<string, unknown>): AdCreditRequest {
   return {
-    id: String(r.id ?? ''),
+    id: asText(r.id),
     credits: Number(r.credits ?? 0),
     pricePoisha: Number(r.price_poisha ?? 0),
     method: 'bkash',
     status: (typeof r.status === 'string' ? r.status : 'pending') as AdCreditRequest['status'],
-    reviewNote: String(r.review_note ?? ''),
-    createdAt: String(r.created_at ?? ''),
+    reviewNote: asText(r.review_note),
+    createdAt: asText(r.created_at),
     decidedAt: typeof r.decided_at === 'string' ? r.decided_at : null,
   };
 }
@@ -399,20 +403,20 @@ export async function fetchAdCreditQueue(
     ? data.map((row) => {
         const r = asObject(row);
         return {
-          id: String(r.id ?? ''),
-          uid: String(r.uid ?? ''),
-          displayName: String(r.display_name ?? 'Member'),
-          username: String(r.username ?? ''),
+          id: asText(r.id),
+          uid: asText(r.uid),
+          displayName: asText(r.display_name, 'Member'),
+          username: asText(r.username),
           credits: Number(r.credits ?? 0),
           pricePoisha: Number(r.price_poisha ?? 0),
           method: 'bkash' as const,
-          senderNumber: String(r.sender_number ?? ''),
-          txnId: String(r.txn_id ?? ''),
+          senderNumber: asText(r.sender_number),
+          txnId: asText(r.txn_id),
           status: (typeof r.status === 'string'
             ? r.status
             : 'pending') as AdCreditQueueRow['status'],
-          reviewNote: String(r.review_note ?? ''),
-          createdAt: String(r.created_at ?? ''),
+          reviewNote: asText(r.review_note),
+          createdAt: asText(r.created_at),
           decidedAt: typeof r.decided_at === 'string' ? r.decided_at : null,
         };
       })

@@ -1793,6 +1793,21 @@ export type ModerationQueueRow = {
   created_at: string;
 };
 
+/** The caller's own report, or an action on their own content; never includes reporter identity. */
+export type MyModerationHistoryRow = {
+  id: string;
+  created_at: string;
+  subject_type: string;
+  subject_id: string;
+  event_type: 'reporter' | 'subject';
+  reason: string;
+  details: string;
+  status: DbReportStatus;
+  action: string | null;
+  resolution: string;
+  handled_at: string | null;
+};
+
 export type AdminOverviewRow = {
   members_total: number;
   members_today: number;
@@ -2922,6 +2937,14 @@ export type Database = {
         Args: { p_report_id: string; p_action: string; p_reason?: string };
         Returns: DbReportStatus;
       };
+      my_moderation_history: {
+        Args: { p_limit?: number };
+        Returns: MyModerationHistoryRow[];
+      };
+      my_moderation_case: {
+        Args: { p_report_id: string; p_utc_date: string };
+        Returns: MyModerationHistoryRow[];
+      };
       admin_overview: { Args: Record<never, never>; Returns: AdminOverviewRow[] };
       admin_pending_shops: {
         Args: { p_limit?: number };
@@ -2954,6 +2977,28 @@ export type Database = {
       admin_people: { Args: { p_search?: string; p_limit?: number }; Returns: AdminPersonRow[] };
       admin_audit: { Args: { p_limit?: number }; Returns: AuditEntryRow[] };
       my_permissions: { Args: Record<never, never>; Returns: string[] };
+      admin_person_ip_addresses: {
+        Args: { p_uid: string };
+        Returns: {
+          ip_address: string;
+          first_seen_at: string;
+          last_seen_at: string;
+          visits: number;
+          is_banned: boolean;
+          ip_ban_reason: string | null;
+        }[];
+      };
+      permanently_ban_ip: { Args: { p_ip: string; p_reason: string }; Returns: undefined };
+      revoke_permanent_ip_ban: { Args: { p_ip: string; p_reason: string }; Returns: undefined };
+      permanently_ban_account: { Args: { p_uid: string; p_reason: string }; Returns: undefined };
+      my_security_access: {
+        Args: Record<never, never>;
+        Returns: { allowed: boolean; reason: string | null; legal_notice: string | null }[];
+      };
+      edge_check_ip: {
+        Args: { p_ip: string; p_timestamp: number; p_signature: string };
+        Returns: { banned: boolean; reason: string | null; legal_notice: string | null }[];
+      };
       set_admin_setting: { Args: { p_key: string; p_value: unknown }; Returns: unknown };
       analytics_growth: { Args: { p_days?: number }; Returns: GrowthRow[] };
       analytics_revenue: { Args: { p_days?: number }; Returns: RevenueRow[] };

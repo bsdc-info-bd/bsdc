@@ -212,7 +212,7 @@ export default function CreatePage() {
       projectCover.reset();
       eventCover.reset();
       screenshots.clear();
-      if (slug.length > 0) navigate(createdPath(kind, slug));
+      if (slug.length > 0) void navigate(createdPath(kind, slug));
     },
     onError: (error: unknown) => {
       const messageKey =

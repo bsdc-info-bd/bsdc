@@ -8,6 +8,7 @@ import {
   type HomeFeedPost,
 } from '../src/lib/seo/home-feed';
 import { isEdgeNoindexPath, matchAppRoute } from '../src/lib/seo/app-routes';
+import { checkEdgeIp, type EdgeIpEnv } from './_edge-ip-security';
 import { resolveSupabasePublic, rpc, siteOrigin, supabaseAnonHeaders, type RpcEnv } from './_rpc';
 
 /**
@@ -269,9 +270,79 @@ function safeRedirectTarget(rawTarget: string, origin: string, search: string): 
   }
 }
 
-export const onRequest: PagesFunction<RpcEnv> = async (context) => {
+function restrictedResponse(
+  request: Request,
+  reason: string | null,
+  legalNotice: string | null,
+): Response {
+  const isApi = new URL(request.url).pathname.startsWith('/api/');
+  const headers = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' };
+  if (isApi) {
+    return new Response(JSON.stringify({ blocked: true, reason, legalNotice }), {
+      status: 403,
+      headers: { ...headers, 'content-type': 'application/json; charset=utf-8' },
+    });
+  }
+  if (!request.headers.get('accept')?.includes('text/html')) {
+    return new Response('Access to BSDC is restricted for this network address.', {
+      status: 403,
+      headers: { ...headers, 'content-type': 'text/plain; charset=utf-8' },
+    });
+  }
+  const title = 'BSDC access restricted';
+  const body = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escapeHtml(title)}</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#7f1018;color:#fff;font:16px/1.65 system-ui,-apple-system,Segoe UI,sans-serif;display:grid;place-items:center;padding:24px}.notice{width:min(100%,760px);border:1px solid #ffffff70;border-radius:18px;padding:clamp(24px,5vw,48px);background:#951a24;box-shadow:0 24px 80px #30080b80}h1{font-size:clamp(2rem,7vw,3.5rem);line-height:1.08;margin:0 0 20px}p{max-width:68ch}.label{font-size:.82rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#ffd7d7}a{color:white;text-decoration:underline}footer{margin-top:28px;border-top:1px solid #ffffff55;padding-top:18px;font-size:.9rem;color:#ffe8e8}</style></head><body><main class="notice" role="main"><p class="label">Bangladesh Software Development Community</p><h1>${escapeHtml(title)}</h1><p>${escapeHtml(legalNotice || 'Access from this network has been restricted under the platform rules.')}</p>${reason ? `<p><strong>Recorded reason:</strong> ${escapeHtml(reason)}</p>` : ''}<footer>This is a platform access notice, not a court judgment. If you believe this restriction is mistaken, contact BSDC support through an unblocked network and include the time you saw this notice.</footer></main></body></html>`;
+  return new Response(body, {
+    status: 403,
+    headers: { ...headers, 'content-type': 'text/html; charset=utf-8' },
+  });
+}
+
+function securityCheckUnavailableResponse(request: Request): Response {
+  const headers = {
+    'cache-control': 'no-store',
+    'retry-after': '60',
+    'x-robots-tag': 'noindex, nofollow',
+  };
+  const pathname = new URL(request.url).pathname;
+  if (pathname.startsWith('/api/')) {
+    return new Response(
+      JSON.stringify({ error: 'Network access checks are temporarily unavailable.' }),
+      {
+        status: 503,
+        headers: { ...headers, 'content-type': 'application/json; charset=utf-8' },
+      },
+    );
+  }
+  if (!request.headers.get('accept')?.includes('text/html')) {
+    return new Response(
+      'BSDC is temporarily unavailable while network access checks are unavailable.',
+      {
+        status: 503,
+        headers: { ...headers, 'content-type': 'text/plain; charset=utf-8' },
+      },
+    );
+  }
+  return new Response(
+    '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>BSDC temporarily unavailable</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#171923;color:#fff;font:16px/1.6 system-ui;padding:24px"><main><h1>BSDC is temporarily unavailable</h1><p>We cannot verify network access right now. Please try again shortly.</p></main></body></html>',
+    { status: 503, headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } },
+  );
+}
+
+export const onRequest: PagesFunction<EdgeIpEnv> = async (context) => {
   const url = new URL(context.request.url);
   const pathname = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : '/';
+
+  // Cloudflare overwrites CF-Connecting-IP at its edge. The signature check
+  // ensures a browser cannot ask about or register somebody else's address.
+  // Missing configuration, an unavailable RPC, or a malformed response must
+  // fail closed; otherwise an outage would silently disable permanent bans.
+  const clientIp = context.request.headers.get('cf-connecting-ip')?.trim() ?? '';
+  if (!clientIp) return securityCheckUnavailableResponse(context.request);
+  const decision = await checkEdgeIp(clientIp, context.env);
+  if (!decision) return securityCheckUnavailableResponse(context.request);
+  if (decision.banned) {
+    return restrictedResponse(context.request, decision.reason, decision.legalNotice);
+  }
 
   // Never run SEO/database redirects in front of auth callbacks, feeds or assets.
   if (pathname === '/playground/runner' || isStaticAssetPath(pathname)) return context.next();

@@ -143,17 +143,18 @@ describe('making a decision', () => {
     ]);
   });
 
-  it('demands a reason anybody could act on, for every action but dismissal', () => {
-    expect(decisionProblems('dismiss', '')).toEqual([]);
-    expect(decisionProblems('warn', '')).toEqual([
-      'The member is told this reason, so it cannot be empty.',
+  it('requires every outcome to carry at least 300 substantive characters', () => {
+    const detailed = 'word '.repeat(75);
+    expect(decisionProblems('dismiss', '')).toEqual([
+      'Write at least 300 non-space characters for the member.',
     ]);
     expect(decisionProblems('warn', 'spam')).toEqual([
-      'Write a reason the member can understand and act on.',
+      'Write at least 300 non-space characters for the member.',
     ]);
-    expect(decisionProblems('warn', 'Posting the same link in six groups is spam.')).toEqual([]);
-    expect(decisionProblems('warn', 'word '.repeat(80))).toEqual([
-      'Keep the reason under 300 characters.',
+    expect(decisionProblems('warn', detailed)).toEqual([]);
+    expect(decisionProblems('hide_content', detailed)).toEqual([]);
+    expect(decisionProblems('warn', 'word '.repeat(101))).toEqual([
+      'Keep the explanation within 500 characters.',
     ]);
   });
 

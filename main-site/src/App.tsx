@@ -1,11 +1,11 @@
 import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, Navigate, RouterProvider, useParams } from 'react-router-dom';
 import { RequireAuth } from '@/components/auth/RequireAuth';
 import { RequireGuest } from '@/components/auth/RequireGuest';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageSkeleton } from '@/design-system';
-import { ROUTES } from '@/lib/site';
+import { profilePath, ROUTES } from '@/lib/site';
 import RouteErrorBoundary from '@/routes/RouteErrorBoundary';
 
 /* Route-level code splitting keeps the initial bundle small. */
@@ -56,6 +56,7 @@ const AdminPluginsPage = lazy(() => import('@/routes/AdminPluginsPage'));
 const AdminAnalyticsPage = lazy(() => import('@/routes/AdminAnalyticsPage'));
 const AdminReportsPage = lazy(() => import('@/routes/AdminReportsPage'));
 const AdminModerationPage = lazy(() => import('@/routes/AdminModerationPage'));
+const UserModerationPage = lazy(() => import('@/routes/UserModerationPage'));
 const AdminPeoplePage = lazy(() => import('@/routes/AdminPeoplePage'));
 const ShopApplyPage = lazy(() => import('@/routes/ShopApplyPage'));
 const VendorConsolePage = lazy(() => import('@/routes/VendorConsolePage'));
@@ -71,6 +72,7 @@ const LearnPage = lazy(() => import('@/routes/LearnPage'));
 const CoursePage = lazy(() => import('@/routes/CoursePage'));
 const VerifyCertificatePage = lazy(() => import('@/routes/VerifyCertificatePage'));
 const SystemCheckPage = lazy(() => import('@/routes/SystemCheckPage'));
+const AccessRestrictedPage = lazy(() => import('@/routes/AccessRestrictedPage'));
 
 function Loader() {
   const { t } = useTranslation();
@@ -81,7 +83,17 @@ function withSuspense(element: JSX.Element): JSX.Element {
   return <Suspense fallback={<Loader />}>{element}</Suspense>;
 }
 
+function LegacyProfileUidRedirect() {
+  const { uid = '' } = useParams();
+  return <Navigate to={profilePath('', uid)} replace />;
+}
+
 const router = createBrowserRouter([
+  {
+    path: '/access-restricted',
+    element: withSuspense(<AccessRestrictedPage />),
+    errorElement: <RouteErrorBoundary />,
+  },
   {
     element: <AppShell />,
     errorElement: <RouteErrorBoundary />,
@@ -136,6 +148,11 @@ const router = createBrowserRouter([
           // database refuses the write besides.
           { path: `${ROUTES.compose}/:postId`, element: withSuspense(<ComposePage />) },
           { path: ROUTES.notifications, element: withSuspense(<NotificationsPage />) },
+          { path: ROUTES.userModeration, element: withSuspense(<UserModerationPage />) },
+          {
+            path: `${ROUTES.userModeration}/:date/:id`,
+            element: withSuspense(<UserModerationPage />),
+          },
           { path: ROUTES.myJobApplications, element: withSuspense(<MyJobApplicationsPage />) },
           { path: ROUTES.bookmarks, element: withSuspense(<BookmarksPage />) },
           { path: ROUTES.trash, element: withSuspense(<TrashPage />) },
@@ -145,12 +162,16 @@ const router = createBrowserRouter([
           // Vendor console. Ownership is enforced again in the database.
           { path: ROUTES.ads, element: withSuspense(<AdsPage />) },
 
+          // Moderation is a first-class destination for authorised staff. Keep the
+          // former admin URL working as a canonical redirect.
+          { path: ROUTES.moderation, element: withSuspense(<AdminModerationPage />) },
+          { path: ROUTES.adminModeration, element: <Navigate to={ROUTES.moderation} replace /> },
+
           // Admin. Every surface re-checks its permission in the database.
           { path: ROUTES.admin, element: withSuspense(<AdminPage />) },
           { path: ROUTES.adminPlugins, element: withSuspense(<AdminPluginsPage />) },
           { path: ROUTES.adminAnalytics, element: withSuspense(<AdminAnalyticsPage />) },
           { path: ROUTES.adminReports, element: withSuspense(<AdminReportsPage />) },
-          { path: ROUTES.adminModeration, element: withSuspense(<AdminModerationPage />) },
           { path: ROUTES.adminPeople, element: withSuspense(<AdminPeoplePage />) },
           // The open-store vendor pages were retired for cash-on-delivery marketplace sales (0100).
           { path: ROUTES.vendor, element: <Navigate to={ROUTES.vendorConsole} replace /> },
@@ -219,7 +240,10 @@ const router = createBrowserRouter([
       { path: '/p/:slug', element: withSuspense(<PostPage />) },
       { path: '/tag/:slug', element: withSuspense(<TagPage />) },
 
-      // Public member permalink: /@username
+      // Legacy links for members without usernames now resolve to the public UID permalink.
+      { path: '/u/:uid', element: <LegacyProfileUidRedirect /> },
+
+      // Public member permalink: /@username or /@uid until a handle is claimed.
       { path: ':handle', element: withSuspense(<ProfilePage />) },
       { path: '*', element: withSuspense(<NotFoundPage />) },
     ],

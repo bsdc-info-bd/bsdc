@@ -8,14 +8,15 @@ import type { MkCartLine, MkSavedAddress } from '@/lib/mk/mk-types';
 import type * as I18nModule from 'react-i18next';
 
 const state = vi.hoisted(() => ({
-  uid: 'user-1' as string | null,
+  uid: 'user-1',
+  signedIn: true,
   cart: [] as unknown[],
   product: null as null | { id: string; name: string; price_poisha: number },
   delivery: {
-    scope: 'all_bd' as 'all_bd' | 'radius',
+    scope: 'all_bd',
     radius_km: 1,
     min_order_poisha: undefined as number | undefined,
-    fee_mode: 'default' as 'default' | 'fixed' | 'per_km',
+    fee_mode: 'default',
     fee_poisha: 15000,
     fixed_fee_poisha: 15000,
     per_km_rate_poisha: 2000,
@@ -41,7 +42,7 @@ vi.mock('react-i18next', async (importOriginal) => {
 
 vi.mock('@/store/auth-store', () => ({
   useAuthStore: (selector: (s: { user: { uid: string } | null }) => unknown) =>
-    selector({ user: state.uid === null ? null : { uid: state.uid } }),
+    selector({ user: state.signedIn ? { uid: state.uid } : null }),
 }));
 
 vi.mock('@/components/seo/Seo', () => ({ Seo: () => null }));
@@ -153,6 +154,7 @@ async function fillForm(phone = '01712-345678') {
 describe('MarketCheckoutPage', () => {
   beforeEach(() => {
     state.uid = 'user-1';
+    state.signedIn = true;
     state.cart = [];
     state.product = null;
     state.delivery = {
@@ -188,7 +190,7 @@ describe('MarketCheckoutPage', () => {
   });
 
   it('asks a signed-out buyer to sign in and does not offer an order', () => {
-    state.uid = null;
+    state.signedIn = false;
     renderAt('/marketplace/checkout/sylhet-crafts');
     expect(screen.getByRole('link', { name: copy.buyer.signIn })).toBeTruthy();
     expect(screen.queryByRole('button', { name: copy.buyer.placeOrder })).toBeNull();

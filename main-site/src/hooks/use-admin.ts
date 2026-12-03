@@ -121,6 +121,9 @@ export interface ModerationResult {
   filter: string;
   setFilter: (status: string) => void;
   isLoading: boolean;
+  isError: boolean;
+  isFetching: boolean;
+  refresh: () => void;
   claim: (reportId: string) => Promise<void>;
   resolve: (reportId: string, action: ModerationActionKind, reason: string) => Promise<void>;
   isSaving: boolean;
@@ -132,9 +135,11 @@ export function useModerationQueue(enabled: boolean): ModerationResult {
 
   const query = useQuery({
     queryKey: ['moderation-queue', filter],
-    queryFn: async () => (await repository()).fetchQueue(filter),
+    queryFn: async () => (await repository()).fetchQueue(filter, 100),
     enabled,
     staleTime: 20_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 
   const invalidate = (): void => {
@@ -159,6 +164,11 @@ export function useModerationQueue(enabled: boolean): ModerationResult {
     filter,
     setFilter,
     isLoading: query.isLoading,
+    isError: query.isError,
+    isFetching: query.isFetching,
+    refresh: () => {
+      void query.refetch();
+    },
     claim: async (reportId) => {
       await claimMutation.mutateAsync(reportId);
     },

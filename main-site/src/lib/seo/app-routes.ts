@@ -15,6 +15,7 @@ export const APP_ROUTES: readonly string[] = [
   '/privacy',
   '/terms',
   '/account-deletion',
+  '/access-restricted',
   '/contact',
   '/system-check',
   '/auth/login',
@@ -39,6 +40,9 @@ export const APP_ROUTES: readonly string[] = [
   '/admin/analytics',
   '/admin/reports',
   '/admin/moderation',
+  '/moderation',
+  '/u/moderation',
+  '/u/moderation/:date/:id',
   '/admin/people',
   '/vendor',
   '/vendor/products',
@@ -82,6 +86,7 @@ export const APP_ROUTES: readonly string[] = [
   '/verify/:code',
   '/p/:slug',
   '/tag/:slug',
+  '/u/:uid',
 ];
 
 /** The bare member permalink: /username, which the app also accepts as /@username. */
@@ -155,10 +160,13 @@ const NOINDEX_PREFIXES: readonly string[] = [
   '/onboarding',
   '/admin',
   '/offline',
+  '/access-restricted',
   '/api',
   '/auth',
   '/search',
   '/system-check',
+  '/moderation',
+  '/u',
 ];
 
 /**

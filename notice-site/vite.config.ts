@@ -10,6 +10,7 @@ const kit = fileURLToPath(new URL('../corporate-kit/src', import.meta.url));
 export default defineConfig({
   plugins: [react()],
   resolve: {
+    dedupe: ['react', 'react-dom'],
     alias: [
       { find: /^@kit$/, replacement: `${kit}/index.ts` },
       { find: '@kit', replacement: kit },
@@ -22,7 +23,8 @@ export default defineConfig({
     sourcemap: false,
     rollupOptions: {
       output: {
-        manualChunks: (id: string) => id.endsWith('/corporate-kit/src/pdf/index.ts') ? 'pdf-core' : undefined,
+        manualChunks: (id: string) =>
+          id.endsWith('/corporate-kit/src/pdf/index.ts') ? 'pdf-core' : undefined,
         entryFileNames: 'assets/index-[hash].js',
         chunkFileNames: 'assets/[name]-[hash].js',
       },

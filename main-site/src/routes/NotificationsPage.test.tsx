@@ -114,6 +114,13 @@ describe('opening a line', () => {
     expect(screen.getByRole('link')).toHaveAttribute('href', '/p/a-river-level');
   });
 
+  it('opens a moderation outcome at the member’s private case record', () => {
+    const path = '/u/moderation/2026-11-23/a1000000-0000-4000-8000-000000000001';
+    state({ notifications: [line({ kind: 'feedback', targetUrl: path, postId: null })] });
+    renderPage();
+    expect(screen.getByRole('link')).toHaveAttribute('href', path);
+  });
+
   it('opens a message in its thread', () => {
     state({
       notifications: [
