@@ -247,7 +247,7 @@ check(diff.display_name === undefined, 'and neither does an unchanged name');
 await asSystem(`
   begin;
   update public.profiles set status = 'active' where uid = '${STAFF}';
-  select bsdc.audit('people.restore', 'person:${STAFF}', '{}'::jsonb, null, 'restored for the origin proof');
+  select bsdc.audit_full('people.restore', 'person:${STAFF}', '{}'::jsonb, null, 'restored for the origin proof');
   commit;
 `);
 
@@ -317,10 +317,18 @@ check(typeof firstId === 'string', 'and has an id');
 const again = await as(STAFF, `select * from public.start_staff_session('device-aaaa1111', 'Firefox on macOS')`);
 check(again.rows[0]?.id === firstId, 'opening it twice refreshes the same session rather than making a second', JSON.stringify({ firstId, againId: again.rows[0]?.id, err: again.error?.message, n: again.rows.length }));
 
-// A suspended account has no role at all, and that is the right answer: a
-// suspended manager must not open a staff session, and `actor_role()` already
-// reports `member` for them. Asserted here because the section above left this
-// account suspended, and the assertion is worth more than the fixture reset.
+// A suspended account has no role at all, and that is the right answer. Suspend
+// the staff fixture explicitly after proving its first session can open.
+await asSystem(`
+  select set_config('request.jwt.claims', '{"sub":"${OWNER}","role":"authenticated"}', false);
+`);
+await asSystem(`
+  begin;
+  update public.profiles set status = 'suspended' where uid = '${STAFF}';
+  select bsdc.audit_full('people.suspend', 'person:${STAFF}', '{}'::jsonb, null,
+                         'Suspended for the staff-session authority proof');
+  commit;
+`);
 const suspendedRole = await as(STAFF, `select bsdc.actor_role()::text as role`);
 check(
   suspendedRole.rows[0]?.role === 'member',
@@ -333,7 +341,7 @@ await asSystem(`
 const restored = await asSystem(`
   begin;
   update public.profiles set status = 'active', role = 'manager' where uid = '${STAFF}';
-  select bsdc.audit('people.restore', 'person:${STAFF}', '{"to":"active"}'::jsonb);
+  select bsdc.audit_full('people.restore', 'person:${STAFF}', '{"to":"active"}'::jsonb, null, 'restored for the origin proof');
   commit;
 `);
 check(restored.error === null, 'and restoring the account restores the role', restored.error?.message ?? '');

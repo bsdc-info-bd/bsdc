@@ -253,7 +253,12 @@ const HARNESSES = [
     '0149: a budget that needs three breaches, an incident that keeps its internal note private, and a verification desk that cannot enumerate',
   ],
   ['t110.mjs', '0150: internal catalogs carry explicit deny-all row policies'],
-  ['t111.mjs', '0151: members can read their own complete moderation cases, and staff must explain outcomes'],
+  [
+    't111.mjs',
+    '0151: members can read their own complete moderation cases, and staff must explain outcomes',
+  ],
+  ['t112.mjs', '0152: account and network evidence tables are explicitly deny-all'],
+  ['t113.mjs', '0153: all mutable updated_at records have a timestamp-maintenance trigger'],
   ['rls-proof-run.mjs', "the repository's own scripts/rls-proof.sql, the CI gate"],
 ];
 

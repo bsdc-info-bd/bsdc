@@ -1,17 +1,13 @@
 name: Marketplace settings
 
-# Keeps production settings that come from GitHub secrets in step with those
-# secrets on every push, with no manual run. Today this is the BSDC bKash
-# number that vendors and advertisers pay to (secret BSDC_BIKASH_NUMBER).
-#
-# It runs on every push from any branch, the same policy as the database
-# deploy, so a deploy always refreshes the value. It also runs on manual
-# dispatch. If the secret is unset the step changes nothing, so an existing
-# value is never blanked.
+# Keeps production settings in step with GitHub secrets after main updates
+# or an explicit manual dispatch. Feature-branch pushes never update production.
+# If the secret is unset the step changes nothing, so an existing value is
+# never blanked.
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   workflow_dispatch:
 
 permissions:

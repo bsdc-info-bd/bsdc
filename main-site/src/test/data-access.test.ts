@@ -26,16 +26,17 @@ describe('bootstrapRole', () => {
 });
 
 describe('ensureDataAccess', () => {
-  it('skips the claim endpoint when the current token already has a database role', async () => {
+  it('checks account standing but skips claim repair when the token already has a database role', async () => {
     const getIdTokenResult = vi.fn().mockResolvedValue(token({ role: 'authenticated' }));
     const user = memberUser(getIdTokenResult);
-    const fetchMock = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(ensureDataAccess(user)).resolves.toMatchObject({
       claims: { role: 'authenticated' },
     });
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/security/session');
   });
 
   it('mints a member claim for the same user, never browser-requested privileges, then refreshes', async () => {
@@ -57,7 +58,9 @@ describe('ensureDataAccess', () => {
       claims: { role: 'authenticated', bsdc_role: 'member' },
     });
 
-    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/security/session', expect.anything());
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/auth/claims', expect.anything());
     expect(submittedHeaders).toMatchObject({ authorization: 'Bearer firebase-id-token' });
     expect(submittedBody).toBe(
       JSON.stringify({ uid: 'member-1', role: 'member', vendor: false, staff: false }),
@@ -76,24 +79,30 @@ describe('database access recovery', () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal('fetch', fetchMock);
     await Promise.all([ensureDataAccess(user), ensureDataAccess(user), ensureDataAccess(user)]);
-    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/security/session', expect.anything());
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/auth/claims', expect.anything());
     expect(getIdTokenResult).toHaveBeenCalledTimes(2);
   });
 
   it('fails closed on a failed claims endpoint and allows a later retry', async () => {
     const getIdTokenResult = vi.fn().mockResolvedValue(token({}));
     const user = memberUser(getIdTokenResult);
-    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 503 });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200 })
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({ ok: true, status: 200 })
+      .mockResolvedValueOnce({ ok: true, status: 200 });
     vi.stubGlobal('fetch', fetchMock);
     await expect(ensureDataAccess(user)).rejects.toMatchObject({ status: 503 });
     getIdTokenResult
       .mockResolvedValueOnce(token({}))
       .mockResolvedValueOnce(token({ role: 'authenticated' }));
-    fetchMock.mockResolvedValue({ ok: true });
     await expect(ensureDataAccess(user)).resolves.toMatchObject({
       claims: { role: 'authenticated' },
     });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it('refuses a refreshed token that still lacks the required database role', async () => {

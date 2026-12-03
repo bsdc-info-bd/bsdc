@@ -66,10 +66,25 @@ security definer
 set search_path = public, bsdc, extensions, pg_temp
 as $$
 declare
-  v_uid text := bsdc.current_uid();
+  -- Use the verified JWT subject rather than bsdc.current_uid(): suspended or
+  -- permanently restricted accounts must still be able to request deletion.
+  -- current_uid intentionally returns null for those accounts.
+  v_uid text := nullif(current_setting('request.jwt.claims', true)::jsonb ->> 'sub', '');
+  v_status public.bsdc_account_status;
 begin
   if v_uid is null then
     raise exception 'sign in required to delete an account' using errcode = '42501';
+  end if;
+
+  select status into v_status from public.profiles where uid = v_uid;
+  if not found then
+    raise exception 'no such member' using errcode = 'P0002';
+  end if;
+
+  -- Deletion is idempotent, including after current_uid stops recognizing a
+  -- tombstoned account on subsequent calls.
+  if v_status = 'deleted' then
+    return;
   end if;
 
   if exists (
@@ -77,10 +92,6 @@ begin
   ) then
     raise exception 'the owner account cannot be deleted from here; transfer ownership first'
       using errcode = '42501';
-  end if;
-
-  if not exists (select 1 from public.profiles where uid = v_uid) then
-    raise exception 'no such member' using errcode = 'P0002';
   end if;
 
   -- ---------------------------------------------------------------------

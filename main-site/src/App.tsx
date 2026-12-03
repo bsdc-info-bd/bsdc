@@ -72,6 +72,7 @@ const LearnPage = lazy(() => import('@/routes/LearnPage'));
 const CoursePage = lazy(() => import('@/routes/CoursePage'));
 const VerifyCertificatePage = lazy(() => import('@/routes/VerifyCertificatePage'));
 const SystemCheckPage = lazy(() => import('@/routes/SystemCheckPage'));
+const AccessRestrictedPage = lazy(() => import('@/routes/AccessRestrictedPage'));
 
 function Loader() {
   const { t } = useTranslation();
@@ -88,6 +89,11 @@ function LegacyProfileUidRedirect() {
 }
 
 const router = createBrowserRouter([
+  {
+    path: '/access-restricted',
+    element: withSuspense(<AccessRestrictedPage />),
+    errorElement: <RouteErrorBoundary />,
+  },
   {
     element: <AppShell />,
     errorElement: <RouteErrorBoundary />,

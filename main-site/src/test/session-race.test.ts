@@ -30,7 +30,10 @@ vi.mock('@/lib/firebase', async (original) => ({
   ...(await original<typeof FirebaseModule>()),
   getFirebaseAuth: () => mocks.auth,
 }));
-vi.mock('@/lib/auth/data-access', () => ({ ensureDataAccess: mocks.ensure }));
+vi.mock('@/lib/auth/data-access', () => ({
+  ensureDataAccess: mocks.ensure,
+  recordCurrentAccess: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock('@/lib/profile/profile-service', () => ({
   fetchProfile: mocks.profile,
   ensureProfile: vi.fn().mockResolvedValue(undefined),

@@ -9,13 +9,13 @@ name: Deploy
 # is uploaded that was not built in the same job from the same commit.
 #
 # Pull requests get a preview deployment with its URL written into the run
-# summary. Pushes to any branch (and non-preview manual dispatches) publish
-# straight to production — including server-only Cloudflare Pages runtime
-# secrets and `push-worker` (`bsdc-push`), so no merge to `main` is required.
+# summary. Production deployments happen only from main or an explicit
+# workflow_dispatch targeting production; feature-branch pushes never publish
+# to the live Pages projects.
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -24,7 +24,7 @@ on:
         type: string
         default: ''
       target:
-        description: 'Target environment (auto deploys production on pushes and manual runs; preview deploys previews)'
+        description: 'Main pushes deploy production; pull requests deploy previews; manual runs can select either'
         type: choice
         options: [auto, production, preview]
         default: auto
@@ -311,6 +311,7 @@ jobs:
           DEPLOYMENT_URL: ${{ steps.pages.outputs.deployment-url }}
         run: |
           set -euo pipefail
+          trap 'status=$?; echo "::error title=Production verification failed::command at shell line ${BASH_LINENO[0]:-unknown} exited ${status}"; exit "$status"' ERR
           test -n "$DEPLOYMENT_URL"
           curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 20 \
             "$DEPLOYMENT_URL/api/auth/claims" | node -e '
@@ -388,14 +389,24 @@ jobs:
                 }
                 console.log("Verified: /api/push/config responded cleanly (enabled=" + cfg.enabled + ").");
               });'
-          WAKE_CODE=$(curl -sS -o /tmp/bsdc-wake-check.json -w "%{http_code}" \
-            -X POST -H "content-type: application/json" --data '{}' \
-            "$DEPLOYMENT_URL/api/push/wake" || echo "000")
-          rm -f /tmp/bsdc-wake-check.json
+          WAKE_CODE=000
+          for attempt in 1 2 3 4 5; do
+            WAKE_CODE=$(curl -sS -o /tmp/bsdc-wake-check.json -w "%{http_code}" \
+              -X POST -H "content-type: application/json" --data '{}' \
+              "$DEPLOYMENT_URL/api/push/wake" || echo "000")
+            case "$WAKE_CODE" in
+              404|000|5??) ;;
+              *) break ;;
+            esac
+            echo "Attempt $attempt: /api/push/wake answered HTTP $WAKE_CODE; waiting for the Pages Function to become active."
+            sleep $((attempt * 5))
+          done
           if [ "$WAKE_CODE" != "401" ]; then
             echo "::error title=Push wake endpoint check failed::POST $DEPLOYMENT_URL/api/push/wake answered HTTP $WAKE_CODE instead of 401."
+            cat /tmp/bsdc-wake-check.json || true
             exit 1
           fi
+          rm -f /tmp/bsdc-wake-check.json
 
       - name: Record where it went
         if: steps.scope.outputs.run == 'true'

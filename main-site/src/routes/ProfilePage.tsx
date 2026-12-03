@@ -97,14 +97,14 @@ function ProfileCover({ url, displayName }: { url: string; displayName: string }
             </span>
           </button>
         ) : (
-          <div className="absolute inset-0 overflow-hidden bg-[radial-gradient(ellipse_at_20%_20%,rgba(134,239,172,0.42),transparent_48%),radial-gradient(ellipse_at_85%_70%,rgba(59,130,246,0.24),transparent_46%),linear-gradient(125deg,#0b3b31,#123d55_58%,#182445)]">
+          <div className="profile-cover-placeholder absolute inset-0 overflow-hidden">
             <span
               aria-hidden="true"
               className="absolute -end-10 -top-24 h-64 w-64 rounded-full border border-white/10 bg-white/5 blur-2xl"
             />
             <span
               aria-hidden="true"
-              className="absolute -bottom-28 start-[18%] h-72 w-72 rounded-full border border-white/10 bg-emerald-300/10 blur-3xl"
+              className="absolute -bottom-28 start-[18%] h-72 w-72 rounded-full border border-white/10 bg-green-300/10 blur-3xl"
             />
             <span className="absolute inset-0 flex items-center justify-center text-white/35">
               <ImagePlus size={34} strokeWidth={1.4} aria-hidden="true" />

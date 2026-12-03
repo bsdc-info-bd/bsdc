@@ -449,10 +449,9 @@ begin
          or a.url ilike '%' || v_need || '%'
          -- Dates as words, because that is how somebody remembers a photograph:
          -- "the one from Chaitra" or "last December". Whitespace is collapsed so
-         -- 'January 2026' matches the padded output of to_char.
-         or regexp_replace(
-              to_char(a.created_at at time zone 'Asia/Dhaka', 'Month YYYY'), '\s+', ' ', 'g'
-            ) ilike '%' || v_need || '%'
+         -- `FMMonth` avoids PostgreSQL's padded month names, so a query such as
+         -- 'January 2026' matches consistently in every SQL implementation.
+         or to_char(a.created_at at time zone 'Asia/Dhaka', 'FMMonth YYYY') ilike '%' || v_need || '%'
          or exists (
            select 1 from public.post_media pm
             where pm.media_id = a.id and lower(pm.alt_text) ilike '%' || v_need || '%'
