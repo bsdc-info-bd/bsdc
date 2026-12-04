@@ -153,7 +153,9 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 
 ### Response 10 — Realtime & presence
 
-- **Commit:** pending (this response's commit hash lands immediately after it).
+- **Commit:** `7af0ff5`. **Undal CI ✅** (`47355964198`) — all four jobs, including
+  the new `prove-realtime.sql` step. BSDC suites deferred to Response 30 per the
+  operator's instruction.
 - **Files:** new Worker `workers/realtime/` (env, deps, `services/presence.ts`,
   `services/watchdog.ts`, `routes/presence.ts`, `index.ts`, `wrangler.toml` with
   the platform's only `[triggers]` block); migration `0164`; `prove-realtime.sql`;
