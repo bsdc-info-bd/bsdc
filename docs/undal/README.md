@@ -151,6 +151,56 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 
 ## 7. Commit / CI-CD Status
 
+### Response 5 — Categories & stores
+
+- **Files:** migrations `0157`, `0158`; `prove-store.sql`; `store`, `menu`,
+  `categories`, `kyc`, `upload` services; `routes/vendor.ts`; vendor store and
+  KYC pages + controller; i18n bn+en; tests.
+- **Tests:** 394 passing across the workspace (was 319). `npm run verify` green.
+
+#### What shipped
+
+- **146 categories (20 top-level)**, seeded in `0157` and replay-safe. Bengali
+  and English names are inserted together so they cannot drift. Admin CRUD in
+  `/admin/categories` — with two rules the API enforces rather than trusting a
+  form: a *slug* is immutable (it is the identifier that order history and
+  analytics point at), and a category with vendors or children is **hidden, not
+  deleted**.
+- **Store onboarding** for restaurant, home kitchen and cloud kitchen:
+  `POST /vendor/stores`, with the schedule verdict returned on the draft so a
+  vendor sees what is wrong without losing what they typed.
+- **KYC via Cloudinary, URLs only.** The browser posts the file straight to
+  storage; the Worker mints a five-minute signature and later checks the URL's
+  origin. Document bytes never enter a Worker request.
+- **The 4 hour / 5 day rule**, evaluated in the browser, in the store service,
+  and again at approval — and backed by a trigger so the API is not the only
+  thing standing between a vendor and an approved store.
+
+#### Defects the proofs caught
+
+1. **A vendor could approve their own store.** The first version of
+   `guard_store_status` keyed on `jwt_role() <> 'service_role'`. The claim is
+   NULL on a direct psql session, so `NULL <> ...` is NULL, the AND chain
+   collapsed, and the guard was skipped (as a 42883 from a missing function
+   signature, which is what made it visible at all). Now the trigger asks
+   `current_uid() is not null` — "is a signed-in user driving this?" — and
+   `prove-store.sql` asserts the refusal.
+2. **The guard then blocked the migration runner too**, because a superuser's
+   role is also "not service_role". Same fix: the question is who signed in,
+   not which role is absent.
+3. **The category seed contained a cycle.** `dairy-egg` was both a top-level
+   category and its own child. `0158`'s cycle guard rejected the seed on the
+   first replay — the guard working, on data I had written by hand.
+4. **The four proofs were not order-independent.** `prove-identity` and
+   `prove-store` left fixtures behind, so `prove.sql`'s "empty on a fresh
+   database" and `prove-rls`'s exact row counts failed depending on run order.
+   Every proof now removes what it created; the suite passes three times in a
+   row in any order.
+5. **The vendor controller's KYC kinds were the store types**, not
+   `KycKindSchema` — `restaurant` where the Worker expects
+   `vendor_restaurant`. A test now reads `REQUIRED_DOCS` out of the Worker's
+   source and compares it with the page's field map.
+
 ### Response 4 — `8f5a39a`, `e612683` on `arena/df599c3e-bsdc`
 
 - **Files:** 23 changed (3,697 insertions).

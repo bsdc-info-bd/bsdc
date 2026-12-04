@@ -50,6 +50,29 @@ single lat/lng on the profile is a data-loss bug for anyone with two addresses),
 geofence select widened to signed-in customers so checkout can refuse an
 unserved address *before* payment.
 
+## 1c. Response 5 — Categories & stores, as delivered
+
+Status: **complete**.
+
+| Planned | Delivered | Why |
+|---|---|---|
+| 100+ categories | 146 (20 top-level) in `0157_undal_categories_seed.sql` | the brief asks for 100+; the tree covers food, groceries, pharmacy, stationery and personal care because a Sylhet kitchen sells household goods too |
+| Categories as a table an admin edits | `undal_categories` + admin CRUD + a cycle guard | a market grows new cuisines; waiting for a deploy to add "Fuchka" makes the catalogue the slowest part of the business |
+| Hard delete of a category | deactivate when it has children or vendors | `on delete cascade` on `parent_id` would remove a whole subtree, and `undal_store_categories` links with it |
+| Slug editable | immutable | the slug is the identifier stored in order history, saved searches and analytics; renaming it is a data migration, not a form field |
+| Store types | restaurant, home kitchen, cloud kitchen | as specified |
+| Schedule rule | `validateSchedule` in `shared-math`, applied in the browser, the service and at approval | one rule, three places it is consulted; a trigger backs it up so the API is not the only defence |
+| KYC documents | Cloudinary signed uploads, URLs only | document bytes never enter a Worker request — a 10 MB licence through an edge request would blow the budget and log a copy |
+| Menu photos | imgbb, key in the multipart body | a key in a query string lands in `Referer` headers and Cloudflare logs |
+| `DELETE` a menu item | archive (`available = false`) | past orders name the item; a delete would break an invoice or cascade a business record |
+| One uploads endpoint | `POST /me/uploads/sign`, purpose-scoped | a browser asks for exactly the credential it needs, and a 40 MB "KYC document" is refused before a signature exists |
+
+Deviations from the plan worth recording: the store draft returns a
+`scheduleVerdict` **on a 201** rather than failing. A vendor who has typed an
+address, picked five categories and uploaded two photos should not lose all of
+it because Friday's hours are ten minutes short; the store is created as
+`pending`, and the verdict tells the same screen what to fix.
+
 ## 2. Responses 3–30 — build sequence (dependencies in order)
 
 | Resp | Module | Delivers (summary) | Depends on |

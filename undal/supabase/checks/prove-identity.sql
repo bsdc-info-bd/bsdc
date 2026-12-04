@@ -69,12 +69,22 @@ $$;
 -- Fixtures
 -- ---------------------------------------------------------------------------
 
+-- Upserts, and cleaned up at the end of this file: a proof that only passes on a
+-- virgin database is not a proof, and CI runs all four proofs in sequence
+-- against one database.
 insert into undal.undal_profiles (uid, role, display_name, phone, email, onboarding_step)
 values
   ('cust-1', 'customer', 'Rina', '01711111111', 'rina@example.com', 'location'),
   ('cust-2', 'customer', 'Karim', '01722222222', 'karim@example.com', 'done'),
   ('vend-1', 'vendor', 'Kitchen', '01733333333', 'kitchen@example.com', 'done'),
-  ('adm-1',  'admin',  'Ops',    '01744444444', 'ops@example.com', 'done');
+  ('adm-1',  'admin',  'Ops',    '01744444444', 'ops@example.com', 'done')
+on conflict (uid) do update
+  set role = excluded.role,
+      display_name = excluded.display_name,
+      phone = excluded.phone,
+      email = excluded.email,
+      onboarding_step = excluded.onboarding_step,
+      onboarding_complete = false;
 
 update undal.undal_profiles set onboarding_complete = true where uid in ('cust-2', 'vend-1', 'adm-1');
 
@@ -321,6 +331,14 @@ select pg_temp.expect(
   'a legacy profile address becomes a default address exactly once');
 
 -- ---------------------------------------------------------------------------
+
+-- Leave no fixtures behind: prove-rls.sql asserts exact row counts.
+reset role;
+delete from undal.undal_sign_in_methods where uid in ('cust-1', 'cust-2', 'vend-1', 'adm-1');
+delete from undal.undal_addresses where uid in ('cust-1', 'cust-2', 'vend-1', 'adm-1');
+delete from undal.undal_geofence_zones where name = 'Sylhet city';
+delete from undal.undal_audit_log where entity_id in ('cust-1', 'cust-2', 'vend-1', 'adm-1');
+delete from undal.undal_profiles where uid in ('cust-1', 'cust-2', 'vend-1', 'adm-1');
 
 -- `\o` is a psql meta-command and is not allowed inside a DO block, so control
 -- is restored here and the closing line is a plain query.

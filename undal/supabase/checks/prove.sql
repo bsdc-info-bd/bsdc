@@ -85,7 +85,13 @@ begin
   perform pg_temp.expect((select count(*) from undal.undal_stores) = 0, 'stores table is not empty on a fresh database');
   perform pg_temp.expect((select count(*) from undal.undal_menu_items) = 0, 'menu items table is not empty on a fresh database');
   perform pg_temp.expect((select count(*) from undal.undal_orders) = 0, 'orders table is not empty on a fresh database');
-  perform pg_temp.expect((select count(*) from undal.undal_categories) = 0, 'categories table is not empty on a fresh database');
+  -- Categories are reference data seeded by 0157, not user content. The rule
+  -- this assertion protects — "no invented vendors, menus or orders" — is
+  -- untouched; what changed is that a fresh database now legitimately carries
+  -- the category tree every vendor picks from.
+  perform pg_temp.expect(
+    (select count(*) from undal.undal_categories) >= 100,
+    'the category tree the vendor onboarding depends on is missing');
   perform pg_temp.expect((select count(*) from undal.undal_riders) = 0, 'riders table is not empty on a fresh database');
   perform pg_temp.expect((select count(*) from undal.undal_ledger) = 0, 'ledger table is not empty on a fresh database');
 end

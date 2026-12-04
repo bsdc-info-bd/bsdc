@@ -11,6 +11,7 @@ import { PUBLIC_ORIGIN, WORKER_ORIGINS } from '@undal/shared-config';
 import { LOCALES } from '@undal/shared-ui';
 import { NOT_FOUND, SITE_CSS, page } from './pages.js';
 import { AUTH_CSS, accountPage, onboardingPage, signInPage, signUpPage } from './auth-pages.js';
+import { vendorKycPage, vendorStorePage } from './vendor-pages.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const dist = join(here, '..', 'dist');
@@ -56,13 +57,15 @@ const configure = (html: string): string =>
 
 for (const locale of ['bn', 'en'] as const) {
   const prefix = locale === 'en' ? join(dist, 'en') : dist;
-  for (const directory of ['signin', 'signup', 'onboarding', 'account']) {
+  for (const directory of ['signin', 'signup', 'onboarding', 'account', 'vendor/store', 'vendor/kyc']) {
     mkdirSync(join(prefix, directory), { recursive: true });
   }
   writeFileSync(join(prefix, 'signin', 'index.html'), configure(signInPage(locale)));
   writeFileSync(join(prefix, 'signup', 'index.html'), configure(signUpPage(locale)));
   writeFileSync(join(prefix, 'onboarding', 'index.html'), configure(onboardingPage(locale)));
   writeFileSync(join(prefix, 'account', 'index.html'), configure(accountPage(locale)));
+  writeFileSync(join(prefix, 'vendor', 'store', 'index.html'), configure(vendorStorePage(locale)));
+  writeFileSync(join(prefix, 'vendor', 'kyc', 'index.html'), configure(vendorKycPage(locale)));
 }
 
 /**
@@ -89,6 +92,12 @@ writeFileSync(join(dist, 'auth.css'), AUTH_CSS);
 writeFileSync(
   join(dist, 'auth.js'),
   readFileSync(fileURLToPath(new URL('./auth-client.js', import.meta.url)), 'utf8'),
+);
+
+// The vendor controller, copied the same way and for the same reason.
+writeFileSync(
+  join(dist, 'vendor.js'),
+  readFileSync(fileURLToPath(new URL('./vendor-client.js', import.meta.url)), 'utf8'),
 );
 
 // The token file is copied verbatim: one source of truth for the palette.
@@ -130,7 +139,10 @@ writeFileSync(
     "  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';",
     // Firebase's identity toolkit is the only third party the site may call:
     // it is how a password becomes an ID token. Nothing else leaves the origin.
-    `  script-src 'self'; connect-src 'self' ${WORKER_ORIGINS.core} https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src 'self' https://*.firebaseapp.com`,
+    // `img-src` and `connect-src` now include the two upload hosts: the browser
+    // posts the file straight to storage, never through the Worker, so the
+    // bytes never appear in an edge log. Nothing else is reachable.
+    `  script-src 'self'; img-src 'self' data: https://i.ibb.co https://res.cloudinary.com; connect-src 'self' ${WORKER_ORIGINS.core} https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://api.imgbb.com https://api.cloudinary.com; frame-src 'self' https://*.firebaseapp.com`,
     '',
   ].join('\n'),
 );

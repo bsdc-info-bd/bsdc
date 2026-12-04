@@ -34,6 +34,30 @@ export const CategorySchema = z.object({
 });
 export type Category = z.infer<typeof CategorySchema>;
 
+/**
+ * What an admin submits to create or rename a category.
+ *
+ * `slug` is lower-case ASCII with single hyphens because it is an identifier,
+ * not a label: it goes in URLs, analytics events and (eventually) sitemaps. The
+ * two names are the labels, and both are required — a category that exists in
+ * only one language renders as a blank rail for half the customers.
+ */
+export const CategorySlugSchema = z
+  .string()
+  .trim()
+  .min(2, 'a slug needs at least two characters')
+  .max(80)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'use lower-case letters, digits and single hyphens');
+
+export const CategoryInputSchema = z.object({
+  slug: CategorySlugSchema,
+  nameBn: z.string().trim().min(1).max(80),
+  nameEn: z.string().trim().min(1).max(80),
+  parentId: UuidSchema.nullable().optional(),
+  sort: z.number().int().min(0).max(10_000).default(0),
+});
+export type CategoryInput = z.infer<typeof CategoryInputSchema>;
+
 /* --------------------------------- stores --------------------------------- */
 
 /** What a customer sees in a list. */

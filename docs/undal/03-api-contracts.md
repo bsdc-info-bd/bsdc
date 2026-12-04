@@ -69,10 +69,26 @@ Catalog, 100+ categories/subcategories, stores, menus, carts, orders, checkout.
 | GET | `/stores` | — | `?lat&lng&categoryId?&type?&cursor` → `{ data: StoreCard[], nextCursor }` (geo + `brain.api` rank via binding) |
 | GET | `/stores/:id` | — | → `StoreDetail` (profile + categories + hours + prep base) |
 | GET | `/stores/:id/menu` | — | `?categoryId?&cursor` → `{ data: MenuItem[], nextCursor }` |
-| POST | `/stores` | vendor | `CreateStoreInput` → `Store` (status `pending`) |
-| PATCH | `/stores/:id` | vendor(owner) | `UpdateStoreInput` → `Store` |
-| POST | `/stores/:id/menu` | vendor(owner) | `CreateMenuItemInput` → `MenuItem` |
-| PATCH | `/stores/:id/menu/:itemId` | vendor(owner) | `UpdateMenuItemInput` → `MenuItem` |
+| POST | `/vendor/stores` | vendor | `StoreDraft` → `201 { store, scheduleVerdict }` (status `pending`; invalid hours are reported, not fatal) |
+| GET | `/vendor/stores` | vendor | → `{ data: Store[] }` (own stores, max 5) |
+| GET | `/vendor/stores/:id` | vendor(owner)/admin | → `Store` (403 for someone else's) |
+| PATCH | `/vendor/stores/:id` | vendor(owner) | `Partial<StoreDraft>` → `{ store, scheduleVerdict }` (an edit that breaks the hours of an approved store reverts it to `pending`) |
+| GET | `/vendor/stores/:id/menu` | vendor(owner)/admin | → `{ data: MenuItem[] }` (includes unavailable items — this is the edit screen) |
+| POST | `/vendor/stores/:id/menu` | vendor(owner)/admin | `MenuItemDraft` → `201 MenuItem` |
+| PATCH | `/vendor/menu/:itemId` | vendor(owner)/admin | `Partial<MenuItemDraft>` → `MenuItem` |
+| DELETE | `/vendor/menu/:itemId` | vendor(owner)/admin | → `MenuItem` with `available: false` (**archived, never deleted**: past orders name it) |
+| GET | `/vendor/kyc` | vendor/rider | → `{ latest, history }` |
+| POST | `/vendor/kyc` | vendor/rider | `KycSubmissionInput` → `201 KycRow` (422 while a submission is pending or approved) |
+| POST | `/me/uploads/sign` | any | `{ purpose, contentType, bytes }` → `UploadTarget` (credentials for the browser; **file bytes never reach the Worker**) |
+| GET | `/admin/categories` | admin | → `{ data: Category[] }` (includes inactive) |
+| POST | `/admin/categories` | admin | `CategoryInput` → `201 Category` (409 on a duplicate slug) |
+| PATCH | `/admin/categories/:id` | admin | `Partial<CategoryInput>` → `Category` (slug immutable; a cycle is 409) |
+| DELETE | `/admin/categories/:id` | admin | → `{ deleted } \| { deactivated }` (a category with vendors or children is hidden, not removed) |
+| GET | `/admin/stores` | admin | → `{ data: PendingStore[] }` |
+| POST | `/admin/stores/:id/decision` | admin | `{ decision: 'approve' \| 'suspend', reason? }` → `Store` (approval re-checks hours + approved KYC + an image) |
+| GET | `/admin/stores/:id/menu` | admin | → `{ data: MenuItem[] }` (exactly what a customer sees) |
+| GET | `/admin/kyc` | admin | → `{ data: PendingKyc[] }` |
+| POST | `/admin/kyc/:id/decision` | admin | `{ decision: 'approved' \| 'rejected', reason }` → `KycRow` (a rejection needs a reason of 10+ characters) |
 | GET | `/cart` | customer | → `Cart` (empty → `{ items: [] }`, never 404) |
 | PUT | `/cart/items` | customer | `{ itemId, qty }` → `Cart` (price snapshot from DB, never client price) |
 | DELETE | `/cart/items/:itemId` | customer | → `Cart` |
@@ -87,6 +103,35 @@ Checkout math (server-side, poisha): `subtotal = Σ(qty × unit_price)`;
 `small_fee = subtotal > 10000 ? 2500 : 0` (25 BDT); `delivery_fee` from
 `advanced-brain` fare engine; `total = subtotal + small_fee + delivery_fee`.
 Commission 15% + tax 5% computed on `subtotal` and stored on the order.
+
+### 2.1 The four-hour, five-day rule
+
+A store may only go live when it is open **at least 4 hours on at least 5 days
+each week**. The rule lives in one place — `validateSchedule` in
+`@undal/shared-math` — and is evaluated three times: in the vendor's browser as
+they edit (so the problem is visible before submitting), in `createStore`/
+`updateStore` (so the draft carries a `scheduleVerdict`), and in `decideStore`
+at the moment of approval (so a store cannot be approved with hours that were
+edited after the vendor last saw the screen).
+
+The database enforces the parts a client must not be able to bypass: `status` is
+guarded by a trigger, so a vendor cannot approve their own store, and an edit to
+an approved store's hours that breaks the rule drops it back to `pending` in the
+same statement. `undal/supabase/checks/prove-store.sql` asserts all of it.
+
+### 2.2 Why uploads are split
+
+Menu photos, logos and covers go to **imgbb** with the key in the multipart body;
+KYC documents and COD proofs go to **Cloudinary** with a server-minted signature
+that expires in five minutes. Both are direct browser-to-storage uploads: the
+Worker only ever hands out credentials and later checks the resulting URL. A
+10 MB trade licence through a Worker request would blow the request budget and
+leave a copy of someone's identity document in an edge log.
+
+The URL is the only thing the Worker sees, so the origin is the only check it
+can make — `isUndalImageHost` accepts `i.ibb.co` and the configured Cloudinary
+cloud, and nothing else. `prove-store.sql` and the route tests each assert that
+a foreign URL is refused.
 
 ---
 

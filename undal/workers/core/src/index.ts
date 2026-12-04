@@ -10,6 +10,7 @@ import { createDeps, type Deps } from './deps.js';
 import type { Env } from './env.js';
 import { catalogRoutes } from './routes/catalog.js';
 import { identityRoutes } from './routes/identity.js';
+import { adminRoutes, vendorRoutes } from './routes/vendor.js';
 
 const STARTED_AT = Date.now();
 const VERSION = '0.1.0';
@@ -17,6 +18,8 @@ const VERSION = '0.1.0';
 function buildRouter(deps: Deps): Router {
   const catalog = catalogRoutes(deps);
   const identity = identityRoutes(deps);
+  const vendor = vendorRoutes(deps);
+  const admin = adminRoutes(deps);
   const router = new Router();
 
   router
@@ -58,7 +61,43 @@ function buildRouter(deps: Deps): Router {
     .get('/serviceability', identity.serviceability, { authenticated: false })
 
     .get('/admin/users', identity.listUsers, { roles: ['admin'] })
-    .post('/admin/users/:uid/role', identity.setRole, { roles: ['admin'] });
+    .post('/admin/users/:uid/role', identity.setRole, { roles: ['admin'] })
+
+    /* ---------------------------------------------------------------------
+     * Vendor. Everything here acts on the caller's *own* store; the service
+     * re-checks ownership against the row rather than trusting the URL, so an
+     * admin override is the only way to touch someone else's.
+     * ------------------------------------------------------------------- */
+    .get('/vendor/stores', vendor.listStores, { roles: ['vendor', 'admin'] })
+    .post('/vendor/stores', vendor.createStore, { roles: ['vendor', 'admin'] })
+    .get('/vendor/stores/:id', vendor.getStore, { roles: ['vendor', 'admin'] })
+    .patch('/vendor/stores/:id', vendor.updateStore, { roles: ['vendor', 'admin'] })
+
+    .get('/vendor/stores/:id/menu', vendor.listMenu, { roles: ['vendor', 'admin'] })
+    .post('/vendor/stores/:id/menu', vendor.addMenuItem, { roles: ['vendor', 'admin'] })
+    .patch('/vendor/menu/:itemId', vendor.updateMenuItem, { roles: ['vendor', 'admin'] })
+    .delete('/vendor/menu/:itemId', vendor.removeMenuItem, { roles: ['vendor', 'admin'] })
+
+    .get('/vendor/kyc', vendor.myKyc, { roles: ['vendor', 'rider'] })
+    .post('/vendor/kyc', vendor.submitKyc, { roles: ['vendor', 'rider'] })
+
+    /* Uploads are for anyone who can own an image: avatars, logos, documents. */
+    .post('/me/uploads/sign', vendor.signUpload)
+
+    /* ---------------------------------------------------------------------
+     * Admin. Category CRUD is here rather than in `vendor.*` because the tree
+     * is shared reference data, not a vendor's property.
+     * ------------------------------------------------------------------- */
+    .get('/admin/categories', admin.allCategories, { roles: ['admin'] })
+    .post('/admin/categories', admin.createCategory, { roles: ['admin'] })
+    .patch('/admin/categories/:id', admin.updateCategory, { roles: ['admin'] })
+    .delete('/admin/categories/:id', admin.deleteCategory, { roles: ['admin'] })
+
+    .get('/admin/stores', admin.pendingStores, { roles: ['admin'] })
+    .post('/admin/stores/:id/decision', admin.decideStore, { roles: ['admin'] })
+    .get('/admin/stores/:id/menu', admin.storeMenu, { roles: ['admin'] })
+    .get('/admin/kyc', admin.pendingKyc, { roles: ['admin'] })
+    .post('/admin/kyc/:id/decision', admin.decideKyc, { roles: ['admin'] });
 
   return router;
 }

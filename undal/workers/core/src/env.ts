@@ -20,6 +20,21 @@ export interface Env {
   readonly UNDAL_VERSION?: string;
   readonly SUPABASE_SCHEMA?: string;
 
+  /**
+   * Upload credentials.
+   *
+   * `IMGBB_API_KEY` is a client-visible key by design (imgbb keys live in URLs),
+   * so it is a *secret* in this Worker only insofar as it stays out of the
+   * repository. The Cloudinary secret signs KYC-document uploads and must never
+   * reach a browser — that is why the signature is minted here and the client
+   * receives a short-lived one.
+   */
+  readonly IMGBB_API_KEY?: string;
+  readonly CLOUDINARY_CLOUD_NAME?: string;
+  readonly CLOUDINARY_UPLOAD_PRESET?: string;
+  readonly CLOUDINARY_API_KEY?: string;
+  readonly CLOUDINARY_API_SECRET?: string;
+
   /** Service bindings (see wrangler.toml). Optional so tests can omit them. */
   readonly BRAIN?: Fetcher;
   readonly DISPATCH?: Fetcher;

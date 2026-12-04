@@ -142,6 +142,21 @@ export const IMAGE_MAX_EDGE_PX = 1600;
 export const IMAGE_TARGET_QUALITY = 0.82;
 export const IMAGE_MAX_BYTES = 5_000_000;
 
+/** imgbb's own ceiling for the free tier; a larger file is refused, not truncated. */
+export const IMGBB_MAX_BYTES = 32_000_000;
+/**
+ * How long an imgbb image survives (seconds). A replaced menu photo should not
+ * sit on the public internet forever, and imgbb's free tier deletes on expiry.
+ * 30 days is longer than any menu photo realistically stays current.
+ */
+export const IMGBB_EXPIRING_SECONDS = 30 * 24 * 60 * 60;
+
+/** Cloudinary folder prefix, so Undal's assets never mix with BSDC's. */
+export const CLOUDINARY_UPLOAD_FOLDER = 'undal';
+
+/** A KYC document may be larger than a menu photo; it is a scan of a document. */
+export const KYC_DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
+
 /* -------------------------------------------------------------------------- */
 /* API surface                                                               */
 /* -------------------------------------------------------------------------- */

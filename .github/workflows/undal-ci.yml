@@ -151,6 +151,14 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-identity.sql
 
+      - name: Prove the store guards (self-approval, hours, five-category cap)
+        # A vendor approving their own store, an approved store whose hours are
+        # edited below the minimum, and a sixth category are the three ways this
+        # surface fails silently. Each is asserted here as a refusal.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-store.sql
+
       - name: Prove the Undal policies behave like PostgREST
         # Emulates a request per role with JWT claims, exactly as BSDC's
         # rls-proof.sql does, so a policy that "reads correctly" cannot pass.
