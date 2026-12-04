@@ -10,7 +10,9 @@ import {
   createFirebaseVerifier,
   verifyWithJose,
   type AuthOptions,
+  type LoadRole,
 } from '@undal/shared-edge';
+import type { Role } from '@undal/shared-types';
 import type { Env } from './env.js';
 
 export interface Deps {
@@ -20,7 +22,7 @@ export interface Deps {
   /** A client that runs as the caller, so RLS decides. */
   readonly as: (token: string) => SupabaseClient;
   readonly auth: AuthOptions;
-  readonly loadRole: (uid: string) => Promise<string | null>;
+  readonly loadRole: LoadRole;
 }
 
 export function createDeps(env: Env): Deps {
@@ -33,12 +35,14 @@ export function createDeps(env: Env): Deps {
 
   const service = new SupabaseClient(config, { mode: 'service', schema });
 
-  const loadRole = async (uid: string): Promise<string | null> => {
-    const { data } = await service.select<{ role: string }[]>('undal_profiles', {
+  const loadRole: LoadRole = async (uid: string) => {
+    const { data } = await service.select<Array<{ role: Role }>>('undal_profiles', {
       columns: 'role',
       filter: { uid: `eq.${uid}` },
       limit: 1,
     });
+    // The column is constrained to the four roles, and `authenticate` re-validates
+    // with `RoleSchema`, so a widened row cannot become a capability.
     return data[0]?.role ?? null;
   };
 
@@ -64,7 +68,7 @@ export function depsFrom(env: Env, service: SupabaseClient, auth: AuthOptions): 
     as: () => service,
     auth,
     loadRole: async (uid) => {
-      const { data } = await service.select<{ role: string }[]>('undal_profiles', {
+      const { data } = await service.select<Array<{ role: Role }>>('undal_profiles', {
         columns: 'role',
         filter: { uid: `eq.${uid}` },
         limit: 1,

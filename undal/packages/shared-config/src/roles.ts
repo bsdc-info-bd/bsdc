@@ -120,6 +120,21 @@ export const ROLE_CAPABILITIES: Readonly<Record<Role, readonly Capability[]>> = 
   ],
 };
 
+/**
+ * Capabilities that change what an account *is* rather than what it may do.
+ * Only an admin holds any of them, and `rolesWith('account.manage')` returning
+ * exactly `['admin']` is asserted in the tests.
+ */
+export const ACCOUNT_MANAGEMENT: readonly Capability[] = [
+  'admin.audit',
+  'admin.kyc.decide',
+];
+
+/** May this role change another account's role? */
+export function canChangeRole(role: Role): boolean {
+  return role === 'admin';
+}
+
 export function can(role: Role, capability: Capability): boolean {
   return ROLE_CAPABILITIES[role].includes(capability);
 }

@@ -10,6 +10,8 @@
  * segment; `*` captures the rest. Nothing else, because a router that silently
  * accepts a regex is a router that silently mis-routes.
  */
+import type { Role } from '@undal/shared-types';
+
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS';
 
@@ -25,8 +27,16 @@ export interface RouteContext<P extends Record<string, string> = Record<string, 
 export interface AuthContext {
   /** Firebase uid from a verified ID token. */
   readonly uid: string;
-  /** Platform role, read from `undal_profiles`; null before onboarding. */
-  readonly role: string | null;
+  /**
+   * Platform role, read from `undal_profiles`; null before onboarding.
+   *
+   * Typed as the union rather than `string` so a handler that switches on it is
+   * exhaustive and a service that demands a `Role` cannot be handed a value the
+   * database would never store. The auth layer is the only thing that sets it,
+   * and it only ever copies what `undal_profiles.role` says — which a check
+   * constraint limits to these four.
+   */
+  readonly role: Role | null;
   /** Raw token, forwarded to PostgREST so RLS sees the same caller. */
   readonly token: string;
   readonly claims: Readonly<Record<string, unknown>>;
@@ -53,12 +63,30 @@ export function param(context: RouteContext, name: string): string {
   return value;
 }
 
-export interface RouteDefinition<P extends Record<string, string> = Record<string, string>> {
+export interface RouteOptions {
+  /**
+   * True when the route requires a verified Firebase token. Default true.
+   *
+   * An authenticated route also requires an `undal_profiles` row unless
+   * `profile: false`. The one route that needs that exception is sign-in: it
+   * creates the profile, so it cannot demand one.
+   */
+  readonly authenticated?: boolean;
+  /** Require a profile row (and so a role) before the handler runs. Default true. */
+  readonly profile?: boolean;
+  /**
+   * Roles allowed to call the route. Anything not listed gets `403 FORBIDDEN`
+   * before the handler runs, so a handler never has to start by checking.
+   * An empty array means "any signed-in role", which is rarely what you want.
+   */
+  readonly roles?: readonly Role[];
+}
+
+export interface RouteDefinition<P extends Record<string, string> = Record<string, string>>
+  extends RouteOptions {
   readonly method: Method;
   readonly path: string;
   readonly handler: Handler<P>;
-  /** True when the route requires a verified Firebase token. */
-  readonly authenticated?: boolean;
 }
 
 interface CompiledRoute {
@@ -66,6 +94,8 @@ interface CompiledRoute {
   readonly segments: readonly string[];
   readonly handler: Handler<never>;
   readonly authenticated: boolean;
+  readonly profile: boolean;
+  readonly roles: readonly Role[] | null;
 }
 
 export class Router {
@@ -77,27 +107,29 @@ export class Router {
       segments: splitPath(definition.path),
       handler: definition.handler as Handler<never>,
       authenticated: definition.authenticated ?? true,
+      profile: definition.profile ?? true,
+      roles: definition.roles ?? null,
     });
     return this;
   }
 
-  get(path: string, handler: Handler, options: { authenticated?: boolean } = {}): this {
+  get(path: string, handler: Handler, options: RouteOptions = {}): this {
     return this.add({ method: 'GET', path, handler, ...options });
   }
 
-  post(path: string, handler: Handler, options: { authenticated?: boolean } = {}): this {
+  post(path: string, handler: Handler, options: RouteOptions = {}): this {
     return this.add({ method: 'POST', path, handler, ...options });
   }
 
-  patch(path: string, handler: Handler, options: { authenticated?: boolean } = {}): this {
+  patch(path: string, handler: Handler, options: RouteOptions = {}): this {
     return this.add({ method: 'PATCH', path, handler, ...options });
   }
 
-  put(path: string, handler: Handler, options: { authenticated?: boolean } = {}): this {
+  put(path: string, handler: Handler, options: RouteOptions = {}): this {
     return this.add({ method: 'PUT', path, handler, ...options });
   }
 
-  delete(path: string, handler: Handler, options: { authenticated?: boolean } = {}): this {
+  delete(path: string, handler: Handler, options: RouteOptions = {}): this {
     return this.add({ method: 'DELETE', path, handler, ...options });
   }
 

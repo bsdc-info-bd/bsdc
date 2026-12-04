@@ -50,6 +50,69 @@ export const AddressSchema = LocationSetupSchema.extend({
 });
 export type Address = z.infer<typeof AddressSchema>;
 
+/** What the client sends to add an address. No uid: the token decides that. */
+export const AddressInputSchema = LocationSetupSchema.extend({
+  nickname: z.string().trim().max(40).default(''),
+  isDefault: z.boolean().default(false),
+});
+export type AddressInput = z.infer<typeof AddressInputSchema>;
+
+/**
+ * Can Undal deliver to this point?
+ *
+ * `zoneName` is the polygon the point fell inside, so the app can say
+ * "we deliver in Zindabazar" rather than a bare true. A customer outside every
+ * zone gets `serviceable: false` — a normal answer, not an error.
+ */
+export const ServiceabilitySchema = z.object({
+  serviceable: z.boolean(),
+  zoneName: z.string().nullable(),
+  lat: z.number(),
+  lng: z.number(),
+});
+export type Serviceability = z.infer<typeof ServiceabilitySchema>;
+
+/** The onboarding state derived from the account's data, not from its counter. */
+export const OnboardingStateSchema = z.object({
+  step: OnboardingStepSchema,
+  complete: z.boolean(),
+  nextStep: OnboardingStepSchema.nullable(),
+  missing: z.array(z.string()),
+});
+export type OnboardingState = z.infer<typeof OnboardingStateSchema>;
+
+/** Profile as the API returns it, including what onboarding still needs. */
+export const ProfileViewSchema = ProfileSchema.extend({
+  email: z.string(),
+  phoneVerified: z.boolean(),
+  onboarding: OnboardingStateSchema,
+  addressCount: z.number().int().min(0),
+  locationSource: z.enum(['search', 'gps', 'pin']).nullable(),
+});
+export type ProfileView = z.infer<typeof ProfileViewSchema>;
+
+/** A sign-in method, for the account screen and for support. */
+export const SignInMethodSchema = z.object({
+  provider: z.enum(['password', 'google', 'github', 'yahoo']),
+  identifier: z.string(),
+  firstSeenAt: TimestampSchema,
+  lastSeenAt: TimestampSchema,
+});
+export type SignInMethod = z.infer<typeof SignInMethodSchema>;
+
+/** Self-service profile edit. The role is deliberately absent. */
+export const ProfileUpdateSchema = z
+  .object({
+    displayName: z.string().trim().min(2).max(80).optional(),
+    phone: PhoneSchema.optional(),
+    avatarUrl: z.string().url().max(2048).or(z.literal('')).optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'send at least one field to change',
+  });
+export type ProfileUpdate = z.infer<typeof ProfileUpdateSchema>;
+
 export const KycKindSchema = z.enum([
   'vendor_restaurant',
   'vendor_home_kitchen',

@@ -10,6 +10,7 @@
  * The verifier is injected, so the whole auth path is testable without a
  * network and without a Firebase project.
  */
+import { RoleSchema, type Role } from '@undal/shared-types';
 import { HttpError, unauthenticated } from './errors.js';
 import type { AuthContext } from './router.js';
 
@@ -19,6 +20,15 @@ export interface TokenClaims {
   readonly aud: string | readonly string[];
   readonly exp: number;
   readonly iat: number;
+  /** Present on email/phone accounts; absent on some OAuth providers. */
+  readonly email?: string;
+  readonly phone_number?: string;
+  readonly name?: string;
+  /** Present only when the client asked Firebase to include it. */
+  readonly firebase?: {
+    readonly sign_in_provider?: string;
+    readonly identities?: Record<string, unknown>;
+  };
   readonly [claim: string]: unknown;
 }
 
@@ -26,7 +36,7 @@ export interface TokenClaims {
 export type VerifyIdToken = (token: string) => Promise<TokenClaims>;
 
 /** Reads a user's platform role. Returned by the caller's own DB access. */
-export type LoadRole = (uid: string) => Promise<string | null>;
+export type LoadRole = (uid: string) => Promise<Role | null>;
 
 export interface AuthOptions {
   readonly verify: VerifyIdToken;
@@ -76,7 +86,11 @@ export async function authenticate(
     throw unauthenticated('your token does not identify a user');
   }
 
-  const role = options.loadRole ? await options.loadRole(uid) : null;
+  // A role the database cannot have stored is treated as "no role": a
+  // hand-edited row must not become a capability, so the schema is the filter.
+  const raw = options.loadRole ? await options.loadRole(uid) : null;
+  const parsedRole = RoleSchema.safeParse(raw);
+  const role: Role | null = parsedRole.success ? parsedRole.data : null;
 
   return { uid, role, token, claims: claims as unknown as Record<string, unknown> };
 }

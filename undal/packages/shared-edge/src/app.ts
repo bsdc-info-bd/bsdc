@@ -100,6 +100,37 @@ export function createWorker(options: WorkerOptions): WorkerApp {
           auth = await authenticate(request, options.auth, false);
         }
 
+        // Authorisation, in this order: signed in, has a profile, has a role the
+        // route allows. Checking it here rather than in each handler is what
+        // makes "forgot to check the role" impossible for a new route.
+        if (route.authenticated && auth) {
+          if (route.profile && auth.role === null) {
+            return json(
+              {
+                error: {
+                  code: 'PROFILE_REQUIRED',
+                  message: 'finish setting up your Undal profile first',
+                  requestId,
+                },
+              },
+              { status: 403, headers: baseHeaders },
+            );
+          }
+
+          if (route.roles && auth.role !== null && !route.roles.includes(auth.role)) {
+            return json(
+              {
+                error: {
+                  code: 'FORBIDDEN',
+                  message: 'your account does not have access to this',
+                  requestId,
+                },
+              },
+              { status: 403, headers: baseHeaders },
+            );
+          }
+        }
+
         const isWrite = method !== 'GET';
         const limiter = isWrite ? writeLimiter : readLimiter;
         const decision = limiter.consume(rateLimitKey(auth?.uid ?? null, request));

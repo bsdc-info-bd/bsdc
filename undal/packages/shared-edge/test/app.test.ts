@@ -3,6 +3,7 @@ import { createWorker } from '../src/app.js';
 import { HttpError, businessRule, notFound, rateLimited } from '../src/errors.js';
 import { json } from '../src/http.js';
 import { Router } from '../src/router.js';
+import type { Role } from '@undal/shared-types';
 import type { TokenClaims, VerifyIdToken } from '../src/auth.js';
 
 const PUBLIC = 'https://undal.bsdc.info.bd';
@@ -48,7 +49,7 @@ function app(options: { role?: string | null; readLimit?: number; writeLimit?: n
     router,
     auth: {
       verify: verifyToken('uid-1'),
-      loadRole: async () => options.role ?? 'customer',
+      loadRole: async () => (options.role ?? 'customer') as Role,
     },
     ...(options.readLimit !== undefined || options.writeLimit !== undefined
       ? {

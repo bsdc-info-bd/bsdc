@@ -203,6 +203,16 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove.sql
 
+      # The identity guarantees are the ones worth re-proving against production:
+      # a role-escalation guard that silently stopped working would not show up
+      # as a failed query, only as an admin who should not exist.
+      - name: Prove the deployed identity guarantees
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-identity.sql
+
       - name: Apply the D1 tracking schema
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
