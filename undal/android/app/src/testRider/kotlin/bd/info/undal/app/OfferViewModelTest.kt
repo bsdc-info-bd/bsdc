@@ -243,7 +243,7 @@ class OfferViewModelTest {
         val vm = OfferViewModel(
             api(
                 offer = { ApiResult.Ok(offer(60_000)) },
-                reject = { _, _ -> ApiResult.Ok(RejectResponse(ok = true, reassigned = true)) },
+                reject = { _, _ -> ApiResult.Ok(RejectResponse(ok = true, alternativeAvailable = true)) },
             ),
             this,
             { started },
