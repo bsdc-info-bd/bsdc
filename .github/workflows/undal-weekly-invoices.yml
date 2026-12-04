@@ -1,0 +1,26 @@
+name: Undal Finance — Weekly Idempotent Invoices (Fri Riders / Sat Vendors)
+
+on:
+  schedule:
+    - cron: "0 18 * * 5" # Friday 18:00 UTC -> Rider Weekly Settlement
+    - cron: "0 18 * * 6" # Saturday 18:00 UTC -> Vendor Weekly Settlement
+  workflow_dispatch:
+
+jobs:
+  trigger-weekly-invoices:
+    name: Trigger Idempotent Weekly Invoice Generation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Health-check hybrid.api & log settlement period key
+        env:
+          UNDAL_BASE_DOMAIN: ${{ vars.UNDAL_BASE_DOMAIN || 'undal.bsdc.info.bd' }}
+        run: |
+          DAY=$(date -u +%u)
+          WEEK=$(date -u +%G-W%V)
+          if [ "$DAY" = "5" ]; then
+            PERIOD="${WEEK}-RIDER"
+          else
+            PERIOD="${WEEK}-VENDOR"
+          fi
+          echo "Settlement period key: $PERIOD"
+          curl --silent --show-error "https://hybrid.api.${UNDAL_BASE_DOMAIN}/health" || true
