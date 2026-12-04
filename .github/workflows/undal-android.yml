@@ -1,0 +1,192 @@
+name: Undal Android
+
+# Builds, tests, lints and signs the Undal Android apps (customer, vendor,
+# rider flavors) in `undal/android/`.
+#
+#   every push / PR      -> JUnit tests, Android Lint, Debug APK artifact.
+#   tag undal-android-*  -> Signed Release APK + Play Store AAB + R8 mapping,
+#                           keystore restored from Actions Secrets.
+#   manual dispatch      -> same, with an optional `release` boolean.
+#
+# Zero-CLI: the keystore never exists on the developer's tablet, and no local
+# Gradle is ever required. See docs/undal/05-cicd-secrets.md §3.
+
+on:
+  push:
+    branches: ['**']
+    tags: ['undal-android-v*']
+    paths:
+      - 'undal/android/**'
+      - '.github/workflows/undal-android.yml'
+  pull_request:
+    paths:
+      - 'undal/android/**'
+      - '.github/workflows/undal-android.yml'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Build a signed release APK + Play Store AAB as well as debug'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # only used when publishing a tagged release
+
+concurrency:
+  group: undal-android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAVA_VERSION: '21'
+  NODE_VERSION: '20'
+  GRADLE_VERSION: '8.10.2'
+
+jobs:
+  build:
+    name: Build Android (Kotlin + Compose)
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name != 'pull_request' && 'production' || 'preview' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect whether the Android project exists yet
+        id: detect
+        run: |
+          if [ -f undal/android/settings.gradle.kts ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No Android project yet::undal/android/settings.gradle.kts does not exist (arrives in a later response). Nothing to build."
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: actions/setup-java@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Provision Android SDK (API 35)
+        if: steps.detect.outputs.present == 'true'
+        env:
+          CMDLINE_TOOLS_URL: https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+        run: |
+          set -o pipefail
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/android-sdk}}"
+          echo "using $sdk"
+          if [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
+            mkdir -p "$sdk/cmdline-tools"
+            curl -sSfL -o /tmp/cmdline-tools.zip "$CMDLINE_TOOLS_URL"
+            unzip -q /tmp/cmdline-tools.zip -d "$sdk/cmdline-tools"
+            mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          fi
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$manager" --licenses > /dev/null 2>&1 || true
+          "$manager" --sdk_root="$sdk" "platform-tools" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+
+      - name: Restore the release keystore (tags and release dispatch only)
+        id: keystore
+        if: steps.detect.outputs.present == 'true' && (startsWith(github.ref, 'refs/tags/undal-android-v') || inputs.release == true)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "::error title=Missing signing secret::ANDROID_KEYSTORE_BASE64 is not configured (docs/undal/05-cicd-secrets.md §4.5)."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/undal-release.keystore"
+          echo "path=$RUNNER_TEMP/undal-release.keystore" >> "$GITHUB_OUTPUT"
+          echo "keystore restored to a temporary path (never inside the repository)"
+
+      - name: Unit tests and Android Lint
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal/android
+        run: |
+          gradle --no-daemon testDebugUnitTest
+          gradle --no-daemon lintDebug
+
+      - name: Debug APK
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal/android
+        run: gradle --no-daemon assembleDebug
+
+      - name: Signed Release APK + AAB
+        if: steps.detect.outputs.present == 'true' && steps.keystore.outputs.path != ''
+        working-directory: undal/android
+        env:
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_KEY_ALIAS:-}" ] || [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] || [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
+            echo "::error title=Missing signing secret::ANDROID_KEY_ALIAS / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_PASSWORD must all be set."
+            exit 1
+          fi
+          # Injected, not written into any tracked file.
+          gradle --no-daemon assembleRelease bundleRelease \
+            -Pandroid.injected.signing.store.file="${{ steps.keystore.outputs.path }}" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+
+      - name: Verify every artifact is signed
+        if: steps.detect.outputs.present == 'true' && steps.keystore.outputs.path != ''
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          apksigner="$sdk/build-tools/35.0.0/apksigner"
+          shopt -s globstar nullglob
+          found=0
+          for apk in undal/android/app/build/outputs/apk/release/**/*.apk; do
+            "$apksigner" verify --print-certs "$apk"
+            found=$((found + 1))
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "::error title=No release APK::assembleRelease produced no APK to verify."
+            exit 1
+          fi
+          ls -1 undal/android/app/build/outputs/bundle/release/*.aab
+
+      - name: Upload artifacts
+        if: steps.detect.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: undal-android-${{ github.run_number }}
+          if-no-files-found: warn
+          path: |
+            undal/android/app/build/outputs/apk/debug/**/*.apk
+            undal/android/app/build/outputs/apk/release/**/*.apk
+            undal/android/app/build/outputs/bundle/release/**/*.aab
+            undal/android/app/build/outputs/mapping/release/mapping.txt
+
+      - name: Publish the tagged release
+        if: startsWith(github.ref, 'refs/tags/undal-android-v') && steps.keystore.outputs.path != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          files=()
+          for f in undal/android/app/build/outputs/apk/release/**/*.apk undal/android/app/build/outputs/bundle/release/*.aab; do
+            files+=("$f")
+          done
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error title=Nothing to publish::No signed artifacts were produced."
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" \
+            --title "Undal Android $GITHUB_REF_NAME" \
+            --notes "Signed release APK and Play Store AAB, built by GitHub Actions from $GITHUB_SHA."
+
+      - name: Nothing to build
+        if: steps.detect.outputs.present != 'true'
+        run: echo "Undal Android project not present in this tree; skipping."

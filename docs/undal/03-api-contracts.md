@@ -1,0 +1,309 @@
+# 03 — API Contracts: 10 Workers + 2 Pages Apps
+
+> Every contract is a **Zod schema in `undal/packages/shared-types`** (single
+> source). Workers validate with it; apps import it. No contract exists only
+> in prose. Auth: `Authorization: Bearer <Firebase ID token>` on every
+> authenticated route. Errors: `{ error: { code, message, requestId } }`.
+> Money: poisha integers. Time: ISO-8601 UTC. IDs: UUID (orders/stores) or
+> Firebase uid (users).
+
+---
+
+## 1. Global contract rules
+
+### 1.1 Auth & roles
+
+| Header | Value |
+|---|---|
+| `Authorization` | `Bearer <Firebase ID token>` (verified via cached JWKS, `jose`) |
+| `X-Request-Id` | Client-generated UUID (echoed in errors/logs) |
+| `X-Undal-Role` | **Never trusted** — role comes from the verified token + `undal_profiles` |
+
+Roles: `customer`, `vendor`, `rider`, `admin`. A token without an
+`undal_profiles` row gets `403 PROFILE_REQUIRED` (must complete onboarding).
+Admin routes additionally require `undal.is_admin()` (role = admin).
+
+### 1.2 Pagination, filtering, sorting
+
+- `GET` lists: `?limit=20&cursor=<opaque>` → `{ data: [], nextCursor: string|null }`.
+  Cursor = base64(`{createdAt, id}`). Default limit 20, max 100.
+- Filters: explicit query params only (no free-form JSON). Unknown params → `400`.
+- Sorting: `?sort=createdAt:desc` (allowlisted fields per endpoint).
+
+### 1.3 Errors (exact codes)
+
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | `VALIDATION_FAILED` | Zod/schema failure (includes field errors) |
+| 401 | `UNAUTHENTICATED` | Missing/invalid/expired token |
+| 403 | `PROFILE_REQUIRED` / `FORBIDDEN` | No Undal profile / role mismatch |
+| 404 | `NOT_FOUND` | Resource missing or not visible to caller (no existence leak) |
+| 409 | `STATE_CONFLICT` | Illegal state-machine move (see `04` §5) |
+| 422 | `BUSINESS_RULE` | Legal state, illegal business rule (e.g. reject without reason) |
+| 429 | `RATE_LIMITED` | Per-uid/per-IP limit (see §4) |
+| 500 | `INTERNAL` | Unexpected (logged with `requestId`, never leaks internals) |
+
+### 1.4 Edge budgets (free-tier, <10 ms CPU)
+
+| Budget | Limit | Enforced by |
+|---|---|---|
+| CPU time per request | **<10 ms** (target), 50 ms hard cap | Worker code (no heavy loops; math in `shared-math`) |
+| Subrequests per request | **≤20** (Supabase REST + D1 + service bindings) | Code review + contract tests |
+| Request body | **≤256 KB** (JSON); media via proxy, never direct to Worker | Middleware |
+| Response body | **≤1 MB** (PDFs are URLs, never inline) | Middleware |
+| Cache | `GET` catalog: `Cache-Control: public, max-age=60` (edge); orders/tracking: `no-store` | Route handlers |
+| Rate limit | 120 req/min/uid (reads), 30/min/uid (writes), 10/min/IP (auth-adjacent) | Middleware (KV-free: in-memory per isolate + Supabase counter for abuse) |
+
+Service bindings (Worker→Worker) count as 1 subrequest and add ~0 ms vs.
+public `fetch()` (~30–80 ms). All inter-Worker calls use bindings.
+
+---
+
+## 2. Worker 1 — `core.api.undal.bsdc.info.bd` (`undal-core`)
+
+Catalog, 100+ categories/subcategories, stores, menus, carts, orders, checkout.
+
+| Method | Path | Auth | Request → Response |
+|---|---|---|---|
+| GET | `/categories` | — | `?parentId?&limit` → `{ data: Category[], nextCursor }` |
+| GET | `/stores` | — | `?lat&lng&categoryId?&type?&cursor` → `{ data: StoreCard[], nextCursor }` (geo + `brain.api` rank via binding) |
+| GET | `/stores/:id` | — | → `StoreDetail` (profile + categories + hours + prep base) |
+| GET | `/stores/:id/menu` | — | `?categoryId?&cursor` → `{ data: MenuItem[], nextCursor }` |
+| POST | `/stores` | vendor | `CreateStoreInput` → `Store` (status `pending`) |
+| PATCH | `/stores/:id` | vendor(owner) | `UpdateStoreInput` → `Store` |
+| POST | `/stores/:id/menu` | vendor(owner) | `CreateMenuItemInput` → `MenuItem` |
+| PATCH | `/stores/:id/menu/:itemId` | vendor(owner) | `UpdateMenuItemInput` → `MenuItem` |
+| GET | `/cart` | customer | → `Cart` (empty → `{ items: [] }`, never 404) |
+| PUT | `/cart/items` | customer | `{ itemId, qty }` → `Cart` (price snapshot from DB, never client price) |
+| DELETE | `/cart/items/:itemId` | customer | → `Cart` |
+| POST | `/orders` | customer | `CheckoutInput { storeId, items[], address, paymentMethod, promoId? }` → `Order` (status `placed`, QR token minted) |
+| GET | `/orders` | customer/vendor/rider | `?status?&cursor` → `{ data: OrderCard[], nextCursor }` (scoped by role) |
+| GET | `/orders/:id` | participant | → `OrderDetail` (header + items + history + rider/vendor) |
+| POST | `/orders/:id/transition` | participant | `{ toStatus, reason? }` → `Order` (state machine enforced; see `04` §5) |
+| POST | `/orders/:id/review` | customer | `{ stars, text }` → `Review` (only after `delivered`) |
+| GET | `/health` | — | `{ ok: true, worker: "core", version }` |
+
+Checkout math (server-side, poisha): `subtotal = Σ(qty × unit_price)`;
+`small_fee = subtotal > 10000 ? 2500 : 0` (25 BDT); `delivery_fee` from
+`advanced-brain` fare engine; `total = subtotal + small_fee + delivery_fee`.
+Commission 15% + tax 5% computed on `subtotal` and stored on the order.
+
+---
+
+## 3. Worker 2 — `brain.api.undal.bsdc.info.bd` (`undal-brain`) — AI Engine v1
+
+10-stage ranking, personalized recommendations, demand/ETA, interaction analyzer.
+Zero paid AI APIs. All math in `shared-math/ranking.ts` (tested).
+
+| Method | Path | Auth | Request → Response |
+|---|---|---|---|
+| POST | `/rank/stores` | —/customer | `{ lat, lng, categoryId?, customerUid?, limit }` → `{ data: RankedStore[] }` (10-stage score + stage breakdown) |
+| POST | `/recommend` | customer | `{ lat, lng, limit }` → `{ data: RecommendedItem[] }` (personalized, ad-free) |
+| POST | `/eta` | — | `{ storeId, lat, lng, weather }` → `{ prepMinutes, travelMinutes, totalMinutes, confidence }` |
+| POST | `/analyze/interaction` | customer | `{ event, payload }` → `{ signals: InteractionSignals }` (feeds ranking; no PII out) |
+| GET | `/health` | — | `{ ok: true, worker: "brain", version }` |
+
+`RankedStore = { storeId, score (0–100), stages: { geo, quality, prep, reliability, … } }`.
+No CPC/paid boost field exists. Any `boost` param → `400 VALIDATION_FAILED`.
+
+---
+
+## 4. Worker 3 — `realtime.api.undal.bsdc.info.bd` (`undal-realtime`)
+
+Presence, 2 s offline/disconnect detector, 2 min vendor-unreachable coordinator.
+
+| Method | Path | Auth | Request → Response |
+|---|---|---|---|
+| POST | `/presence/heartbeat` | vendor/rider | `{ deviceId }` → `{ state, serverTime }` (1 s interval from client) |
+| POST | `/presence/checkin` | vendor/rider | `{ deviceId }` → `{ state: "online" }` (after reconnect prompt) |
+| POST | `/presence/offline` | vendor/rider | `{ reason }` → `{ state: "offline" }` (explicit offline) |
+| GET | `/presence/:uid` | participant/admin | → `{ state, lastHeartbeatAt }` |
+| POST | `/watchdog/tick` | cron (secret) | `{ now }` → `{ disconnected: uid[], cancelled: orderId[] }` (2 s + 2 min sweeps) |
+| GET | `/health` | — | `{ ok: true, worker: "realtime", version }` |
+
+Detector: heartbeat every 1 s; `now - last_heartbeat_at > 2 s` → `disconnected`
++ check-in prompt (FCM data-only). `> 5 min` → `offline` + D1 purge (via
+`tracking.api` binding). Vendor unreachable: if order in `confirmed`/`preparing`
+and vendor `disconnected`/`offline` for 120 s → auto-cancel
+`VENDOR_DEVICE_UNREACHABLE` (see `04` §5.3).
+
+---
+
+## 5. Worker 4 — `notifications.api.undal.bsdc.info.bd` (`undal-notifications`)
+
+FCM v1 Service Account signer + data-only dispatcher (Customer/Vendor/Rider).
+
+| Method | Path | Auth | Request → Response |
+|---|---|---|---|
+| POST | `/tokens` | any authed | `{ token, platform }` → `{ ok: true }` (upsert `undal_push_tokens`) |
+| DELETE | `/tokens/:token` | any authed | → `{ ok: true }` |
+| POST | `/send` | service (binding) | `{ uid, type, data }` → `{ messageId }` (data-only, high-importance) |
+| POST | `/broadcast` | admin | `{ role, type, data }` → `{ sent, failed }` |
+| GET | `/health` | — | `{ ok: true, worker: "notifications", version }` |
+
+`type` ∈ `order_placed`, `order_confirmed`, `dispatch_offer`, `rider_assigned`,
+`picked_up`, `on_the_way`, `delivered`, `cancelled`, `cod_lock_required`,
+`invoice_ready`, `kyc_decision`, `dispute_update`, `checkin_prompt`.
+Payload: `{ type, orderId?, ... }` — **no `notification` field, ever.**
+Clients render + loop sound per `type`. Retry: 3× exponential backoff;
+`registration-token-not-registered` → delete token.
+
+---
+
+## 6. Worker 5 — `dispatch.api.undal.bsdc.info.bd` (`undal-dispatch`)
+
+Rider assignment, batching/bundling, accept/reject guard, QR pickup verify.
+
+| Method | Path | Auth | Request → Response |
+|---|---|---|---|
+| POST | `/assign` | service | `{ orderId }` → `{ riderId, score, etaMinutes }` (top-scoring nearby rider) |
+| POST | `/offers/:id/accept` | rider | `{}` → `Assignment` (order → `rider_assigned`) |
+| POST | `/offers/:id/reject` | rider | `{ reason }` → `Assignment` (only if another nearby rider exists; else `422`) |
+| POST | `/batch/plan` | service | `{ orderIds[] }` → `{ batches: Batch[] }` (compatible prep + route) |
+| POST | `/pickup/verify` | rider | `{ orderId, qrToken }` → `{ ok: true }` (order → `picked_up`; camera scan) |
+| POST | `/dropoff/verify` | rider | `{ orderId }` → `{ ok: true }` (order → `delivered`, ledger written) |
+| GET | `/health` | — | `{ ok: true, worker: "dispatch", version }` |
+
+Reject guard: server checks `active_riders_in_zone >= 2` (or another rider
+within radius with `score >= threshold`). No reason → `422 BUSINESS_RULE`.
+QR: `qr_token` (UUID, single-use, 30 min TTL) minted at checkout; verify
+consumes it (replay → `409 STATE_CONFLICT`).
+
+---
+
+## 7. Worker 6 — `tracking.api.undal.bsdc.info.bd` (`undal-tracking`) + D1
+
+100 m delta ingestion → D1, subscriber fan-out, instant purge on Offline/End Shift.
+
+| Method | Path | Auth | Request → Response |
+|---|---|---|---|
+| POST | `/tracking/point` | rider | `{ lat, lng, accuracyM, speedMps, headingDeg, orderId?, force? }` → `{ ok: true, stored: boolean }` (`stored=false` if <100 m delta) |
+| POST | `/tracking/online` | rider | `{ shiftId }` → `{ ok: true }` (create session row) |
+| POST | `/tracking/offline` | rider | `{}` → `{ ok: true, purged: true }` (delete location + session) |
+| POST | `/tracking/end-shift` | rider | `{}` → `{ ok: true, purged: true }` (purge + close shift) |
+| GET | `/tracking/rider/:id` | participant/admin | → `{ lat, lng, updatedAt } \| null` (null after purge) |
+| GET | `/tracking/order/:orderId` | participant/admin | → `{ rider: { lat, lng } \| null }` |
+| POST | `/tracking/sweep` | cron (secret) | `{}` → `{ purged: number }` (stale >1 h) |
+| GET | `/health` | — | `{ ok: true, worker: "tracking", version }` |
+
+Fan-out: `hybrid-core.api` polls `GET /tracking/order/:id` (2 s) while an
+order is active and pushes via FCM data-only to Customer/Vendor/Admin.
+No WebSocket on free tier; 2 s poll is the contract (see `04` §5.2).
+
+---
+
+## 8. Worker 7 — `hybrid-core.api.undal.bsdc.info.bd` (`undal-hybrid-core`)
+
+Cross-system bridge: Supabase transactional state ↔ D1 ephemeral ↔ Firebase presence/alerts.
+
+| Method | Path | Auth | Request → Response |
+|---|---|---|---|
+| POST | `/sync/order` | service | `{ orderId }` → `{ synced: true }` (Supabase order → D1 order_id + FCM fan-out) |
+| POST | `/sync/presence` | service | `{ uid }` → `{ state }` (Supabase presence ↔ D1 session ↔ FCM prompt) |
+| POST | `/sync/purge` | service | `{ riderId }` → `{ purged: true }` (D1 delete + presence offline) |
+| GET | `/health` | — | `{ ok: true, worker: "hybrid-core", version }` |
+
+Idempotent: every sync is safe to retry (upsert semantics). Failures log with
+`requestId` and return `500 INTERNAL` — never partial success.
+
+---
+
+## 9. Worker 8 — `admin.api.undal.bsdc.info.bd` (`undal-admin`)
+
+Super Admin RBAC, audit, geofence, pricing, KYC/menu moderation, COD/payout
+invoice approval, disputes.
+
+| Method | Path | Auth | Request → Response |
+|---|---|---|---|
+| GET | `/overview` | admin | → `{ ordersToday, activeRiders, activeVendors, gmvPoisha }` |
+| GET | `/orders` | admin | `?status?&cursor` → `{ data: OrderCard[], nextCursor }` (live tower) |
+| GET | `/orders/:id` | admin | → `OrderDetail` + history + ledger + dispute |
+| POST | `/orders/:id/resolve` | admin | `{ resolution }` → `Order` (dispute resolution) |
+| GET/POST/PATCH | `/zones` | admin | Polygon CRUD (`{ name, polygon, active }`) |
+| GET/POST/PATCH | `/pricing-rules` | admin | `{ key, value }` (surge caps, fees) |
+| GET | `/kyc` | admin | `?status?&cursor` → `{ data: KycSubmission[], nextCursor }` |
+| POST | `/kyc/:id/decide` | admin | `{ decision, reason }` → `KycSubmission` (FCM data-only to user) |
+| GET | `/invoices` | admin | `?status?&kind?&cursor` → `{ data: Invoice[], nextCursor }` |
+| POST | `/invoices/:id/decide` | admin | `{ decision: "verified"\|"paid"\|"rejected" }` → `Invoice` |
+| GET | `/remittances` | admin | `?status?&cursor` → `{ data: CodRemittance[], nextCursor }` |
+| POST | `/remittances/:id/decide` | admin | `{ decision }` → `CodRemittance` (unlocks rider shift) |
+| GET | `/audit` | admin | `?actorUid?&cursor` → `{ data: AuditLog[], nextCursor }` (immutable) |
+| GET | `/health` | — | `{ ok: true, worker: "admin", version }` |
+
+All admin mutations write `undal_audit_log` (before/after JSONB) atomically.
+
+---
+
+## 10. Worker 9 — `advanced-brain-ai.api.undal.bsdc.info.bd` (`undal-advanced-brain`)
+
+AI Engine v2: fare/payout optimizer, surge/weather/traffic compensator, batch
+routing optimizer, retention nudges.
+
+| Method | Path | Auth | Request → Response |
+|---|---|---|---|
+| POST | `/fare/quote` | service/customer | `FareInput` (see `04` §3) → `FareQuote` (base, surge, weather, traffic, total, riderPayout) |
+| POST | `/fare/settle` | service | `{ orderId }` → `FareQuote` (final payout written to ledger) |
+| POST | `/route/optimize` | service | `{ orderIds[], riderId }` → `{ sequence, totalKm, totalMinutes }` (OSRM-based) |
+| POST | `/nudge/plan` | service | `{ customerUid }` → `{ nudges: Nudge[] }` (ratings, reviews, order-again, try-new, discounts) |
+| GET | `/health` | — | `{ ok: true, worker: "advanced-brain", version }` |
+
+OSRM: free public demo server for dev; production uses self-hosted-compatible
+OSRM endpoint via secret (`OSRM_BASE_URL`). No paid routing API.
+
+---
+
+## 11. Worker 10 — `hybrid.api.undal.badc.info.bd` (`undal-hybrid`)
+
+Edge routing & BSDC cross-domain compatibility gateway. No DB. No business logic.
+
+| Method | Path | Auth | Behaviour |
+|---|---|---|---|
+| GET | `/health` | — | `{ ok: true, worker: "hybrid", version }` |
+| * | `/route/*` | — | 307 → target Worker/Pages URL (domain transition, fail-safe routing) |
+| * | `/compat/*` | — | BSDC ↔ Undal header/body compat shim (versioned) |
+
+Fail-safe: if target is down, return `503 { error: { code: "UPSTREAM_DOWN" } }`
+with `Retry-After: 5`. Never proxy request bodies (no body buffering on free tier).
+
+---
+
+## 12. Pages apps
+
+### 12.1 `undal-mn-bsdc` — `undal.bsdc.info.bd` (Customer + Vendor + Rider Web)
+
+- **Routes:** `/` (home, prerendered), `/store/:id`, `/checkout`, `/orders`,
+  `/vendor/*`, `/rider/*`, `/auth/*`, `/profile/*`. iOS riders use `/rider/*`.
+- **SEO:** prerendered/crawler-friendly (no empty SPA shell), dynamic head
+  (title/description/OG per store/item), `/sitemap.xml`, `/robots.txt`,
+  `/rss.xml` via Pages Functions. Domain configurable via
+  `UNDAL_PUBLIC_DOMAIN` secret (subdomain → custom-domain switch, no rebuild).
+- **App Links:** `/assetlinks.json` + `/apple-app-site-association` so
+  installed Undal apps intercept matching URLs (deep links).
+- **Functions:** `/api/health`, `/api/media/upload` (imgbb proxy),
+  `/api/media/cloudinary` (private docs), `/sitemap.xml`, `/robots.txt`.
+- **Empty states:** every list renders the §5 states from `02-data-architecture.md`.
+
+### 12.2 `undal-admin-bsdc` — `admin.undal.bsdc.info.bd` (Super Admin Panel)
+
+- **Routes:** `/` (overview), `/map` (full-screen OSM command map),
+  `/orders`, `/zones`, `/pricing`, `/kyc`, `/invoices`, `/remittances`,
+  `/disputes`, `/audit`, `/analytics`.
+- **Command map:** Leaflet/MapLibre + OSM, full-screen. Active riders (custom
+  vehicle SVGs: motorbike/bicycle), vendors, customers. Click entity →
+  slide-over inspection (active orders, live route, telemetry, contact).
+  Polygon drawing + zone templates. Responsive 50px → 200px+ → ultrawide.
+- **Functions:** `/api/health`, `/api/admin/proxy` (forwards to `admin.api`
+  with admin token), `/sitemap.xml` (noindex), `/robots.txt` (disallow all).
+
+---
+
+## 13. Contract test matrix (CI)
+
+Every endpoint above has a contract test in its Worker's `test/` folder:
+valid request → 200 + schema match; invalid → 400; unauthenticated → 401;
+wrong role → 403; illegal transition → 409; business rule → 422. Tests run
+in `undal-ci.yml` (vitest). No endpoint ships without a test (zero-mock rule).
+
+---
+
+*Response 1 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*

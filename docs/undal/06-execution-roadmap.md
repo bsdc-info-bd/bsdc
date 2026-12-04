@@ -1,0 +1,70 @@
+# 06 — Execution Roadmap: Responses 3–30 (28 Build Responses)
+
+> Response 1 = this blueprint. Response 2 = deep architecture addendum
+> (UX/screenshot analysis, OpenAPI, diagrams, Actions detail). Responses 3–30
+> = 28 production builds. Every build response ends with: Response Number ·
+> Files Delivered (count + paths) · Commit / Merge & CI-CD Status.
+> No response ships mock/seed/placeholder code. No file >700 lines.
+
+---
+
+## 1. Response 2 — Deep architecture addendum (planning, no production code)
+
+- Screenshot/UX analysis of `brand/undal/` references (customer, partner,
+  rider) → design tokens, color, type, empty-state copy (bn + en).
+- OpenAPI 3.1 for all 10 Workers (generated from `shared-types` Zod schemas).
+- State-machine diagrams (Mermaid) for §4 machines in `04-ai-math-statemachines.md`.
+- Exact Actions workflow YAML (full, not summary) + secrets setup screenshots (text).
+- Acceptance: blueprint amended, no app/worker source yet.
+
+## 2. Responses 3–30 — build sequence (dependencies in order)
+
+| Resp | Module | Delivers (summary) | Depends on |
+|---|---|---|---|
+| 3 | Foundation | `undal/packages/*` (types/math/config/ui/auth), `undal/apps/web` + `admin` skeletons, `undal/workers/*` skeletons, D1 binding, first deploy (health only) | 1–2 |
+| 4 | Auth & onboarding | Firebase providers (Email/Pass, Phone+Pass, Google/GitHub/Yahoo), multi-step location (search/GPS/OSM pin), `undal_profiles`, empty states | 3 |
+| 5 | Categories & stores | 100+ categories/subcategories (admin CRUD), store onboarding (restaurant/home/cloud), KYC docs (Cloudinary), schedule ≥4 h/day ≥5 d/week | 4 |
+| 6 | Menus & catalog | Menu CRUD (imgbb images), store detail, geo search, `core.api` catalog endpoints | 5 |
+| 7 | Cart & checkout | Cart, checkout (COD-first), QR mint, small-fee math, order placement | 6 |
+| 8 | Vendor order ops | Vendor confirm/prep/ready, prep-time `+`/`−` (≤200 min), smart defaults | 7 |
+| 9 | Brain v1 | 10-stage ranking, recommendations, ETA, interaction analyzer (`brain.api`) | 6–7 |
+| 10 | Realtime & presence | 2 s detector, check-in prompt, 2 min auto-cancel (`realtime.api`) | 8 |
+| 11 | Notifications | FCM v1 signer, data-only dispatcher, looping sound (Vendor/Rider), token mgmt | 10 |
+| 12 | Dispatch | Assignment, batching, accept/reject guard, QR verify, Google Maps handoff | 9–11 |
+| 13 | Tracking | 100 m delta → D1, fan-out, instant purge, command-map feed (`tracking.api`) | 12 |
+| 14 | Hybrid-core | Supabase ↔ D1 ↔ Firebase bridge, sync/purge (`hybrid-core.api`) | 13 |
+| 15 | Rider app (Android) | Rider flavor: shift, offers, QR scan, tracking, Maps nav, COD lock screen | 12–14 |
+| 16 | Vendor app (Android) | Vendor flavor: orders, prep controls, menu, KYC, invoices | 8, 11 |
+| 17 | Customer app (Android) | Customer flavor: browse, cart, checkout, tracking, reviews, nudges | 7, 9, 13 |
+| 18 | Admin panel core | RBAC, overview, live order tower, slide-over inspection, audit log | 14 |
+| 19 | Admin command map | Full-screen OSM map, vehicle SVGs, polygon geofence + templates | 13, 18 |
+| 20 | Admin ops | Pricing rules, KYC/menu moderation, disputes, promos/flash deals | 18 |
+| 21 | Brain v2 | Fare optimizer, surge/weather/traffic, batch routing, nudges (`advanced-brain-ai`) | 9, 12 |
+| 22 | COD remittance | Shift-end lock, selfie (imgbb), bKash TxID/screenshots, Admin approval | 15, 20 |
+| 23 | Invoices | Friday rider + Saturday vendor PDFs (<1 MB, Cloudinary), PENDING/VERIFIED/PAID | 20, 22 |
+| 24 | Hybrid gateway | Edge routing, BSDC compat, fail-safe (`hybrid.api`) | 3, 14 |
+| 25 | SEO & App Links | Prerender, dynamic head, sitemap/robots/rss, assetlinks, domain switch | 3, 6 |
+| 26 | Hardening | Rate limits, abuse, RLS audit, gitleaks, licence, perf (50px→ultrawide) | 3–25 |
+| 27 | Release | Signed APK/AAB (tag), Play tracks, Pages/Workers prod, runbooks | 15–17, 26 |
+| 28 | Verification | Full acceptance: math tests, state-machine tests, empty-state tests, browser tests | 27 |
+| 29 | Launch | LOSDA check, production cutover, monitoring, rollback plan | 28 |
+| 30 | Handover | Final audit, docs, feature registry, launch report | 29 |
+
+Each response: max-depth code + tests, commit/push to `arena/df599c3e-bsdc`
+(or successor branch), CI green, merge to `main` only when green. Any
+deviation from `01`–`05` requires a blueprint amendment first.
+
+---
+
+## 3. Acceptance gates (every build response)
+
+1. `undal-ci.yml` green (file-size, typecheck, lint, tests, DB prove, licence).
+2. No mock/seed/placeholder (grep gate: `mock|seed|placeholder|TODO.*fake` fails CI).
+3. Empty states verified (fresh-DB queries return `[]`, UI renders copy).
+4. Math/state-machine tests pass with `04` §7 worked examples.
+5. No file >700 lines. No secret in client bundle. No paid dependency.
+6. Footer: Response Number · Files Delivered · Commit/CI-CD Status.
+
+---
+
+*Response 1 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*

@@ -1,0 +1,232 @@
+name: Undal CI
+
+# Quality gates for the Undal platform (docs/undal/, undal/, its migrations).
+#
+# Response 1 of 30 ships the architecture, the schema and these gates. The
+# typecheck / lint / test jobs below become active as Responses 3–30 land code;
+# until then they detect "no package.json yet" and say so instead of failing a
+# branch that is legitimately documentation-only. The gates that always run —
+# file size, zero-mock, SQL schema consistency, and the database proof — are
+# the ones the blueprint depends on right now.
+#
+#   every push / PR touching Undal  -> all gates
+#   workflow_dispatch               -> all gates, optionally with the DB proof
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'undal/**'
+      - 'docs/undal/**'
+      - 'supabase/migrations/0154_undal_schema.sql'
+      - 'supabase/migrations/0155_undal_rls.sql'
+      - 'supabase/migrations/015[6-9]_undal_*.sql'
+      - 'supabase/migrations/01[6-9][0-9]_undal_*.sql'
+      - '.github/workflows/undal-ci.yml'
+  pull_request:
+    paths:
+      - 'undal/**'
+      - 'docs/undal/**'
+      - 'supabase/migrations/015[4-9]_undal_*.sql'
+      - 'supabase/migrations/01[6-9][0-9]_undal_*.sql'
+      - '.github/workflows/undal-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: undal-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '20'
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Structural gates: they need no dependencies and never skip.
+  # ---------------------------------------------------------------------------
+  structure:
+    name: File size · zero mock · SQL consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: No file over 700 lines
+        run: node undal/scripts/file-size.mjs
+
+      - name: No mock / demo / seed / placeholder data
+        run: node undal/scripts/no-mock.mjs
+
+      - name: Every migration names only things that exist
+        # Same checker BSDC's Database workflow uses, run early and cheaply:
+        # a name nothing defines is the bug class that surfaces as "the list
+        # is empty" for every real user.
+        run: python3 scripts/sql-schema-check.py
+
+      - name: Undal SQL never touches BSDC marketplace tables
+        # Isolation is a hard rule (docs/undal/02-data-architecture.md §1).
+        # Undal may read bsdc.* helpers and public.profiles; it may never write
+        # to a core BSDC table.
+        run: |
+          set -o pipefail
+          if grep -nE '^\s*(insert\s+into|update|delete\s+from)\s+public\.' \
+               supabase/migrations/015*_undal_*.sql; then
+            echo "::error title=Isolation violated::An Undal migration writes to a public BSDC table."
+            exit 1
+          fi
+          echo "Undal migrations only write to the undal schema."
+
+  # ---------------------------------------------------------------------------
+  # Database proof: the schema built from nothing, twice, then asserted.
+  # ---------------------------------------------------------------------------
+  database:
+    name: Prove the Undal schema from nothing
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      SUPABASE_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install the Postgres client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            for attempt in 1 2 3; do
+              sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client && break
+              sleep 5
+              sudo apt-get update --fix-missing || true
+            done
+          fi
+          psql --version
+
+      - name: Create the Supabase roles a bare Postgres lacks
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          begin
+            if not exists (select 1 from pg_roles where rolname = 'anon') then
+              create role anon nologin noinherit;
+            end if;
+            if not exists (select 1 from pg_roles where rolname = 'authenticated') then
+              create role authenticated nologin noinherit;
+            end if;
+            if not exists (select 1 from pg_roles where rolname = 'service_role') then
+              create role service_role nologin noinherit bypassrls;
+            end if;
+          end
+          $$;
+          grant usage on schema public to anon, authenticated, service_role;
+          SQL
+
+      - name: Apply every migration twice (replay-safe)
+        run: node scripts/db-push.mjs --verify
+
+      - name: Prove RLS, empty states, state machine and money invariants
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove.sql
+
+      - name: Prove the Undal policies behave like PostgREST
+        # Emulates a request per role with JWT claims, exactly as BSDC's
+        # rls-proof.sql does, so a policy that "reads correctly" cannot pass.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-rls.sql
+
+  # ---------------------------------------------------------------------------
+  # Code gates: active once Responses 3+ add package manifests.
+  # ---------------------------------------------------------------------------
+  code:
+    name: Typecheck · lint · unit tests
+    runs-on: ubuntu-latest
+    needs: structure
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: undal/package-lock.json
+
+      - name: Detect whether Undal code exists yet
+        id: detect
+        run: |
+          if [ -f undal/package.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No Undal package yet::undal/package.json does not exist (Response 1 is architecture + schema). Code gates activate when Response 3 lands."
+          fi
+
+      - name: Install
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal
+        run: npm run typecheck --if-present
+
+      - name: Lint
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal
+        run: npm run lint --if-present
+
+      - name: Unit, math, pricing and state-machine tests
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal
+        run: npm run test --if-present
+
+      - name: No server secret can reach a client bundle
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          set -o pipefail
+          if grep -rnE 'SERVICE_ROLE|FIREBASE_PRIVATE_KEY|IMGBB_API_KEY|CLOUDINARY_API_SECRET' \
+               undal/apps/*/src 2>/dev/null; then
+            echo "::error title=Secret in client bundle::A server-only secret name appears in app source."
+            exit 1
+          fi
+          echo "No server-only secret names in client source."
+
+  # ---------------------------------------------------------------------------
+  # Result: one required check for branch protection.
+  # ---------------------------------------------------------------------------
+  result:
+    name: Undal CI result
+    runs-on: ubuntu-latest
+    needs: [structure, database, code]
+    if: always()
+    steps:
+      - name: Fail unless every gate passed
+        run: |
+          echo "structure=${{ needs.structure.result }}"
+          echo "database=${{ needs.database.result }}"
+          echo "code=${{ needs.code.result }}"
+          for r in "${{ needs.structure.result }}" "${{ needs.database.result }}" "${{ needs.code.result }}"; do
+            if [ "$r" != "success" ]; then
+              echo "::error title=Undal CI failed::A required job did not succeed."
+              exit 1
+            fi
+          done

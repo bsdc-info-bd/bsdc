@@ -1,0 +1,302 @@
+# 04 — AI Math & State Machines (Normative Specification)
+
+> All money in **poisha (integer)**. All formulas below are implemented once in
+> `undal/packages/shared-math` and unit-tested with the worked examples in §7.
+> Clients never compute fares, scores, or invoice totals — they display what
+> Workers return. No paid AI APIs. No CPC/paid ranking.
+
+---
+
+## 1. Undal AI Engine v1 — 10-stage ranking (`brain.api`)
+
+### 1.1 Stages (each 0–1, weighted sum → 0–100)
+
+| # | Stage | Signal | Formula (normalized 0–1) |
+|---|---|---|---|
+| 1 | Geo proximity | Distance customer → store | `1 − min(1, distKm / 10)` (10 km decay) |
+| 2 | Quality | Avg rating (1–5) + review count | `(rating/5) × min(1, log10(1+reviews)/2)` |
+| 3 | Prep reliability | On-time prep % (last 30 d) | `onTimePreps / totalPreps` (0 if <5 preps → 0.5 neutral) |
+| 4 | Prep speed | Avg prep minutes vs. category median | `1 − min(1, avgPrep / (2 × medianPrep))` |
+| 5 | Availability | Open now + schedule coverage | `1` if open, `0.3` if opens <30 min, else `0` |
+| 6 | Price competitiveness | Avg item price vs. category median | `1 − min(1, avgPrice / (2 × medianPrice))` |
+| 7 | Personal affinity | Customer's past orders + interaction analyzer | `min(1, pastOrders/10) × 0.6 + interactionScore × 0.4` |
+| 8 | Demand balance | Zone demand vs. capacity (avoid overload) | `1 − min(1, activeOrders / (riders × 3))` |
+| 9 | Freshness | Menu freshness + promo recency | `1` if menu updated <7 d, decays 0.1/day to 0.3 floor |
+| 10 | Reliability history | Cancellation + dispute rate | `1 − (cancels + disputes) / max(1, totalOrders)` |
+
+### 1.2 Weights (sum = 1.0; admin-tunable via `undal_pricing_rules`)
+
+```
+geo 0.25 · quality 0.15 · prep_reliability 0.15 · prep_speed 0.10
+availability 0.10 · price 0.05 · affinity 0.10 · demand 0.05
+freshness 0.02 · reliability 0.03
+```
+
+`score = 100 × Σ(weight_i × stage_i)`. Ties → higher `quality`, then lower
+`distKm`. Stores with `status != approved` or closed are **excluded** before
+scoring (never ranked). Empty result → `[]` (empty state, never fake stores).
+
+### 1.3 Interaction analyzer (feeds stage 7)
+
+Events: `view`, `cart_add`, `cart_remove`, `search`, `favorite`, `order_again`,
+`try_new`, `abandon`. `interactionScore = weighted count (30 d decay)`:
+`order_again 3, favorite 2, cart_add 1, view 0.2, abandon −1`. Clamped 0–1.
+No PII leaves `brain.api`; only the score is returned.
+
+### 1.4 ETA estimation
+
+`prepMinutes = store.prep_base_min × sizeFactor × weatherFactor`
+(`sizeFactor = 1 + 0.1 × (items − 3)` if items > 3; `weatherFactor = 1.15`
+rain, `1.3` storm, else `1.0`). `travelMinutes = OSRM duration (rider→vendor→customer)`.
+`totalMinutes = prepMinutes + travelMinutes`. `confidence = 0.5 + 0.5 × (1 − trafficVariance)`.
+
+---
+
+## 2. Undal AI Engine v2 — fare, surge, weather, traffic, batching (`advanced-brain-ai`)
+
+### 2.1 Inputs (exact)
+
+```ts
+FareInput = {
+  base_fare: number,              // BDT, 0–2 km baseline (admin rule)
+  travel_distance_km: number,     // rider → vendor → customer via OSRM/OSM
+  traffic_delay_minutes: number,  // float
+  active_orders_in_zone: number,  // int
+  active_riders_in_zone: number,  // int
+  weather_condition: "clear" | "rain" | "storm" | "extreme_heat",
+  vehicle_mode: "motorbike" | "bicycle",
+}
+```
+
+Rates: motorbike **12 BDT/km**, bicycle **8 BDT/km**. Radii: motorbike 4–10+ km,
+bicycle 3–4 km (enforced at dispatch, not in fare).
+
+### 2.2 Supply-Demand Ratio (SDR) & surge multiplier
+
+```
+SDR = active_riders_in_zone / max(1, active_orders_in_zone)
+```
+
+| SDR band | Label | Surge multiplier |
+|---|---|---|
+| `SDR < 0.5` | Severe Shortage | `1.5 + 0.7 × (0.5 − SDR) / 0.5` → range **1.5×–2.2×** (interpolated) |
+| `0.5 ≤ SDR ≤ 1.0` | Moderate Demand | `1.2 + 0.2 × (1.0 − SDR) / 0.5` → range **1.2×–1.4×** (interpolated) |
+| `SDR > 1.0` | Sufficient Supply | **1.0×** |
+
+Interpolation is linear within each band (no cliff edges). Caps: surge ≤ 2.2×
+always (admin `surge_cap` rule can lower it).
+
+### 2.3 Fare formula (poisha)
+
+```
+rate            = vehicle_mode == "motorbike" ? 1200 : 800   // poisha/km
+distanceFare    = ROUND(travel_distance_km × rate)
+baseFare        = ROUND(base_fare × 100)                     // poisha
+subtotal        = baseFare + distanceFare
+afterSurge      = ROUND(subtotal × surgeMultiplier)
+weatherPremium  = weather == "rain"  ? ROUND(afterSurge × 0.20)
+                : weather == "storm" ? ROUND(afterSurge × 0.40)
+                : 0                                        // clear/extreme_heat: 0
+trafficBlocks   = FLOOR(traffic_delay_minutes / 5)
+trafficComp     = trafficBlocks × TRAFFIC_PER_BLOCK_POISHA  // admin rule, default 500 (5 BDT)
+riderPayout     = afterSurge + weatherPremium + trafficComp
+customerDeliveryFee = riderPayout                            // COD-first: customer pays delivery
+```
+
+`TRAFFIC_PER_BLOCK_POISHA` default **500** (5 BDT per 5 min block) — the
+"variable per-hour earnings safeguard". Admin-tunable via `undal_pricing_rules`.
+
+### 2.4 Small order fee, commission, tax, rider bonus (order-level)
+
+```
+subtotalPoisha  = Σ(qty × unit_price_poisha)
+smallFeePoisha  = subtotalPoisha > 10000 ? 2500 : 0          // 25 BDT if > 100 BDT
+  → rider 500 (5 BDT) + vendor 500 (5 BDT) + platform 1500 (15 BDT)
+commissionPoisha = ROUND(subtotalPoisha × 0.15)              // 15% vendor commission
+taxPoisha        = ROUND(subtotalPoisha × 0.05)              // 5% vendor tax
+riderBonusPoisha = ROUND(subtotalPoisha × 0.03)              // 3% from tax share (never customer)
+totalPoisha      = subtotalPoisha + smallFeePoisha + customerDeliveryFee
+vendorNetPoisha  = subtotalPoisha − commissionPoisha − taxPoisha + 500 (small-fee share)
+riderNetPoisha   = riderPayout + 500 (small-fee share) + riderBonusPoisha
+platformPoisha   = commissionPoisha + 1500 (small-fee share) // tax funds rider bonus pool
+```
+
+`riderBonusPoisha` is **funded from** `taxPoisha` (5%): the platform retains
+`taxPoisha − riderBonusPoisha` (= 2% of subtotal). Never deducted from customer.
+
+### 2.5 Batching / bundling
+
+Orders batch if: same zone, compatible prep times (|Δprep| ≤ 10 min),
+compatible routes (OSRM detour ≤ 15% vs. single-order route), and rider
+capacity (motorbike ≤ 3, bicycle ≤ 2 concurrent). `POST /route/optimize`
+returns the sequence minimizing `totalKm + 0.5 × totalMinutes`. Batching
+reduces per-order `travel_distance_km` (shared legs counted once).
+
+### 2.6 Retention nudges (behavioral, ad-free)
+
+`POST /nudge/plan` returns ≤3 nudges: `rate_your_order` (if delivered <7 d,
+unrated), `review_store`, `order_again` (favorite store, >14 d since order),
+`try_new` (new category, affinity <0.2), `discount_available` (active vendor
+promo). No paid placement. No CPC. Nudges are data-only FCM + in-app cards.
+
+---
+
+## 3. Prep-time controls
+
+Smart default: `prep_base_min` (store avg) × size factor × weather factor
+(§1.4), clamped 5–200 min. Vendor adjusts with `+`/`−` (1 min steps) up to
+**200 min** max. `POST /orders/:id/transition` to `preparing` requires
+`prepMinutes` (default = smart default). Rider ETA + dispatch scoring use
+the vendor-confirmed value.
+
+---
+
+## 4. State machines (normative)
+
+### 4.1 Order lifecycle
+
+```
+placed → confirmed → preparing → ready → rider_assigned → picked_up
+       → on_the_way → delivered
+  │          │            │           │            │             │
+  └──────────┴────────────┴───────────┴────────────┴──→ cancelled (any pre-delivered)
+delivered → refunded (admin only, dispute path)
+```
+
+Legal moves (enforced by `undal.transition_order()`):
+
+| From | To | Actor | Guard |
+|---|---|---|---|
+| `placed` | `confirmed` | vendor | vendor online + prepMinutes set |
+| `placed` | `cancelled` | customer/vendor/admin | reason required |
+| `confirmed` | `preparing` | vendor | — |
+| `preparing` | `ready` | vendor | — |
+| `ready` | `rider_assigned` | dispatch (service) | rider accepted offer |
+| `rider_assigned` | `picked_up` | rider | QR verify (single-use token) |
+| `picked_up` | `on_the_way` | rider | — |
+| `on_the_way` | `delivered` | rider | dropoff verify; ledger written atomically |
+| any pre-delivered | `cancelled` | participant/admin | reason required; 2-min rule may force it |
+| `delivered` | `refunded` | admin | dispute resolved |
+
+Illegal move → `409 STATE_CONFLICT`. Missing reason where required →
+`422 BUSINESS_RULE`. Every move writes `undal_order_status_history`.
+
+### 4.2 Rider shift & COD lock
+
+```
+offline → online → (on_delivery ⇄ online) → locked_pending_remittance
+        → approved → offline
+```
+
+At shift end with `cod_collected > 0`: status → `locked_pending_remittance`
+(lock screen, ticking `tik tik` alert). Rider must submit: live selfie
+(imgbb), bKash TxID, screenshot(s) (if available), sender number + name.
+Admin approves → `approved` → rider may go `online` again. No submission →
+rider stays locked (cannot accept offers).
+
+### 4.3 Vendor/rider presence (2 s detector)
+
+```
+online --(miss 2 heartbeats / 2 s)--> disconnected --(check-in)--> online
+  │                                        │
+  │                                        └──(5 min)--> offline (+ D1 purge)
+  └──(explicit offline)--> offline (+ D1 purge)
+```
+
+Heartbeat: 1 s interval. `now − last_heartbeat_at > 2000 ms` → `disconnected`
++ FCM `checkin_prompt`. Reconnect → `POST /presence/checkin` → `online`.
+
+### 4.4 Vendor-unreachable auto-cancel (2 min)
+
+If order is `confirmed`/`preparing` and vendor is `disconnected`/`offline`:
+start 120 s timer (in `realtime.api` watchdog, 1/min cron). FCM ping vendor
+every 15 s (data-only, looping sound). If still unreachable at 120 s →
+`cancelled` with `vendor_device_unreachable` + FCM to customer/rider +
+audit log. If vendor checks in before 120 s → timer cancelled.
+
+### 4.5 Dispatch offer
+
+```
+offered → accepted (→ rider_assigned) | rejected (reason + alt-rider check)
+        → expired (60 s, no response → next rider)
+```
+
+Reject guard: `active_riders_in_zone ≥ 2` or another rider within radius
+with `score ≥ 0.5`. Else `422 BUSINESS_RULE` ("another rider must be available").
+
+### 4.6 Invoice lifecycle
+
+```
+pending → verified → paid
+   │           │
+   └──→ rejected ←──┘ (admin, with reason; re-issue creates new pending)
+```
+
+---
+
+## 5. Invoice math (Friday / Saturday)
+
+### 5.1 Rider Friday invoice
+
+```
+grossPoisha     = Σ riderPayout (all delivered orders in week)
+bonusesPoisha   = Σ riderBonusPoisha + Σ trafficComp + Σ weatherPremium
+penaltiesPoisha = Σ latePenalty + Σ rejectPenalty + Σ disputePenalty (admin rules)
+netPoisha       = grossPoisha + bonusesPoisha − penaltiesPoisha
+```
+
+PDF: branded, <1 MB, Cloudinary. Status `PENDING` → Admin `VERIFIED` → `PAID`.
+
+### 5.2 Vendor Saturday invoice
+
+```
+grossPoisha       = Σ subtotalPoisha (all delivered orders in week)
+commissionPoisha  = Σ commissionPoisha (15%)
+taxPoisha         = Σ taxPoisha (5%)
+discountsPoisha   = Σ promoDiscountPoisha (vendor-funded flash, e.g. 25%)
+netPoisha         = grossPoisha − commissionPoisha − taxPoisha − discountsPoisha
+                    + Σ smallFeeVendorShare (500 per qualifying order)
+```
+
+PDF: branded, <1 MB, Cloudinary. Same lifecycle. Listing fee is always 0.
+
+---
+
+## 6. QR pickup verification
+
+At checkout: `qr_token = UUID` (single-use, 30 min TTL, stored hashed on order).
+Vendor app displays QR. Rider scans via device camera (ML Kit) →
+`POST /pickup/verify { orderId, qrToken }`. Server compares hash, consumes
+token, transitions to `picked_up`. Replay/expired → `409 STATE_CONFLICT`.
+External Google Maps: one-tap `https://www.google.com/maps/dir/?api=1&origin=…&destination=…&waypoints=…`
+(rider → vendor → customer).
+
+---
+
+## 7. Worked examples (unit tests must reproduce these)
+
+**Example A — motorbike, rain, moderate demand.**
+`base_fare=20 BDT`, `distance=3.5 km`, `traffic=12 min`, `orders=10`, `riders=7`
+→ `SDR=0.7` → surge `1.2+0.2×(0.3/0.5)=1.32×`.
+`distanceFare=3.5×1200=4200`, `base=2000`, `subtotal=6200`,
+`afterSurge=ROUND(6200×1.32)=8184`, `weather=ROUND(8184×0.20)=1637`,
+`trafficBlocks=2`, `trafficComp=1000`. `riderPayout=8184+1637+1000=10821` (108.21 BDT).
+
+**Example B — bicycle, clear, sufficient supply.**
+`base_fare=15`, `distance=2.0 km`, `traffic=3 min`, `orders=5`, `riders=8`
+→ `SDR=1.6` → surge `1.0×`. `distanceFare=1600`, `base=1500`, `subtotal=3100`,
+`afterSurge=3100`, `weather=0`, `trafficBlocks=0`. `riderPayout=3100` (31 BDT).
+
+**Example C — order economics (subtotal 250 BDT).**
+`subtotal=25000`, `smallFee=2500` (250>100), `commission=3750` (15%),
+`tax=1250` (5%), `riderBonus=750` (3% from tax). Vendor net (excl. delivery)
+`=25000−3750−1250+500=20500`. Platform (excl. delivery) `=3750+1500=5250`.
+
+**Example D — ranking.** Store X: geo 0.8, quality 0.9, prepRel 0.95,
+prepSpeed 0.7, avail 1.0, price 0.6, affinity 0.4, demand 0.8, fresh 0.9,
+reliab 0.98 → `score=100×(0.25×0.8+0.15×0.9+0.15×0.95+0.10×0.7+0.10×1.0
++0.05×0.6+0.10×0.4+0.05×0.8+0.02×0.9+0.03×0.98)=100×0.8229=82.29`.
+
+---
+
+*Response 1 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*

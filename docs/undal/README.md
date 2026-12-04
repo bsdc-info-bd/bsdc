@@ -1,0 +1,166 @@
+# UNDAL — Master Architecture & Execution Blueprint (Response 1 of 30)
+
+> **Undal** — standalone, real-time, on-demand multi-vendor food, home-kitchen
+> and grocery delivery & pickup platform. Primarily **Cash on Delivery (COD)**,
+> **bKash / Nagad / Bank** payout & remittance workflows, **100% free-tier
+> serverless** (`PASVL-1.0`: https://github.com/bsdc-info-bd/PASVL_LOSDA).
+>
+> Ecosystem: **BSDC** (`https://github.com/bsdc-info-bd/bsdc`).
+> Public site: `undal.bsdc.info.bd` · Admin: `admin.undal.bsdc.info.bd`.
+
+This folder is the **single source of truth** for Undal architecture. Every
+implementation response (3–30) must conform to it. If a response contradicts
+this blueprint, the blueprint wins — file an amendment here first, then code.
+
+---
+
+## 1. How to read this blueprint
+
+| File | What it locks | Read when |
+|---|---|---|
+| `01-monorepo-layout.md` | Directory tree, per-file 700-line budget, module ownership, naming | Starting any build response |
+| `02-data-architecture.md` | Supabase `undal_` schema + RLS, Cloudflare D1 ephemeral schema + purge lifecycle, media routing | Touching any table, policy, or location write |
+| `03-api-contracts.md` | Exact contracts for 10 Workers + 2 Pages apps, edge budgets, auth, errors | Writing any endpoint or client call |
+| `04-ai-math-statemachines.md` | 10-stage ranking, fare/SDR/weather/traffic/batching math, all state machines, invoice math | Writing any pricing, ranking, dispatch, or status logic |
+| `05-cicd-secrets.md` | GitHub Actions matrix, signing, zero-CLI runbook, secrets checklist | Configuring CI, deploying, signing APK/AAB |
+| `06-execution-roadmap.md` | Responses 3–30 scope, dependencies, acceptance gates | Planning the next build response |
+
+Implementation artifacts that ship with this blueprint (not docs):
+
+| Path | What it is |
+|---|---|
+| `supabase/migrations/0154_undal_schema.sql` | `undal` schema DDL — tables, enums, indexes, constraints |
+| `supabase/migrations/0155_undal_rls.sql` | RLS policies + helper functions for every `undal_` table |
+| `undal/workers/tracking/schema.sql` | Cloudflare D1 DDL for ephemeral rider tracking |
+| `undal/README.md` | Undal monorepo root readme + quick-start (zero-CLI) |
+| `.github/workflows/undal-ci.yml` | Undal CI — typecheck, lint, test, file-size gate, math tests |
+| `.github/workflows/undal-deploy.yml` | Undal deploy — 10 Workers + 2 Pages via Wrangler |
+| `.github/workflows/undal-android.yml` | Undal Android — debug APK always, signed APK/AAB on tag |
+| `.github/workflows/undal-database.yml` | Undal DB — prove schema from nothing, then migrate production |
+
+---
+
+## 2. Non-negotiable constraints (from the master prompt)
+
+1. **Zero local CLI.** The developer operates from an Android tablet via
+   browser + GitHub Actions. No required local setup. All builds, tests,
+   migrations, signed APKs/AABs, Worker and Pages deploys run in Actions.
+2. **No CockroachDB, no TiDB/MySQL, no paid AI APIs, no paid SaaS add-ons.**
+   Primary DB: shared BSDC **Supabase** (PostgreSQL + RLS + Edge Functions)
+   with isolated `undal` schema. Ephemeral tracking: **Cloudflare D1** (free).
+   Auth + push: shared BSDC **Firebase** (FCM v1 Service Account, data-only).
+3. **Media:** public images → **imgbb** (`POST https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`,
+   `key` in query, `base64` in body, persist returned URL to Supabase).
+   Sensitive/private docs + Friday/Saturday PDF invoices (<1 MB) → **Cloudinary**
+   unsigned preset via Actions Secrets.
+4. **Zero mock/demo/seed/placeholder.** Empty states are first-class:
+   "No vendors available in your area" — never fake arrays or fake math.
+5. **≤700 lines per source file.** Every domain split into cohesive modules.
+   CI enforces it (`undal-ci.yml` → `file-size` job). Docs in this folder are
+   also held to ≤700 lines each.
+6. **30-response cadence.** Responses 1–2 = planning (this blueprint + deep
+   architecture). Responses 3–30 = 28 build responses. Every build response
+   ends with Response Number, Files Delivered, Commit/CI-CD Status.
+
+---
+
+## 3. Topology at a glance
+
+```
+Clients
+  ├─ Customer Web + Android (undal.bsdc.info.bd, Pages: undal-mn-bsdc)
+  ├─ Vendor Web + Android (undal.bsdc.info.bd/vendor, Pages: undal-mn-bsdc)
+  ├─ Rider Android-only (iOS → Web) (Pages: undal-mn-bsdc/rider)
+  └─ Super Admin Web (admin.undal.bsdc.info.bd, Pages: undal-admin-bsdc)
+        │  HTTPS + Firebase ID token (Bearer) + FCM data-only push
+        ▼
+10 Cloudflare Workers (free tier, <10 ms CPU, subrequest-conscious)
+  1 core.api            catalog / stores / menus / carts / orders / checkout
+  2 brain.api           AI Engine v1 — 10-stage ranking, ETA, interaction analyzer
+  3 realtime.api        presence, 2 s offline detector, 2 min auto-cancel
+  4 notifications.api   FCM v1 signer + data-only dispatcher
+  5 dispatch.api        rider assignment, batching, accept/reject, QR verify
+  6 tracking.api        100 m delta → D1, fan-out, instant purge
+  7 hybrid-core.api     Supabase ↔ D1 ↔ Firebase bridge
+  8 admin.api           RBAC, audit, geofence, pricing, KYC, invoices, disputes
+  9 advanced-brain-ai   AI Engine v2 — fare optimizer, surge/weather, routing, nudges
+ 10 hybrid.api          edge routing & BSDC cross-domain gateway
+        │
+        ├─ Supabase Postgres (undal schema, RLS) — transactional truth
+        ├─ Cloudflare D1 (undal-tracking) — ephemeral rider coordinates only
+        ├─ Firebase Auth + FCM — identity + wake-up push
+        ├─ imgbb (public images) · Cloudinary (private docs + PDF invoices)
+        └─ OSRM/OSM — routing, distance, ETA (free, self-hosted-compatible)
+```
+
+Brand assets: `brand/undal/` (customer, partner/vendor, rider references).
+Existing BSDC apps (`main-site/`, `admin-site/`, …) are **untouched** by Undal;
+Undal lives under `undal/` + `docs/undal/` + `supabase/migrations/0154+` +
+`.github/workflows/undal-*.yml` so the two systems can never collide.
+
+---
+
+## 4. Business rules locked by this blueprint
+
+| Rule | Value |
+|---|---|
+| Small order fee (orders > 100 BDT) | Fixed **25 BDT**; rider 5 BDT + vendor 5 BDT + platform 15 BDT |
+| Vendor commission | **15%** per order |
+| Tax (vendor-side) | **5%** per order |
+| Monthly listing fee | **0 BDT** |
+| Customer ads / CPC | **None** — 10-stage organic performance ranking only |
+| Rider bonus from tax share | **3%** on every order, funded from the 5% vendor tax (never from customer), split across motorbike (12 BDT/km) / bicycle (8 BDT/km) tiers |
+| Motorbike | 12 BDT/km base, 4–10+ km radius, higher batching throughput |
+| Bicycle | 8 BDT/km base, 3–4 km radius (food temperature) |
+| SDR surge | `SDR = riders / max(1, orders)`; <0.5 → 1.5–2.2×; 0.5–1.0 → 1.2–1.4×; >1.0 → 1.0× |
+| Weather premium | rain +20%, storm +40% (rider payout) |
+| Traffic compensation | per-hour safeguard per 5 min of `traffic_delay_minutes` |
+| Vendor prep time | smart default, `+`/`−` adjustable to **200 min** max |
+| Offline detection | **2 s** without heartbeat → offline/disconnected + check-in prompt |
+| Vendor unreachable | **2 min** → auto-cancel `VENDOR_DEVICE_UNREACHABLE` |
+| COD shift lock | selfie (imgbb) + bKash TxID + screenshot(s) + sender number/name → Admin approval before resuming |
+| Rider invoice | **Friday** — orders + bonuses − penalties → PDF (<1 MB) → Cloudinary → `PENDING`/`VERIFIED`/`PAID` |
+| Vendor invoice | **Saturday** — gross − 15% commission − 5% tax − discounts/flash (e.g. 25%) → PDF → Cloudinary → same lifecycle |
+| Onboarding | Customer: multi-step (Email/Pass, Phone+Pass, Google/GitHub/Yahoo OAuth) + location. Vendor: license/NID/TIN/BIN/bank proof + menu + 100+ categories + photos + OSM pin + ≥4 h/day, ≥5 days/week. Rider (Android-only): 18+, front camera selfie, bank/bKash/Nagad, OSM zone, vehicle docs. |
+
+Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
+
+---
+
+## 5. Response cadence
+
+- **Response 1 (this response):** Master Architecture & Execution Blueprint.
+- **Response 2:** Deep architecture addendum — UX/screenshot analysis, exact
+  Worker contracts (OpenAPI), state-machine diagrams, Actions workflows.
+- **Responses 3–30:** 28 build responses (see `06-execution-roadmap.md`).
+  Each ends with: Response Number · Files Delivered (count + paths) ·
+  Commit / Merge & CI-CD Status.
+
+---
+
+## 6. What "done" means for Response 1
+
+- [x] This blueprint + 5 companion docs (all ≤700 lines, CI-enforced).
+- [x] `0154`/`0155` migrations + D1 schema committed (idempotent, RLS-on-every-table).
+- [x] 4 Undal Actions workflows committed (CI, deploy, Android, database).
+- [x] `undal/README.md` committed (zero-CLI quick-start).
+- [ ] CI green on `arena/df599c3e-bsdc` (see Commit / CI-CD Status below).
+- [ ] Merged to `main` (separate step, after CI green).
+
+---
+
+## 7. Commit / CI-CD Status (Response 1)
+
+- **Branch:** `arena/df599c3e-bsdc` (from `ce3d5f2` on `main`).
+- **Commit:** `docs(undal): response 1 master architecture & execution blueprint`
+  (+ migrations, D1 schema, 4 workflows).
+- **CI:** `undal-ci.yml` (file-size gate, typecheck, lint, unit/math tests,
+  DB prove) + existing `ci.yml`/`database.yml` must stay green. Status is
+  reported in the response footer after the push; if Actions is red, the
+  footer says so and names the failing job — never claim green without a run.
+- **Deploy:** no production deploy in Response 1 (docs + schema only).
+  First Worker/Pages deploy lands in Response 3+ per `06-execution-roadmap.md`.
+
+---
+
+*Response 1 of 30 · Files Delivered: see footer · Commit / CI-CD: see §7.*
