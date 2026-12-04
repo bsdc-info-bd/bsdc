@@ -139,6 +139,10 @@ class OfferViewModelTest {
         // 41 s in, 19 s left: past the one-third mark, so the ring is amber and the
         // rider has been warned while the offer is still worth accepting.
         advanceTimeBy(41_000)
+        // `advanceTimeBy` runs everything scheduled *strictly before* the new time, so
+        // the frame due at exactly 41 s is still pending. Without this the assertion
+        // reads 20 and the test fails on the scheduler's boundary, not on a bug.
+        runCurrent()
         val later = vm.state.value as OfferUiState.Live
         assertThat(later.tick.secondsRemaining).isEqualTo(19)
         assertThat(later.tick.urgent).isTrue()
