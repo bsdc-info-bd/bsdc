@@ -1,0 +1,8 @@
+name = "undal-dispatch-api"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "UNDAL_D1"
+database_name = "undal-ephemeral-telemetry"
+database_id = "REPLACE_VIA_GITHUB_ACTIONS_SECRET"
