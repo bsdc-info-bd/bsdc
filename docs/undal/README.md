@@ -154,8 +154,8 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 ### Response 4 — `8f5a39a`, `e612683` on `arena/df599c3e-bsdc`
 
 - **Files:** 23 changed (3,697 insertions).
-- **Undal CI ✅** — run `47329781599`. All four jobs green, including the new
-  `prove-identity.sql` step.
+- **Undal CI ✅** — runs `47329781599` (code) and `47330071896` (this doc). All
+  four jobs green, including the new `prove-identity.sql` step.
 
 #### The vulnerability this response closed
 
