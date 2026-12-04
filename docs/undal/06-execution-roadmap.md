@@ -388,6 +388,20 @@ Four findings.
    `GET /tracking/order/:id`, which costs this Worker nothing; the cron is the
    minute-scale sweep that keeps maps warm and reports its own cost.
 
+5. **CI found what my sandbox did not.** I ran three proofs locally and pushed;
+   the run failed in `prove-rls.sql` because **four existing proofs insert orders
+   with no number at all**, and 0168's first draft left the column defaulted to `''`
+   — so every one of them collided on the unique index. The schema was the bug: a
+   column where "give this order a number" is *optional* produces exactly that, and
+   it would have surfaced in production the first time any path other than checkout
+   inserted an order. A `before insert` trigger now numbers every order that arrives
+   without one, and keeps a number that a caller supplied (a restore must not be
+   renumbered). `prove-bridge.sql` asserts both.
+
+   The lesson is the smaller one: run **all** the proofs, not the new one. The
+   per-file proofs are fast precisely because they are independent, which makes it
+   easy to check the one you touched.
+
 **Deliberately not done:** no "last notified" column. Suppression needs state that can
 be wrong after a crash, and the failure it introduces — a cancelled order whose
 cancellation nobody heard — is the worst outcome the platform has.

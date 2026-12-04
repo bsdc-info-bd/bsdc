@@ -184,7 +184,52 @@ end
 $$;
 
 -- ---------------------------------------------------------------------------
--- 5. Leave no fixtures behind
+-- 5. The trigger is what makes the column real
+-- ---------------------------------------------------------------------------
+-- Four other proof files insert orders with no number at all, and the first draft
+-- of 0168 made them collide on the unique index. A schema where "give this order a
+-- number" is optional is the bug; the trigger is the fix, and this asserts it
+-- rather than trusting it.
+do $$
+declare
+  v_store uuid;
+  v_a text;
+  v_b text;
+begin
+  select id into v_store from undal.undal_stores where owner_uid = 'br-vendor' limit 1;
+
+  -- No `order_number` in the column list at all.
+  insert into undal.undal_orders
+    (customer_uid, store_id, status, subtotal_poisha, total_poisha)
+  values ('br-customer', v_store, 'placed', 5000, 5000)
+  returning order_number into v_a;
+
+  insert into undal.undal_orders
+    (customer_uid, store_id, status, subtotal_poisha, total_poisha)
+  values ('br-customer', v_store, 'placed', 5000, 5000)
+  returning order_number into v_b;
+
+  perform pg_temp.expect(v_a ~ '^UND-[0-9]{4}-[0-9]{6}$',
+    format('an order inserted without a number got %L', v_a));
+  perform pg_temp.expect(v_a <> v_b,
+    'two orders inserted without numbers received the same one');
+
+  -- And a caller that has a number keeps it: a restore or a re-creation must not be
+  -- silently renumbered.
+  insert into undal.undal_orders
+    (customer_uid, store_id, status, subtotal_poisha, total_poisha, order_number)
+  values ('br-customer', v_store, 'placed', 5000, 5000, 'UND-2020-999999');
+
+  perform pg_temp.expect(
+    exists (select 1 from undal.undal_orders where order_number = 'UND-2020-999999'),
+    'the trigger overwrote a number the caller supplied');
+
+  delete from undal.undal_orders where store_id = v_store;
+end
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 6. Leave no fixtures behind
 -- ---------------------------------------------------------------------------
 reset role;
 reset request.jwt.claims;

@@ -91,6 +91,38 @@ $$;
 alter table undal.undal_orders
   add column if not exists order_number text not null default '';
 
+/**
+ * Every order gets a number, always.
+ *
+ * The first draft left this to the caller and made the column's default `''`. Four
+ * proof files insert orders directly, and every one of them collided on the unique
+ * index below with the same empty string — which is the *migration's* bug, not the
+ * proofs': a schema where "give this order a number" is optional produces exactly
+ * that, and it would have surfaced in production the first time any path other than
+ * checkout inserted an order (an admin re-creation, a migration, a manual fix).
+ *
+ * `before insert` keeps it atomic with the insert and needs no trigger ordering,
+ * and the explicit `set` means a caller that *does* have a number keeps it.
+ */
+create or replace function undal.set_order_number()
+returns trigger
+language plpgsql
+security definer
+set search_path = undal, public, pg_temp
+as $$
+begin
+  if new.order_number is null or btrim(new.order_number) = '' then
+    new.order_number := undal.next_order_number(coalesce(new.created_at, now()));
+  end if;
+  return new;
+end
+$$;
+
+drop trigger if exists undal_orders_number on undal.undal_orders;
+create trigger undal_orders_number
+  before insert on undal.undal_orders
+  for each row execute function undal.set_order_number();
+
 comment on column undal.undal_orders.order_number is
   'Human-readable UND-YYYY-NNNNNN. Set by next_order_number() at placement; the bridge sends it to a lock screen.';
 
@@ -150,6 +182,10 @@ create unique index if not exists undal_orders_number_once
 
 revoke all on function undal.next_order_number(timestamptz) from public;
 grant execute on function undal.next_order_number(timestamptz) to authenticated, service_role;
+
+-- The trigger function is called by the database, never by a client.
+revoke all on function undal.set_order_number() from public;
+
 
 commit;
 

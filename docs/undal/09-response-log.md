@@ -52,8 +52,20 @@
   failure it introduces — a cancelled order whose cancellation nobody heard — is the
   worst outcome the platform has, so `POST /sync/order` derives its fan-out from the
   record and is safe to replay.
-- **Carried forward:** `core` must call `next_order_number()` at placement;
-  Response 15's rider app is the first client that shows a number to a person.
+- **CI found what my sandbox did not.** I ran three proofs locally, saw green, and
+  pushed. The run failed in `prove-rls.sql`: **four existing proofs insert orders
+  with no number**, and 0168's first draft left the column defaulted to `''`, so all
+  of them collided on the unique index at once. The column was the bug, not the
+  proofs — a schema where "give this order a number" is *optional* produces exactly
+  that, and it would have appeared in production the first time any path other than
+  checkout inserted an order. A `before insert` trigger now numbers every order
+  arriving without one, and preserves one the caller supplied so a restore is not
+  silently renumbered.
+- **The lesson is the smaller one:** run *all* the proofs, not the new one. Per-file
+  proofs are fast because they are independent, which is exactly what makes it
+  tempting to check only the file you touched.
+- **Carried forward:** `core` places orders, and now gets a number for free from the
+  trigger; Response 15's rider app is the first client that shows one to a person.
 
 ### Response 13 — Tracking
 
