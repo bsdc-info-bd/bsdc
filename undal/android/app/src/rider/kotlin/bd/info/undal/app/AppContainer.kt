@@ -2,6 +2,7 @@ package bd.info.undal.app
 
 import bd.info.undal.app.net.ApiClient
 import bd.info.undal.app.net.TokenProvider
+import bd.info.undal.app.net.UnauthenticatedTokens
 import bd.info.undal.app.rider.data.RiderApi
 
 /**
@@ -36,17 +37,4 @@ class AppContainer(
             )
         }
     }
-}
-
-/**
- * No session yet.
- *
- * A rider cannot hold offers before signing in, and this provider says so in the one
- * way the client understands: an `IOException`, which [ApiClient] classifies as
- * [bd.info.undal.app.net.ApiError.Offline] — the screen shows "sign in" rather than
- * pretending the network is down. The message is the point.
- */
-object UnauthenticatedTokens : TokenProvider {
-    override suspend fun idToken(forceRefresh: Boolean): String =
-        throw java.io.IOException("sign in required")
 }

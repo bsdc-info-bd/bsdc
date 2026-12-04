@@ -29,7 +29,10 @@ const GENERATED_LIMIT = 2000;
 // Both resolution modes: run from the repo root (`node undal/scripts/...`, the
 // CI invocation) ROOT is the repo; run from `undal/` (`npm run lint`) ROOT *is*
 // `undal/`. Keeping both roots listed means either entry point scans the code.
-const SCAN_ROOTS = ['undal', 'docs/undal', 'packages', 'workers', 'apps', '../docs/undal'];
+// `android` is here because the Kotlin sources were *not* scanned until Response 16,
+// when the vendor flavour added 3,300 lines: a budget that exempts the largest hand-
+// written part of the tree is a budget that only describes the TypeScript.
+const SCAN_ROOTS = ['undal', 'docs/undal', 'packages', 'workers', 'apps', 'android', '../docs/undal'];
 const SKIP_DIRS = new Set(['node_modules', '.git', 'build', 'dist', '.gradle', '.next', 'out']);
 /**
  * Generated or machine-written files are not hand-maintained source, and a

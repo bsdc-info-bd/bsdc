@@ -1,6 +1,7 @@
 package bd.info.undal.app
 
 import bd.info.undal.app.ui.theme.RiderPalette
+import bd.info.undal.app.ui.theme.VendorPalette
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import org.junit.Test
@@ -88,5 +89,32 @@ class ThemeTokensTest {
         val lighter = Math.max(la, lb)
         val darker = Math.min(la, lb)
         return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    @Test
+    fun `the vendor role colour matches the design tokens`() {
+        // The design system calls the vendor role *partner*; the Kotlin is `VendorPalette`
+        // because that is the flavour's name. Same colour, two names — and this is what
+        // stops the second name from acquiring a second value.
+        assertThat(tokenValue("u-partner").uppercase()).isEqualTo("#213D35")
+        assertThat(VendorPalette.role).isEqualTo(androidx.compose.ui.graphics.Color(0xFF213D35))
+    }
+
+    @Test
+    fun `the accept window's warning pair matches the design tokens`() {
+        // §5.1: the countdown is ink on warning background at 7.36:1. Both halves are
+        // asserted, because the contrast ratio is a property of the *pair*.
+        assertThat(tokenValue("u-warning-bg").uppercase()).isEqualTo("#FFF4D6")
+        assertThat(tokenValue("u-warning-ink").uppercase()).isEqualTo("#6B4A00")
+        assertThat(VendorPalette.warningBg).isEqualTo(androidx.compose.ui.graphics.Color(0xFFFFF4D6))
+        assertThat(VendorPalette.warningInk).isEqualTo(androidx.compose.ui.graphics.Color(0xFF6B4A00))
+    }
+
+    @Test
+    fun `the vendor's danger and success match the design tokens`() {
+        assertThat(tokenValue("u-danger").uppercase()).isEqualTo("#A32035")
+        assertThat(tokenValue("u-success").uppercase()).isEqualTo("#1F6B4F")
+        assertThat(VendorPalette.danger).isEqualTo(androidx.compose.ui.graphics.Color(0xFFA32035))
+        assertThat(VendorPalette.ok).isEqualTo(androidx.compose.ui.graphics.Color(0xFF1F6B4F))
     }
 }

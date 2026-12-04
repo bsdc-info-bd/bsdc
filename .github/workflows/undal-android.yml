@@ -120,12 +120,21 @@ jobs:
           # red build is the one failure mode this pipeline must not have.
           set +e
           mkdir -p "$RUNNER_TEMP/gradle"
-          gradle --no-daemon --console=plain testRiderDebugUnitTest \
-            > "$RUNNER_TEMP/gradle/test.log" 2>&1
-          test_status=$?
-          gradle --no-daemon --console=plain lintRiderDebug \
-            > "$RUNNER_TEMP/gradle/lint.log" 2>&1
-          lint_status=$?
+          # Every shipped flavour, by name. A loop rather than a matrix job because the
+          # Android emulator-free unit tests share one Gradle daemon and one dependency
+          # cache; a matrix would download the whole AndroidX tree once per flavour.
+          test_status=0
+          lint_status=0
+          for flavour in Rider Vendor; do
+            gradle --no-daemon --console=plain "test${flavour}DebugUnitTest" \
+              > "$RUNNER_TEMP/gradle/test-${flavour}.log" 2>&1
+            status=$?
+            [ "$status" -ne 0 ] && test_status=$status
+            gradle --no-daemon --console=plain "lint${flavour}Debug" \
+              > "$RUNNER_TEMP/gradle/lint-${flavour}.log" 2>&1
+            status=$?
+            [ "$status" -ne 0 ] && lint_status=$status
+          done
 
           for log in "$RUNNER_TEMP"/gradle/*.log; do
             echo "===== $(basename "$log") (last 80 lines) ====="
@@ -170,61 +179,65 @@ jobs:
             undal/android/app/build/test-results/**
             undal/android/build/reports/**
 
-      - name: Debug APK
+      - name: Debug APKs
         if: steps.detect.outputs.present == 'true'
         working-directory: undal/android
-        # Only the rider flavour: the customer and vendor sources arrive with
-        # Responses 16–17, and building an app with no launcher to prove a point would
-        # be a green job that ships nothing.
-        run: gradle --no-daemon assembleRiderDebug
+        # The two flavours with screens: rider (Response 15) and vendor (Response 16).
+        # `customer` is not built: it has no launcher yet, and an empty APK would be a
+        # green job that ships nothing.
+        run: gradle --no-daemon assembleRiderDebug assembleVendorDebug
 
-      - name: Prove the rider app was actually built
+      - name: Prove both apps were actually built
         if: steps.detect.outputs.present == 'true'
         run: |
           set -euo pipefail
           # A build that skipped is worse than a build that failed: the job goes green
-          # and nothing was compiled. This asserts a rider APK exists, carries the
-          # rider's application id, and that the unit-test report names real classes.
-          shopt -s globstar nullglob
-          apks=(undal/android/app/build/outputs/apk/rider/debug/*.apk)
-          found=0
-          for apk in "${apks[@]}"; do
-            [ -f "$apk" ] || continue
-            found=$((found + 1))
-            echo "rider APK: $apk ($(du -h "$apk" | cut -f1))"
-          done
-          if [ "$found" -eq 0 ]; then
-            echo "::error title=No rider APK::assembleRiderDebug produced no APK. The rider flavour did not build."
-            ls -R undal/android/app/build/outputs || true
-            exit 1
-          fi
+          # and nothing was compiled. This asserts an APK per flavour, and that each
+          # flavour's unit-test report names the classes that response shipped — a file
+          # outside the source set compiles nothing and passes nothing.
+          shopt -s nullglob
 
-          # Every JUnit class the response ships must appear in the report. A file that
-          # is outside the source set compiles nothing and passes nothing.
-          report=undal/android/app/build/test-results/testRiderDebugUnitTest
-          if [ ! -d "$report" ]; then
-            echo "::error title=No rider test report::$report does not exist — testRiderDebugUnitTest ran no tests."
-            exit 1
-          fi
-          # Two classes share one file (`MoneyFormatTest`, `FareBreakdownTest`), so the
-          # report names the enclosing class with a `$` — matching on the suffix is
-          # deliberate rather than sloppy.
-          classes=(MoneyFormatTest FareBreakdownTest CountdownTest TimestampTest OfferViewModelTest ShiftViewModelTest)
-          for name in "${classes[@]}"; do
-            if ! grep -rqs "classname=\"[^\"]*$name\"" "$report"; then
-              echo "::error title=Missing test class::$name is not in the rider test report."
+          declare -A suites=(
+            [rider]="MoneyFormatTest FareBreakdownTest CountdownTest TimestampTest OfferViewModelTest ShiftViewModelTest"
+            [vendor]="DurationTest HoursTest PrepAndMenuTest BoardViewModelTest ProfileViewModelTest StatementViewModelTest"
+          )
+
+          for flavour in rider vendor; do
+            Flavour="$(tr '[:lower:]' '[:upper:]' <<< "${flavour:0:1}")${flavour:1}"
+
+            apks=(undal/android/app/build/outputs/apk/"$flavour"/debug/*.apk)
+            if [ "${#apks[@]}" -eq 0 ]; then
+              echo "::error title=No $flavour APK::assemble${Flavour}Debug produced no APK. The $flavour flavour did not build."
+              ls -R undal/android/app/build/outputs || true
               exit 1
             fi
-            echo "proved: $name ran"
-          done
+            for apk in "${apks[@]}"; do
+              echo "$flavour APK: $apk ($(du -h "$apk" | cut -f1))"
+            done
 
-          # The shared tests run on every flavour; ThemeTokensTest is the one that reads
-          # the repository's CSS, so it is the one that proves the working dir is right.
-          if ! grep -rqs 'classname="[^"]*ThemeTokensTest"' "$report"; then
-            echo "::error title=Missing shared test::ThemeTokensTest is not in the rider test report."
-            exit 1
-          fi
-          echo "proved: ThemeTokensTest ran (and read tokens.css)"
+            report=undal/android/app/build/test-results/test"${Flavour}"DebugUnitTest
+            if [ ! -d "$report" ]; then
+              echo "::error title=No $flavour test report::$report does not exist — test${Flavour}DebugUnitTest ran no tests."
+              exit 1
+            fi
+
+            for name in ${suites[$flavour]}; do
+              if ! grep -rqs "classname=\"[^\"]*$name\"" "$report"; then
+                echo "::error title=Missing test class::$name is not in the $flavour test report."
+                exit 1
+              fi
+              echo "proved: $name ran on $flavour"
+            done
+
+            # The shared tests run on every flavour; ThemeTokensTest is the one that
+            # reads the repository's CSS, so it is the one that proves the working
+            # directory is right — and the vendor palette assertions live in it too.
+            if ! grep -rqs 'classname="[^"]*ThemeTokensTest"' "$report"; then
+              echo "::error title=Missing shared test::ThemeTokensTest is not in the $flavour test report."
+              exit 1
+            fi
+            echo "proved: ThemeTokensTest ran on $flavour (and read tokens.css)"
+          done
 
       - name: Signed Release APK + AAB
         if: steps.detect.outputs.present == 'true' && steps.keystore.outputs.path != ''
@@ -240,7 +253,11 @@ jobs:
             exit 1
           fi
           # Injected, not written into any tracked file.
+          # Release for both shipped flavours. A vendor app that only builds in debug is
+          # a vendor app nobody can install, and the release path is where shrinking and
+          # R8 rules bite — which is exactly what you want to discover in CI.
           gradle --no-daemon assembleRiderRelease bundleRiderRelease \
+            assembleVendorRelease bundleVendorRelease \
             -Pandroid.injected.signing.store.file="${{ steps.keystore.outputs.path }}" \
             -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
@@ -254,15 +271,19 @@ jobs:
           apksigner="$sdk/build-tools/35.0.0/apksigner"
           shopt -s globstar nullglob
           found=0
-          for apk in undal/android/app/build/outputs/apk/rider/release/*.apk; do
-            "$apksigner" verify --print-certs "$apk"
-            found=$((found + 1))
+          for flavour in rider vendor; do
+            flavour_apks=(undal/android/app/build/outputs/apk/"$flavour"/release/*.apk)
+            if [ "${#flavour_apks[@]}" -eq 0 ]; then
+              echo "::error title=No $flavour release APK::assembleRelease produced no $flavour APK to verify."
+              exit 1
+            fi
+            for apk in "${flavour_apks[@]}"; do
+              "$apksigner" verify --print-certs "$apk"
+              found=$((found + 1))
+            done
+            ls -1 undal/android/app/build/outputs/bundle/"${flavour}"Release/*.aab
           done
-          if [ "$found" -eq 0 ]; then
-            echo "::error title=No release APK::assembleRelease produced no APK to verify."
-            exit 1
-          fi
-          ls -1 undal/android/app/build/outputs/bundle/riderRelease/*.aab
+          echo "verified $found signed release APK(s)"
 
       - name: Upload artifacts
         if: steps.detect.outputs.present == 'true'
@@ -271,10 +292,10 @@ jobs:
           name: undal-android-${{ github.run_number }}
           if-no-files-found: warn
           path: |
-            undal/android/app/build/outputs/apk/debug/**/*.apk
-            undal/android/app/build/outputs/apk/release/**/*.apk
-            undal/android/app/build/outputs/bundle/release/**/*.aab
-            undal/android/app/build/outputs/mapping/release/mapping.txt
+            undal/android/app/build/outputs/apk/*/debug/*.apk
+            undal/android/app/build/outputs/apk/*/release/*.apk
+            undal/android/app/build/outputs/bundle/*Release/*.aab
+            undal/android/app/build/outputs/mapping/*/mapping.txt
 
       - name: Publish the tagged release
         if: startsWith(github.ref, 'refs/tags/undal-android-v') && steps.keystore.outputs.path != ''
@@ -284,8 +305,11 @@ jobs:
           set -euo pipefail
           shopt -s globstar nullglob
           files=()
-          for f in undal/android/app/build/outputs/apk/rider/release/*.apk undal/android/app/build/outputs/bundle/riderRelease/*.aab; do
-            files+=("$f")
+          for flavour in rider vendor; do
+            for f in undal/android/app/build/outputs/apk/"$flavour"/release/*.apk \
+                     undal/android/app/build/outputs/bundle/"${flavour}"Release/*.aab; do
+              files+=("$f")
+            done
           done
           if [ "${#files[@]}" -eq 0 ]; then
             echo "::error title=Nothing to publish::No signed artifacts were produced."
@@ -293,7 +317,7 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" "${files[@]}" \
             --title "Undal Android $GITHUB_REF_NAME" \
-            --notes "Signed release APK and Play Store AAB, built by GitHub Actions from $GITHUB_SHA."
+            --notes "Signed release APKs (rider, vendor) and Play Store AABs, built by GitHub Actions from $GITHUB_SHA."
 
       - name: Nothing to build
         if: steps.detect.outputs.present != 'true'

@@ -144,6 +144,7 @@ function buildApp(options: { uid?: string; role?: Role | null; script: Scripted[
     .post('/vendor/stores/:id/menu', vendor.addMenuItem, { roles: ['vendor', 'admin'] })
     .patch('/vendor/menu/:itemId', vendor.updateMenuItem, { roles: ['vendor', 'admin'] })
     .delete('/vendor/menu/:itemId', vendor.removeMenuItem, { roles: ['vendor', 'admin'] })
+    .get('/vendor/stores/:id/statement', vendor.statement, { roles: ['vendor', 'admin'] })
     .get('/vendor/kyc', vendor.myKyc, { roles: ['vendor', 'rider'] })
     .post('/me/uploads/sign', vendor.signUpload)
     .get('/admin/categories', admin.allCategories, { roles: ['admin'] })
@@ -526,5 +527,172 @@ describe('admin store decisions', () => {
     expect(response.status).toBe(409);
     const payload = (await response.json()) as { error: { message: string } };
     expect(payload.error.message).toMatch(/minimum is 5/i);
+  });
+});
+
+/**
+ * `GET /vendor/stores/:id` — the shopfront, with what it trades in.
+ *
+ * The categories are the reason this test exists. `PATCH` with `categoryIds` *replaces*
+ * the set, so a profile screen that could not read it would show an empty field and
+ * wipe the taxonomy the first time a vendor saved their phone number.
+ */
+describe('a store read back with its categories', () => {
+  it('answers the categories in the order the vendor chose them', async () => {
+    const app = buildApp({
+      script: [
+        { method: 'GET', match: /undal_stores\?/, body: [storeRow()] },
+        {
+          method: 'GET',
+          match: /undal_store_categories/,
+          // Deliberately out of alphabetical order: the join table's order is the
+          // vendor's, and a `Map` built from the category read must not re-sort it.
+          body: [
+            { category_id: 'cat-biryani' },
+            { category_id: 'cat-kebab' },
+          ],
+        },
+        {
+          method: 'GET',
+          match: /undal_categories\?/,
+          body: [
+            { id: 'cat-kebab', name: 'Kebab' },
+            { id: 'cat-biryani', name: 'Biryani' },
+          ],
+        },
+      ],
+    });
+
+    const response = await call(app, `/vendor/stores/${STORE}`);
+    expect(response.status).toBe(200);
+
+    const payload = (await response.json()) as {
+      id: string;
+      categories: Array<{ id: string; name: string }>;
+    };
+    expect(payload.id).toBe(STORE);
+    expect(payload.categories.map((category) => category.name)).toEqual(['Biryani', 'Kebab']);
+  });
+
+  it('answers an empty list for a store with no categories, not a 404', async () => {
+    // A newly created store has none until the vendor picks them, and `single` in the
+    // PostgREST call would have turned "no rows" into a 406 the screen cannot render.
+    const app = buildApp({
+      script: [
+        { method: 'GET', match: /undal_stores\?/, body: [storeRow()] },
+        { method: 'GET', match: /undal_store_categories/, body: [] },
+      ],
+    });
+
+    const response = await call(app, `/vendor/stores/${STORE}`);
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as { categories: unknown[] };
+    expect(payload.categories).toEqual([]);
+  });
+
+  it('skips a link whose category has been deleted, rather than returning a hole', async () => {
+    const app = buildApp({
+      script: [
+        { method: 'GET', match: /undal_stores\?/, body: [storeRow()] },
+        {
+          method: 'GET',
+          match: /undal_store_categories/,
+          body: [{ category_id: 'cat-biryani' }, { category_id: 'cat-deleted' }],
+        },
+        {
+          method: 'GET',
+          match: /undal_categories\?/,
+          body: [{ id: 'cat-biryani', name: 'Biryani' }],
+        },
+      ],
+    });
+
+    const response = await call(app, `/vendor/stores/${STORE}`);
+    const payload = (await response.json()) as { categories: Array<{ name: string }> };
+    expect(payload.categories).toEqual([{ id: 'cat-biryani', name: 'Biryani' }]);
+  });
+
+  it('refuses another vendor reading it', async () => {
+    const app = buildApp({
+      script: [{ method: 'GET', match: /undal_stores\?/, body: [{ ...storeRow(), owner_uid: 'someone-else' }] }],
+    });
+    const response = await call(app, `/vendor/stores/${STORE}`);
+    expect(response.status).toBe(403);
+  });
+});
+
+/**
+ * `GET /vendor/stores/:id/statement` — the fourth vendor tab.
+ *
+ * The route is thin on purpose: the arithmetic lives in `invoices.ts` (tested on its
+ * own), and this suite only proves the *wiring* — the default date, the ownership
+ * check the router's role guard does not perform, and the shape the app parses.
+ */
+describe('the vendor statement route', () => {
+  it('answers the most recent statement when no date is asked for', async () => {
+    const app = buildApp({
+      script: [
+        { method: 'GET', match: /undal_stores\?/, body: [storeRow()] },
+        {
+          method: 'GET',
+          match: /undal_ledger/,
+          body: [
+            { order_id: 'o1', kind: 'sale', amount_poisha: 50_000 },
+            { order_id: 'o1', kind: 'commission', amount_poisha: -7_500 },
+            { order_id: 'o1', kind: 'tax', amount_poisha: -2_500 },
+          ],
+        },
+      ],
+    });
+
+    const response = await call(app, `/vendor/stores/${STORE}/statement`);
+    expect(response.status).toBe(200);
+
+    const body = (await response.json()) as {
+      kind: string;
+      netPoisha: number;
+      orderCount: number;
+      residualPoisha: number;
+      periodStartDate: string;
+      periodEndDate: string;
+    };
+    expect(body.kind).toBe('vendor_saturday');
+    expect(body.netPoisha).toBe(40_000);
+    expect(body.orderCount).toBe(1);
+    // A statement that does not reconcile must never reach a screen.
+    expect(body.residualPoisha).toBe(0);
+    expect(body.periodEndDate < body.periodStartDate).toBe(false);
+  });
+
+  it('honours an explicit Saturday', async () => {
+    const app = buildApp({
+      script: [
+        { method: 'GET', match: /undal_stores\?/, body: [storeRow()] },
+        { method: 'GET', match: /undal_ledger/, body: [] },
+      ],
+    });
+
+    const response = await call(app, `/vendor/stores/${STORE}/statement?date=2026-12-05`);
+    const body = (await response.json()) as { periodStartDate: string; periodEndDate: string };
+    expect(body.periodEndDate).toBe('2026-12-04');
+    expect(body.periodStartDate).toBe('2026-11-28');
+  });
+
+  it('refuses a date that is not a Saturday', async () => {
+    const app = buildApp({
+      script: [{ method: 'GET', match: /undal_stores\?/, body: [storeRow()] }],
+    });
+    const response = await call(app, `/vendor/stores/${STORE}/statement?date=2026-12-03`);
+    expect(response.status).toBe(400);
+  });
+
+  it('refuses another vendor’s store', async () => {
+    const app = buildApp({
+      script: [
+        { method: 'GET', match: /undal_stores\?/, body: [{ ...storeRow(), owner_uid: 'someone-else' }] },
+      ],
+    });
+    const response = await call(app, `/vendor/stores/${STORE}/statement?date=2026-12-05`);
+    expect(response.status).toBe(403);
   });
 });

@@ -9,9 +9,9 @@ import org.gradle.api.tasks.testing.Test
  * publish — never a hardcoded production host inside a Kotlin file, because a string
  * in an APK cannot be changed without a release.
  *
- * `rider` is the flavour this response builds the first three screens of. The other
- * two are declared so that the shared code has a real target to compile against and
- * so the flavour matrix is honest from day one.
+ * `rider` and `vendor` are the two flavours with screens so far, each with its own
+ * `MainActivity`, container and tests. `customer` is declared so the shared code has a
+ * real target to compile against and the flavour matrix is honest from day one.
  */
 plugins {
     id("com.android.application")
@@ -108,6 +108,7 @@ android {
         // Tests for a flavour live beside it and run only for that flavour: the rider
         // ViewModels are not on the customer flavour's classpath at all.
         getByName("testRider") { kotlin.srcDir("src/testRider/kotlin") }
+        getByName("testVendor") { kotlin.srcDir("src/testVendor/kotlin") }
         getByName("customer") { kotlin.srcDir("src/customer/kotlin") }
         getByName("vendor") { kotlin.srcDir("src/vendor/kotlin") }
         getByName("rider") { kotlin.srcDir("src/rider/kotlin") }

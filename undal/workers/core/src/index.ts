@@ -122,6 +122,9 @@ function buildRouter(deps: Deps): Router {
     .post('/vendor/orders/prep/step', vendorOrders.step, { roles: ['vendor', 'admin'] })
 
     .get('/vendor/stores/:id/prep-stats', vendorOrders.prepStats, { roles: ['vendor', 'admin'] })
+    // Response 16: the weekly statement the vendor app's fourth tab reads. A GET with
+    // no side effect, so it needs no idempotency key.
+    .get('/vendor/stores/:id/statement', vendor.statement, { roles: ['vendor', 'admin'] })
 
     .get('/vendor/kyc', vendor.myKyc, { roles: ['vendor', 'rider'] })
     .post('/vendor/kyc', vendor.submitKyc, { roles: ['vendor', 'rider'] })

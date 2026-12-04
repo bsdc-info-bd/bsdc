@@ -1,0 +1,144 @@
+package bd.info.undal.app.core
+
+/**
+ * Opening hours, as the vendor app edits them.
+ *
+ * The rule the platform enforces is the brief's: **at least 4 open hours a day across
+ * at least 5 days a week** to go live. Two things follow, and both are here rather than
+ * in a screen:
+ *
+ *  1. **The editor must show the verdict before saving**, not after. A vendor who types
+ *     a week, taps Save, and is told "too short" has to re-enter it; a vendor who sees
+ *     "3 days · minimum is 5" as they type fixes it in place.
+ *  2. **The arithmetic must match the server's**, or the screen green-lights a week the
+ *     server then refuses. `WeekVerdict` mirrors `validateSchedule()` in
+ *     `packages/shared-math/src/schedule.ts` line for line, and a test pins both to the
+ *     same worked examples.
+ */
+object Hours {
+
+    const val MIN_MINUTES_PER_DAY = 4 * 60
+    const val MIN_DAYS_PER_WEEK = 5
+
+    /** The seven keys, in the order a Bangladeshi week is read (Friday is the day off). */
+    val DAYS = listOf("sat", "sun", "mon", "tue", "wed", "thu", "fri")
+
+    /** A day's hours as the form holds them: raw strings, because a half-typed time is not an error yet. */
+    data class Day(val open: Boolean, val from: String, val to: String)
+
+    data class Verdict(
+        val valid: Boolean,
+        val qualifyingDays: Int,
+        val totalMinutes: Int,
+        /** Which days are open less than four hours, and by how much. */
+        val shortDays: List<String>,
+        /** Which days have a time that is not `HH:MM`, or open == close. */
+        val brokenDays: List<String>,
+    ) {
+        /** One sentence, because a vendor under pressure reads one sentence. */
+        val summary: String
+            get() = when {
+                brokenDays.isNotEmpty() -> "Check the times for ${brokenDays.joinToString(", ")}"
+                valid -> "$qualifyingDays days a week · ${Duration.hoursMinutes(totalMinutes)} total"
+                else ->
+                    "$qualifyingDays of $MIN_DAYS_PER_WEEK days long enough — " +
+                        "each open day needs at least 4 hours"
+            }
+    }
+
+    private val CLOCK = Regex("""^([01]\d|2[0-3]):([0-5]\d)$""")
+
+    /** `HH:MM` to minutes past midnight, or null. Strict: no `9:00`, no `09:00:00`. */
+    fun minutesOf(clock: String): Int? {
+        val match = CLOCK.matchEntire(clock.trim()) ?: return null
+        val hour = match.groupValues[1].toInt()
+        val minute = match.groupValues[2].toInt()
+        return hour * 60 + minute
+    }
+
+    /**
+     * Minutes this day is open.
+     *
+     * A window that wraps midnight (`20:00`–`02:00`) is counted as the remaining
+     * minutes of the day — `240`, not a negative — because the rule is about hours
+     * served, and the server counts it the same way.
+     */
+    fun openMinutes(day: Day): Int {
+        if (!day.open) return 0
+        val from = minutesOf(day.from) ?: return 0
+        val to = minutesOf(day.to) ?: return 0
+        if (from == to) return 0
+        return if (to > from) to - from else 24 * 60 - from
+    }
+
+    /**
+     * The verdict, computed exactly as `validateSchedule()` computes it.
+     *
+     * A day counts only if it is open for four hours *and* its times parse; a broken
+     * clock is reported separately from a short day because the fix is different (type
+     * a time vs. open earlier).
+     */
+    fun verdict(week: Map<String, Day>): Verdict {
+        var qualifying = 0
+        var total = 0
+        val short = mutableListOf<String>()
+        val broken = mutableListOf<String>()
+
+        for (day in DAYS) {
+            val hours = week[day] ?: continue
+            if (hours.open) {
+                val from = minutesOf(hours.from)
+                val to = minutesOf(hours.to)
+                if (from == null || to == null || from == to) {
+                    broken += day
+                    continue
+                }
+            }
+            val minutes = openMinutes(hours)
+            total += minutes
+            when {
+                minutes >= MIN_MINUTES_PER_DAY -> qualifying += 1
+                minutes > 0 -> short += day
+            }
+        }
+
+        return Verdict(
+            valid = qualifying >= MIN_DAYS_PER_WEEK && broken.isEmpty(),
+            qualifyingDays = qualifying,
+            totalMinutes = total,
+            shortDays = short,
+            brokenDays = broken,
+        )
+    }
+
+    /**
+     * Step a clock by [deltaMinutes], wrapping inside the day.
+     *
+     * `09:55` +1 is `10:00`, and `23:55` +1 is `00:00`. Wrapping rather than clamping is
+     * what makes a 15-minute control usable: a vendor closing at midnight taps up from
+     * `23:45` and gets `00:00`, which is a real closing time (and is stored as `00:00`,
+     * which the server reads as "open until end of day" for a same-day window).
+     */
+    fun step(clock: String, deltaMinutes: Int): String {
+        val current = minutesOf(clock) ?: 0
+        val next = Math.floorMod(current + deltaMinutes, 24 * 60)
+        return "%02d:%02d".format(next / 60, next % 60)
+    }
+
+    /** The default a new store starts with: 10:00–22:00, six days, Friday closed. */
+    fun defaultWeek(): Map<String, Day> = DAYS.associateWith { day ->
+        if (day == "fri") Day(open = false, from = "10:00", to = "22:00")
+        else Day(open = true, from = "10:00", to = "22:00")
+    }
+
+    /** Bilingual day names, in the reading order above. */
+    fun label(day: String): String = when (day) {
+        "sat" -> "Saturday"
+        "sun" -> "Sunday"
+        "mon" -> "Monday"
+        "tue" -> "Tuesday"
+        "wed" -> "Wednesday"
+        "thu" -> "Thursday"
+        else -> "Friday"
+    }
+}

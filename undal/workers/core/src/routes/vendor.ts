@@ -39,9 +39,11 @@ import {
   createStore,
   decideStore,
   getStoreRow,
+  getStoreWithCategories,
   listOwnStores,
   updateStore,
 } from '../services/store.js';
+import { mostRecentSaturday, vendorStatement } from '../services/invoices.js';
 import { buildUploadTarget, planUpload } from '../services/upload.js';
 
 /**
@@ -111,9 +113,16 @@ export function vendorRoutes(deps: Deps) {
       return json(result, { status: 201 });
     },
 
+    /**
+     * One store, with the categories it trades in.
+     *
+     * The categories are part of this response because a vendor editing their shopfront
+     * has to see what is saved before they save again: `PATCH` with `categoryIds`
+     * *replaces* the set, so a screen that could not read it would silently wipe it.
+     */
     getStore: async (context: RouteContext) => {
       const { uid, isAdmin } = caller(context);
-      const store = await getStoreRow(deps.service, param(context, 'id'));
+      const store = await getStoreWithCategories(deps.service, param(context, 'id'));
       if (!isAdmin && store.owner_uid !== uid) throw forbidden('this store belongs to another account');
       return json(store);
     },
@@ -194,6 +203,22 @@ export function vendorRoutes(deps: Deps) {
         );
       }
       return json(await submitKyc(deps.service, uid, parsed.data), { status: 201 });
+    },
+
+    /* ------------------------------ statements ---------------------------- */
+
+    /**
+     * The vendor's weekly statement.
+     *
+     * `?date=` is the Saturday that ends the week. Absent, the most recent Saturday is
+     * used — a vendor opening the tab on a Tuesday wants last week's statement, not a
+     * lecture about which day it is issued on.
+     */
+    statement: async (context: RouteContext) => {
+      const { uid } = caller(context);
+      const asked = context.url.searchParams.get('date');
+      const date = asked ?? mostRecentSaturday(new Date());
+      return json(await vendorStatement(deps.service, uid, param(context, 'id'), date));
     },
 
     /* ------------------------------- uploads ------------------------------ */

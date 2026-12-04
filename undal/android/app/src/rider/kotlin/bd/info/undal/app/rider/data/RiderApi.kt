@@ -1,6 +1,5 @@
 package bd.info.undal.app.rider.data
 
-import bd.info.undal.app.core.FareBreakdown
 import bd.info.undal.app.core.Money
 import bd.info.undal.app.net.ApiClient
 import bd.info.undal.app.net.ApiResult

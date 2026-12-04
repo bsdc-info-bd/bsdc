@@ -70,6 +70,62 @@ export async function listOwnStores(db: SupabaseClient, uid: string): Promise<St
   return data;
 }
 
+/**
+ * A store and the categories it trades in.
+ *
+ * `StoreRow` cannot carry these: they live in the join table, so a vendor reading their
+ * own profile could not tell which categories had been saved — and therefore could not
+ * tell whether re-saving would drop one. Only the ids and names: the vendor's own screen
+ * shows what they picked, not the whole taxonomy.
+ */
+export interface StoreWithCategories extends StoreRow {
+  readonly categories: ReadonlyArray<{ id: string; name: string }>;
+}
+
+export interface StoreCategoryRow {
+  id: string;
+  name: string;
+}
+
+/** The categories of one store, in the order the vendor chose them. */
+export async function listStoreCategories(
+  db: SupabaseClient,
+  storeId: string,
+): Promise<StoreCategoryRow[]> {
+  const { data: links } = await db.select<Array<{ category_id: string }>>('undal_store_categories', {
+    columns: 'category_id',
+    filter: { store_id: `eq.${storeId}` },
+    // `limit` rather than `single`: a store with no categories is an empty array, and
+    // `single` would turn that into a 406 the caller would have to special-case.
+    limit: 10,
+  });
+  if (links.length === 0) return [];
+
+  const ids = links.map((link) => link.category_id);
+  const { data: rows } = await db.select<StoreCategoryRow[]>('undal_categories', {
+    columns: 'id,name',
+    filter: { id: `in.(${ids.join(',')})` },
+    limit: ids.length,
+  });
+
+  // Preserve the join table's order, not the categories table's: a vendor who put
+  // "Biryani" first should see it first.
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return ids.flatMap((id) => {
+    const row = byId.get(id);
+    return row ? [row] : [];
+  });
+}
+
+/** A store plus its categories — what `GET /vendor/stores/:id` answers. */
+export async function getStoreWithCategories(
+  db: SupabaseClient,
+  storeId: string,
+): Promise<StoreWithCategories> {
+  const store = await getStoreRow(db, storeId);
+  return { ...store, categories: await listStoreCategories(db, storeId) };
+}
+
 export interface CreateStoreResult {
   readonly store: StoreRow;
   /** What is still wrong with the submission, if anything. */

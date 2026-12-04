@@ -21,6 +21,29 @@ import androidx.compose.ui.unit.sp
  * `ThemeTokensTest` parses the CSS at test time and fails if the two disagree — the
  * duplication is checked rather than trusted.
  */
+object VendorPalette {
+    /**
+     * The vendor's role colour: `--u-partner` in `tokens.css`, not an invented one.
+     *
+     * The design system calls the vendor role *partner*, and a second name for the same
+     * colour is how two palettes start. `ThemeTokensTest` compares this against the CSS
+     * so the Kotlin copy cannot drift.
+     */
+    val role = Color(0xFF213D35)
+    val surface = Color(0xFFF7F6F3)
+    val surfaceAlt = Color(0xFFFFFFFF)
+    val ink = Color(0xFF14201B)
+    val inkSoft = Color(0xFF4A5A53)
+    val neutral = Color(0xFFCFCEC6)
+
+    /** The accept window's own colours: §5.1's `--u-warning-*` pair, 7.36:1. */
+    val warningInk = Color(0xFF6B4A00)
+    val warningBg = Color(0xFFFFF4D6)
+
+    val danger = Color(0xFFA32035)
+    val ok = Color(0xFF1F6B4F)
+}
+
 object RiderPalette {
     /** The rider's role colour: 12.01:1 against white, recomputed by `ThemeTokensTest`. */
     val role = Color(0xFF1F3C31)
@@ -71,6 +94,50 @@ object RiderType {
         fontSize = 32.sp,
         letterSpacing = 0.sp,
     )
+}
+
+private val VendorColors = lightColorScheme(
+    primary = VendorPalette.role,
+    onPrimary = Color.White,
+    secondary = VendorPalette.inkSoft,
+    onSecondary = Color.White,
+    background = VendorPalette.surface,
+    onBackground = VendorPalette.ink,
+    surface = VendorPalette.surfaceAlt,
+    onSurface = VendorPalette.ink,
+    surfaceVariant = VendorPalette.surface,
+    onSurfaceVariant = VendorPalette.inkSoft,
+    error = VendorPalette.danger,
+    outline = VendorPalette.neutral,
+)
+
+/** The vendor's type: the same tabular numerals, for the same reason. */
+object VendorType {
+    val money = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Bold,
+        fontSize = 26.sp,
+        letterSpacing = 0.sp,
+    )
+    val countdown = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        letterSpacing = 0.sp,
+    )
+
+    /** A menu price: money, but read inside a row rather than as the row's headline. */
+    val price = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        letterSpacing = 0.sp,
+    )
+}
+
+@Composable
+fun UndalVendorTheme(content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = VendorColors, typography = Typography(), content = content)
 }
 
 @Composable

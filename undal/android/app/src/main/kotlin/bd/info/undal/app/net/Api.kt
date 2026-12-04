@@ -91,6 +91,19 @@ class ApiClient(
     suspend inline fun <reified Res> postEmpty(path: String): ApiResult<Res> =
         execute(build("POST", path, ""), serializer<Res>())
 
+    /**
+     * PATCH, with a body.
+     *
+     * The vendor app's menu toggle is a `PATCH` of one field — a partial update, not a
+     * replace — so the method has to be `PATCH` and not `PUT`; the Worker validates a
+     * partial draft and would reject a full one that omitted a required field.
+     */
+    suspend inline fun <reified Req, reified Res> patch(path: String, payload: Req): ApiResult<Res> =
+        execute(
+            build("PATCH", path, json.encodeToString(serializer<Req>(), payload)),
+            serializer<Res>(),
+        )
+
     suspend inline fun <reified Res> delete(path: String): ApiResult<Res> =
         execute(build("DELETE", path, null), serializer<Res>())
 
