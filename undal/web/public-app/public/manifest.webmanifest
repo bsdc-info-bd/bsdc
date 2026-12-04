@@ -1,0 +1,15 @@
+{
+  "name": "Undal — Food & Grocery Delivery",
+  "short_name": "Undal",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAFAFA",
+  "theme_color": "#E21B70",
+  "icons": [
+    {
+      "src": "/brand/undal-customer-reference.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}
