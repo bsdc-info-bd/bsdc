@@ -72,7 +72,8 @@ jobs:
           done
 
           pages="[]"
-          for entry in "web:undal-mn-bsdc" "admin:undal-admin-bsdc"; do
+          # The public marketing site is the first Pages project to exist.
+          for entry in "site:undal-site" "web:undal-mn-bsdc" "admin:undal-admin-bsdc"; do
             dir="${entry%%:*}"
             name="${entry##*:}"
             if [ -f "undal/apps/$dir/package.json" ]; then
@@ -114,12 +115,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: undal/workers/${{ matrix.worker }}/package-lock.json
 
-      - name: Install
-        working-directory: undal/workers/${{ matrix.worker }}
-        run: npm ci --no-audit --no-fund
+      # One install at the workspace root. `undal` is an npm workspace, so each
+      # package shares a single lockfile-less resolution; `npm ci` in a package
+      # directory would either fail (no per-package lockfile) or install a second,
+      # divergent tree. Installing at the root also makes the `@undal/*` imports
+      # resolve, which is what the Worker's own typecheck needs.
+      - name: Install workspace
+        working-directory: undal
+        run: npm install --no-audit --no-fund
 
       - name: Build (typecheck)
         working-directory: undal/workers/${{ matrix.worker }}
@@ -233,12 +237,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: undal/apps/${{ matrix.project.dir }}/package-lock.json
 
-      - name: Install
-        working-directory: undal/apps/${{ matrix.project.dir }}
-        run: npm ci --no-audit --no-fund
+      - name: Install workspace
+        working-directory: undal
+        run: npm install --no-audit --no-fund
 
       - name: Build
         working-directory: undal/apps/${{ matrix.project.dir }}
