@@ -153,6 +153,9 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 
 ### Response 8 — Vendor order ops
 
+- **Commit:** `973ea8e`. **Undal CI ✅** (`47352258662`, including the new
+  `prove-vendor-ops.sql` step). The long BSDC suites are checked at Response 30
+  per the operator's instruction.
 - **Files:** migration `0162`; `prove-vendor-ops.sql`; `services/vendor-orders.ts`;
   `routes/vendor-orders.ts`; `vendor-board-pages.ts`, `vendor-orders-client.js`;
   board i18n (en/bn); `workers/core/test/vendor-ops.test.ts` (34),
