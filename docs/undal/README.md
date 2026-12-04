@@ -149,33 +149,52 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 
 ---
 
-## 7. Commit / CI-CD Status (Response 1)
+## 7. Commit / CI-CD Status
 
-- **Branch:** `arena/df599c3e-bsdc`, branched from `ce3d5f2` on `main`.
-- **Commits:** `852ad86` (blueprint, schema, proofs, workflows) and
-  `0fe41d5` (CI fix: detect a missing `package.json` before asking
-  `setup-node` to cache a lockfile that does not exist).
-- **Workflows:** `Undal CI` ✅ · `Undal Database` ✅ · `Undal Android` ✅ ·
-  `Undal Deploy` (not triggered — it only runs on `main`) · BSDC `CI` ✅ ·
-  BSDC `Android` ✅.
-- **Proven locally before pushing**, on a real PostgreSQL 16 from an empty
-  database: `0154` and `0155` apply cleanly, apply a *second* time unchanged,
-  and both `prove.sql` and `prove-rls.sql` pass. The proofs were also shown to
-  fail when a policy is deliberately weakened, which is the only reason to
-  trust a green run.
-- **Defects this response caught and fixed**, each with a regression test:
+### Response 2 — `10550cb` on `arena/df599c3e-bsdc`
+
+- **Files:** `docs/undal/07-ux-screenshot-analysis.md`,
+  `docs/undal/08-state-machine-diagrams.md`, `undal/package.json`,
+  `undal/packages/shared-math/` (6 modules + 6 test files + tsconfig + package).
+- **Undal CI ✅** — `Install`, `Typecheck`, `Lint`, `Unit, math, pricing and
+  state-machine tests` all ran for real (not skipped): 77/77 tests, strict
+  `tsc` clean. Structural + database-proof jobs also green.
+- **BSDC CI ✅**, **Android ✅**, **Undal Android ✅**.
+- **Blueprint corrected in three places** because the tests disagreed with it,
+  and the arithmetic won:
+  1. Example C platform net is **5750**, not 5250 — the draft dropped the
+     vendor's 5 BDT small-order share, so the allocation did not sum to the
+     total. The test now asserts both 5750 and a zero residual.
+  2. **SDR 0.5 is in the moderate band** by the brief's own inequality
+     (`0.5 ≤ SDR ≤ 1.0`), so the multiplier there is 1.4×; 1.5× is the severe
+     band's *limit*, not a value.
+  3. **An empty zone must not surge.** With 0 orders the ratio is 0, which read
+     as "severe shortage" and would have surged a marketplace that is closed.
+- **Open item:** the platform-wide `Quality (main-site)` database proof took
+  ~12 minutes and failed once on a timeout, then passed on re-run. Per the
+  operator's instruction it is watched at the end of the build, not chased now;
+  nothing in Undal is implicated (the same 96/96 harnesses pass locally and the
+  Undal migrations are independent of it).
+
+### Response 1 — `852ad86`, `0fe41d5`, `3c66565`
+
+- **Undal CI ✅** · **Undal Database ✅** · **Undal Android ✅** · BSDC `CI` ✅ ·
+  BSDC `Android` ✅. `Undal Deploy` is not triggered on a feature branch.
+- **Proven locally** on PostgreSQL 16 from an empty database: `0154`/`0155`
+  apply, apply again unchanged, and both `prove.sql` and `prove-rls.sql` pass —
+  and were shown to fail when a policy is deliberately weakened.
+- **Defects caught and fixed with regression tests:**
   1. `undal.current_role()` re-entered the profiles policy → infinite RLS
      recursion. Now `SECURITY DEFINER` with a pinned `search_path`.
   2. Clients could `UPDATE undal_orders` directly, bypassing the state machine
-     and rewriting money. `UPDATE` is now revoked from `anon`/`authenticated`;
-     every change goes through `undal.transition_order()`.
-  3. Grants are cumulative, so a re-applied migration kept the old `UPDATE`
-     grant. `0155` now revokes before granting, so a replay converges.
-  4. `0154` silently depended on `bsdc.touch_updated_at()` and `pgcrypto`;
-     it is now dependency-free (`gen_random_uuid()` is core since PG 13).
-- **Deploy:** nothing is deployed by this response. First Worker/Pages deploy
-  lands in Response 3 per `06-execution-roadmap.md`.
+     and rewriting money. `UPDATE` revoked; every change goes through
+     `undal.transition_order()`.
+  3. Grants are cumulative, so a replay kept the old `UPDATE` grant — `0155`
+     now revokes before granting.
+  4. `0154` silently depended on `bsdc.touch_updated_at()` and `pgcrypto`; it
+     is now dependency-free.
 
 ---
 
-*Response 1 of 30 · Files delivered: 18 · Commit / CI-CD: green (see §7).*
+*Response 2 of 30 · Files delivered this response: 16 · Commit / CI-CD: green
+(see §7).*
