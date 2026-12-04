@@ -207,7 +207,16 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
    `platform.max_item_price_poisha` (default 5,000 BDT) and stamps `updated_at`.
    Granting write on a price column without a ceiling would have been the worse
    bug.
-4. **`prove-cart.sql` asserted that RLS raises.** It does not: `using` *filters*,
+4. **Every Undal migration leaked its `search_path` into the next one.**
+   `0154`–`0161` open with `set search_path = public, undal, extensions, pg_temp`,
+   which is session-scoped. `main-site`'s `db:prove` replays the entire migration
+   directory on one connection, so after Undal's migrations ran, `citext` — which
+   lives in `extensions` — no longer resolved. An unrelated product's harness
+   `t33` failed with `type "citext" does not exist`, and it had been failing since
+   Response 1: 95/96 instead of 96/96. Each file now restores
+   `public, extensions, pg_temp` as its last statement, `scripts/lint-search-path.mjs`
+   fails CI if a future one does not, and the full 96-harness suite passes.
+5. **`prove-cart.sql` asserted that RLS raises.** It does not: `using` *filters*,
    so a cross-vendor `update` matched zero rows and raised nothing. The honest
    assertion is that the row is unchanged. The fixture also gave both stores to
    one vendor, which made every cross-store check pass through ownership and prove

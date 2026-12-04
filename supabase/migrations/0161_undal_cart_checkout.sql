@@ -396,3 +396,19 @@ create trigger undal_guard_menu_item_price
 
 comment on function undal.guard_menu_item_price() is
   'Caps a vendor-set price at platform.max_item_price_poisha and stamps updated_at. Response 7.';
+
+-- ---------------------------------------------------------------------------
+-- Restore the session search_path.
+-- ---------------------------------------------------------------------------
+--
+-- This file sets `search_path` at session level (beginning of the file, and again
+-- for some functions), which is how `undal` is reachable unqualified. Left set,
+-- it leaks into every statement that runs after this migration on the same
+-- connection — and `main-site`'s harness replays the whole migration directory
+-- through one connection. Its next statement mentions `citext`, which lives in
+-- `extensions`, and `extensions` is no longer on the path, so an unrelated
+-- product's proof failed with `type "citext" does not exist`.
+--
+-- A migration must not change the session it is applied in. Restore the path the
+-- session had on entry.
+set search_path = public, extensions, pg_temp;
