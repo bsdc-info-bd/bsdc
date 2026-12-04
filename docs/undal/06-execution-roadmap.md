@@ -109,7 +109,7 @@ result.
 | 13 | Tracking ✅ | 100 m delta → D1, fan-out, instant purge, command-map feed (`tracking.api`) — §1k | 12 |
 | 14 | Hybrid-core ✅ | Supabase ↔ D1 ↔ Firebase bridge, sync/purge (`hybrid-core.api`) — §1l | 13 |
 | 15 | Rider app (Android) ✅ | Rider flavor: shift, offers, QR scan, tracking, Maps nav, COD lock screen — §1m | 12–14 |
-| 16 | Vendor app (Android) | Vendor flavor: orders, prep controls, menu, KYC, invoices | 8, 11 |
+| 16 | Vendor app (Android) ✅ | Vendor flavor: orders, prep controls, menu, KYC, statement — §1n | 8, 11 |
 | 17 | Customer app (Android) | Customer flavor: browse, cart, checkout, tracking, reviews, nudges | 7, 9, 13 |
 | 18 | Admin panel core | RBAC, overview, live order tower, slide-over inspection, audit log | 14 |
 | 19 | Admin command map | Full-screen OSM map, vehicle SVGs, polygon geofence + templates | 13, 18 |
@@ -473,6 +473,64 @@ it is the one thing the brief forbids.
 **Carried forward:** `dispatch`'s delivered path should call `clear_rider_position()`
 (still open from R14); the Android release keystore and the Play tracks land in
 Response 27.
+
+### 1n. Response 16 delivered — Vendor app (Android) + the statement
+
+| Item | Where | Note |
+|---|---|---|
+| Flavour | `android/app/src/vendor/` | own `MainActivity`, `AppContainer`, manifest; one core origin |
+| V3 board | `vendor/board/BoardViewModel.kt` | countdown from the server's `secondsToAccept`; expired rows stay |
+| V4 prep | `vendor/board/PrepViewModel.kt` | `POST /prep/step` for the arithmetic, bounds from the server |
+| V2 menu | `vendor/menu/MenuViewModel.kt` | sold-out switch is optimistic **and reverted** on refusal |
+| V6 hours | `main/core/Hours.kt`, `vendor/profile/` | verdict while typing, pinned to `validateSchedule()` |
+| Statement | `workers/core/src/services/invoices.ts` | sums `undal_ledger`, hands it to `buildVendorInvoice` |
+| API | `vendor/data/VendorApi.kt` | every field name read from the Worker, not guessed |
+| Tests | `src/test`, `src/testVendor` | `Duration`, `Hours`, board, prep, menu, profile, statement; 17 TS |
+
+**The countdown is the server's.** `decorate()` already computed `secondsToAccept` from
+`accept_by` in Response 8; the app decrements a local copy once a second and never
+consults the device clock. A phone four minutes fast would otherwise lose an order it
+could still take, and one four minutes slow would tap *Accept* into a 409. The bar is
+ink on warning (7.36:1), tabular and unanimated, repeated in the app bar because a cook
+looks at the top of the phone. At `0:00` the row **stays**, greyed, and states
+`cancelled / VENDOR_DEVICE_UNREACHABLE` — a row that vanished is a cook who cannot tell
+whether the customer or the network was at fault.
+
+**Two backend gaps the screens exposed, both closed here.**
+
+1. `PATCH /vendor/stores/:id` *replaces* `categoryIds`, and nothing returned them. The
+   Shop screen would have shown an empty field and wiped the taxonomy on the first save
+   of a phone number. `GET /vendor/stores/:id` now carries `categories`, in the vendor's
+   chosen order, skipping links whose category was deleted.
+2. `undal_invoices` existed since 0154 with no route. The Money tab reads
+   `GET /vendor/stores/:id/statement?date=<Saturday>`: the service sums four ledger kinds
+   (`sale`, `commission`, `tax`, `small_fee_share`, plus `adjustment`), ignores the
+   rider's and the platform's, and passes the totals to `buildVendorInvoice` — so there
+   is still exactly **one** implementation of what a vendor is owed. The response carries
+   `residualPoisha`, and the app refuses to render a statement whose residual is not
+   zero: a wrong payout figure is money, not a layout bug.
+
+**Three findings.**
+
+1. **`mostRecentSaturday()` was wrong in a way only a timezone test catches.** It
+   truncated the instant to the UTC date *before* adding the +6 offset, so a statement
+   opened at 02:00 Saturday in Dhaka was dated the previous week. The fix applies the
+   offset to the instant; the test asserts the Dhaka-midnight rollover by name.
+2. **The file-size gate was not scanning the Android tree.** 3,300 lines of Kotlin —
+   the largest hand-written part of the repository — sat outside a budget that claims to
+   cover it. `SCAN_ROOTS` now includes `android`, and 41 Kotlin files are checked.
+3. **The Android workflow was rider-hardcoded** through six steps. Test, lint, debug,
+   signed release, signing verification, upload and the proof step now loop the shipped
+   flavours, and each flavour's report must name its own classes: the failure mode this
+   step exists for is a job that goes green having compiled nothing.
+
+**Deliberately not done:** no QR pickup screen (V5) — the rider's slide-to-deliver
+is Response 17's counterpart and a vendor-side camera pointed at nothing is the mock the
+brief forbids. No `customer` APK: it has no launcher yet.
+
+**Carried forward:** `dispatch`'s delivered path should call `clear_rider_position()`
+(open since R14); the release keystore and Play tracks land in Response 27; the statement
+PDF (`pdf_url`, `pdf_public_id`) is Response 12's admin tooling, not this screen.
 
 ## 3. Acceptance gates (every build response)
 

@@ -10,6 +10,31 @@
 
 ## Responses
 
+### Response 16 — Vendor app (Android) + the statement
+
+- **Commit:** `8edb71c`. **Undal CI** ✅ · **Undal Android** ✅ (two flavours built,
+  tested, linted, signed) · **CI** ✅ — run ids in `06` §1n.
+- **Files:** `android/app/src/vendor/` (board, prep, menu, shop, statement),
+  `main/core/{Clock,Hours}.kt`, `main/net/Session.kt` (`UnauthenticatedTokens` moved to
+  `main` so both flavours share one "not signed in"), `services/invoices.ts` + 17 tests,
+  `GET /vendor/stores/:id` categories, `06` §1n.
+- **Four tabs, each a promise the platform has to keep.** V3's countdown decrements from
+  the server's `secondsToAccept`, never the phone's clock — a device four minutes fast
+  would otherwise lose an order it could still take. V4's stepper asks the Worker for the
+  next value, so a tap that cannot succeed spends no request. V2's sold-out switch reverts
+  on refusal. V6's verdict is computed while typing, pinned to `validateSchedule()`.
+- **Two backend gaps the screens exposed.** `PATCH` *replaces* a store's categories, so
+  `GET /vendor/stores/:id` had to return them or the Shop screen would wipe the taxonomy
+  on its first save. And `undal_invoices` had no route: the Money tab sums `undal_ledger`
+  through `buildVendorInvoice` and refuses to draw a statement whose residual is non-zero.
+- **Two defects its own gates found.** `mostRecentSaturday()` truncated to the UTC date
+  *before* applying +6, dating a Friday-night statement a week early (caught by the test
+  naming Dhaka midnight). `file-size.mjs` never scanned `android/`: 3,300 Kotlin lines sat
+  outside a budget that claims to cover the tree.
+- **CI was rider-hardcoded:** test, lint, debug, release, signing and upload now loop the
+  shipped flavours, and each report must name its own classes — a build that compiles
+  nothing must not go green.
+
 ### Response 15 — Rider app (Android) + the `/assign` wire
 
 - **Commit:** `ef59896`…`baeffa8`. **Undal CI** ✅, **Undal Android** ✅ and the
@@ -22,14 +47,13 @@
   `no_rider`, `unavailable` or `no_secret` — and the transition is committed *before*
   dispatch is called, so a dispatch failure cannot make a cook tap into a no-op.
 - **The vendor board lacked R14's order number:** two names for one order.
-- **Undal's push turned two other gates red, both really:** gitleaks found three
-  credential-shaped *fixtures* (one mine), and two catalog suites asserted a store
-  was open at 23:06 in Dhaka. Fixed at the cause: a synthetic sentinel, a
-  path-scoped allowlist with its reason, and a schedule open at every hour.
-- **Five build-critical lines:** the Kotlin 2.0 Compose plugin, `kotlin.srcDir` (AGP
-  does not compile `src/main/kotlin`, so tests are green against nothing), flavour
-  source sets, `BuildConfig`, `abortOnError`. **No `java.time`**: the parser is
-  hand-rolled, `TimestampTest` covers leap days and `.5` as 500 ms.
+- **Its push turned two other gates red, both really:** gitleaks flagged three
+  credential-shaped *fixtures*, and two catalog suites asserted a store was open at
+  23:06 Dhaka. Fixed at the cause — a sentinel, a path-scoped allowlist with its reason,
+  and a schedule open at every hour (`06` §1m).
+- **Five build-critical lines** (`06` §1m): the Kotlin 2.0 Compose plugin, `kotlin.srcDir`
+  (AGP does not compile `src/main/kotlin`, so tests are green against nothing), flavour
+  source sets, `BuildConfig`, `abortOnError`. **No `java.time`** — hand-rolled parser.
 
 ### Response 14 — Hybrid-core
 
@@ -40,9 +64,8 @@
   (the vocabulary moved); migration `0168`; `prove-bridge.sql`; `tracking` gained
   `POST /tracking/purge`; both CI workflows; `10-as-built.md` §5.
 - **The payload addressed a column that did not exist.** The fan-out data carries
-  `orderNumber` because a locked phone cannot fetch anything before the user
-  unlocks it — and `undal_orders` has had only a uuid since 0154. Nobody says "the
-  order ending f3a2" at a counter either. 0168 adds `UND-YYYY-NNNNNN`, a per-year
+  `orderNumber` because a locked phone cannot fetch anything before it is unlocked —
+  and `undal_orders` had only a uuid. Nobody says "the order ending f3a2" at a counter. 0168 adds `UND-YYYY-NNNNNN`, a per-year
   counter **table** (a sequence cannot restart on 1 January without a `setval` dance
   that fails exactly once a year), an atomic `insert … on conflict … returning`, and a
   backfill that keeps existing rows chronological.
@@ -52,9 +75,9 @@
   derives the uid from a token, so `tracking` gained `POST /tracking/purge` rather than
   weakening the rider route. **A 2 s cron is not expressible** (minimum: one minute), so
   the 2 s cadence is the client's poll and the cron is the minute sweep.
-- **A status with no audience is a real answer** (`preparing`/`ready` fan out to
-  nobody), and the `Record<OrderStatus, …>` makes an undecided status a compile error.
-  **A duplicate push beats a missing one** — no suppression state.
+- **A status with no audience is a real answer** (`preparing`/`ready` fan out to nobody),
+  and `Record<OrderStatus, …>` makes an undecided status a compile error. **A duplicate
+  push beats a missing one** — no suppression state.
 - **CI found what my sandbox did not.** I ran three proofs locally, saw green, and
   pushed. The run failed in `prove-rls.sql`: **four existing proofs insert orders
   with no number**, and 0168's first draft left the column defaulted to `''`, so all
@@ -64,9 +87,9 @@
   checkout inserted an order. A `before insert` trigger now numbers every order
   arriving without one, and preserves one the caller supplied so a restore is not
   silently renumbered.
-- **The lesson is the smaller one:** run *all* the proofs, not the new one. Per-file
-  proofs are fast because they are independent, which is exactly what makes it
-  tempting to check only the file you touched.
+- **The lesson is the smaller one:** run *all* the proofs, not the new one — they are
+  fast because they are independent, which is what makes checking only the touched one
+  tempting.
 - **Carried forward:** `core` places orders, and now gets a number for free from the
   trigger; Response 15's rider app is the first client that shows one to a person.
 
@@ -92,24 +115,19 @@
   asserting `clearPosition` was called; fixed by naming the stale set before the
   delete.
 - **A position is not availability.** `zone_dispatch_supply()` joins the mirror to
-  `undal_riders.status`, so a rider who ended their shift vanishes from dispatch
-  even though the mirror still holds a perfectly good fix. The proof asserts both
-  halves — the naive mirror would have made the second false.
-- **SQL is a value, not a side effect.** The first draft of `d1.ts` took an executor
-  and ran statements, which forced a synchronous API over an asynchronous database
-  and a snapshot layer to bridge them; that snapshot returned nothing, so the delta
-  rule never saw a previous fix and *every* point was "the first fix". The functions
-  now return SQL text. Production runs it on D1, CI runs the same strings on
+  `undal_riders.status`, so a rider who ended their shift vanishes from dispatch even
+  though the mirror holds a good fix. The proof asserts both halves.
+- **SQL is a value, not a side effect.** The first `d1.ts` took an executor and ran
+  statements, which forced a synchronous API over an asynchronous database and a
+  snapshot layer to bridge them; that snapshot returned nothing, so *every* point was
+  "the first fix". The functions now return SQL text. Production runs it on D1, CI runs the same strings on
   `node:sqlite`, and there is no bridge left to be wrong.
-- **The heartbeat is the rule that is easy to omit.** Without it a rider at a red
-  light stops writing and "last seen 4 minutes ago" reads as a crash. 120 s is the
-  compromise: 30 rows an hour for a stationary rider, which a fleet of 100 can
-  afford, and short enough that a map never looks dead.
-- **`stored:false` is a 200, an impossible fix is a 400.** The first is a fix that is
-  not worth a row — a 4xx would make a correct client log a failure at every red
-  light. The second is a GPS→cell handover that appears to move the dot 4 km, which
-  a customer would read as the rider teleporting past them. `force` does not exempt
-  a fix from the second check.
+- **The heartbeat is the rule that is easy to omit.** Without it a rider at a red light
+  stops writing and "last seen 4 minutes ago" reads as a crash. 120 s is the compromise:
+  30 rows an hour for a stationary rider, short enough that a map never looks dead.
+- **`stored:false` is a 200, an impossible fix is a 400.** The first is a fix not worth a
+  row — a 4xx would make a correct client log a failure at every red light. The second is
+  a GPS→cell handover that moves the dot 4 km, which a customer reads as teleporting.
 - **`docs/03-api-contracts.md` reached 726/700 lines.** Docs count against the same
   budget, so the four "as built" notes (Responses 10–13) moved to a new
   `10-as-built.md` and `03` keeps four one-line pointers. The contract tables never
@@ -660,40 +678,21 @@ routes ship inside `worker-core`, which Response 3 already wired to
 ### Response 3 — `6f1277d`, `05562ff` on `arena/df599c3e-bsdc`
 
 - **Files:** 66. `undal/packages/{shared-config,shared-types,shared-edge,shared-ui}/`,
-  `undal/workers/core/`, `undal/apps/site/`, `undal/scripts/lint-tokens.mjs`,
-  and the gate/CI fixes listed below.
-- **Undal CI ✅** — runs `47323102183` (code) and `47323359194` (this doc):
-  schema proof, structural gates, and `Typecheck · lint · unit tests` all green
-  with **229 tests** across seven packages. **BSDC CI** was cancelled by its own
-  `concurrency` group on each intermediate push (by design, it is re-triggered on
-  the tip); the platform-wide quality job is deferred to the end of the build per
-  the operator's instruction.
-- **Shipped and tested:**
-  | Package | Tests | What it now guarantees |
-  |---|---|---|
-  | `shared-config` | 15 | Business constants live once; a test scans the tree and fails on a duplicate |
-  | `shared-types` | 18 | zod contracts; money is integer poisha; client prices are stripped; KYC differs per vendor kind |
-  | `shared-edge` | 51 | Router, auth, rate limit, Supabase client, health — the kernel every Worker reuses |
-  | `shared-math` | 77 | Fare, order split, ranking, invoices, lifecycle |
-  | `shared-ui` | 17 | Tokens sampled from `brand/undal/`, complete bn/en string table |
-  | `worker-core` | 24 | Catalog routes over PostgREST, store schedules |
-  | `apps/site` | 27 | Prerendered public page: landmarks, alt text, locale, pricing copy |
-- **Four defects caught by the new tests, all of the "would have shipped" kind:**
-  1. **Store hours were read against a UTC weekday.** Bangladesh is UTC+6, so for
-     six hours every day — most of the dinner rush — Dhaka's "today" was
-     yesterday's, and a store open Friday 09:00–22:00 was judged against
-     Thursday. `dhakaWeekday()` fixes it; two tests pin the boundary.
-  2. **The English page's canonical URL pointed at the Bengali page**, and
-     **its footer rendered Bengali links**. Both were literal ternaries scattered
-     through the template; all site copy now comes from the string table, so a
-     missing translation is a test failure rather than a mixed-language page.
-  3. **The file-size and zero-mock gates scanned zero files** when invoked via
-     `npm run lint` from `undal/`, printing a cheerful "0 inspected". They are
-     now anchored to the script's own location and scan 79 files either way.
-  4. **The deploy workflow installed with `npm ci` per package**, which an npm
-     workspace cannot satisfy; the first real deploy would have failed before
-     Wrangler ran. Workers and Pages now install once at `undal/`.
-- **New gate:** `undal/scripts/lint-tokens.mjs` fails the build on a hex colour,
-  an `rgb()`/`hsl()`, or a hard-coded `px` font-size anywhere outside
-  `tokens.css` (and the one `THEME` mirror, which a test proves matches the CSS).
-
+  `undal/workers/core/`, `undal/apps/site/`, `undal/scripts/lint-tokens.mjs`, and the
+  gate/CI fixes below. **Undal CI** ✅ `47323102183` / `47323359194`: schema proof,
+  structural gates and typecheck all green, **229 tests**. **BSDC CI** was cancelled by
+  its own `concurrency` group on each intermediate push (by design — the tip re-triggers
+  it); the platform-wide quality job is deferred to the end of the build per instruction.
+- **New gate:** `undal/scripts/lint-tokens.mjs` fails the build on a hex colour, an
+  `rgb()`/`hsl()`, or a hard-coded `px` font-size outside `tokens.css` (and the one
+  `THEME` mirror, which a test proves matches the CSS).
+- **Four defects caught by the new tests, all of the "would have shipped" kind** — the
+  full account of each is in `06` §1c/§1d, which is the authority:
+  1. **Store hours were read against a UTC weekday.** For six hours every day — most of
+     the dinner rush — Dhaka's "today" was yesterday's. `dhakaWeekday()` fixes it.
+  2. **The English page's canonical URL and footer pointed at Bengali.** All site copy
+     now comes from the string table, so a missing translation fails a test.
+  3. **Both structural gates scanned zero files** via `npm run lint` from `undal/`,
+     printing a cheerful "0 inspected"; they are now anchored to the script's own path.
+  4. **The deploy workflow ran `npm ci` per package**, which an npm workspace cannot
+     satisfy; the first real deploy would have failed before Wrangler ran.
