@@ -1,0 +1,7 @@
+name = "bsdc-edge-router"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+UNDAL_BASE_DOMAIN = "undal.bsdc.info.bd"
+BSDC_BASE_DOMAIN = "bsdc.info.bd"
