@@ -228,7 +228,8 @@ describe('/stores', () => {
             ...storeRow,
             id: '33333333-3333-4333-8333-333333333333',
             avg_rating: 3.1,
-            schedule: allWeek('10:00', '23:00'),
+            // Open at every hour the suite might run: see catalog-read.test.ts.
+            schedule: allWeek('00:00', '23:59'),
           },
         ],
       },

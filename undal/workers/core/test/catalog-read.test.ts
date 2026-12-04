@@ -69,10 +69,24 @@ function db() {
 
 afterEach(() => vi.unstubAllGlobals());
 
-const allWeek = (from = '10:00', to = '23:00') => {
+const allWeek = (from = '00:00', to = '23:59') => {
   const day = { open: true, from, to };
   return { mon: day, tue: day, wed: day, thu: day, fri: day, sat: day, sun: day };
 };
+
+/**
+ * A week that is open at *any* hour, because "open now" is a question about the wall
+ * clock and this suite runs whenever a push lands.
+ *
+ * The old fixture was 10:00–23:00, which is closed between 23:00 and 10:00 Dhaka — so
+ * the suite failed for eleven hours of every day, and the first time it was noticed
+ * was a Friday at 23:06. A test that only passes during shop hours is a test that
+ * teaches people to re-run the job.
+ *
+ * The arithmetic is unchanged and still exercised: `00:00`–`23:59` crosses nothing and
+ * the half-open `[from, to)` interval covers every minute except 23:59.
+ */
+const alwaysOpen = () => allWeek('00:00', '23:59');
 
 const storeRow = (overrides: Record<string, unknown> = {}) => ({
   id: STORE,
@@ -89,7 +103,7 @@ const storeRow = (overrides: Record<string, unknown> = {}) => ({
   description: '',
   phone: '01711111111',
   address: 'Zindabazar',
-  schedule: allWeek(),
+  schedule: alwaysOpen(),
   on_demand_only: false,
   ...overrides,
 });
