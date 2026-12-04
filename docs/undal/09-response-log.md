@@ -12,8 +12,8 @@
 
 ### Response 14 — Hybrid-core
 
-- **Commit:** recorded in the roadmap's §1l row. **Undal CI:** one `gh run watch`
-  after the push; BSDC suites stay deferred to Response 30.
+- **Commit:** `7d6dccd`. **Undal CI:** watched once after the push; BSDC suites stay
+  deferred to Response 30 per the operator's instruction.
 - **Files:** new Worker `undal/workers/hybrid-core/` (`env`, `deps`, `types`,
   `services/bridge.ts`, `routes/sync.ts`, `index.ts`, `wrangler.toml`, 34 tests);
   `shared-config/src/fanout.ts` (+17 tests); `shared-types/src/notification.ts`
