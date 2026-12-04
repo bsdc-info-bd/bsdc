@@ -262,6 +262,10 @@ jobs:
           # secret store so a project migration is not a code change.
           UNDAL_FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
           UNDAL_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          # Only the deploy refuses to publish without Firebase. CI builds the
+          # same pages with placeholders to prove the builder works, and has no
+          # secrets to give it.
+          UNDAL_REQUIRE_FIREBASE: ${{ matrix.project.dir == 'site' && '1' || '0' }}
         run: npm run build --if-present
 
       - name: Deploy to Cloudflare Pages

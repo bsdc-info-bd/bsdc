@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { AUTH_CSS, PROVIDERS, accountPage, onboardingPage, signInPage, signUpPage } from '../src/auth-pages.js';
@@ -198,5 +199,32 @@ describe('both locales', () => {
       expect(page.length).toBeGreaterThan(2000);
       expect(page).not.toContain('undefined');
     }
+  });
+});
+
+describe('build-time Firebase configuration gate', () => {
+  const build = (env: Record<string, string>): number => {
+    const result = spawnSync('npx', ['tsx', 'src/build.ts'], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      env: { ...process.env, UNDAL_REQUIRE_FIREBASE: '', UNDAL_FIREBASE_PROJECT_ID: '', UNDAL_FIREBASE_API_KEY: '', ...env },
+      encoding: 'utf8',
+    });
+    return result.status ?? -1;
+  };
+
+  it('builds with placeholders when nothing is required (CI)', () => {
+    expect(build({})).toBe(0);
+  });
+
+  it('refuses to publish without configuration when required', () => {
+    // A site that looks live and whose sign-in calls `?key=missing` is worse
+    // than a failed deploy.
+    expect(build({ UNDAL_REQUIRE_FIREBASE: '1' })).toBe(1);
+  });
+
+  it('publishes when both values are present', () => {
+    expect(
+      build({ UNDAL_REQUIRE_FIREBASE: '1', UNDAL_FIREBASE_PROJECT_ID: 'bsdc-bd', UNDAL_FIREBASE_API_KEY: 'k' }),
+    ).toBe(0);
   });
 });

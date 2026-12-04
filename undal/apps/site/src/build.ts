@@ -65,8 +65,19 @@ for (const locale of ['bn', 'en'] as const) {
   writeFileSync(join(prefix, 'account', 'index.html'), configure(accountPage(locale)));
 }
 
-if (!configured && process.env['CI'] === 'true') {
-  console.error('site: refusing to publish auth pages with placeholder Firebase config in CI.');
+/**
+ * Fail only when this build is going to be *published* without configuration.
+ *
+ * CI builds the site to prove the page builder works; it has no secrets and must
+ * not need them. The deploy workflow sets `UNDAL_REQUIRE_FIREBASE=1` because a
+ * published site whose sign-in form calls `?key=missing-api-key` is worse than a
+ * failed deploy: it looks live and does nothing.
+ */
+if (!configured && process.env['UNDAL_REQUIRE_FIREBASE'] === '1') {
+  console.error(
+    'site: UNDAL_REQUIRE_FIREBASE=1 but the Firebase project or API key is missing.\n' +
+      '      Add FIREBASE_PROJECT_ID and FIREBASE_API_KEY to the Actions secrets.',
+  );
   process.exit(1);
 }
 writeFileSync(join(dist, 'site.css'), SITE_CSS);
