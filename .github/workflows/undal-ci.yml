@@ -40,7 +40,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: '20'
+  NODE_VERSION: '22'
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -163,12 +163,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: undal/package-lock.json
-
+      # Detection runs before setup-node: asking it to cache a lockfile that
+      # does not exist yet fails the job outright, which is a silly way to
+      # report "there is no code in this tree".
       - name: Detect whether Undal code exists yet
         id: detect
         run: |
@@ -178,6 +175,13 @@ jobs:
             echo "present=false" >> "$GITHUB_OUTPUT"
             echo "::notice title=No Undal package yet::undal/package.json does not exist (Response 1 is architecture + schema). Code gates activate when Response 3 lands."
           fi
+
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: undal/package-lock.json
 
       - name: Install
         if: steps.detect.outputs.present == 'true'
