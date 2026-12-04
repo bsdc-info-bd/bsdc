@@ -151,6 +151,61 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 
 ## 7. Commit / CI-CD Status
 
+### Response 9 — Brain v1
+
+- **Files:** migration `0163`; `prove-brain.sql`; `services/brain.ts`,
+  `services/ranking.ts`; `routes/brain.ts`; `shared-math/src/eta.ts` (+20 tests);
+  `workers/core/test/brain.test.ts` (19); catalogue wiring; `http.ts` `private`.
+- **The ranker was a facade, and this response is the fix.** `rankStores` has had
+  ten stages since Response 3 and `listStores` has called it since Response 6 —
+  with eight of the ten inputs hard-zeroed (`onTimePreps: 0`, `pastOrders: 0`,
+  `interactionScore: 0`, …). It was distance and rating wearing a ten-stage name.
+  Worse, `prep_base_min` stood in for *both* the store's measured prep time and the
+  category median, so stage 4 scored a constant 0.5 for every kitchen on the
+  platform. `undal.brain_store_signals()` now supplies all ten in one round trip.
+- **Affinity is real.** `undal_interactions` + `undal.record_interaction()` record
+  the brief's eight events with the brief's weights, linearly decayed to zero at 30
+  days. Two definitions the brief leaves open are stated rather than buried:
+  saturation at **5 units** (roughly one repeat order plus a favourite), and
+  negatives **clamp to zero** — a store a customer keeps abandoning is not evidence
+  *for* it, and stage 7 has no way to express dislike, so inventing one would bury
+  a kitchen for a single mis-tap.
+- **Zones are real.** `undal_geofence_zones` has existed since 0154 with nothing
+  reading it. `undal.point_in_ring()` (ray casting) and `undal.zone_for_point()`
+  now give "demand balance" a meaning; a customer outside every zone falls back to
+  the platform, which is the honest answer rather than an empty marketplace.
+- **ETA exists.** `shared-math/eta.ts` implements §1.4 and adds the two things a
+  single number cannot say: a confidence, and therefore a **range** (`25–35 min`
+  when unsure, collapsing to a point when sure). A confirmed vendor promise
+  replaces the estimate outright — averaging the two produces a number nobody is
+  working to. The floor is 10 minutes, because arithmetic that says "5 min" is
+  arithmetic no bike can honour.
+- **"Why am I seeing this"** — `GET /brain/explain/:id` scores the store with the
+  same function the list uses, so the explanation cannot describe a ranking that
+  did not happen. It names only the stages doing something, and states reasons that
+  *lower* a position rather than hiding them. There is no paid placement anywhere,
+  so the honest companion to that claim is showing the working.
+- **Personalised responses say so.** `json()` gained a `private` flag: a ranking
+  that reads the caller's own history must not be stored by a shared cache, and
+  `max-age=0` does not say that.
+
+#### Two things I got wrong in this response and reverted
+
+1. **I changed the geo stage's decay from 10 km to 8 km** on the theory that the
+   fare engine's quoting horizon should win. The brief's table says 10 km, its
+   worked Example D says `geo(2) = 0.8` — which only holds with a 10 km horizon —
+   and the existing test asserted 10. Three independent statements against my
+   inference: reverted, unmodified. The 8 km is a *delivery* rule, not a ranking
+   rule, and the disagreement is real but not mine to resolve by editing a spec.
+2. **I asserted `affinity = 0.68`** for 3 past orders and 0.5 interaction. The
+   formula gives `min(1, 0.3) × 0.6 + 0.5 × 0.4 = 0.38`. The test was wrong, not
+   the code.
+
+**Carried forward:** stage 3 reads `vendor_prep_stats()`'s definition from Response
+8, and stage 7's order-history half reads `undal_orders` directly. Response 10's
+watchdog will want `expire_unaccepted_orders()` on a schedule; Response 21 replaces
+the ETA's weather input with the real feed.
+
 ### Response 8 — Vendor order ops
 
 - **Commit:** `973ea8e`. **Undal CI ✅** (`47352258662`, including the new

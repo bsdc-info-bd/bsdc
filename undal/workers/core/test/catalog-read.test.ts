@@ -144,10 +144,15 @@ describe('listStores — category filter', () => {
     expect(requests.some((entry) => /undal_stores\?/.test(entry.url))).toBe(false);
   });
 
-  it('does not call the RPC when no category is asked for', async () => {
+  it('does not resolve category membership when no category is asked for', async () => {
     stub([{ match: /undal_stores\?/, body: [storeRow()] }]);
     await listStores(db(), {});
-    expect(requests.some((entry) => /rpc\//.test(entry.url))).toBe(false);
+    // The brain signal RPCs always run — Response 9 feeds the ranker real
+    // evidence — but the *category* RPC must not: resolving membership for an
+    // unfiltered list would be a query whose answer is thrown away.
+    expect(
+      requests.some((entry) => /rpc\/store_ids_in_category/.test(entry.url)),
+    ).toBe(false);
   });
 });
 

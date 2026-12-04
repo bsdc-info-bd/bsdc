@@ -104,6 +104,11 @@ export interface StoreQuery {
   readonly type?: StoreType;
   readonly limit?: number;
   readonly offset?: number;
+  /**
+   * The caller, when there is one. Used *only* for stage 7 (personal affinity):
+   * a signed-out visitor gets neutral affinity, never somebody else's.
+   */
+  readonly uid?: string;
 }
 
 /** What a card needs: the card, and how many there were in total. */
@@ -171,6 +176,81 @@ export function isQuotableDistance(distanceKm: number): boolean {
  *      who exists.
  *   3. **`offset` was ignored**, so there was no page 2.
  */
+/** One row of `undal.brain_store_signals()` — the evidence the ranker needs. */
+export interface StoreSignalsRow {
+  store_id: string;
+  avg_rating: number | string;
+  rating_count: number | string;
+  prep_base_min: number | string;
+  on_time_preps: number | string;
+  total_preps: number | string;
+  avg_prep_minutes: number | string | null;
+  avg_item_price_poisha: number | string | null;
+  past_orders: number | string;
+  interaction_score: number | string | null;
+  active_orders_in_zone: number | string;
+  active_riders_in_zone: number | string;
+  menu_updated_days_ago: number | string;
+  cancelled_orders: number | string;
+  disputed_orders: number | string;
+  total_orders: number | string;
+}
+
+/** PostgREST hands `bigint` and `numeric` back as strings. */
+const n = (value: number | string | null | undefined, fallback = 0): number => {
+  if (value === null || value === undefined || value === '') return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
+/**
+ * The ten stages' evidence, in one round trip, from the database.
+ *
+ * Deliberately one call: the alternative is eight queries whose failure modes are
+ * eight different silently-wrong rankings. If this call fails the page still
+ * renders — `loadSignals` returns an empty map and every stage falls back to the
+ * neutral values `shared-math` documents — but nothing pretends to know more than
+ * it does.
+ */
+export async function loadSignals(
+  db: SupabaseClient,
+  query: { readonly uid?: string; readonly categoryId?: string; readonly lat?: number; readonly lng?: number },
+): Promise<Map<string, StoreSignalsRow>> {
+  try {
+    const rows = await db.rpc<StoreSignalsRow[]>('brain_store_signals', {
+      p_customer_uid: query.uid ?? null,
+      p_category_id: query.categoryId ?? null,
+      p_lat: query.lat ?? null,
+      p_lng: query.lng ?? null,
+    });
+    return new Map((rows ?? []).map((row) => [row.store_id, row]));
+  } catch {
+    // A missing function (an older database than this Worker) or a transient
+    // failure costs ranking quality, not a page. Every stage has a documented
+    // neutral value for exactly this case.
+    return new Map();
+  }
+}
+
+/** Category medians, for stages 4 and 6. Null when the category has no history. */
+export async function loadCategoryMedians(
+  db: SupabaseClient,
+  categoryId?: string,
+): Promise<{ prep: number | null; price: number | null }> {
+  try {
+    const rows = await db.rpc<
+      Array<{ median_prep_minutes: number | string | null; median_price_poisha: number | string | null }>
+    >('brain_category_stats', { p_category_id: categoryId ?? null });
+    const row = rows?.[0];
+    return {
+      prep: row?.median_prep_minutes == null ? null : n(row.median_prep_minutes),
+      price: row?.median_price_poisha == null ? null : n(row.median_price_poisha),
+    };
+  } catch {
+    return { prep: null, price: null };
+  }
+}
+
 export async function listStores(db: SupabaseClient, query: StoreQuery): Promise<StorePage> {
   const limit = Math.min(query.limit ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
   const offset = Math.max(query.offset ?? 0, 0);
@@ -219,38 +299,66 @@ export async function listStores(db: SupabaseClient, query: StoreQuery): Promise
     return { row, distanceKm, isOpenNow, opensInMinutes, fee: isQuotableDistance(distanceKm) ? fee : 0 };
   });
 
+  /*
+   * The evidence, and the two medians the stages are comparative against.
+   *
+   * Before Response 9 eight of these were literal zeros, so the ranker was
+   * distance and rating wearing a ten-stage name. `prep_base_min` was standing in
+   * for both the store's measured prep time and the category median, which meant
+   * stage 4 scored a constant 0.5 for every kitchen on the platform.
+   */
+  const [evidence, medians] = await Promise.all([
+    loadSignals(db, {
+      ...(query.uid ? { uid: query.uid } : {}),
+      ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+      ...(query.lat !== undefined ? { lat: query.lat } : {}),
+      ...(query.lng !== undefined ? { lng: query.lng } : {}),
+    }),
+    loadCategoryMedians(db, query.categoryId),
+  ]);
+
   const ranked = rankStores(
-    signals.map(({ row, distanceKm, isOpenNow, opensInMinutes }) => ({
-      storeId: row.id,
-      distanceKm,
-      rating: Number(row.avg_rating),
-      reviewCount: row.rating_count,
-      onTimePreps: 0,
-      totalPreps: 0,
-      avgPrepMinutes: row.prep_base_min,
-      categoryMedianPrepMinutes: row.prep_base_min,
-      openNow: isOpenNow,
-      opensInMinutes: opensInMinutes === null ? null : opensInMinutes,
-      avgItemPricePoisha: 0,
-      categoryMedianPricePoisha: 0,
-      pastOrders: 0,
-      interactionScore: 0,
-      activeOrdersInZone: 0,
-      activeRidersInZone: 0,
-      menuUpdatedDaysAgo: 0,
-      cancelledOrders: 0,
-      disputedOrders: 0,
-      totalOrders: 0,
-    })),
+    signals.map(({ row, distanceKm, isOpenNow, opensInMinutes }) => {
+      const signal = evidence.get(row.id);
+      // The median a store is compared against: its category's when the shelf has
+      // enough stores to have one, and its own value otherwise (which makes the
+      // stage neutral rather than inventing a comparison out of nothing).
+      const medianPrep = medians.prep ?? n(signal?.prep_base_min, row.prep_base_min);
+      const medianPrice = medians.price ?? n(signal?.avg_item_price_poisha, 0);
+
+      return {
+        storeId: row.id,
+        distanceKm,
+        rating: Number(row.avg_rating),
+        reviewCount: row.rating_count,
+        onTimePreps: n(signal?.on_time_preps),
+        totalPreps: n(signal?.total_preps),
+        avgPrepMinutes: n(signal?.avg_prep_minutes, row.prep_base_min),
+        categoryMedianPrepMinutes: medianPrep,
+        openNow: isOpenNow,
+        opensInMinutes: opensInMinutes === null ? null : opensInMinutes,
+        avgItemPricePoisha: n(signal?.avg_item_price_poisha),
+        categoryMedianPricePoisha: medianPrice,
+        pastOrders: n(signal?.past_orders),
+        interactionScore: n(signal?.interaction_score),
+        activeOrdersInZone: n(signal?.active_orders_in_zone),
+        activeRidersInZone: n(signal?.active_riders_in_zone),
+        menuUpdatedDaysAgo: n(signal?.menu_updated_days_ago),
+        cancelledOrders: n(signal?.cancelled_orders),
+        disputedOrders: n(signal?.disputed_orders),
+        totalOrders: n(signal?.total_orders),
+      };
+    }),
   );
 
   const byId = new Map(signals.map((entry) => [entry.row.id, entry]));
+  const scoreById = new Map(ranked.map((entry) => [entry.storeId, entry.score]));
   const cards: StoreCard[] = [];
 
   for (const rankedStore of ranked) {
     const entry = byId.get(rankedStore.storeId);
     if (!entry) continue;
-    cards.push(toCard(entry.row, entry));
+    cards.push(toCard(entry.row, entry, rankedStore.score));
   }
 
   // Stores the ranking excluded (closed, and not opening soon) come last. They
@@ -259,7 +367,9 @@ export async function listStores(db: SupabaseClient, query: StoreQuery): Promise
   const rankedIds = new Set(ranked.map((entry) => entry.storeId));
   for (const entry of signals) {
     if (rankedIds.has(entry.row.id)) continue;
-    cards.push(toCard(entry.row, entry));
+    // A closed store keeps whatever score it would have had, so the client can
+    // show "closed, but ranked 71" rather than a zero that reads as a bad shop.
+    cards.push(toCard(entry.row, entry, scoreById.get(entry.row.id) ?? 0));
   }
 
   return { data: cards, total: count ?? cards.length };
@@ -272,7 +382,7 @@ interface CardSignal {
   readonly fee: number;
 }
 
-function toCard(row: StoreRow, signal: CardSignal): StoreCard {
+function toCard(row: StoreRow, signal: CardSignal, rankScore = 0): StoreCard {
   return {
     id: row.id,
     name: row.name,
@@ -288,7 +398,7 @@ function toCard(row: StoreRow, signal: CardSignal): StoreCard {
     isOpenNow: signal.isOpenNow,
     opensInMinutes:
       signal.opensInMinutes === null ? null : Math.max(0, signal.opensInMinutes),
-    rankScore: 0,
+    rankScore: Math.round(rankScore * 100) / 100,
   };
 }
 

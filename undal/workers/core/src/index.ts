@@ -13,6 +13,7 @@ import { identityRoutes } from './routes/identity.js';
 import { adminRoutes, vendorRoutes } from './routes/vendor.js';
 import { checkoutRoutes } from './routes/checkout.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
+import { brainRoutes } from './routes/brain.js';
 
 const STARTED_AT = Date.now();
 const VERSION = '0.1.0';
@@ -24,6 +25,7 @@ function buildRouter(deps: Deps): Router {
   const admin = adminRoutes(deps);
   const checkout = checkoutRoutes(deps);
   const vendorOrders = vendorOrderRoutes(deps);
+  const brain = brainRoutes(deps);
   const router = new Router();
 
   router
@@ -64,6 +66,14 @@ function buildRouter(deps: Deps): Router {
     .post('/me/addresses/:id/default', identity.defaultAddress)
 
     .get('/serviceability', identity.serviceability, { authenticated: false })
+
+    /* ---------------------------------------------------------------------
+     * Brain v1. The ranker runs inside `GET /stores`; these are the three
+     * questions a screen asks that the list cannot answer on its own.
+     * ------------------------------------------------------------------- */
+    .post('/brain/interactions', brain.interaction)
+    .get('/brain/eta', brain.eta, { authenticated: false })
+    .get('/brain/explain/:id', brain.explainStore, { authenticated: false })
 
     /* ---------------------------------------------------------------------
      * Cart, quote and orders. Everything here is the caller's own data; the

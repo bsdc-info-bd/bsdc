@@ -19,6 +19,15 @@ export interface JsonOptions {
   readonly headers?: Record<string, string>;
   /** Asset/catalog reads may cache at the edge; orders and tracking never do. */
   readonly cacheSeconds?: number;
+  /**
+   * The response depends on who asked.
+   *
+   * `cacheSeconds` alone can only express a shared lifetime, and `max-age=0` on
+   * a shared cache still permits storing the body — which for a personalised
+   * ranking means serving one customer's ordering to the next visitor. Stage 7 of
+   * the ranker reads the caller's own history, so its response has to say so.
+   */
+  readonly private?: boolean;
 }
 
 export function json(body: unknown, options: JsonOptions = {}): Response {
@@ -47,7 +56,9 @@ export function json(body: unknown, options: JsonOptions = {}): Response {
   headers['Cache-Control'] =
     options.cacheSeconds === undefined
       ? 'no-store'
-      : `public, max-age=${options.cacheSeconds}, stale-while-revalidate=${options.cacheSeconds}`;
+      : options.private
+        ? 'private, no-store'
+        : `public, max-age=${options.cacheSeconds}, stale-while-revalidate=${options.cacheSeconds}`;
 
   return new Response(payload, { status: options.status ?? 200, headers });
 }

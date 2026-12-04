@@ -78,6 +78,9 @@ Catalog, 100+ categories/subcategories, stores, menus, carts, orders, checkout.
 | POST | `/vendor/stores/:id/menu` | vendor(owner)/admin | `MenuItemDraft` → `201 MenuItem` |
 | PATCH | `/vendor/menu/:itemId` | vendor(owner)/admin | `Partial<MenuItemDraft>` → `MenuItem` |
 | DELETE | `/vendor/menu/:itemId` | vendor(owner)/admin | → `MenuItem` with `available: false` (**archived, never deleted**: past orders name it) |
+| POST | `/brain/interactions` | customer | `{ storeId, kind }` → `202 { recorded: true }` (`kind` ∈ view, cart_add, cart_remove, search, favorite, order_again, try_new, abandon) |
+| GET | `/brain/eta` | — | `?storeId&lat&lng&items&weather` → `{ prepMinutes, travelMinutes, totalMinutes, confidence, lowMinutes, highMinutes, basis, distanceKm }` (`private`) |
+| GET | `/brain/explain/:id` | — | → `{ storeId, score, distanceKm, reasons[] }` — the stages that moved this store's position, scored by the same function as the list |
 | GET | `/vendor/orders` | vendor(owner) | `?storeId&status=a,b&all=1` → `{ data: VendorOrderCard[], count }` (oldest first; each card carries `secondsToAccept`, `acceptExpired`, `nextAction`) |
 | GET | `/vendor/orders/:id` | vendor(owner) | → `VendorOrderCard` (403 for another store's order) |
 | GET | `/vendor/orders/:id/prep` | vendor(owner) | → `{ suggested, current, itemCount, min: 5, max: 200 }` (the brief's smart default) |
@@ -177,7 +180,37 @@ PATCH /v1/vendor/orders/:id/prep      { minutes, reason? } → shorter, while pr
   promise; the message tells the kitchen to ring the customer. The database
   enforces the same rule, so the friendly 422 is not the only line of defence.
 
-### 2.3 The four-hour, five-day rule
+### 2.3 The ranker: ten stages, and where the numbers come from
+
+`GET /stores` ranks with `@undal/shared-math`, fed by
+`undal.brain_store_signals()`. Every stage is 0–1, weighted, and sums to a 0–100
+score — `geo 0.25 · quality 0.15 · prep_reliability 0.15 · prep_speed 0.10 ·
+availability 0.10 · price 0.05 · affinity 0.10 · demand 0.05 · freshness 0.02 ·
+reliability 0.03`.
+
+- **No paid placement.** There is no `boost`, `bid` or `sponsored` column, and no
+  code path that could read one.
+- **A thin record is neutral, not bad.** Fewer than five preps scores 0.5 on
+  stage 3; a store with no cancellation history scores 0.9 on stage 10. A new
+  kitchen is not buried for being new.
+- **Personalised, and marked so.** Stage 7 reads the caller's own orders and
+  interactions, so a signed-in `/stores` response is `Cache-Control: private,
+  no-store`. Signed out, it is shared-cacheable and affinity is neutral.
+- **Ties** break on quality, then distance — never on an id, which would make the
+  order stable in a way that looks like favouritism.
+- **Closed stores are kept, not ranked.** They appear after the open ones with
+  `rankScore` intact, so a customer can plan tomorrow's lunch without the list
+  pretending nobody is closed.
+
+### 2.4 ETA: a range, not a point
+
+`GET /brain/eta` returns `prepMinutes + travelMinutes` with a **confidence** and
+therefore a range: `25–35 min` when the roads are unpredictable, collapsing to a
+point estimate when they are not. A kitchen's confirmed promise replaces the
+estimate outright rather than being averaged with it — an average of two numbers
+is a third number nobody is working to. The floor is 10 minutes.
+
+### 2.5 The four-hour, five-day rule
 
 A store may only go live when it is open **at least 4 hours on at least 5 days
 each week**. The rule lives in one place — `validateSchedule` in
@@ -192,7 +225,7 @@ guarded by a trigger, so a vendor cannot approve their own store, and an edit to
 an approved store's hours that breaks the rule drops it back to `pending` in the
 same statement. `undal/supabase/checks/prove-store.sql` asserts all of it.
 
-### 2.4 Browsing: what the list guarantees
+### 2.6 Browsing: what the list guarantees
 
 Three properties a customer-facing list must have, each of which was missing
 before and is now asserted by a test:
@@ -219,7 +252,7 @@ uses, so there is one answer to "how much is delivery". A store beyond
 `MAX_QUOTED_DISTANCE_KM` shows `0`, which the UI renders as "check at checkout"
 rather than quoting a trip that will be refused.
 
-### 2.5 Why uploads are split
+### 2.7 Why uploads are split
 
 Menu photos, logos and covers go to **imgbb** with the key in the multipart body;
 KYC documents and COD proofs go to **Cloudinary** with a server-minted signature

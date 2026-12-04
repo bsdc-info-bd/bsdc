@@ -173,6 +173,30 @@ them caught defects in this response's own migration.
 (prep reliability, weight 0.15). The function is defined here, deliberately,
 because a ranker that back-fills it would get the definition wrong.
 
+### 1g. Response 9 delivered — Brain v1
+
+| Item | Where | Note |
+|---|---|---|
+| Ten-stage evidence | `undal.brain_store_signals()` | every stage input in one round trip |
+| Category medians | `undal.brain_category_stats()` | `percentile_cont`, so an even count does not pick a side |
+| Interaction ledger | `undal.undal_interactions` + `RLS` | own rows only; eight event kinds |
+| Affinity | `undal.brain_interaction_scores()` | brief's weights, 30-day linear decay, saturate at 5, clamp at 0 |
+| Zone detection | `undal.point_in_ring()`, `undal.zone_for_point()` | ray casting over `undal_geofence_zones`; platform-wide fallback |
+| Tunable weights | `undal.brain_weights()` + `undal_pricing_rules` | an invalid stored table is ignored, not half-applied |
+| ETA | `shared-math/src/eta.ts` | confidence → range; a vendor promise replaces the estimate |
+| Explanations | `GET /brain/explain/:id` | the same scoring function the list uses |
+| API | `POST /brain/interactions`, `GET /brain/eta`, `GET /brain/explain/:id` | |
+| Catalogue | `listStores` now feeds real evidence | `rankScore` is no longer always 0 |
+
+Gate: `prove-brain.sql` asserts nineteen database behaviours. The ranker's
+formulas stay in `shared-math` (112 tests) so a weight change is a reviewed diff,
+not a SQL edit.
+
+**Deliberately unchanged:** the geo stage still decays over 10 km, because the
+brief's table and its worked Example D both say so. The 8 km fare-quoting horizon
+is a delivery rule, not a ranking rule; the apparent disagreement is recorded in
+`README.md` §7 rather than resolved by editing the spec.
+
 ## 3. Acceptance gates (every build response)
 
 1. `undal-ci.yml` green (file-size, typecheck, lint, tests, DB prove, licence).

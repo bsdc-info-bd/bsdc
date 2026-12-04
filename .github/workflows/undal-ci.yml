@@ -159,6 +159,14 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-store.sql
 
+      - name: Prove the brain signals (affinity decay, zone detection, medians)
+        # The ranker's arithmetic is unit-tested; this proves the *evidence* is
+        # right, which is the difference between a ten-stage ranker and distance
+        # and rating wearing a ten-stage name.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-brain.sql
+
       - name: Prove the vendor order board (accept window, prep latch, prep stats)
         # The four promises a kitchen makes: accept inside two minutes, never move
         # a prep time upward, never touch another store's order, and a reliability

@@ -47,7 +47,7 @@ export function catalogRoutes(deps: Deps) {
       );
     },
 
-    stores: async ({ url }: RouteContext) => {
+    stores: async ({ url, auth }: RouteContext) => {
       const parsed = StoresQuery.safeParse(Object.fromEntries(url.searchParams));
       if (!parsed.success) {
         throw badRequest(
@@ -58,8 +58,18 @@ export function catalogRoutes(deps: Deps) {
           })),
         );
       }
-      const page = await listStores(deps.service, parsed.data);
-      return json(page, { cacheSeconds: 30 });
+      /*
+       * The caller's uid goes into the query for stage 7 only, and the response
+       * is `private` when there is one: two customers see different rankings, so
+       * a shared cache serving one of them to the other would leak an ordering
+       * that is already personal. Signed out, the list is identical for everyone
+       * and stays cacheable.
+       */
+      const page = await listStores(deps.service, {
+        ...parsed.data,
+        ...(auth?.uid ? { uid: auth.uid } : {}),
+      });
+      return json(page, auth?.uid ? { private: true } : { cacheSeconds: 30 });
     },
 
     store: async (context: RouteContext) =>
