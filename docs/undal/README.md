@@ -156,6 +156,9 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 - **Files:** migrations `0157`, `0158`; `prove-store.sql`; `store`, `menu`,
   `categories`, `kyc`, `upload` services; `routes/vendor.ts`; vendor store and
   KYC pages + controller; i18n bn+en; tests.
+- **Commit:** `3e5818b`.
+- **Undal CI ✅** — run `47332749286`. All four jobs green, including the new
+  `prove-store.sql` step against a database built from nothing in that job.
 - **Tests:** 394 passing across the workspace (was 319). `npm run verify` green.
 
 #### What shipped
