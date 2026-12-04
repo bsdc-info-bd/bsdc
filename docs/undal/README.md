@@ -153,6 +153,8 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 
 ### Response 7 — Cart & checkout
 
+- **Commits:** `98bdad1` (the response), `de2580f` (CI discovery), `d8c0d00`
+  (`search_path`). **Undal CI ✅ · CI ✅ · Android ✅** at `d8c0d00`.
 - **Files:** migration `0161`; `prove-cart.sql`; services `cart`, `checkout`;
   `routes/checkout.ts`; `checkout-pages.ts`, `checkout-client.js`; i18n (`en`/`bn`
   checkout keys); `apps/site/test/checkout-pages.test.ts`;
