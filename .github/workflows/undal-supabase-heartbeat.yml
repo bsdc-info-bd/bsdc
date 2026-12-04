@@ -1,0 +1,26 @@
+name: Undal Maintenance — Supabase Free-Tier Anti-Pause Heartbeat
+
+on:
+  schedule:
+    - cron: "0 6 */4 * *"
+  workflow_dispatch:
+
+jobs:
+  heartbeat:
+    name: Ping Supabase REST Endpoint (Every 4 Days)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send authenticated heartbeat request
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "Supabase secrets not configured; skipping."
+            exit 0
+          fi
+          curl --fail --silent --show-error \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "${SUPABASE_URL}/rest/v1/" > /dev/null
+          echo "Supabase heartbeat succeeded at $(date -u)"

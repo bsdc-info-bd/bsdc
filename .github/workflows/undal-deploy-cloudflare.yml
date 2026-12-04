@@ -1,0 +1,75 @@
+name: Undal Deploy — 12 Cloudflare Workers & 2 Cloudflare Pages
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "undal/workers/**"
+      - "undal/web/**"
+      - "undal/packages/**"
+  workflow_dispatch:
+
+jobs:
+  deploy-workers:
+    name: Deploy 12 Cloudflare Workers
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        worker:
+          - 01-core-api
+          - 02-brain-api
+          - 03-realtime-api
+          - 04-notifications-api
+          - 05-dispatch-api
+          - 06-tracking-api
+          - 07-hybrid-core-api
+          - 08-admin-api
+          - 09-advanced-brain-ai
+          - 10-hybrid-api
+          - 11-edge-router
+          - 12-auth-bridge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Deploy ${{ matrix.worker }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          DIR="undal/workers/${{ matrix.worker }}"
+          if [ ! -f "$DIR/wrangler.toml" ]; then
+            echo "$DIR/wrangler.toml not yet created; skipping."
+            exit 0
+          fi
+          (cd "$DIR" && npx --yes wrangler deploy)
+
+  deploy-pages:
+    name: Deploy Cloudflare Pages (Public Web & Super Admin)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dir: undal/web/public-app
+            project: undal-mn-bsdc
+          - dir: undal/web/admin-app
+            project: undal-admin-bsdc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Build & deploy ${{ matrix.project }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ ! -f "${{ matrix.dir }}/package.json" ]; then
+            echo "${{ matrix.dir }} not yet created; skipping."
+            exit 0
+          fi
+          (cd "${{ matrix.dir }}" && npm install --no-audit --no-fund && npm run build)
+          npx --yes wrangler pages deploy "${{ matrix.dir }}/dist" --project-name="${{ matrix.project }}"

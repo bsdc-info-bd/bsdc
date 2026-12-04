@@ -1,0 +1,20 @@
+{
+  "name": "undal-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "license": "SEE LICENSE IN ../LICENSE",
+  "workspaces": [
+    "packages/*",
+    "workers/*",
+    "web/*"
+  ],
+  "scripts": {
+    "quality:gates": "node scripts/check-quality-gates.mjs",
+    "test:ts": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.base.json"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

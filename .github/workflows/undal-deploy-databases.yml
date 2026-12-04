@@ -1,0 +1,52 @@
+name: Undal Deploy — Supabase PostGIS & Cloudflare D1 Migrations
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "undal/database/**"
+  workflow_dispatch:
+
+jobs:
+  migrate-supabase:
+    name: Apply Supabase PostgreSQL + PostGIS Migrations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply idempotent SQL migrations to Supabase
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "SUPABASE_DB_URL secret not configured; skipping."
+            exit 0
+          fi
+          sudo apt-get update -y && sudo apt-get install -y postgresql-client
+          for f in undal/database/supabase/migrations/*.sql undal/database/supabase/functions/*.sql undal/database/supabase/rls/*.sql; do
+            [ -f "$f" ] || continue
+            echo "Applying $f ..."
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+  migrate-d1:
+    name: Apply Cloudflare D1 Ephemeral Schema
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Push D1 SQLite migrations via Wrangler
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          UNDAL_D1_DATABASE_ID: ${{ secrets.UNDAL_D1_DATABASE_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$UNDAL_D1_DATABASE_ID" ]; then
+            echo "Cloudflare D1 secrets not configured; skipping."
+            exit 0
+          fi
+          for f in undal/database/d1/migrations/*.sql; do
+            [ -f "$f" ] || continue
+            npx --yes wrangler d1 execute "$UNDAL_D1_DATABASE_ID" --remote --file="$f"
+          done
