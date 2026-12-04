@@ -10,6 +10,51 @@
 
 ## Responses
 
+### Response 14 — Hybrid-core
+
+- **Commit:** recorded in the roadmap's §1l row. **Undal CI:** one `gh run watch`
+  after the push; BSDC suites stay deferred to Response 30.
+- **Files:** new Worker `undal/workers/hybrid-core/` (`env`, `deps`, `types`,
+  `services/bridge.ts`, `routes/sync.ts`, `index.ts`, `wrangler.toml`, 34 tests);
+  `shared-config/src/fanout.ts` (+17 tests); `shared-types/src/notification.ts`
+  (the vocabulary moved); migration `0168`; `prove-bridge.sql`; `tracking` gained
+  `POST /tracking/purge`; both CI workflows; `10-as-built.md` §5.
+- **The payload addressed a column that did not exist.** The fan-out data carries
+  `orderNumber` because a locked phone cannot fetch anything before the user
+  unlocks it — and `undal_orders` has had only a uuid since 0154. Nobody says "the
+  order ending f3a2" at a counter either. 0168 adds `UND-YYYY-NNNNNN`, a per-year
+  counter **table** (a Postgres sequence cannot restart on 1 January without a
+  `setval` dance that fails exactly once a year), an atomic `insert … on conflict …
+  returning` so two orders in the same millisecond get different numbers, and a
+  backfill that keeps existing rows chronological.
+- **`shared-config` cannot import `shared-edge`.** The notification vocabulary was
+  being re-exported from the Worker kernel, so the package that holds *product
+  policy* would have had to depend on the kernel to see it. It moved to
+  `shared-types`, which both already depend on. The dependency graph was the
+  reviewer here: the first draft compiled and was architecturally backwards.
+- **`purgeRider` was written against a route that cannot be called.** The
+  rider-facing `/tracking/offline` derives the uid from a verified token — correct
+  for a phone, impossible for a Worker. `tracking` gained `POST /tracking/purge`,
+  secret-guarded and taking an explicit `riderId`, rather than weakening the rider
+  route to trust a body.
+- **A cron of two seconds is not expressible.** Cloudflare's free-plan minimum is
+  one minute. The 2 s cadence the customer's map promises is the *client's* poll of
+  `GET /tracking/order/:id` (04 §5.2), which costs this Worker nothing; the cron is
+  the minute-scale sweep that keeps maps warm and reports `polled`/`withFix`/`stale`
+  so a heavy minute is visible in a log rather than on an invoice.
+- **A status with no audience is a real answer.** `preparing` and `ready` fan out to
+  **nobody**: the vendor is acting on their own board, and "your food is being
+  cooked" is a push about somebody's workflow — the kind that gets a platform muted.
+  The table is a `Record<OrderStatus, …>`, so a new status with no decision is a
+  compile error rather than a silent no-op.
+- **A duplicate push beats a missing one.** No "last notified" column, no
+  suppression. Suppression needs state that can be wrong after a crash, and the
+  failure it introduces — a cancelled order whose cancellation nobody heard — is the
+  worst outcome the platform has, so `POST /sync/order` derives its fan-out from the
+  record and is safe to replay.
+- **Carried forward:** `core` must call `next_order_number()` at placement;
+  Response 15's rider app is the first client that shows a number to a person.
+
 ### Response 13 — Tracking
 
 - **Commit:** `59a2282`. **Undal CI:** watched once after the push; BSDC suites

@@ -107,7 +107,7 @@ result.
 | 11 | Notifications | FCM v1 signer, data-only dispatcher, looping sound (Vendor/Rider), token mgmt | 10 |
 | 12 | Dispatch | Assignment, batching, accept/reject guard, QR verify, Google Maps handoff | 9–11 |
 | 13 | Tracking ✅ | 100 m delta → D1, fan-out, instant purge, command-map feed (`tracking.api`) — §1k | 12 |
-| 14 | Hybrid-core | Supabase ↔ D1 ↔ Firebase bridge, sync/purge (`hybrid-core.api`) | 13 |
+| 14 | Hybrid-core ✅ | Supabase ↔ D1 ↔ Firebase bridge, sync/purge (`hybrid-core.api`) — §1l | 13 |
 | 15 | Rider app (Android) | Rider flavor: shift, offers, QR scan, tracking, Maps nav, COD lock screen | 12–14 |
 | 16 | Vendor app (Android) | Vendor flavor: orders, prep controls, menu, KYC, invoices | 8, 11 |
 | 17 | Customer app (Android) | Customer flavor: browse, cart, checkout, tracking, reviews, nudges | 7, 9, 13 |
@@ -357,6 +357,44 @@ fleet fits in 100,000 writes a day.
 every 2 s and fans out to Customer/Vendor/Admin. `dispatch`'s "order delivered"
 path should call `clear_rider_position()`; today it relies on the rider's next
 Offline tap, which is correct but leaves a pin for at most one shift.
+
+### 1l. Response 14 delivered — Hybrid-core
+
+| Item | Where | Note |
+|---|---|---|
+| Fan-out policy | `shared-config/src/fanout.ts` | `Record<OrderStatus, …>` — a new status with no decision is a compile error |
+| Bridge | `workers/hybrid-core/src/services/bridge.ts` | the plan, the delivery loop, the order read, the purge |
+| Routes | `routes/sync.ts` | `/sync/order`, `/sync/presence`, `/sync/purge`, `/sync/tick` |
+| Vocabulary | `shared-types/src/notification.ts` | moved out of `shared-edge`; `shared-config` must not depend on the Worker kernel |
+| Order number | `0168` `next_order_number()` + `undal_order_counters` counter | `UND-YYYY-NNNNNN`; a sequence cannot restart on 1 January |
+| Platform purge | `tracking`'s `POST /tracking/purge` | the bridge acts on somebody else, and the rider route takes its uid from a token |
+
+Four findings.
+
+1. **The payload addressed a column that did not exist.** `orderNumber` is in the
+   fan-out data because a locked phone cannot fetch one, and `undal_orders` had only
+   a uuid. Nobody says "the order ending f3a2" at a counter. 0168 adds the number,
+   the per-year counter, and a backfill that keeps old rows chronological.
+2. **`shared-config` cannot import `shared-edge`.** The notification vocabulary was
+   re-exported from the Worker kernel, so the product-policy package would have had
+   to depend on the kernel to see it. It moved to `shared-types`, which both already
+   depend on — the dependency graph was the reviewer.
+3. **`purgeRider` was written against a route that cannot be called.** The rider-facing
+   `/tracking/offline` derives the uid from a verified token, so a Worker presenting
+   a secret cannot use it. `tracking` gained `POST /tracking/purge` rather than the
+   rider route being weakened to trust a body.
+4. **A cron of two seconds is not expressible.** Cloudflare's free-plan minimum is
+   one minute. The 2 s cadence the customer's map promises is the *client's* poll of
+   `GET /tracking/order/:id`, which costs this Worker nothing; the cron is the
+   minute-scale sweep that keeps maps warm and reports its own cost.
+
+**Deliberately not done:** no "last notified" column. Suppression needs state that can
+be wrong after a crash, and the failure it introduces — a cancelled order whose
+cancellation nobody heard — is the worst outcome the platform has.
+
+**Carried forward:** `core` must call `next_order_number()` when it places an order
+(Response 15's rider app is the first client that shows one); `POST /assign` wiring
+lands with that app, per R11's note.
 
 ## 3. Acceptance gates (every build response)
 

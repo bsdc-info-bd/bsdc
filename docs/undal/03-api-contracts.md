@@ -593,6 +593,9 @@ Cross-system bridge: Supabase transactional state ↔ D1 ephemeral ↔ Firebase 
 Idempotent: every sync is safe to retry (upsert semantics). Failures log with
 `requestId` and return `500 INTERNAL` — never partial success.
 
+**As built (Response 14):** see `10-as-built.md` §5 — fan-out derived from the
+record, `planned`/`fanOut` reported separately, the 2 s cadence is the client's.
+
 ---
 
 ## 9. Worker 8 — `admin.api.undal.bsdc.info.bd` (`undal-admin`)

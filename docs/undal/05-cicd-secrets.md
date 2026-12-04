@@ -170,6 +170,11 @@ a mistake was a 403 with no clue (see §4.6's older note, now only about
 three copies of a rename is three chances to get it wrong. So the secret is now
 `UNDAL_INTERNAL_SECRET` end to end, and the placeholder lines are gone.
 
+**`hybrid-core` binds to every other Worker.** It is the only one with three
+service bindings at once (`TRACKING`, `NOTIFICATIONS`, `DISPATCH`), which is why the
+`UNDAL_INTERNAL_SECRET` name change mattered: a Worker that presents one secret to
+three neighbours is three chances to present the wrong name.
+
 `UNDAL_CRON_SECRET` → `CRON_SECRET` still works the old way. `undal-deploy.yml` only
 pushes a name that the Worker's `wrangler.toml` mentions as a quoted `"NAME"` or a
 `binding = "NAME"` line, so that Worker keeps its empty placeholder. If a service

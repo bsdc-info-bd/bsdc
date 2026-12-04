@@ -13,6 +13,7 @@
 | 2 | `dispatch.api` — assignment, offers, pickup, delivery | 11 |
 | 3 | `notifications.api` — FCM v1, data-only | 12 |
 | 4 | `tracking.api` — D1, the 100 m delta, purge | 13 |
+| 5 | `hybrid-core.api` — the bridge and the fan-out table | 14 |
 
 ---
 
@@ -216,3 +217,53 @@ other per-Worker "as built" notes from Responses 10–13. This file had reached 
 700-line budget (§6: docs count too), and the notes had grown past the point where
 they belonged inside a contract table's shadow.
 
+---
+
+## 5. `hybrid-core.api.undal.bsdc.info.bd` (Response 14)
+
+**A sync derives its fan-out from the record, never from the request.**
+`POST /sync/order` takes an `orderId` and nothing else. It re-reads the order from
+Postgres and fans out whatever status the database says *at that moment*. That is
+what makes the call safe to replay: a retry sends the same push twice rather than
+inventing a transition that never happened. `prove`-by-test: the test calls it twice
+and asserts the two plans are identical.
+
+**A duplicate push is a nuisance; a missing one is a ruined evening.** There is no
+"last notified" column and no suppression. Suppression needs state that can be wrong
+after a crash, and the failure it introduces — a cancelled order whose cancellation
+nobody heard — is the worst outcome the platform has.
+
+**The policy lives in `shared-config/src/fanout.ts`.** It is a `Record<OrderStatus,
+FanOut[]>`, so adding a status to the state machine without deciding who hears about
+it is a **compile error**, not a silent no-op. Three rules shape it: nobody is told
+more than they need (a vendor does not need "rider 500 m away"); a push is for
+something you must do or must know now (`preparing` and `ready` produce **nothing**);
+and `cancelled` goes to everyone still holding a piece of it.
+
+**`planned` is in the response as well as `fanOut`.** `planned` is what the policy
+said before anybody was contacted — length zero is a legitimate answer — and
+`fanOut` is what actually reached a phone. When a vendor says "I never got a push",
+one of those two is empty and it says which.
+
+**A push that nobody received is not a failed sync.** A vendor with no registered
+device gets `delivered: 0`, and the order's state is already true. Failing the sync
+would show an error to a customer because a vendor's phone was off.
+
+**Purge reports its two halves separately.** There is no transaction spanning D1 and
+Postgres, so "never partial success" has to mean the caller can tell *which half*
+failed. Each half converges on its own clock: `tracking`'s hourly sweep collects a
+D1 row this call could not delete, and presence is re-derived from heartbeats.
+
+**`order_number` did not exist until 0168.** The payload that lands on a lock screen
+carried `orderNumber`, and `undal_orders` had only a uuid — a locked phone cannot
+fetch one, and nobody says "the order ending f3a2" out loud. 0168 adds
+`UND-YYYY-NNNNNN`, a per-year counter table (not a sequence: a sequence cannot
+restart on 1 January without a `setval` dance that fails exactly once a year), one
+statement that is atomic under concurrent placement, and a backfill that keeps
+old numbers chronological.
+
+**The 2 s cadence is the client's, not the cron's.** Cloudflare's minimum cron on the
+free plan is one minute. The client polls `GET /tracking/order/:id` at 2 s directly
+(04 §5.2, and it costs this Worker nothing); `POST /sync/tick` is the minute-scale
+sweep that keeps maps warm and reports the poll's cost — `polled`, `withFix`,
+`stale` — so a heavy minute is visible in a log rather than on an invoice.

@@ -61,8 +61,9 @@ function buildRouter(deps: Deps): Router {
     .get('/tracking/rider/:id', tracking.rider)
     .get('/tracking/order/:orderId', tracking.order)
 
-    /* The cron path, secret-guarded. */
-    .post('/tracking/sweep', tracking.sweep, { authenticated: false });
+    /* The platform's paths, secret-guarded. */
+    .post('/tracking/sweep', tracking.sweep, { authenticated: false })
+    .post('/tracking/purge', tracking.purge, { authenticated: false });
 
   return router;
 }

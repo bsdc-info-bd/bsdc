@@ -22,27 +22,22 @@
 import type { AccessToken, FcmSigner } from './fcm.js';
 
 /** Every type the platform sends. `@undal/shared-types` is the source of truth. */
-export const NOTIFICATION_TYPES = [
-  'order_placed',
-  'order_confirmed',
-  'dispatch_offer',
-  'rider_assigned',
-  'picked_up',
-  'on_the_way',
-  'delivered',
-  'cancelled',
-  'cod_lock_required',
-  'invoice_ready',
-  'kyc_decision',
-  'dispute_update',
-  'checkin_prompt',
-] as const;
+/**
+ * The vocabulary moved to `@undal/shared-types` in Response 14.
+ *
+ * It is a wire contract shared by Workers *and* the Android client, and this
+ * package could not be the owner of something `shared-config` also needed without
+ * `shared-config` depending on the Worker kernel — backwards. Re-exported here so
+ * every existing `from '@undal/shared-edge'` import keeps working.
+ */
+import type { NotificationType } from '@undal/shared-types';
 
-export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
-
-export function isNotificationType(value: unknown): value is NotificationType {
-  return typeof value === 'string' && (NOTIFICATION_TYPES as readonly string[]).includes(value);
-}
+export {
+  NOTIFICATION_TYPES,
+  NotificationTypeSchema,
+  isNotificationType,
+  type NotificationType,
+} from '@undal/shared-types';
 
 /**
  * Android priority by type.

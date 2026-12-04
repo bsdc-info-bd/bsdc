@@ -77,6 +77,11 @@ const PointBody = z.object({
   force: z.boolean().default(false),
 });
 
+const PurgeBody = z.object({
+  riderId: z.string().min(1).max(200),
+  reason: z.string().max(60).default('platform_purge'),
+});
+
 const OnlineBody = z.object({
   /** Ignored by the server: the shift belongs to the token's rider, never a body. */
   shiftId: z.string().uuid().nullish(),
@@ -281,6 +286,36 @@ export function trackingRoutes(deps: Deps) {
       if (!secretsMatch(presented, secret)) throw forbidden('the cron secret is wrong');
 
       return json(await sweep(deps), { private: true });
+    },
+
+    /**
+     * `POST /tracking/purge` — the platform's purge, for a Worker that is not the
+     * rider.
+     *
+     * `/tracking/offline` takes its uid from the caller's token, which is the right
+     * design for a phone and the wrong one for `hybrid-core`, whose `/sync/purge`
+     * acts on somebody else. Rather than weaken the rider route, the platform gets
+     * its own, secret-guarded, taking an explicit `riderId`. Response 14 needs this
+     * because the bridge is what notices an order died and the rider should stop
+     * being tracked.
+     */
+    purge: async (context: RouteContext) => {
+      const secret = deps.env.UNDAL_INTERNAL_SECRET;
+      if (!secret) throw forbidden('this Worker has no internal secret configured');
+      const presented =
+        context.request.headers.get('X-Internal-Secret') ??
+        (context.request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+      if (!secretsMatch(presented, secret)) throw forbidden('the internal secret is wrong');
+
+      const parsed = PurgeBody.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest(
+          'that is not a rider the platform can purge',
+          parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+        );
+      }
+
+      return json(await purge(deps, parsed.data.riderId, parsed.data.reason), { private: true });
     },
 
     /**

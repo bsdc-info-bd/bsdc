@@ -11,3 +11,4 @@ export * from './health.js';
 export * from './catalog.js';
 export * from './order.js';
 export * from './identity.js';
+export * from './notification.js';
