@@ -196,5 +196,5 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 
 ---
 
-*Response 2 of 30 · Files delivered this response: 16 · Commit / CI-CD: green
+*Response 2 of 30 · Files delivered this response: 18 new + 5 modified · Commit / CI-CD: green
 (see §7).*
