@@ -12,8 +12,8 @@
 
 ### Response 13 — Tracking
 
-- **Commit:** recorded in the roadmap's §1k row. **Undal CI:** one `gh run watch`
-  after the push; BSDC suites stay deferred to Response 30.
+- **Commit:** `59a2282`. **Undal CI:** watched once after the push; BSDC suites
+  stay deferred to Response 30 per the operator's instruction.
 - **Files:** new Worker `undal/workers/tracking/` (`env`, `deps`, `d1.ts` — SQL as
   values, `store.ts`, `services/tracker.ts`, `services/access.ts`,
   `routes/tracking.ts`, `index.ts`, `wrangler.toml`, 23 tests against real SQLite);
