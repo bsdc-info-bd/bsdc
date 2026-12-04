@@ -47,6 +47,14 @@ export interface VendorOrderRow {
   status: VendorOrderStatus;
   subtotal_poisha: number;
   total_poisha: number;
+  /**
+   * `UND-YYYY-NNNNNN`, from the trigger Response 14 added.
+   *
+   * The kitchen, the customer and the rider all quote this number on the phone, and
+   * Response 14 put it on the customer's lock screen — so the board a vendor reads
+   * must carry the same string, or support has two names for one order.
+   */
+  order_number: string;
   delivery_fee_poisha: number;
   payment_method: string;
   delivery_address: string;
@@ -57,6 +65,8 @@ export interface VendorOrderRow {
 }
 
 export interface VendorOrderCard extends VendorOrderRow {
+  /** The same number, in the app's camelCase, so a client never re-formats it. */
+  orderNumber: string;
   /** Whole seconds until the accept deadline; null once accepted. */
   secondsToAccept: number | null;
   /** True when the deadline has passed and the watchdog has not yet run. */
@@ -115,6 +125,7 @@ export function decorate(row: VendorOrderRow, now: number): VendorOrderCard {
 
   return {
     ...row,
+    orderNumber: row.order_number,
     secondsToAccept: remaining,
     acceptExpired: pendingAccept && remaining === 0,
     nextAction: nextActionFor(row),

@@ -28,6 +28,16 @@ google-services.local.json
 # android
 android-app/.gradle/
 android-app/**/build/
+
+# undal/android — the rider app. Build output, the local SDK path (which contains a
+# developer's home directory), and Gradle's caches are never tracked; the sources,
+# the build files and the tests are.
+undal/android/.gradle/
+undal/android/**/build/
+undal/android/local.properties
+undal/android/.idea/
+undal/android/*.iml
+undal/android/captures/
 android-app/local.properties
 android-app/app/google-services.json
 *.keystore

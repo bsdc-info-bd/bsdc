@@ -1,0 +1,90 @@
+package bd.info.undal.app
+
+import bd.info.undal.app.ui.theme.RiderPalette
+import com.google.common.truth.Truth.assertThat
+import java.io.File
+import org.junit.Test
+
+/**
+ * The Kotlin palette against the CSS tokens.
+ *
+ * An Android app cannot read a CSS file at runtime, so the rider colour is duplicated
+ * in `Theme.kt` — and a duplicated constant is a constant that will drift. This test
+ * parses `packages/shared-ui/src/tokens.css` and fails if the two disagree, which makes
+ * the duplication *checked* rather than trusted.
+ *
+ * The CSS is found by walking up from the working directory because Gradle's unit-test
+ * working directory is the module (`undal/android/app`), not the repository root. If
+ * the file cannot be found the test fails rather than skipping: a check that silently
+ * passes when its input is missing is a check that stopped running months ago.
+ */
+class ThemeTokensTest {
+
+    private fun tokensCss(): File {
+        var dir: File? = File(".").absoluteFile
+        while (dir != null) {
+            val candidate = File(dir, "packages/shared-ui/src/tokens.css")
+            if (candidate.exists()) return candidate
+            dir = dir.parentFile
+        }
+        throw AssertionError(
+            "tokens.css not found from ${File(".").absolutePath} upward — the palette " +
+                "consistency check cannot run, and a skipped check is worse than none.",
+        )
+    }
+
+    private fun tokenValue(name: String): String {
+        val css = tokensCss().readText()
+        val match = Regex("""--$name:\s*(#[0-9A-Fa-f]{6})""").find(css)
+        return match?.groupValues?.get(1)
+            ?: throw AssertionError("--$name is not declared in tokens.css")
+    }
+
+    @Test
+    fun `the rider role colour matches the design tokens`() {
+        // `--u-rider: #1F3C31` in light mode. If the CSS changes, this fails and the
+        // Kotlin is updated in the same commit — the only way a duplicate stays true.
+        assertThat(tokenValue("u-rider")).isEqualToIgnoringCase("#1F3C31")
+        assertThat(RiderPalette.role).isEqualTo(androidx.compose.ui.graphics.Color(0xFF1F3C31))
+    }
+
+    @Test
+    fun `the urgent colour is amber and distinct from the role colour`() {
+        // Amber means "act now" and must never be mistaken for the brand green.
+        assertThat(RiderPalette.urgent).isNotEqualTo(RiderPalette.role)
+        assertThat(RiderPalette.urgent).isNotEqualTo(RiderPalette.ok)
+    }
+
+    @Test
+    fun `the role colour is legible on white at AAA`() {
+        // #1F3C31 on white is 12.01:1 per 07 §3. This recomputes it rather than
+        // quoting it, so a darkened brand colour cannot silently fail.
+        val ratio = contrast(RiderPalette.role, androidx.compose.ui.graphics.Color(0xFFFFFFFF))
+        assertThat(ratio).isAtLeast(7.0)
+    }
+
+    @Test
+    fun `danger and ok are distinguishable in greyscale`() {
+        // Colour alone must not carry meaning; these two differ by lightness as well
+        // as hue, which is what makes the shift screen readable to a colour-blind rider.
+        val dangerLuma = luminance(RiderPalette.danger)
+        val okLuma = luminance(RiderPalette.ok)
+        assertThat(Math.abs(dangerLuma - okLuma)).isGreaterThan(0.02)
+    }
+
+    private fun luminance(color: androidx.compose.ui.graphics.Color): Double {
+        fun channel(c: Float): Double {
+            val v = c.toDouble()
+            return if (v <= 0.03928) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(color.red) + 0.7152 * channel(color.green) + 0.0722 * channel(color.blue)
+    }
+
+    private fun contrast(a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.graphics.Color): Double {
+        val la = luminance(a)
+        val lb = luminance(b)
+        val lighter = Math.max(la, lb)
+        val darker = Math.min(la, lb)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+}

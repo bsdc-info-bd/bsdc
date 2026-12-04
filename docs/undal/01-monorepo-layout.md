@@ -27,7 +27,7 @@ bsdc/                                    # existing BSDC monorepo (untouched)
 │   ├── 07-ux-screenshot-analysis.md
 │   ├── 08-state-machine-diagrams.md
 │   ├── 09-response-log.md               # per-response commit / CI record, R3–R30
-│   └── 10-as-built.md                   # "as built" notes for Workers 3–7 (R10–R14)
+│   └── 10-as-built.md                   # "as built" notes for Workers 3–7 and the rider app (R10–R15)
 ├── supabase/migrations/
 │   ├── 0154_undal_schema.sql            # undal schema DDL (Response 1)
 │   └── 0155_undal_rls.sql               # RLS policies (Response 1)

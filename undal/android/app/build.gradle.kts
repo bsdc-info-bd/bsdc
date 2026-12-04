@@ -1,0 +1,159 @@
+import java.util.Properties
+import org.gradle.api.tasks.testing.Test
+
+/**
+ * One module, three flavours.
+ *
+ * The API base URL is a build-time constant read from the environment (CI) or
+ * `local.properties` (a developer's machine), and it is the *same* value the Workers
+ * publish — never a hardcoded production host inside a Kotlin file, because a string
+ * in an APK cannot be changed without a release.
+ *
+ * `rider` is the flavour this response builds the first three screens of. The other
+ * two are declared so that the shared code has a real target to compile against and
+ * so the flavour matrix is honest from day one.
+ */
+plugins {
+    id("com.android.application")
+    kotlin("android")
+    kotlin("plugin.serialization")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val apiBase: String = run {
+    val fromEnv = System.getenv("UNDAL_API_BASE")
+    if (!fromEnv.isNullOrBlank()) return@run fromEnv
+    val local = rootProject.file("local.properties")
+    if (local.exists()) {
+        val props = Properties()
+        local.inputStream().use { props.load(it) }
+        val value = props.getProperty("undal.api.base")
+        if (!value.isNullOrBlank()) return@run value
+    }
+    // A development default, and deliberately not a production host: a debug APK
+    // pointed at production by accident is how test orders reach real vendors.
+    "https://core.api.undal.bsdc.info.bd"
+}
+
+android {
+    namespace = "bd.info.undal.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "bd.info.undal.app"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "API_BASE", "\"$apiBase\"")
+    }
+
+    flavorDimensions += "role"
+
+    productFlavors {
+        create("customer") {
+            dimension = "role"
+            applicationIdSuffix = ""
+            // The customer app is the one that ships first (Response 17).
+            versionNameSuffix = "-customer"
+        }
+        create("vendor") {
+            dimension = "role"
+            applicationIdSuffix = ".vendor"
+            versionNameSuffix = "-vendor"
+        }
+        create("rider") {
+            dimension = "role"
+            applicationIdSuffix = ".rider"
+            versionNameSuffix = "-rider"
+        }
+    }
+
+    buildTypes {
+        debug {
+            isMinifyEnabled = false
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    sourceSets {
+        getByName("main") {
+            // AGP compiles `src/main/java`, not `src/main/kotlin`. Declaring it is
+            // required rather than cosmetic: without this line every file in the
+            // package tree is simply not in the compilation and the tests pass
+            // against nothing.
+            kotlin.srcDir("src/main/kotlin")
+            manifest.srcFile("src/main/AndroidManifest.xml")
+        }
+        getByName("test") { kotlin.srcDir("src/test/kotlin") }
+        // Tests for a flavour live beside it and run only for that flavour: the rider
+        // ViewModels are not on the customer flavour's classpath at all.
+        getByName("testRider") { kotlin.srcDir("src/testRider/kotlin") }
+        getByName("customer") { kotlin.srcDir("src/customer/kotlin") }
+        getByName("vendor") { kotlin.srcDir("src/vendor/kotlin") }
+        getByName("rider") { kotlin.srcDir("src/rider/kotlin") }
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = false
+    }
+
+    packaging {
+        resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
+    }
+
+    lint {
+        // Lint failures are build failures: a lint warning that nobody reads is a
+        // warning that was disabled in spirit.
+        abortOnError = true
+        warningsAsErrors = false
+        checkDependencies = true
+    }
+}
+
+// The theme test reads `packages/shared-ui/src/tokens.css` by walking up from the
+// working directory; the module directory is inside the repository, so the walk
+// finds the token file rather than depending on where Gradle was launched from.
+tasks.withType<Test>().configureEach {
+    workingDir = project.projectDir
+}
+
+dependencies {
+    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    implementation(composeBom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.core:core-ktx:1.15.0")
+
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("com.google.truth:truth:1.4.2")
+}

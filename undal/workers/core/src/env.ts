@@ -35,6 +35,14 @@ export interface Env {
   readonly CLOUDINARY_API_KEY?: string;
   readonly CLOUDINARY_API_SECRET?: string;
 
+  /**
+   * The shared secret every service-to-service call presents.
+   *
+   * One name across `dispatch`, `tracking`, `notifications` and this Worker, so a
+   * rotation cannot half-work. Optional because a unit test may not need it.
+   */
+  readonly UNDAL_INTERNAL_SECRET?: string;
+
   /** Service bindings (see wrangler.toml). Optional so tests can omit them. */
   readonly BRAIN?: Fetcher;
   readonly DISPATCH?: Fetcher;

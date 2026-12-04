@@ -26,6 +26,7 @@ import {
 } from '@undal/shared-edge';
 import { z } from 'zod';
 import type { Deps } from '../deps.js';
+import { assignOrder } from '../services/dispatch.js';
 import {
   getPrepStats,
   getVendorOrder,
@@ -212,14 +213,23 @@ export function vendorOrderRoutes(deps: Deps) {
       return json(order);
     },
 
+    /**
+     * `preparing → ready`, and then the bag needs a person.
+     *
+     * The transition happens first and its result is what the kitchen is owed; the
+     * dispatch call is a *consequence* (see `services/dispatch.ts` for why it cannot
+     * fail this request). Response 15 wires it, closing the gap Response 7 left: the
+     * order reached `ready` and nothing offered it to anybody until the sweep ran.
+     */
     ready: async (context: RouteContext) => {
       const uid = uidOf(context);
-      return json(
-        await vendorTransition(deps.service, uid, {
-          orderId: param(context, 'id'),
-          to: 'ready',
-        }),
-      );
+      const order = await vendorTransition(deps.service, uid, {
+        orderId: param(context, 'id'),
+        to: 'ready',
+      });
+
+      const dispatched = await assignOrder(deps, { orderId: param(context, 'id') });
+      return json({ order, dispatched });
     },
 
     shortenPrep: async (context: RouteContext) => {

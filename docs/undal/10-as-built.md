@@ -14,6 +14,7 @@
 | 3 | `notifications.api` — FCM v1, data-only | 12 |
 | 4 | `tracking.api` — D1, the 100 m delta, purge | 13 |
 | 5 | `hybrid-core.api` — the bridge and the fan-out table | 14 |
+| 6 | `undal/android` — the rider app, and the `/assign` wire | 15 |
 
 ---
 
@@ -267,3 +268,63 @@ free plan is one minute. The client polls `GET /tracking/order/:id` at 2 s direc
 (04 §5.2, and it costs this Worker nothing); `POST /sync/tick` is the minute-scale
 sweep that keeps maps warm and reports the poll's cost — `polled`, `withFix`,
 `stale` — so a heavy minute is visible in a log rather than on an invoice.
+
+---
+
+## 6. `undal/android` — the rider app, and the wire Response 7 left dangling (Response 15)
+
+**The gap this response closes.** Response 7 built `POST /assign` on `dispatch.api`,
+guarded by `X-Internal-Secret`, and nothing ever called it: a vendor marking an order
+`ready` produced a `ready` order and no offer, and the only thing that would eventually
+hand it to a rider was the 60 s sweep. `core`'s `ready` route now calls
+`assignOrder()` (`workers/core/src/services/dispatch.ts`) and answers
+`{ order, dispatched }`.
+
+**A dispatch failure must not fail the kitchen's action.** The transition is committed
+before the call; returning 500 would make a cook tap again, and the second tap is a
+no-op transition — a minute lost for nothing, and a screen that looks broken. So the
+service classifies instead of throwing, and the four answers are the four things a
+support agent needs: `dispatched: true` with the rider, `no_rider` (dispatch looked and
+found nobody — a quiet afternoon, not an outage), `unavailable` (binding missing, a
+5xx, a 2xx with a body we cannot read, or a thrown connection), and `no_secret` (the
+Worker was deployed without `UNDAL_INTERNAL_SECRET`). Both of the last two are covered
+by the sweep a minute later; both are told to the caller rather than swallowed.
+
+**`orderNumber` reached the vendor board too.** Response 14 added `UND-YYYY-NNNNNN` to
+the customer's lock-screen payload, but the vendor board's `VendorOrderRow` still had
+only the uuid. Support reading a vendor's screen and a rider's screen saw two names for
+one order — so `decorate()` now emits `orderNumber` alongside `order_number`, and the
+type makes a fixture that forgets it a compile error (it caught one).
+
+**One module, three flavours, and the rider tree lives in `src/rider`.** A single
+module means the API client, the money formatter and the design system cannot drift
+between the three apps; the flavour source sets are what keeps the rider's `CAMERA`
+permission out of the customer's manifest. Declaring `kotlin.srcDir("src/main/kotlin")`
+is not cosmetic: AGP compiles `src/main/java`, so without it every file in the tree is
+silently outside the compilation and the tests pass against nothing.
+
+**Money is an integer, always.** `Money(poisha: Long)` and `MoneyFormat` reproduce §6.5
+exactly — `৳105`, `৳108.21`, never `৳105.00`, and **no thousands separator at all**,
+because `৳1,08,500` (lakh) and `৳108,500` (western) differ by two orders of magnitude
+to a reader who expects the other convention. `FareBreakdown.checkSums()` is asserted
+by a test and gates the card: lines that do not add up are never rendered.
+
+**The 60 s window is the server's, and the parser is hand-rolled.** `expires_at` comes
+from Postgres, so the countdown is two absolute times and the handset's clock is never
+consulted. The countdown *rounds up* — 0.4 s left reads `1s`, because a card that says
+zero is a card a rider closes while the offer is still live — and the frame interval
+tightens to 250 ms in the last five seconds so no digit is shown twice. `java.time` is
+deliberately absent: the parser (`parseIsoMillis`) runs under a plain JVM test, and
+`TimestampTest` covers the cases that break naive implementations (leap days, the 1900
+century rule, `.5` as 500 ms, nanosecond truncation, and `+06:00`).
+
+**A decline is a rule, not an error.** `422 BUSINESS_RULE` renders the full "Another
+rider must be available before you can decline" card (never a toast, never a disabled
+button with no reason), `409`/`GONE` becomes the expired state, and a successful
+decline returns to *waiting* rather than guessing what is next. `POST /assign`'s own
+`409` is likewise a normal answer.
+
+**A failed "go offline" renders as online, with a message.** The platform still holds
+the rider's dot; a screen that showed "offline" because the request failed would be a
+lie the rider acts on. Ending a shift with cash in hand shows the amount, not "done" —
+`codDuePoisha` is the number R6's lock is built on.

@@ -108,7 +108,7 @@ result.
 | 12 | Dispatch | Assignment, batching, accept/reject guard, QR verify, Google Maps handoff | 9–11 |
 | 13 | Tracking ✅ | 100 m delta → D1, fan-out, instant purge, command-map feed (`tracking.api`) — §1k | 12 |
 | 14 | Hybrid-core ✅ | Supabase ↔ D1 ↔ Firebase bridge, sync/purge (`hybrid-core.api`) — §1l | 13 |
-| 15 | Rider app (Android) | Rider flavor: shift, offers, QR scan, tracking, Maps nav, COD lock screen | 12–14 |
+| 15 | Rider app (Android) ✅ | Rider flavor: shift, offers, QR scan, tracking, Maps nav, COD lock screen — §1m | 12–14 |
 | 16 | Vendor app (Android) | Vendor flavor: orders, prep controls, menu, KYC, invoices | 8, 11 |
 | 17 | Customer app (Android) | Customer flavor: browse, cart, checkout, tracking, reviews, nudges | 7, 9, 13 |
 | 18 | Admin panel core | RBAC, overview, live order tower, slide-over inspection, audit log | 14 |
@@ -406,9 +406,57 @@ Four findings.
 be wrong after a crash, and the failure it introduces — a cancelled order whose
 cancellation nobody heard — is the worst outcome the platform has.
 
-**Carried forward:** `core` must call `next_order_number()` when it places an order
-(Response 15's rider app is the first client that shows one); `POST /assign` wiring
-lands with that app, per R11's note.
+**Carried forward:** `POST /assign` wiring lands with Response 15's rider app, per
+R11's note. (`next_order_number()` turned out not to need a caller: 0168's
+`before insert` trigger numbers every order, which is the fix that survived — see
+finding 5.)
+
+### 1m. Response 15 delivered — Rider app (Android) + the `/assign` wire
+
+| Item | Where | Note |
+|---|---|---|
+| Module | `undal/android/` | one module, three flavours; Kotlin 2.0.21, AGP 8.7.3, Compose BOM 2024.12.01 |
+| Money | `core/Money.kt` | `Money(Long poisha)`, `FareBreakdown.checkSums()`, `৳` with no separator |
+| Countdown | `core/Countdown.kt` | server expiry, rounds **up**, urgent at one third, 250 ms frames |
+| Reasons | `core/RejectReason.kt` | the four codes dispatch accepts; both languages |
+| Client | `net/Api.kt` | suspend token provider, one forced refresh on 401, envelope `code` |
+| Rider API | `rider/data/RiderApi.kt` | `RiderApiContract` so the ViewModels are testable without OkHttp |
+| R2 shift | `rider/shift/` | online/offline/end-shift; a failed offline renders **online** |
+| R3 offer | `rider/offer/` | 60 s card, reason sheet, "another rider must be available" card |
+| Dispatch wire | `workers/core/src/services/dispatch.ts` | `ready` → `POST /assign`, four classified outcomes |
+| Vendor board | `vendor-orders.ts` `decorate()` | now carries `orderNumber` |
+| Tests | `app/src/test`, `app/src/testRider` | money, countdown, timestamp, theme tokens, both ViewModels; 8 + 5 TS tests |
+
+Five findings.
+
+1. **A transition that succeeds must not be undone by its consequence.** `ready`
+   commits, then dispatch may be down, have no riders, or be deployed without a
+   secret. All four outcomes are reported in the body as `dispatched`, and the request
+   still returns 200 — because a 500 makes a cook tap again, and the second tap is a
+   no-op transition.
+2. **AGP compiles `src/main/java`, not `src/main/kotlin`.** Without an explicit
+   `kotlin.srcDir`, the whole package tree is outside the compilation and the test run
+   is green against nothing. It is one line, and its absence is invisible.
+3. **Kotlin 2.0 needs the Compose compiler plugin, pinned to the Kotlin version.**
+   Without it the build fails outright; with a mismatched version it fails on a hash.
+   The version is declared once, in the root `plugins {}`, next to Kotlin's.
+4. **`java.time` is the wrong dependency for code that must also run in a JVM test.**
+   `parseIsoMillis` is hand-rolled and `TimestampTest` covers leap days, the 1900
+   century rule, `.5` as 500 ms and nanosecond truncation — the cases a naive parser
+   gets wrong once and silently.
+5. **A duplicated constant is only acceptable when a test compares it.** The rider's
+   `#1F3C31` exists in CSS and in Kotlin; `ThemeTokensTest` parses
+   `packages/shared-ui/src/tokens.css` and fails if the two disagree, then recomputes
+   the 12.01:1 contrast rather than quoting it.
+
+**Deliberately not done:** no active-delivery screen (R4), no COD lock (R6), no earnings
+(R5). Each reads an endpoint that does not exist yet — `POST /pickup/verify` is there,
+but the slide-to-deliver flow around it is Response 16's, and a tab showing a mock of
+it is the one thing the brief forbids.
+
+**Carried forward:** `dispatch`'s delivered path should call `clear_rider_position()`
+(still open from R14); the Android release keystore and the Play tracks land in
+Response 27.
 
 ## 3. Acceptance gates (every build response)
 

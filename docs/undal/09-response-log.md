@@ -10,6 +10,24 @@
 
 ## Responses
 
+### Response 15 — Rider app (Android) + the `/assign` wire
+
+- **Commit:** one commit; **Undal CI** watched once — the Android job is Kotlin's only
+  compiler here.
+- **Files:** `undal/android/`; `workers/core/src/services/dispatch.ts` + 13 tests;
+  `orderNumber` on the vendor board; `10-as-built.md` §6; `06` §1m.
+- **Closed the gap Response 7 left:** `POST /assign` had no caller, so a `ready` order
+  waited for the sweep. `ready` now answers `{ order, dispatched }` — `true`,
+  `no_rider`, `unavailable` or `no_secret`.
+- **A consequence must not undo what it follows.** The transition is committed before
+  dispatch is called, so a 500 would make a cook tap into a no-op. The service
+  classifies, the route reports, the sweep is the safety net.
+- **The vendor board lacked R14's order number** — two names for one order at support.
+- **Five build-critical lines:** the Kotlin 2.0 Compose plugin, `kotlin.srcDir` (AGP
+  does not compile `src/main/kotlin`, so tests would be green against nothing), flavour
+  source sets, `BuildConfig`, `abortOnError`. **No `java.time`** — the ISO parser is
+  hand-rolled and `TimestampTest` covers leap days, 1900 and `.5` as 500 ms.
+
 ### Response 14 — Hybrid-core
 
 - **Commit:** `7d6dccd`. **Undal CI:** watched once after the push; BSDC suites stay
@@ -27,31 +45,16 @@
   `setval` dance that fails exactly once a year), an atomic `insert … on conflict …
   returning` so two orders in the same millisecond get different numbers, and a
   backfill that keeps existing rows chronological.
-- **`shared-config` cannot import `shared-edge`.** The notification vocabulary was
-  being re-exported from the Worker kernel, so the package that holds *product
-  policy* would have had to depend on the kernel to see it. It moved to
-  `shared-types`, which both already depend on. The dependency graph was the
-  reviewer here: the first draft compiled and was architecturally backwards.
-- **`purgeRider` was written against a route that cannot be called.** The
-  rider-facing `/tracking/offline` derives the uid from a verified token — correct
-  for a phone, impossible for a Worker. `tracking` gained `POST /tracking/purge`,
-  secret-guarded and taking an explicit `riderId`, rather than weakening the rider
-  route to trust a body.
-- **A cron of two seconds is not expressible.** Cloudflare's free-plan minimum is
-  one minute. The 2 s cadence the customer's map promises is the *client's* poll of
-  `GET /tracking/order/:id` (04 §5.2), which costs this Worker nothing; the cron is
-  the minute-scale sweep that keeps maps warm and reports `polled`/`withFix`/`stale`
-  so a heavy minute is visible in a log rather than on an invoice.
-- **A status with no audience is a real answer.** `preparing` and `ready` fan out to
-  **nobody**: the vendor is acting on their own board, and "your food is being
-  cooked" is a push about somebody's workflow — the kind that gets a platform muted.
-  The table is a `Record<OrderStatus, …>`, so a new status with no decision is a
-  compile error rather than a silent no-op.
-- **A duplicate push beats a missing one.** No "last notified" column, no
-  suppression. Suppression needs state that can be wrong after a crash, and the
-  failure it introduces — a cancelled order whose cancellation nobody heard — is the
-  worst outcome the platform has, so `POST /sync/order` derives its fan-out from the
-  record and is safe to replay.
+- **`shared-config` cannot import `shared-edge`** — the vocabulary moved to
+  `shared-types`, which both depend on. The dependency graph was the reviewer.
+- **`purgeRider` was written against a route that cannot be called:** `/tracking/offline`
+  derives the uid from a token, so `tracking` gained a secret-guarded `POST /tracking/purge`
+  rather than weakening the rider route to trust a body.
+- **A cron of two seconds is not expressible** (free-plan minimum: one minute). The 2 s
+  cadence is the client's poll of `GET /tracking/order/:id`; the cron is the minute sweep.
+- **A status with no audience is a real answer:** `preparing` and `ready` fan out to
+  nobody, and the `Record<OrderStatus, …>` makes a new status with no decision a
+  compile error. **A duplicate push beats a missing one** — no suppression state.
 - **CI found what my sandbox did not.** I ran three proofs locally, saw green, and
   pushed. The run failed in `prove-rls.sql`: **four existing proofs insert orders
   with no number**, and 0168's first draft left the column defaulted to `''`, so all
@@ -78,11 +81,9 @@
   the D1 gate in `undal-database.yml` extended; both CI workflows;
   **new `10-as-built.md`**; `03` §4–§7 trimmed to pointers.
 - **A plpgsql body is not validated when it is created.** `end_rider_shift()` wrote
-  `undal_presence.updated_at`. There is no such column — the table has
-  `last_heartbeat_at`. The migration applied **green**, and would have failed on the
-  first real Offline tap, in production, at night. This is why `prove-tracking.sql`
-  *executes* every function instead of asserting it exists, and why the proof's
-  first group is that path.
+  `undal_presence.updated_at`, and the table has `last_heartbeat_at`: the migration
+  applied **green** and would have failed on the first real Offline tap, at night.
+  Proofs *execute* every function; they do not assert it exists.
 - **The sweep cleared the wrong mirror.** Postgres positions were cleared for
   *ghost* sessions — sessions with no location — which is exactly the set with
   nothing to clear. A rider parked with the app open for an hour kept a live-looking

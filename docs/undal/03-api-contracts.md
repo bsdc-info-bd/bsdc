@@ -86,7 +86,7 @@ Catalog, 100+ categories/subcategories, stores, menus, carts, orders, checkout.
 | GET | `/vendor/orders/:id/prep` | vendor(owner) | → `{ suggested, current, itemCount, min: 5, max: 200 }` (the brief's smart default) |
 | POST | `/vendor/orders/:id/accept` | vendor(owner) | → `VendorOrderCard` (409 once the 2-minute window has closed) |
 | POST | `/vendor/orders/:id/start` | vendor(owner) | `{ prepMinutes }` → `VendorOrderCard` (the promise; 5–200, required) |
-| POST | `/vendor/orders/:id/ready` | vendor(owner) | → `VendorOrderCard` |
+| POST | `/vendor/orders/:id/ready` | vendor(owner) | → `{ order, dispatched }` — 10 §6 |
 | PATCH | `/vendor/orders/:id/prep` | vendor(owner) | `{ minutes, reason? }` → `VendorOrderCard` (shorter only, while `preparing`; 422 otherwise) |
 | POST | `/vendor/orders/prep/step` | vendor | `{ from, delta: 1 | -1 }` → `{ minutes }` (the `+`/`−` control, clamped 5–200) |
 | GET | `/vendor/stores/:id/prep-stats` | vendor(owner) | → `{ totalPreps, onTimePreps, onTimeRatio | null, avgPrepMinutes | null }` |

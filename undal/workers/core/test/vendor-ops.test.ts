@@ -84,6 +84,7 @@ function row(overrides: Partial<VendorOrderRow> = {}): VendorOrderRow {
     status: 'placed',
     subtotal_poisha: 22000,
     total_poisha: 26200,
+    order_number: 'UND-2026-000021',
     delivery_fee_poisha: 4200,
     payment_method: 'cod',
     delivery_address: 'Zindabazar, Sylhet',

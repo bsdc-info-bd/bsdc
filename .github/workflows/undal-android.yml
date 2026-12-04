@@ -110,13 +110,67 @@ jobs:
         if: steps.detect.outputs.present == 'true'
         working-directory: undal/android
         run: |
-          gradle --no-daemon testDebugUnitTest
-          gradle --no-daemon lintDebug
+          # Flavour tasks, not `testDebugUnitTest`: with a `role` flavour dimension
+          # there is no unflavoured debug variant, and a task name that does not exist
+          # fails the build — which is the good outcome, but only if it is run.
+          gradle --no-daemon testRiderDebugUnitTest
+          gradle --no-daemon lintRiderDebug
 
       - name: Debug APK
         if: steps.detect.outputs.present == 'true'
         working-directory: undal/android
-        run: gradle --no-daemon assembleDebug
+        # Only the rider flavour: the customer and vendor sources arrive with
+        # Responses 16–17, and building an app with no launcher to prove a point would
+        # be a green job that ships nothing.
+        run: gradle --no-daemon assembleRiderDebug
+
+      - name: Prove the rider app was actually built
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          # A build that skipped is worse than a build that failed: the job goes green
+          # and nothing was compiled. This asserts a rider APK exists, carries the
+          # rider's application id, and that the unit-test report names real classes.
+          shopt -s globstar nullglob
+          apks=(undal/android/app/build/outputs/apk/rider/debug/*.apk)
+          found=0
+          for apk in "${apks[@]}"; do
+            [ -f "$apk" ] || continue
+            found=$((found + 1))
+            echo "rider APK: $apk ($(du -h "$apk" | cut -f1))"
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "::error title=No rider APK::assembleRiderDebug produced no APK. The rider flavour did not build."
+            ls -R undal/android/app/build/outputs || true
+            exit 1
+          fi
+
+          # Every JUnit class the response ships must appear in the report. A file that
+          # is outside the source set compiles nothing and passes nothing.
+          report=undal/android/app/build/test-results/testRiderDebugUnitTest
+          if [ ! -d "$report" ]; then
+            echo "::error title=No rider test report::$report does not exist — testRiderDebugUnitTest ran no tests."
+            exit 1
+          fi
+          # Two classes share one file (`MoneyFormatTest`, `FareBreakdownTest`), so the
+          # report names the enclosing class with a `$` — matching on the suffix is
+          # deliberate rather than sloppy.
+          classes=(MoneyFormatTest FareBreakdownTest CountdownTest TimestampTest OfferViewModelTest ShiftViewModelTest)
+          for name in "${classes[@]}"; do
+            if ! grep -rqs "classname=\"[^\"]*$name\"" "$report"; then
+              echo "::error title=Missing test class::$name is not in the rider test report."
+              exit 1
+            fi
+            echo "proved: $name ran"
+          done
+
+          # The shared tests run on every flavour; ThemeTokensTest is the one that reads
+          # the repository's CSS, so it is the one that proves the working dir is right.
+          if ! grep -rqs 'classname="[^"]*ThemeTokensTest"' "$report"; then
+            echo "::error title=Missing shared test::ThemeTokensTest is not in the rider test report."
+            exit 1
+          fi
+          echo "proved: ThemeTokensTest ran (and read tokens.css)"
 
       - name: Signed Release APK + AAB
         if: steps.detect.outputs.present == 'true' && steps.keystore.outputs.path != ''
@@ -132,7 +186,7 @@ jobs:
             exit 1
           fi
           # Injected, not written into any tracked file.
-          gradle --no-daemon assembleRelease bundleRelease \
+          gradle --no-daemon assembleRiderRelease bundleRiderRelease \
             -Pandroid.injected.signing.store.file="${{ steps.keystore.outputs.path }}" \
             -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
@@ -146,7 +200,7 @@ jobs:
           apksigner="$sdk/build-tools/35.0.0/apksigner"
           shopt -s globstar nullglob
           found=0
-          for apk in undal/android/app/build/outputs/apk/release/**/*.apk; do
+          for apk in undal/android/app/build/outputs/apk/rider/release/*.apk; do
             "$apksigner" verify --print-certs "$apk"
             found=$((found + 1))
           done
@@ -154,7 +208,7 @@ jobs:
             echo "::error title=No release APK::assembleRelease produced no APK to verify."
             exit 1
           fi
-          ls -1 undal/android/app/build/outputs/bundle/release/*.aab
+          ls -1 undal/android/app/build/outputs/bundle/riderRelease/*.aab
 
       - name: Upload artifacts
         if: steps.detect.outputs.present == 'true'
@@ -176,7 +230,7 @@ jobs:
           set -euo pipefail
           shopt -s globstar nullglob
           files=()
-          for f in undal/android/app/build/outputs/apk/release/**/*.apk undal/android/app/build/outputs/bundle/release/*.aab; do
+          for f in undal/android/app/build/outputs/apk/rider/release/*.apk undal/android/app/build/outputs/bundle/riderRelease/*.aab; do
             files+=("$f")
           done
           if [ "${#files[@]}" -eq 0 ]; then

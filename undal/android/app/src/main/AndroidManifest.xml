@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  One manifest, three flavours.
+
+  The `rider` flavour is the only one that asks for a location: a customer app that
+  requested one would be asking for a permission it never uses, which is both a Play
+  Store policy problem and the reason people distrust delivery apps. Permissions *and*
+  the launcher activity are therefore declared per flavour and merged by Gradle, not
+  toggled by a runtime flag.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application
+        android:allowBackup="false"
+        android:label="Undal"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Undal"
+        android:usesCleartextTraffic="false">
+    </application>
+</manifest>
