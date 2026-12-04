@@ -1,0 +1,218 @@
+# 10 — As built: the four Workers that carry the platform's moving parts
+
+> Appendix to `03-api-contracts.md`. The contract tables there say what each route
+> *promises*; these are the parts a client or a reviewer needs that a table cannot
+> hold — the retry policy, the shape that changed while being built, the refusal
+> that exists because a test caught it. They lived under the tables until §6's
+> 700-line budget (docs count too) made the split necessary; the contract itself
+> never moved.
+
+| Section | Worker | Response |
+|---|---|---|
+| 1 | `realtime.api` — presence and the watchdog | 10 |
+| 2 | `dispatch.api` — assignment, offers, pickup, delivery | 11 |
+| 3 | `notifications.api` — FCM v1, data-only | 12 |
+| 4 | `tracking.api` — D1, the 100 m delta, purge | 13 |
+
+---
+
+## 1. `realtime.api.undal.bsdc.info.bd` (Response 10)
+
+`03` §4 is the contract; these are the parts a client needs that a table cannot
+fit, plus the four claims the implementation adds.
+
+**The heartbeat response is the whole contract a client needs.**
+
+```json
+{
+  "state": "online",
+  "lastHeartbeatAt": "2026-12-04T12:00:00.000Z",
+  "serverTime": "2026-12-04T12:00:00.000Z",
+  "graceMs": 2000,
+  "heartbeatIntervalMs": 1000,
+  "recovered": true
+}
+```
+
+`serverTime` is the Worker's clock, not the handset's, and the client must use it:
+a phone whose clock is two hours fast would otherwise believe it has been beating
+for two hours when the platform has been sweeping it `offline` since 5 minutes.
+`recovered` is true when this beat cleared a `disconnected` or `offline` state —
+it is what drops the "still there?" banner, so the client does not have to diff
+states itself.
+
+**A heartbeat always writes `online`.** The state is not recomputed from the
+timestamp on the beat path. Recomputing would let a 2.1 s stall mark a *live*
+vendor disconnected on the very beat that proves otherwise; the sweep will find
+them `disconnected` a minute later if the stall was real, and the sweep is the
+only place that decision belongs.
+
+**One prompt per disconnect.** `undal_presence` gained `prompted_at` and
+`disconnected_at` in `0164`. The prompt is raised when a sweep *first* sees
+`online → disconnected`, and `prompted_at` is stamped so the next tick does not
+repeat it. A heartbeat or a check-in clears it, so the next disconnect earns its
+own prompt. Rationale: a vendor prompted every minute for five minutes learns to
+mute the platform, and a muted vendor has effectively cancelled every future
+order.
+
+**`POST /watchdog/tick` — request and response as built.**
+
+| Field | Meaning |
+|---|---|
+| `{ now? }` | Optional ISO timestamp or epoch ms. Bounded by `REALTIME_MAX_TICK_SKEW_MINUTES` (default 60); an unbounded `now` is the ability to cancel any order by claiming it is two minutes in the future. |
+| `{ explain? }` | `true` adds `explain: { decisions, disagreements, agree }` — the database's verdict and `shared-math`'s side by side. |
+| `disconnected` | uids the sweep moved to `disconnected` this tick. |
+| `offline` | uids that crossed into `offline`; their D1 row was purged via the `TRACKING` binding. |
+| `prompted` | uids asked to check in. At most one per disconnect. |
+| `cancelled` | order ids the watchdog cancelled this tick. |
+| `pinged` | order ids whose vendor is silent but not yet late. |
+| `counts` | `presenceChanges`, `purgeFailures`, `promptFailures`, `awaitingVendor`. Always present, so a quiet minute is distinguishable from a broken one. |
+
+The secret is `X-Cron-Secret` or `Authorization: Bearer <secret>`, compared
+without a timing side channel. A Worker with no `CRON_SECRET` **refuses the
+route** rather than falling open.
+
+**Order matters inside a tick.** Presence is swept *before* the watchdog reads,
+so a vendor who reconnected between ticks is `online` by the time the watchdog
+asks and their order survives. The SQL proof and the unit test both assert this
+ordering, because it is the difference between the 1:59 save and the 2:00 kill.
+
+**The watchdog recomputes; nothing is scheduled.** `undal.vendor_watchdog(now)`
+re-derives every decision from `undal_presence` and the order's last
+`confirmed`/`preparing` history entry. A store with **no presence row** is treated
+as `offline`, not `online`: the vendor board is a web app, and a vendor who has
+never opened it has certainly not seen this order.
+
+**Presence reads are derived, not stored.** `GET /presence/:uid` answers as of
+the caller's clock. A uid that has never checked in returns `offline` to itself
+and an admin, and `404` to anyone else — otherwise the endpoint is a way to
+enumerate which uids exist. A customer reading a *riders'* presence is a `403`:
+their screen asks "where is my rider", which `tracking` answers; whether a phone
+is reachable is not their business.
+
+
+
+---
+
+## 2. `dispatch.api.undal.bsdc.info.bd` (Response 11)
+
+**Rider scoring is a pure function, and its inputs are evidence.**
+
+`shared-math/src/dispatch.ts` — `rankRiders()`, weights `proximity 0.45 ·
+availability 0.35 · quality 0.12 · experience 0.08`:
+
+* The score is *minutes to the vendor*, not kilometres to the vendor. A rider 2 km
+  away finishing a drop is worse than one 3 km away standing still, and the
+  customer pays for minutes. `pickupEtaMinutes = km×3 + activeOrders×12 + 3`.
+* A rider outside their vehicle's radius (motorbike 10 km, bicycle 4 km) is
+  **excluded**, not scored low: a bicycle 9 km away is not a worse option, it is
+  not an option.
+* A rider with fewer than 5 ratings scores the neutral `4/5`, not their literal
+  average. A new rider at 0.0 would never be offered work, and one scored at 5.0
+  would win every offer on their first day.
+* Ties break by pickup time then uid, so two dispatchers in the same second choose
+  the same rider.
+
+**Two different facts, two different consequences.** A rider whose offer *expired*
+has had their 60 seconds — `alreadyOffered` skips them, because re-offering wastes
+the customer's next minute. A rider who *declined* is available and merely
+expressed a preference — they are penalised 0.05 by `rankRiders()` and remain in
+the pool. Conflating the two is how an order bounces between the same two riders
+until it dies.
+
+**The routes as built.**
+
+| Method | Path | Guard | Notes |
+|---|---|---|---|
+| POST | `/assign` | `X-Dispatch-Secret` | 201 with `{ riderId, score, etaMinutes, assignmentId, expiresAt, ranking, excluded }`. `ranking` and `excluded` are for the dispatcher's audit, never a rider's screen. |
+| POST | `/offers/:id/accept` | rider token | uid comes from the token, never the body. |
+| POST | `/offers/:id/reject` | rider token | `422 BUSINESS_RULE` for the guard (not 409: it is a rule, not a state). |
+| GET | `/offers/current` | rider token | the live offer, so a backgrounded app can resume. |
+| POST | `/batch/plan` | `X-Dispatch-Secret` | `{ batches, rejected, skipped, fallbackToSingles }`. |
+| POST | `/pickup/verify` | rider token | 409 with `code ∈ verified/already_verified/expired/mismatch`. |
+| POST | `/dropoff/verify` | rider token | returns `codCollectedPoisha`, `riderPaidPoisha`, `vendorNetPoisha`. |
+| POST | `/offers/sweep` | `X-Dispatch-Secret` | called by realtime's minute tick; returns `needsRedispatch`. |
+
+**The QR never leaves in the clear.** `/pickup/verify` hashes the scanned token
+with SHA-256 before the RPC. The column holds a hash, so the comparison happens
+over hashes — which means a compromised Postgres log cannot be replayed at a
+vendor's counter.
+
+**Batching has a marginal rule, not a total one.** §2.5's "detour ≤ 15%" is
+implemented as *marginal* cost: adding an order to a batch may cost at most 15%
+more than delivering that order alone. The total-cost reading can never exceed 1
+(batching always saves the repeated trip to the kitchen), so it would never reject
+anything. Two drop-offs in opposite directions are refused; two on the same road
+are accepted.
+
+**A full vehicle is not a rejection.** `planBatches()` breaks out of the group when
+capacity is reached and plans the leftovers as a *second batch*. Recording it as
+rejected would tell a dispatcher an order was refused when it is waiting its turn.
+
+**Two other deadlines now ride the same minute** (`realtime`'s tick, §4.1):
+`expire_unaccepted_orders()` — Response 8's 2-minute vendor accept window, which had
+no caller until now — and `POST /offers/sweep`. Both are counted, neither is fatal:
+an unreachable dispatch means an offer lives a minute longer, not that the tick
+failed.
+
+
+
+---
+
+## 3. `notifications.api.undal.bsdc.info.bd` (Response 12)
+
+Two routes were added and two responses were widened, all for reasons the table
+above cannot express.
+
+| Method | Path | Auth | Contract |
+|---|---|---|---|
+| GET | `/tokens` | any authed | `{ devices: [{ token, platform, registeredAt, lastSeenAt }], empty }` |
+| GET | `/types` | — | `{ types: string[] }` — the thirteen, so a client cannot invent a fourteenth |
+
+* **`{ messageId }` is a lie the platform cannot keep.** An account has more than
+  one device; `/send` answers `{ delivered, unregistered, failed, messageIds, ok }`.
+  `ok` is true when **at least one** device accepted the message, because a wiped
+  tablet must not make a live phone delivery look like a failure. `delivered: 0`
+  is a **200**, not a 500: the platform did its job and the user has no reachable
+  device — the caller decides whether that matters.
+* **`{ ok: true }` from `POST /tokens` also reports `revoked`.** A device token
+  belongs to the handset, not the account, so re-registering moves it off whoever
+  had it. `revoked: 1` is a normal family-shop sign-in, not an anomaly.
+* **`/send` requires `X-Internal-Secret`** even though every intended caller holds a
+  service binding. A route that can put arbitrary data on any user's phone is worth
+  more than the binding's convenience. The header is the same
+  `UNDAL_INTERNAL_SECRET` that `dispatch` and `realtime` use — one name, matching
+  the Actions secret, with no renaming step in between (the R11 indirection is gone;
+  see 05 §4.6).
+* **`GET /tokens` truncates tokens** to `abcdefgh…wxyz`. A settings screen needs to
+  recognise a device, not to hold a credential it could be tricked into posting back.
+* **`/broadcast` caps at 500 accounts** and answers `{ sent, failed, users, skipped,
+  truncated, limit }`. A broadcast to 40,000 customers cannot finish inside one
+  invocation — Cloudflare caps subrequests — so the response says how many were
+  **not** reached instead of letting an admin believe everyone was told.
+
+Data payload rules, as built: values are coerced to strings (`"18500"`, `"true"`);
+objects and arrays are `JSON.stringify`-ed rather than dropped, because `{}` on the
+client is a failure nobody reports; `null`/`undefined` keys are omitted rather than
+sent as `"null"`. `type` inside `data` is written by the Worker and never trusted
+from the caller.
+
+The delivery record is `undal.undal_notifications` (0166): one row per send, one per
+user for a broadcast, carrying `status ∈ sent|unregistered|failed`, `attempts`, and a
+300-character `detail`. It is append-only and has no client insert/update grant —
+a client that could write it could claim a push happened, which is exactly the
+evidence support reads.
+
+
+
+---
+
+## 4. `tracking.api.undal.bsdc.info.bd` (Response 13)
+
+The five decisions a client or reviewer needs — the delta rule's five reasons, why
+`stored:false` is a 200, the 45 m/s refusal, the ten-minute mirror, and why a
+position is not availability — now live in **`10-tracking.md`**, together with the
+other per-Worker "as built" notes from Responses 10–13. This file had reached the
+700-line budget (§6: docs count too), and the notes had grown past the point where
+they belonged inside a contract table's shadow.
+

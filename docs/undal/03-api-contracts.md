@@ -381,6 +381,11 @@ is reachable is not their business.
 
 ---
 
+**As built (Response 10):** the heartbeat shape, "a heartbeat always writes
+`online`", one prompt per disconnect, and the tick's ordering — `10-as-built.md` §1.
+
+---
+
 ## 5. Worker 4 — `notifications.api.undal.bsdc.info.bd` (`undal-notifications`)
 
 FCM v1 Service Account signer + data-only dispatcher (Customer/Vendor/Rider).
@@ -443,6 +448,12 @@ user for a broadcast, carrying `status ∈ sent|unregistered|failed`, `attempts`
 300-character `detail`. It is append-only and has no client insert/update grant —
 a client that could write it could claim a push happened, which is exactly the
 evidence support reads.
+
+---
+
+**As built (Response 12):** `{ delivered, unregistered, failed, ok }` instead of
+`{ messageId }`, `revoked` on registration, the `X-Internal-Secret` guard, and the
+broadcast cap — `10-as-built.md` §3.
 
 ---
 
@@ -528,6 +539,12 @@ failed.
 
 ---
 
+**As built (Response 11):** the ranking in minutes, expired-vs-declined,
+`planBatches()`'s marginal detour, and the two index defects the proof found —
+`10-as-built.md` §2.
+
+---
+
 ## 7. Worker 6 — `tracking.api.undal.bsdc.info.bd` (`undal-tracking`) + D1
 
 100 m delta ingestion → D1, subscriber fan-out, instant purge on Offline/End Shift.
@@ -546,6 +563,19 @@ failed.
 Fan-out: `hybrid-core.api` polls `GET /tracking/order/:id` (2 s) while an
 order is active and pushes via FCM data-only to Customer/Vendor/Admin.
 No WebSocket on free tier; 2 s poll is the contract (see `04` §5.2).
+
+### 7.1 As built (Response 13)
+
+The five decisions a client or reviewer needs — the delta rule's five reasons, why
+`stored:false` is a 200, the 45 m/s refusal, the ten-minute mirror, and why a
+position is not availability — now live in **`10-tracking.md`**, together with the
+other per-Worker "as built" notes from Responses 10–13. This file had reached the
+700-line budget (§6: docs count too), and the notes had grown past the point where
+they belonged inside a contract table's shadow.
+
+**As built (Response 13):** the delta rule's five reasons, why `stored:false` is a
+200, the 45 m/s refusal, the ten-minute mirror, and why a position is not
+availability — `10-as-built.md` §4.
 
 ---
 

@@ -152,7 +152,8 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 ## 7. Commit / CI-CD Status
 
 The per-response record — commit hash, Undal CI run id, files delivered, and the
-deviations worth remembering — lives in **`09-response-log.md`** (Responses 3–30).
+deviations worth remembering — lives in **`09-response-log.md`** (Responses 3–30), and
+the per-Worker implementation notes for Responses 10–13 in **`10-as-built.md`**.
 Responses 1 and 2 are recorded below.
 
 ### Response 2 — `10550cb` on `arena/df599c3e-bsdc`

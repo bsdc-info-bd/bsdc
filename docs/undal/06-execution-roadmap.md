@@ -106,7 +106,7 @@ result.
 | 10 | Realtime & presence | 2 s detector, check-in prompt, 2 min auto-cancel (`realtime.api`) | 8 |
 | 11 | Notifications | FCM v1 signer, data-only dispatcher, looping sound (Vendor/Rider), token mgmt | 10 |
 | 12 | Dispatch | Assignment, batching, accept/reject guard, QR verify, Google Maps handoff | 9–11 |
-| 13 | Tracking | 100 m delta → D1, fan-out, instant purge, command-map feed (`tracking.api`) | 12 |
+| 13 | Tracking ✅ | 100 m delta → D1, fan-out, instant purge, command-map feed (`tracking.api`) — §1k | 12 |
 | 14 | Hybrid-core | Supabase ↔ D1 ↔ Firebase bridge, sync/purge (`hybrid-core.api`) | 13 |
 | 15 | Rider app (Android) | Rider flavor: shift, offers, QR scan, tracking, Maps nav, COD lock screen | 12–14 |
 | 16 | Vendor app (Android) | Vendor flavor: orders, prep controls, menu, KYC, invoices | 8, 11 |
@@ -316,6 +316,47 @@ in Response 14, where it can see the `orderId` it already rendered.
 `dispatch_offer`/`rider_assigned` only where the plumbing exists; the Android FCM
 client that receives these lands in Response 14. `GET /tokens` exists for the
 settings screen in Response 13's web app.
+
+### 1k. Response 13 delivered — Tracking
+
+| Item | Where | Note |
+|---|---|---|
+| Delta rule | `shared-edge/src/geo.ts` `shouldStore()` | five reasons; 100 m, 120 s heartbeat, assignment change, `force`, first fix |
+| Plausibility | `checkPlausibility()` | 45 m/s ceiling; a GPS→cell handover cannot move the dot 4 km |
+| Statements | `workers/tracking/src/d1.ts` | **SQL as a value**; the same strings run against D1 in production and `node:sqlite` in CI |
+| Worker | `workers/tracking/` | 8 routes + `scheduled()`, `03` §7.1, `10-as-built.md` §4 |
+| Shift lifecycle | `0167` `start_rider_shift()` / `end_rider_shift()` | three rows move together: shift, rider, presence |
+| The mirror | `0167` `mirror_rider_position()` / `clear_rider_position()` | ten-minute throttle; dispatch cannot query D1 |
+| Instant purge | `purge()` | D1 → Postgres mirror → session, in that order |
+| Hourly sweep | `sweep()` on `[triggers] crons = ["0 * * * *"]` | stale locations, ghost sessions, seven-day event prune |
+
+Three findings. The first is the reason the proof file exists in the shape it does.
+
+1. **A plpgsql body is not validated when it is created.** `end_rider_shift()` wrote
+   `undal_presence.updated_at`, which is not a column — the table has
+   `last_heartbeat_at`. The migration applied green, and would have failed on the
+   first real Offline tap, in production, at night. `prove-tracking.sql` now
+   *executes* every function rather than asserting it exists.
+2. **The sweep cleared the wrong mirror.** It cleared Postgres positions only for
+   *ghost* sessions — sessions with no location — which is precisely the set that
+   has no position to clear. A rider parked with the app open for an hour kept a
+   live-looking pin in `undal_dispatch_events` after their D1 row was deleted, so
+   dispatch would offer them an order against a position nothing was updating. The
+   stale-location set is now named before the delete and cleared too.
+3. **A position is not availability.** `zone_dispatch_supply()` joins the mirror to
+   `undal_riders.status`, so an offline rider with a fresh mirror fix is still
+   invisible to dispatch. The proof asserts both halves, because the naive version
+   of the mirror would have made the second half false.
+
+**Deliberately not done:** no WebSocket. The free tier has no Durable Object budget
+for it and the brief's contract is a 2 s poll (`04` §5.2), which is what Response 14
+implements. No per-rider sharding either — one row per rider is the whole reason a
+fleet fits in 100,000 writes a day.
+
+**Carried forward:** `hybrid-core` (Response 14) polls `GET /tracking/order/:id`
+every 2 s and fans out to Customer/Vendor/Admin. `dispatch`'s "order delivered"
+path should call `clear_rider_position()`; today it relies on the rider's next
+Offline tap, which is correct but leaves a pin for at most one shift.
 
 ## 3. Acceptance gates (every build response)
 

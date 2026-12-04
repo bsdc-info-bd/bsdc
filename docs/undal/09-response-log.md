@@ -10,6 +10,56 @@
 
 ## Responses
 
+### Response 13 — Tracking
+
+- **Commit:** recorded in the roadmap's §1k row. **Undal CI:** one `gh run watch`
+  after the push; BSDC suites stay deferred to Response 30.
+- **Files:** new Worker `undal/workers/tracking/` (`env`, `deps`, `d1.ts` — SQL as
+  values, `store.ts`, `services/tracker.ts`, `services/access.ts`,
+  `routes/tracking.ts`, `index.ts`, `wrangler.toml`, 23 tests against real SQLite);
+  `shared-edge/src/geo.ts` (+23 tests); migration `0167`; `prove-tracking.sql`;
+  the D1 gate in `undal-database.yml` extended; both CI workflows;
+  **new `10-as-built.md`**; `03` §4–§7 trimmed to pointers.
+- **A plpgsql body is not validated when it is created.** `end_rider_shift()` wrote
+  `undal_presence.updated_at`. There is no such column — the table has
+  `last_heartbeat_at`. The migration applied **green**, and would have failed on the
+  first real Offline tap, in production, at night. This is why `prove-tracking.sql`
+  *executes* every function instead of asserting it exists, and why the proof's
+  first group is that path.
+- **The sweep cleared the wrong mirror.** Postgres positions were cleared for
+  *ghost* sessions — sessions with no location — which is exactly the set with
+  nothing to clear. A rider parked with the app open for an hour kept a live-looking
+  pin in `undal_dispatch_events` after their D1 row was deleted, so dispatch would
+  offer them an order against a position nothing was updating. Caught by a test
+  asserting `clearPosition` was called; fixed by naming the stale set before the
+  delete.
+- **A position is not availability.** `zone_dispatch_supply()` joins the mirror to
+  `undal_riders.status`, so a rider who ended their shift vanishes from dispatch
+  even though the mirror still holds a perfectly good fix. The proof asserts both
+  halves — the naive mirror would have made the second false.
+- **SQL is a value, not a side effect.** The first draft of `d1.ts` took an executor
+  and ran statements, which forced a synchronous API over an asynchronous database
+  and a snapshot layer to bridge them; that snapshot returned nothing, so the delta
+  rule never saw a previous fix and *every* point was "the first fix". The functions
+  now return SQL text. Production runs it on D1, CI runs the same strings on
+  `node:sqlite`, and there is no bridge left to be wrong.
+- **The heartbeat is the rule that is easy to omit.** Without it a rider at a red
+  light stops writing and "last seen 4 minutes ago" reads as a crash. 120 s is the
+  compromise: 30 rows an hour for a stationary rider, which a fleet of 100 can
+  afford, and short enough that a map never looks dead.
+- **`stored:false` is a 200, an impossible fix is a 400.** The first is a fix that is
+  not worth a row — a 4xx would make a correct client log a failure at every red
+  light. The second is a GPS→cell handover that appears to move the dot 4 km, which
+  a customer would read as the rider teleporting past them. `force` does not exempt
+  a fix from the second check.
+- **`docs/03-api-contracts.md` reached 726/700 lines.** Docs count against the same
+  budget, so the four "as built" notes (Responses 10–13) moved to a new
+  `10-as-built.md` and `03` keeps four one-line pointers. The contract tables never
+  moved; only the prose that had grown in their shadow.
+- **Carried forward:** `hybrid-core` (Response 14) polls `GET /tracking/order/:id`
+  every 2 s. `dispatch`'s delivery path should call `clear_rider_position()` rather
+  than waiting for the rider's next Offline tap.
+
 ### Response 12 — Notifications
 
 - **Commit:** `6095398`. **Undal CI:** watched once after the push. BSDC suites

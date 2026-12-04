@@ -156,7 +156,7 @@ bought with a JWT signed by `FIREBASE_PRIVATE_KEY`. Consequences worth knowing:
 | Secret | Used by | Notes |
 |---|---|---|
 | `OSRM_BASE_URL` | advanced-brain worker | Free demo for dev; self-hosted in production |
-| `UNDAL_CRON_SECRET` | realtime, tracking workers | Authenticates `/watchdog/tick`, `/tracking/sweep`. Pushed as `CRON_SECRET`; see the note below. |
+| `UNDAL_CRON_SECRET` | realtime, tracking workers | Authenticates `/watchdog/tick`, `/tracking/sweep` — the sweep deletes every stale D1 row. Pushed as `CRON_SECRET`; see the note below. |
 | `UNDAL_INTERNAL_SECRET` | dispatch, realtime, notifications | Authenticates `/assign`, `/batch/plan`, `/offers/sweep`, and `/send`. **Same name in Actions and in the Worker** — no indirection. Service-to-service auth generally prefers service bindings; the secret covers the route that a binding alone is not enough for. |
 
 **Response 12 removed the `UNDAL_INTERNAL_SECRET` indirection.** Through R11 this
@@ -175,6 +175,25 @@ pushes a name that the Worker's `wrangler.toml` mentions as a quoted `"NAME"` or
 `binding = "NAME"` line, so that Worker keeps its empty placeholder. If a service
 route returns `FORBIDDEN` with "no … secret configured", the secret was never
 pushed — check the placeholder line is still present.
+
+### 4.7 D1 (`undal-tracking`)
+
+| Item | Where it lives | Notes |
+|---|---|---|
+| `database_id` | `undal/workers/tracking/wrangler.toml` | **Not a secret**, and committed on purpose: a Worker deployed without it has an unbound DB and answers 500 on every point. Written by `wrangler d1 create` (Response 3's manual step), pasted in once. |
+| Schema | `undal/workers/tracking/schema.sql` | Applied by `undal-database.yml` before deploy, and by CI on every push. Never applied by the Worker itself. |
+| Backups | D1's own 30-day time-travel | A purge is intentionally irreversible to the *rider*, but a mistaken fleet-wide delete is recoverable for 30 days. Worth knowing before adding an admin "purge zone". |
+
+**There is no D1 secret.** The Worker reaches it through the `DB` binding, which is
+scoped to that Worker's deployment — a leaked source file cannot name a D1 database
+the way it can name a Postgres URL. The one credential in this Worker is
+`CRON_SECRET`, because `/tracking/sweep` deletes.
+
+**The D1 gate is not a typecheck.** `undal-database.yml` applies `schema.sql` twice
+(idempotent), asserts the three tables exist by name, and then proves the two
+behaviours the free tier depends on: a repeated `INSERT … ON CONFLICT` replaces one
+row rather than adding a second, and a ghost session — online, no location — is
+collectable. Both would otherwise surface as a budget exhaustion weeks later.
 
 **Rotation:** change the secret in the web UI, re-run the relevant workflow.
 No code change. Old values are never in git history (gitleaks gate in `ci.yml`).

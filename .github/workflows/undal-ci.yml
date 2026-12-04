@@ -214,6 +214,15 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-notifications.sql
 
+      - name: Prove tracking ends a shift honestly (three rows move together)
+        # A plpgsql body is not validated against the schema when it is created, so
+        # a missing column compiles cleanly and fails on the first real Offline tap.
+        # 0167 was written with exactly that bug — it applied green. Every function
+        # here is *executed*, which is the only test that would have caught it.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-tracking.sql
+
       - name: Prove the Undal policies behave like PostgREST
         # Emulates a request per role with JWT claims, exactly as BSDC's
         # rls-proof.sql does, so a policy that "reads correctly" cannot pass.

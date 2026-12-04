@@ -159,6 +159,14 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-notifications.sql
 
+      - name: Prove tracking ends a shift honestly
+        # The shift, the rider and their presence move together; a rider holding a
+        # bag is refused; cash already collected freezes the shift for remittance
+        # instead of vanishing. Every function is executed, not just defined.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-tracking.sql
+
       - name: Prove the Undal policies behave like PostgREST
         run: |
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
@@ -205,6 +213,22 @@ jobs:
           left=$(sqlite3 /tmp/undal-tracking.db "select count(*) from rider_locations")
           test "$left" = "0"
           echo "Purge leaves no rows."
+          # The upsert is the free-tier argument: one row per rider, however often
+          # the phone reports. An INSERT that quietly added a row would exhaust the
+          # 100k/day budget within hours and nothing else would notice.
+          sqlite3 /tmp/undal-tracking.db "insert into rider_locations (rider_id, lat, lng, updated_at) values ('u-up', 23.81, 90.41, 1) on conflict(rider_id) do update set lat=excluded.lat, updated_at=excluded.updated_at;"
+          sqlite3 /tmp/undal-tracking.db "insert into rider_locations (rider_id, lat, lng, updated_at) values ('u-up', 23.82, 90.42, 2) on conflict(rider_id) do update set lat=excluded.lat, updated_at=excluded.updated_at;"
+          ups=$(sqlite3 /tmp/undal-tracking.db "select count(*) from rider_locations where rider_id='u-up';")
+          test "$ups" = "1" || { echo "::error title=Upsert duplicated::repeated points created $ups rows for one rider."; exit 1; }
+          moved=$(sqlite3 /tmp/undal-tracking.db "select updated_at from rider_locations where rider_id='u-up';")
+          test "$moved" = "2" || { echo "::error title=Upsert did not replace::the row still reads $moved."; exit 1; }
+          # A ghost session — online, no location — must be collectable, or a rider
+          # whose phone died appears online forever.
+          sqlite3 /tmp/undal-tracking.db "insert into rider_sessions (rider_id, state, device_id, started_at, updated_at) values ('u-ghost','online','',1,1);"
+          sqlite3 /tmp/undal-tracking.db "delete from rider_sessions where updated_at < 100 and rider_id not in (select rider_id from rider_locations);"
+          ghost=$(sqlite3 /tmp/undal-tracking.db "select count(*) from rider_sessions where rider_id='u-ghost';")
+          test "$ghost" = "0" || { echo "::error title=Ghost session survived::a session with no location was not collectable."; exit 1; }
+          echo "Upsert replaces, ghost sessions collect."
 
   deploy:
     name: Apply Undal schema to production

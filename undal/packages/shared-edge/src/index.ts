@@ -18,3 +18,4 @@ export * from './app.js';
 export * from './jwt.js';
 export * from './fcm.js';
 export * from './fcm-send.js';
+export * from './geo.js';
