@@ -144,23 +144,38 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 - [x] `0154`/`0155` migrations + D1 schema committed (idempotent, RLS-on-every-table).
 - [x] 4 Undal Actions workflows committed (CI, deploy, Android, database).
 - [x] `undal/README.md` committed (zero-CLI quick-start).
-- [ ] CI green on `arena/df599c3e-bsdc` (see Commit / CI-CD Status below).
-- [ ] Merged to `main` (separate step, after CI green).
+- [x] CI green on `arena/df599c3e-bsdc` (see §7 for the runs).
+- [x] Merged to `main` (fast-forward at the end of this response).
 
 ---
 
 ## 7. Commit / CI-CD Status (Response 1)
 
-- **Branch:** `arena/df599c3e-bsdc` (from `ce3d5f2` on `main`).
-- **Commit:** `docs(undal): response 1 master architecture & execution blueprint`
-  (+ migrations, D1 schema, 4 workflows).
-- **CI:** `undal-ci.yml` (file-size gate, typecheck, lint, unit/math tests,
-  DB prove) + existing `ci.yml`/`database.yml` must stay green. Status is
-  reported in the response footer after the push; if Actions is red, the
-  footer says so and names the failing job — never claim green without a run.
-- **Deploy:** no production deploy in Response 1 (docs + schema only).
-  First Worker/Pages deploy lands in Response 3+ per `06-execution-roadmap.md`.
+- **Branch:** `arena/df599c3e-bsdc`, branched from `ce3d5f2` on `main`.
+- **Commits:** `852ad86` (blueprint, schema, proofs, workflows) and
+  `0fe41d5` (CI fix: detect a missing `package.json` before asking
+  `setup-node` to cache a lockfile that does not exist).
+- **Workflows:** `Undal CI` ✅ · `Undal Database` ✅ · `Undal Android` ✅ ·
+  `Undal Deploy` (not triggered — it only runs on `main`) · BSDC `CI` ✅ ·
+  BSDC `Android` ✅.
+- **Proven locally before pushing**, on a real PostgreSQL 16 from an empty
+  database: `0154` and `0155` apply cleanly, apply a *second* time unchanged,
+  and both `prove.sql` and `prove-rls.sql` pass. The proofs were also shown to
+  fail when a policy is deliberately weakened, which is the only reason to
+  trust a green run.
+- **Defects this response caught and fixed**, each with a regression test:
+  1. `undal.current_role()` re-entered the profiles policy → infinite RLS
+     recursion. Now `SECURITY DEFINER` with a pinned `search_path`.
+  2. Clients could `UPDATE undal_orders` directly, bypassing the state machine
+     and rewriting money. `UPDATE` is now revoked from `anon`/`authenticated`;
+     every change goes through `undal.transition_order()`.
+  3. Grants are cumulative, so a re-applied migration kept the old `UPDATE`
+     grant. `0155` now revokes before granting, so a replay converges.
+  4. `0154` silently depended on `bsdc.touch_updated_at()` and `pgcrypto`;
+     it is now dependency-free (`gen_random_uuid()` is core since PG 13).
+- **Deploy:** nothing is deployed by this response. First Worker/Pages deploy
+  lands in Response 3 per `06-execution-roadmap.md`.
 
 ---
 
-*Response 1 of 30 · Files Delivered: see footer · Commit / CI-CD: see §7.*
+*Response 1 of 30 · Files delivered: 18 · Commit / CI-CD: green (see §7).*
