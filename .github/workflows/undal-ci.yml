@@ -203,6 +203,24 @@ jobs:
         working-directory: undal
         run: npm run test --if-present
 
+      - name: Prerender the public site
+        # The site is static output, so a broken page builder is a broken deploy.
+        # Building it here means the failure lands on the push, not on the CDN.
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal
+        run: npm run build --if-present
+
+      - name: Prerendered site is real HTML
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          set -o pipefail
+          for file in undal/apps/site/dist/index.html undal/apps/site/dist/en/index.html; do
+            test -s "$file" || { echo "::error title=Empty page::$file was not written"; exit 1; }
+            grep -q '<html lang=' "$file" || { echo "::error title=No language::$file has no lang attribute"; exit 1; }
+            grep -q '<main id="main"' "$file" || { echo "::error title=No main landmark::$file has no main"; exit 1; }
+          done
+          echo "Prerendered pages are well-formed."
+
       - name: No server secret can reach a client bundle
         if: steps.detect.outputs.present == 'true'
         run: |

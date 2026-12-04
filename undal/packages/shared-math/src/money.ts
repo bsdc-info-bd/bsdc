@@ -16,31 +16,38 @@ export class MoneyError extends Error {
   }
 }
 
-/** 25 BDT small-order fee, in poisha. Applies to orders above 100 BDT. */
-export const SMALL_ORDER_FEE_POISHA = 2500;
-/** Threshold above which the small-order fee applies, in poisha (100 BDT). */
-export const SMALL_ORDER_THRESHOLD_POISHA = 10000;
-/** The fee is split 5 BDT rider + 5 BDT vendor + the remainder to the platform. */
-export const SMALL_ORDER_RIDER_SHARE_POISHA = 500;
-export const SMALL_ORDER_VENDOR_SHARE_POISHA = 500;
-
-export const COMMISSION_RATE = 0.15;
-export const TAX_RATE = 0.05;
-/**
- * The rider bonus is funded from the 5% tax, never from the customer. 3% of the
- * order subtotal is paid to the rider out of the tax collected from the vendor;
- * the platform keeps the remaining 2%.
+/*
+ * The rates themselves live in `@undal/shared-config`, which is the single
+ * source every Worker, app and test reads. They are re-exported here so the
+ * maths modules can be imported on their own, but they are *not* redeclared:
+ * a second definition is how a screen ends up showing 14% while the ledger
+ * charges 15%. `shared-config/test/config.test.ts` fails the build on any
+ * duplicate declaration anywhere in the workspace.
  */
-export const RIDER_BONUS_RATE = 0.03;
+export {
+  BICYCLE_RATE_POISHA_PER_KM,
+  COMMISSION_RATE,
+  MOTORBIKE_RATE_POISHA_PER_KM,
+  RAIN_PREMIUM_RATE,
+  RIDER_BONUS_RATE,
+  SMALL_ORDER_FEE_POISHA,
+  SMALL_ORDER_RIDER_SHARE_POISHA,
+  SMALL_ORDER_THRESHOLD_POISHA,
+  SMALL_ORDER_VENDOR_SHARE_POISHA,
+  STORM_PREMIUM_RATE,
+  TAX_RATE,
+  TRAFFIC_BLOCK_MINUTES,
+  TRAFFIC_PER_BLOCK_POISHA,
+} from '@undal/shared-config';
 
-export const MOTORBIKE_RATE_POISHA_PER_KM = 1200;
-export const BICYCLE_RATE_POISHA_PER_KM = 800;
-/** Traffic compensation per completed 5-minute block of delay, in poisha. */
-export const TRAFFIC_PER_BLOCK_POISHA = 500;
-export const TRAFFIC_BLOCK_MINUTES = 5;
-
-export const RAIN_PREMIUM_RATE = 0.2;
-export const STORM_PREMIUM_RATE = 0.4;
+/**
+ * Re-exported for callers that only want the maths package. The values are the
+ * ones above; importing them keeps a single definition in the workspace.
+ */
+import {
+  SMALL_ORDER_FEE_POISHA as FEE,
+  SMALL_ORDER_THRESHOLD_POISHA as THRESHOLD,
+} from '@undal/shared-config';
 
 /**
  * Round to the nearest poisha, half away from zero.
@@ -99,10 +106,10 @@ export function formatPoisha(poisha: number): string {
 /** True when the 25 BDT small-order fee applies. Strictly greater than 100 BDT. */
 export function smallOrderFeeApplies(subtotalPoisha: number): boolean {
   assertPoisha(subtotalPoisha, 'subtotalPoisha');
-  return subtotalPoisha > SMALL_ORDER_THRESHOLD_POISHA;
+  return subtotalPoisha > THRESHOLD;
 }
 
 /** The 25 BDT fee, or zero. Never a partial fee. */
 export function smallOrderFeePoisha(subtotalPoisha: number): number {
-  return smallOrderFeeApplies(subtotalPoisha) ? SMALL_ORDER_FEE_POISHA : 0;
+  return smallOrderFeeApplies(subtotalPoisha) ? FEE : 0;
 }

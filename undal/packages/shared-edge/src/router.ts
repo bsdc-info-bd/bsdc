@@ -1,0 +1,163 @@
+/**
+ * A small router, written rather than imported.
+ *
+ * Hono would do this, and does more — but every dependency in a Worker is paid
+ * for in bundle size, cold start and licence review, and the whole of what
+ * Undal needs fits in this file: method + path pattern with typed params, a
+ * middleware chain, and a 404 that cannot be confused with a 200.
+ *
+ * Patterns are compiled once per Worker instance. `:param` captures one
+ * segment; `*` captures the rest. Nothing else, because a router that silently
+ * accepts a regex is a router that silently mis-routes.
+ */
+
+export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS';
+
+export interface RouteContext<P extends Record<string, string> = Record<string, string>> {
+  readonly request: Request;
+  readonly url: URL;
+  readonly params: P;
+  readonly requestId: string;
+  /** Resolved by the auth middleware; null on a public route. */
+  readonly auth: AuthContext | null;
+}
+
+export interface AuthContext {
+  /** Firebase uid from a verified ID token. */
+  readonly uid: string;
+  /** Platform role, read from `undal_profiles`; null before onboarding. */
+  readonly role: string | null;
+  /** Raw token, forwarded to PostgREST so RLS sees the same caller. */
+  readonly token: string;
+  readonly claims: Readonly<Record<string, unknown>>;
+}
+
+export type Handler<P extends Record<string, string> = Record<string, string>> = (
+  context: RouteContext<P>,
+) => Promise<Response> | Response;
+
+/**
+ * Read a path parameter, or fail loudly.
+ *
+ * Routes are matched by pattern, so a parameter that the pattern promises is
+ * always present — but the router's type cannot prove that for every handler,
+ * and `params.id!` would hide a genuine routing bug behind a non-null assertion.
+ * This throws instead, which turns a mis-wired route into a 500 in tests rather
+ * than an `undefined` in a database query.
+ */
+export function param(context: RouteContext, name: string): string {
+  const value = context.params[name];
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new Error(`route parameter "${name}" is missing; the pattern does not match the handler`);
+  }
+  return value;
+}
+
+export interface RouteDefinition<P extends Record<string, string> = Record<string, string>> {
+  readonly method: Method;
+  readonly path: string;
+  readonly handler: Handler<P>;
+  /** True when the route requires a verified Firebase token. */
+  readonly authenticated?: boolean;
+}
+
+interface CompiledRoute {
+  readonly method: Method;
+  readonly segments: readonly string[];
+  readonly handler: Handler<never>;
+  readonly authenticated: boolean;
+}
+
+export class Router {
+  private readonly routes: CompiledRoute[] = [];
+
+  add(definition: RouteDefinition): this {
+    this.routes.push({
+      method: definition.method,
+      segments: splitPath(definition.path),
+      handler: definition.handler as Handler<never>,
+      authenticated: definition.authenticated ?? true,
+    });
+    return this;
+  }
+
+  get(path: string, handler: Handler, options: { authenticated?: boolean } = {}): this {
+    return this.add({ method: 'GET', path, handler, ...options });
+  }
+
+  post(path: string, handler: Handler, options: { authenticated?: boolean } = {}): this {
+    return this.add({ method: 'POST', path, handler, ...options });
+  }
+
+  patch(path: string, handler: Handler, options: { authenticated?: boolean } = {}): this {
+    return this.add({ method: 'PATCH', path, handler, ...options });
+  }
+
+  put(path: string, handler: Handler, options: { authenticated?: boolean } = {}): this {
+    return this.add({ method: 'PUT', path, handler, ...options });
+  }
+
+  delete(path: string, handler: Handler, options: { authenticated?: boolean } = {}): this {
+    return this.add({ method: 'DELETE', path, handler, ...options });
+  }
+
+  /**
+   * Find the route for a request.
+   *
+   * Returns `null` for no match, and a `methodNotAllowed` marker when the path
+   * exists under another verb — so a client that POSTs to a GET route gets 405
+   * and a useful `Allow` header instead of a confusing 404.
+   */
+  match(
+    method: Method,
+    pathname: string,
+  ): { route: CompiledRoute; params: Record<string, string> } | { methodNotAllowed: Method[] } | null {
+    const pathSegments = splitPath(pathname);
+    const allowed = new Set<Method>();
+
+    for (const route of this.routes) {
+      const params = matchSegments(route.segments, pathSegments);
+      if (params === null) continue;
+      if (route.method === method) return { route, params };
+      allowed.add(route.method);
+    }
+
+    return allowed.size > 0 ? { methodNotAllowed: [...allowed] } : null;
+  }
+}
+
+export function splitPath(path: string): string[] {
+  return path.split('/').filter((segment) => segment.length > 0);
+}
+
+function matchSegments(
+  pattern: readonly string[],
+  actual: readonly string[],
+): Record<string, string> | null {
+  const params: Record<string, string> = {};
+
+  for (let index = 0; index < pattern.length; index += 1) {
+    const expected = pattern[index];
+    if (expected === undefined) return null;
+
+    if (expected === '*') {
+      // A trailing wildcard absorbs everything that is left, including nothing.
+      params['*'] = actual.slice(index).join('/');
+      return params;
+    }
+
+    const segment = actual[index];
+    if (segment === undefined) return null;
+
+    if (expected.startsWith(':')) {
+      const name = expected.slice(1);
+      if (name.length === 0 || segment.length === 0) return null;
+      params[name] = decodeURIComponent(segment);
+      continue;
+    }
+
+    if (expected !== segment) return null;
+  }
+
+  return pattern.length === actual.length ? params : null;
+}

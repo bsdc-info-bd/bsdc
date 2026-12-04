@@ -1,0 +1,124 @@
+/**
+ * Response helpers. Every response a Worker emits is built here, so the
+ * security headers, the cache policy and the JSON shape cannot differ between
+ * two routes written a month apart.
+ */
+import { ALLOWED_ORIGINS, API_VERSION, MAX_RESPONSE_BODY_BYTES } from '@undal/shared-config';
+
+export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'geolocation=(), camera=(), microphone=()',
+  /** JSON only: an API that can be rendered as HTML is an XSS foothold. */
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+};
+
+export interface JsonOptions {
+  readonly status?: number;
+  readonly headers?: Record<string, string>;
+  /** Asset/catalog reads may cache at the edge; orders and tracking never do. */
+  readonly cacheSeconds?: number;
+}
+
+export function json(body: unknown, options: JsonOptions = {}): Response {
+  const payload = JSON.stringify(body ?? null);
+  if (payload.length > MAX_RESPONSE_BODY_BYTES) {
+    // A response that large means a query returned something unbounded. Fail
+    // loudly rather than spend the user's data plan on it.
+    return json(
+      {
+        error: {
+          code: 'INTERNAL',
+          message: 'response too large',
+          requestId: options.headers?.['X-Request-Id'] ?? 'unknown',
+        },
+      },
+      { status: 500 },
+    );
+  }
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json; charset=utf-8',
+    ...SECURITY_HEADERS,
+    ...options.headers,
+  };
+
+  headers['Cache-Control'] =
+    options.cacheSeconds === undefined
+      ? 'no-store'
+      : `public, max-age=${options.cacheSeconds}, stale-while-revalidate=${options.cacheSeconds}`;
+
+  return new Response(payload, { status: options.status ?? 200, headers });
+}
+
+export function text(body: string, status = 200): Response {
+  return new Response(body, {
+    status,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS },
+  });
+}
+
+export function noContent(headers: Record<string, string> = {}): Response {
+  return new Response(null, { status: 204, headers: { ...SECURITY_HEADERS, ...headers } });
+}
+
+/**
+ * CORS. Only the two first-party origins are allowed, and the allowlist is a
+ * header — never `*`, because these endpoints accept a bearer token and a
+ * wildcard would let any page on the internet read a signed-in user's orders.
+ */
+export function corsHeaders(origin: string | null): Record<string, string> {
+  if (!origin || !ALLOWED_ORIGINS.includes(origin)) {
+    return { Vary: 'Origin' };
+  }
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Request-Id',
+    'Access-Control-Max-Age': '600',
+    Vary: 'Origin',
+  };
+}
+
+export function preflight(origin: string | null): Response {
+  return new Response(null, { status: 204, headers: { ...SECURITY_HEADERS, ...corsHeaders(origin) } });
+}
+
+/** `/v1/...` — the version prefix every public route carries. */
+export function withVersion(path: string): string {
+  return path.startsWith(`/${API_VERSION}/`) ? path : `/${API_VERSION}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+/** Strip the version prefix so route tables can be written without it. */
+export function stripVersion(pathname: string): string {
+  const prefix = `/${API_VERSION}`;
+  return pathname.startsWith(prefix) ? pathname.slice(prefix.length) || '/' : pathname;
+}
+
+/**
+ * A request id: the client's if it sent one (so a mobile app can correlate its
+ * own logs), otherwise a fresh one. Never trusted for anything but correlation.
+ */
+export function resolveRequestId(request: Request): string {
+  const supplied = request.headers.get('X-Request-Id');
+  const pattern = /^[A-Za-z0-9_-]{8,64}$/;
+  if (supplied && pattern.test(supplied)) return supplied;
+  return crypto.randomUUID();
+}
+
+/** Read a JSON body with a size ceiling, and refuse anything that is not JSON. */
+export async function readJson(request: Request, maxBytes = 256 * 1024): Promise<unknown> {
+  const declared = request.headers.get('Content-Length');
+  if (declared && Number(declared) > maxBytes) {
+    throw new Error('request body too large');
+  }
+  const type = request.headers.get('Content-Type') ?? '';
+  if (!type.includes('application/json')) {
+    throw new Error('expected application/json');
+  }
+  const raw = await request.text();
+  if (raw.length > maxBytes) throw new Error('request body too large');
+  if (raw.trim() === '') return {};
+  return JSON.parse(raw) as unknown;
+}

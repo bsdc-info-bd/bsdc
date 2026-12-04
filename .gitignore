@@ -69,3 +69,7 @@ main-site/.browser-evidence/
 # Python bytecode from scripts/sql-schema-check.py
 __pycache__/
 *.pyc
+
+# Undal build output
+undal/apps/site/dist/
+undal/workers/*/.wrangler/

@@ -1,0 +1,22 @@
+{
+  "name": "@undal/shared-types",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Undal request/response contracts as Zod schemas. Workers validate with them, apps infer from them, tests exercise them.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8",
+    "@types/node": "^22.10.2"
+  }
+}

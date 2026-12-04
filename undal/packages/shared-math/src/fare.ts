@@ -13,9 +13,8 @@ import {
   STORM_PREMIUM_RATE,
   TRAFFIC_BLOCK_MINUTES,
   TRAFFIC_PER_BLOCK_POISHA,
-  MoneyError,
-  roundPoisha,
-} from './money.js';
+} from '@undal/shared-config';
+import { MoneyError, roundPoisha } from './money.js';
 
 export type VehicleMode = 'motorbike' | 'bicycle';
 export type WeatherCondition = 'clear' | 'rain' | 'storm' | 'extreme_heat';

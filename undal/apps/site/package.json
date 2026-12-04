@@ -1,0 +1,22 @@
+{
+  "name": "@undal/site",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "undal.bsdc.info.bd \u2014 the public site. Prerendered to static HTML on every push; no runtime JS is required to read it.",
+  "scripts": {
+    "build": "tsx src/build.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@undal/shared-config": "*",
+    "@undal/shared-ui": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8",
+    "tsx": "^4.19.2"
+  }
+}

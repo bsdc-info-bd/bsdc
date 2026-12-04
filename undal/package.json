@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Undal — standalone real-time multi-vendor food, home-kitchen and grocery delivery platform (BSDC ecosystem, PASVL-1.0).",
+  "description": "Undal \u2014 standalone real-time multi-vendor food, home-kitchen and grocery delivery platform (BSDC ecosystem, PASVL-1.0).",
   "workspaces": [
     "packages/*",
     "workers/*",
@@ -12,8 +12,9 @@
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present",
-    "verify": "node scripts/file-size.mjs && node scripts/no-mock.mjs && npm run typecheck && npm run test"
+    "lint": "node scripts/file-size.mjs && node scripts/no-mock.mjs && node scripts/lint-tokens.mjs",
+    "build": "npm run build --workspaces --if-present",
+    "verify": "npm run lint && npm run typecheck && npm run test"
   },
   "engines": {
     "node": ">=20"

@@ -19,9 +19,15 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = process.cwd();
-const SCAN_ROOTS = ['undal'];
+// Anchored to this file, not to `process.cwd()`: running `npm run lint` from
+// `undal/` used to scan zero files and print a cheerful "0 inspected" line,
+// which is the worst kind of green build.
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+// See file-size.mjs: the script must scan the same tree whether it is invoked
+// from the repo root or from `undal/`.
+const SCAN_ROOTS = ['undal', 'packages', 'workers', 'apps'];
 // `checks` holds the SQL proofs: they insert fixtures inside a transaction
 // that is rolled back, on a throwaway database, purely to assert policies and
 // the state machine. That is verification, not seed data.

@@ -1,0 +1,29 @@
+{
+  "name": "@undal/worker-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "core.api.undal.bsdc.info.bd \u2014 catalog, stores, menus, carts, orders, checkout orchestration.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --noEmit",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@undal/shared-config": "*",
+    "@undal/shared-edge": "*",
+    "@undal/shared-math": "*",
+    "@undal/shared-types": "*",
+    "jose": "^5.9.6",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241218.0",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8",
+    "wrangler": "^3.99.0",
+    "@types/node": "^22.10.2"
+  }
+}

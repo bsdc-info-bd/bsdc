@@ -1,0 +1,19 @@
+{
+  "name": "@undal/shared-config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Undal constants, business rules, and the URLs of every deployable. One source for the numbers that must never drift between Workers, apps and docs.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8",
+    "@types/node": "^22.10.2"
+  }
+}

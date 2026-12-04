@@ -17,12 +17,19 @@
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, isAbsolute } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = process.cwd();
+// Anchored to this file, not to `process.cwd()`: running `npm run lint` from
+// `undal/` used to scan zero files and print a cheerful "0 inspected" line,
+// which is the worst kind of green build.
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const LIMIT = 700;
 const GENERATED_LIMIT = 2000;
 
-const SCAN_ROOTS = ['undal', 'docs/undal'];
+// Both resolution modes: run from the repo root (`node undal/scripts/...`, the
+// CI invocation) ROOT is the repo; run from `undal/` (`npm run lint`) ROOT *is*
+// `undal/`. Keeping both roots listed means either entry point scans the code.
+const SCAN_ROOTS = ['undal', 'docs/undal', 'packages', 'workers', 'apps', '../docs/undal'];
 const SKIP_DIRS = new Set(['node_modules', '.git', 'build', 'dist', '.gradle', '.next', 'out']);
 /**
  * Generated or machine-written files are not hand-maintained source, and a

@@ -1,0 +1,26 @@
+{
+  "name": "@undal/shared-edge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The Worker kernel: router, error envelope, auth, rate limiting, health. Every Undal Worker is this plus its own routes.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@undal/shared-config": "*",
+    "@undal/shared-types": "*",
+    "jose": "^5.9.6",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241218.0",
+    "@types/node": "^22.10.2",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}
