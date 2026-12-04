@@ -12,26 +12,28 @@
 
 ### Response 15 — Rider app (Android) + the `/assign` wire
 
-- **Commit:** `ef59896`…`247e9c1`. **Undal CI** ✅ and **Undal Android** ✅ on
-  `247e9c1`; the sandbox has no JDK, so CI was Kotlin's only compiler and the six
-  commits after the first push are what it found (`06` §1m).
+- **Commit:** `ef59896`…`baeffa8`. **Undal CI** ✅, **Undal Android** ✅ and the
+  repository **CI** ✅ on `baeffa8`. No JDK in the sandbox, so CI was Kotlin's only
+  compiler and the six commits after the first push are what it found (`06` §1m).
 - **Files:** `undal/android/`; `core/src/services/dispatch.ts` + 13 tests;
   `orderNumber` on the vendor board; `10` §6; `06` §1m.
 - **Closed the gap Response 7 left:** `POST /assign` had no caller, so a `ready` order
   waited for the sweep. `ready` now answers `{ order, dispatched }` — `true`,
-  `no_rider`, `unavailable` or `no_secret`.
-- **A consequence must not undo what it follows:** the transition is committed before
-  dispatch is called, so a 500 would make a cook tap into a no-op.
-- **The vendor board lacked R14's order number:** two names for one order at support.
+  `no_rider`, `unavailable` or `no_secret` — and the transition is committed *before*
+  dispatch is called, so a dispatch failure cannot make a cook tap into a no-op.
+- **The vendor board lacked R14's order number:** two names for one order.
+- **Undal's push turned two other gates red, both really:** gitleaks found three
+  credential-shaped *fixtures* (one mine), and two catalog suites asserted a store
+  was open at 23:06 in Dhaka. Fixed at the cause: a synthetic sentinel, a
+  path-scoped allowlist with its reason, and a schedule open at every hour.
 - **Five build-critical lines:** the Kotlin 2.0 Compose plugin, `kotlin.srcDir` (AGP
-  does not compile `src/main/kotlin`, so tests would be green against nothing), flavour
-  source sets, `BuildConfig`, `abortOnError`. **No `java.time`** — the ISO parser is
-  hand-rolled and `TimestampTest` covers leap days, 1900 and `.5` as 500 ms.
+  does not compile `src/main/kotlin`, so tests are green against nothing), flavour
+  source sets, `BuildConfig`, `abortOnError`. **No `java.time`**: the parser is
+  hand-rolled, `TimestampTest` covers leap days and `.5` as 500 ms.
 
 ### Response 14 — Hybrid-core
 
-- **Commit:** `7d6dccd`. **Undal CI:** watched once after the push; BSDC suites stay
-  deferred to Response 30 per the operator's instruction.
+- **Commit:** `7d6dccd`. **Undal CI:** watched once; BSDC suites deferred to R30.
 - **Files:** new Worker `undal/workers/hybrid-core/` (`env`, `deps`, `types`,
   `services/bridge.ts`, `routes/sync.ts`, `index.ts`, `wrangler.toml`, 34 tests);
   `shared-config/src/fanout.ts` (+17 tests); `shared-types/src/notification.ts`
@@ -41,20 +43,18 @@
   `orderNumber` because a locked phone cannot fetch anything before the user
   unlocks it — and `undal_orders` has had only a uuid since 0154. Nobody says "the
   order ending f3a2" at a counter either. 0168 adds `UND-YYYY-NNNNNN`, a per-year
-  counter **table** (a Postgres sequence cannot restart on 1 January without a
-  `setval` dance that fails exactly once a year), an atomic `insert … on conflict …
-  returning` so two orders in the same millisecond get different numbers, and a
+  counter **table** (a sequence cannot restart on 1 January without a `setval` dance
+  that fails exactly once a year), an atomic `insert … on conflict … returning`, and a
   backfill that keeps existing rows chronological.
 - **`shared-config` cannot import `shared-edge`** — the vocabulary moved to
   `shared-types`, which both depend on. The dependency graph was the reviewer.
 - **`purgeRider` was written against a route that cannot be called:** `/tracking/offline`
-  derives the uid from a token, so `tracking` gained a secret-guarded `POST /tracking/purge`
-  rather than weakening the rider route to trust a body.
-- **A cron of two seconds is not expressible** (free-plan minimum: one minute). The 2 s
-  cadence is the client's poll of `GET /tracking/order/:id`; the cron is the minute sweep.
-- **A status with no audience is a real answer:** `preparing` and `ready` fan out to
-  nobody, and the `Record<OrderStatus, …>` makes a new status with no decision a
-  compile error. **A duplicate push beats a missing one** — no suppression state.
+  derives the uid from a token, so `tracking` gained `POST /tracking/purge` rather than
+  weakening the rider route. **A 2 s cron is not expressible** (minimum: one minute), so
+  the 2 s cadence is the client's poll and the cron is the minute sweep.
+- **A status with no audience is a real answer** (`preparing`/`ready` fan out to
+  nobody), and the `Record<OrderStatus, …>` makes an undecided status a compile error.
+  **A duplicate push beats a missing one** — no suppression state.
 - **CI found what my sandbox did not.** I ran three proofs locally, saw green, and
   pushed. The run failed in `prove-rls.sql`: **four existing proofs insert orders
   with no number**, and 0168's first draft left the column defaulted to `''`, so all
