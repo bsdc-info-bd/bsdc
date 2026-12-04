@@ -183,6 +183,17 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-cart.sql
 
+      - name: Prove the presence detector and the vendor watchdog (2 s, 5 min, 120 s)
+        # The three deadlines the platform promises, each asserted against the
+        # clock rather than against a timer: a 3 s silence is disconnected, a 6 min
+        # silence is offline and purges, and 119 s of vendor silence pings where
+        # 121 s cancels. The last one is why this proof exists — an order saved at
+        # 1:59 is the difference between recomputing from evidence and scheduling
+        # a cancellation.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-realtime.sql
+
       - name: Prove the Undal policies behave like PostgREST
         # Emulates a request per role with JWT claims, exactly as BSDC's
         # rls-proof.sql does, so a policy that "reads correctly" cannot pass.

@@ -1,0 +1,60 @@
+# realtime.api.undal.bsdc.info.bd — presence and the vendor watchdog.
+#
+# The only Undal Worker with a cron trigger, which changes three things about
+# this file:
+#
+#   * `[triggers]` exists here and nowhere else. One tick a minute is the brief's
+#     cadence for both sweeps: the 2 s detector needs a minute to notice a quiet
+#     phone (the request path catches it sooner), and the 2 min watchdog needs a
+#     minute to be within 60 s of the 120 s deadline.
+#   * The service bindings are `TRACKING` (purge a rider's D1 row the moment they
+#     go offline) and `NOTIFICATIONS` (the data-only check-in prompt).
+#   * `CRON_SECRET` is a secret, not a var: it authorises an HTTP call that can
+#     cancel orders, so it must not be readable in this file.
+#
+# One deliberate indirection: the Worker reads `CRON_SECRET`, and the Actions
+# secret is `UNDAL_CRON_SECRET` (`05-cicd-secrets.md` §4.1). The deploy workflow
+# pushes a secret only when its name appears in this file as a `"NAME"` quoted
+# var or a `binding = "NAME"` line, so the name is declared below — as a
+# placeholder var the Worker never reads. Declaring it truthfully as a `[vars]`
+# entry named `CRON_SECRET` would ship the value in plaintext, which is exactly
+# what the Actions-secret path exists to avoid.
+name = "undal-realtime"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+nodejs_compat = true
+workers_dev = false
+
+routes = [
+  { pattern = "realtime.api.undal.bsdc.info.bd", custom_domain = true }
+]
+
+[observability]
+enabled = true
+
+# Every minute. Cloudflare's grammar is five fields and the interval must divide
+# the hour evenly; `*` in the minute position is the only expression that gives a
+# 60 s cadence for free-tier Workers.
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+UNDAL_WORKER = "realtime"
+UNDAL_VERSION = "0.1.0"
+SUPABASE_SCHEMA = "undal"
+# A manual tick (`POST /watchdog/tick`) may claim a time at most this far from the
+# Worker's own clock. Bounded because an unbounded `now` is the ability to cancel
+# any order on the platform by claiming it is two minutes in the future.
+REALTIME_MAX_TICK_SKEW_MINUTES = "60"
+# Placeholder so `undal-deploy.yml` recognises `UNDAL_CRON_SECRET` as a secret this
+# Worker takes. It is overwritten by `wrangler secret put` and read nowhere;
+# `src/env.ts` declares `CRON_SECRET`, which is what the code actually consults.
+UNDAL_CRON_SECRET = ""
+
+[[services]]
+binding = "TRACKING"
+service = "undal-tracking"
+
+[[services]]
+binding = "NOTIFICATIONS"
+service = "undal-notifications"

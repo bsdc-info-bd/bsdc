@@ -151,6 +151,59 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 
 ## 7. Commit / CI-CD Status
 
+### Response 10 — Realtime & presence
+
+- **Commit:** pending (this response's commit hash lands immediately after it).
+- **Files:** new Worker `workers/realtime/` (env, deps, `services/presence.ts`,
+  `services/watchdog.ts`, `routes/presence.ts`, `index.ts`, `wrangler.toml` with
+  the platform's only `[triggers]` block); migration `0164`; `prove-realtime.sql`;
+  `workers/realtime/test/realtime.test.ts` (42); both CI workflows; `shared-edge`
+  gained an optional `scheduled()`, `CronContext`.
+- **The clock is now real.** `shared-math/lifecycle.ts` has held `advancePresence()`
+  and `watchVendor()` since Response 2 with 100% of their branches tested, and
+  until this response no code called either. Every promise the platform makes about
+  a quiet phone — 2 s, 5 min, 120 s — was arithmetic in a library.
+- **Three decisions the brief does not spell out, taken and stated:**
+  1. **A heartbeat is a write, not a ping, and it always wins.** The state is
+     written as `online` unconditionally on a beat, not recomputed from the
+     timestamp. Recomputing would let a 2.1 s network stall mark a *live* vendor
+     disconnected on the very beat that proves otherwise.
+  2. **The check-in prompt is raised once per disconnect, not once per tick.**
+     `prompted_at` tracks it. A prompt every minute for five minutes is four
+     notifications a vendor learns to ignore — and a vendor who mutes the platform
+     has, in effect, cancelled every order they will ever receive.
+  3. **The watchdog recomputes; it does not schedule.** Nothing queues a
+     cancellation. Every tick re-derives the decision from the clock and the
+     vendor's `undal_presence` row, so **a vendor who checks in at 1:59 saves the
+     order** — an order that a timer set at 0:00 would kill at 2:00 with no way to
+     un-kill it. This is asserted three ways: a unit test, a SQL proof
+     (`prove-realtime.sql` §5, at 119 s vs 121 s), and
+     `POST /watchdog/tick?explain=1`, which returns the database's decision and
+     `shared-math`'s side by side and lists any disagreement.
+- **The cron and the HTTP route are one function.** `scheduled()` calls
+  `runTick()`, the same function `POST /watchdog/tick` calls. A second
+  implementation would be a sweep that can cancel an order the other path would
+  have saved.
+- **Two things happen outside Postgres, and the tick owns them.** Going offline
+  purges the rider's D1 row through the `TRACKING` binding; the first disconnect
+  raises a **data-only** `checkin_prompt` through `NOTIFICATIONS`. Both are
+  attempted and individually caught, so an unreachable binding cannot stop the
+  cancels later in the same tick — and the report counts the failures instead of
+  hiding them.
+- **`POST /watchdog/tick` accepts a `now`, and bounds it.** Replaying a tick at a
+  chosen instant is how the 119/121 boundary is demonstrated in production. The
+  bound (60 min, configurable) exists because an unbounded `now` is the ability to
+  cancel any order on the platform by claiming it is two minutes in the future.
+- **Presence is read as of *now*, not as of the last sweep.** `GET /presence/:uid`
+  derives the state from `last_heartbeat_at` and the caller's clock; answering from
+  the stored row would be up to a minute stale, which is the difference between
+  "they are coming" and "they left ten minutes ago".
+- **Carried forward:** `expire_unaccepted_orders()` (Response 8's 2-minute accept
+  window) still has no caller; this tick is where it belongs, and it lands with the
+  dispatch Worker in Response 11 rather than being half-wired here. Response 12's
+  notifications Worker replaces the `NOTIFICATIONS` binding's stub contract with
+  the real FCM signer; this response only requires `POST /send`.
+
 ### Response 9 — Brain v1
 
 - **Commit:** `9931d43`. **Undal CI ✅** (`47354155175`) — all four jobs, including

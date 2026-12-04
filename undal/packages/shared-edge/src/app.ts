@@ -31,8 +31,24 @@ export interface WorkerOptions {
   readonly now?: () => number;
 }
 
+/**
+ * A cron entry point.
+ *
+ * Only some Workers need one — `realtime` sweeps presence and the vendor
+ * watchdog every minute, and Cloudflare delivers that as `scheduled()`, not as a
+ * request. Optional on the app so the eight request-only Workers are not made to
+ * carry an empty method.
+ */
+export interface CronContext {
+  readonly cron: string;
+  readonly scheduledTime: number;
+  /** Workers allows `waitUntil` so a slow sweep does not delay the trigger. */
+  readonly waitUntil: (promise: Promise<unknown>) => void;
+}
+
 export interface WorkerApp {
   fetch(request: Request): Promise<Response>;
+  scheduled?(context: CronContext): Promise<void>;
 }
 
 export function createWorker(options: WorkerOptions): WorkerApp {

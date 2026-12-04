@@ -197,6 +197,42 @@ brief's table and its worked Example D both say so. The 8 km fare-quoting horizo
 is a delivery rule, not a ranking rule; the apparent disagreement is recorded in
 `README.md` §7 rather than resolved by editing the spec.
 
+### 1h. Response 10 delivered — Realtime & presence
+
+| Item | Where | Note |
+|---|---|---|
+| 2 s detector | `shared-math/advancePresence` (**called for the first time**) | the rule has existed since Response 2; nothing called it |
+| Presence write path | `workers/realtime/services/presence.ts` | a heartbeat *writes* `online`; recomputing from the stamp would mark a live vendor dead on the beat that proves otherwise |
+| 2 s sweep | `undal.sweep_presence(now)` | returns only rows that *change*, so a quiet minute is an empty result |
+| Sweep + write in one | `undal.apply_presence_sweep(now)` | separate so the decision is inspectable without the write |
+| Prompt bookkeeping | `undal_presence.prompted_at`, `disconnected_at` | one prompt per disconnect, not one per tick |
+| 5 min → offline | same sweep | `purge_location = true` |
+| D1 purge | `TRACKING` binding → `POST /tracking/offline` | a failed purge is reported, never silent; tracking's own 1 h sweep is the backstop |
+| Check-in prompt | `NOTIFICATIONS` binding → `POST /send` | **data-only**, no `notification` field |
+| 2 min watchdog | `undal.vendor_watchdog(now)` | recomputed from evidence each tick, so a check-in at 1:59 saves the order |
+| Auto-cancel | `undal.run_vendor_watchdog(now)` | `vendor_device_unreachable` + an audit row carrying the evidence |
+| Cron | `workers/realtime` `[triggers] crons = ["* * * * *"]` | the only `[triggers]` block in the platform |
+| Manual tick | `POST /watchdog/tick` | `X-Cron-Secret`, bounded `now`, optional `?explain=1` |
+| API | 4 presence routes + `/watchdog/tick` + `/health` | `03-api-contracts` §4.1 |
+
+Gate: `prove-realtime.sql` asserts twelve database behaviours, including the two
+that matter most — **119 s pings where 121 s cancels**, and a second tick is a
+no-op with no duplicate history row. `workers/realtime/test/realtime.test.ts` (42)
+asserts the seam: the sweep runs *before* the watchdog reads, so a vendor who
+reconnected this tick is `online` by the time the order is judged.
+
+**Two numbers, one source.** The deadlines live in `shared-math/lifecycle.ts`
+*and* are transcribed into `0164`'s SQL, because the cron path must not need a
+TypeScript deployment to enforce them. Two implementations of one rule is a
+smell; `crossCheck()` (exposed via `?explain=1`) and `prove-realtime.sql` §5 make
+them a contract, and the tick names any disagreement instead of hiding it.
+
+**Carried forward:** `undal.expire_unaccepted_orders()` (Response 8) still has no
+caller. It belongs on this tick, but adding it here would put Response 11's
+dispatch accept-window on a Worker that does not own the accept window. It lands
+with dispatch in Response 11. Response 12 replaces the `NOTIFICATIONS` stub
+contract with the real FCM signer; this response only requires `POST /send`.
+
 ## 3. Acceptance gates (every build response)
 
 1. `undal-ci.yml` green (file-size, typecheck, lint, tests, DB prove, licence).

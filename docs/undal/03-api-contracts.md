@@ -305,6 +305,80 @@ Detector: heartbeat every 1 s; `now - last_heartbeat_at > 2 s` → `disconnected
 and vendor `disconnected`/`offline` for 120 s → auto-cancel
 `VENDOR_DEVICE_UNREACHABLE` (see `04` §5.3).
 
+### 4.1 As built (Response 10)
+
+The table above is the contract; these are the parts a client needs that the
+table cannot fit, plus the four claims the implementation adds.
+
+**The heartbeat response is the whole contract a client needs.**
+
+```json
+{
+  "state": "online",
+  "lastHeartbeatAt": "2026-12-04T12:00:00.000Z",
+  "serverTime": "2026-12-04T12:00:00.000Z",
+  "graceMs": 2000,
+  "heartbeatIntervalMs": 1000,
+  "recovered": true
+}
+```
+
+`serverTime` is the Worker's clock, not the handset's, and the client must use it:
+a phone whose clock is two hours fast would otherwise believe it has been beating
+for two hours when the platform has been sweeping it `offline` since 5 minutes.
+`recovered` is true when this beat cleared a `disconnected` or `offline` state —
+it is what drops the "still there?" banner, so the client does not have to diff
+states itself.
+
+**A heartbeat always writes `online`.** The state is not recomputed from the
+timestamp on the beat path. Recomputing would let a 2.1 s stall mark a *live*
+vendor disconnected on the very beat that proves otherwise; the sweep will find
+them `disconnected` a minute later if the stall was real, and the sweep is the
+only place that decision belongs.
+
+**One prompt per disconnect.** `undal_presence` gained `prompted_at` and
+`disconnected_at` in `0164`. The prompt is raised when a sweep *first* sees
+`online → disconnected`, and `prompted_at` is stamped so the next tick does not
+repeat it. A heartbeat or a check-in clears it, so the next disconnect earns its
+own prompt. Rationale: a vendor prompted every minute for five minutes learns to
+mute the platform, and a muted vendor has effectively cancelled every future
+order.
+
+**`POST /watchdog/tick` — request and response as built.**
+
+| Field | Meaning |
+|---|---|
+| `{ now? }` | Optional ISO timestamp or epoch ms. Bounded by `REALTIME_MAX_TICK_SKEW_MINUTES` (default 60); an unbounded `now` is the ability to cancel any order by claiming it is two minutes in the future. |
+| `{ explain? }` | `true` adds `explain: { decisions, disagreements, agree }` — the database's verdict and `shared-math`'s side by side. |
+| `disconnected` | uids the sweep moved to `disconnected` this tick. |
+| `offline` | uids that crossed into `offline`; their D1 row was purged via the `TRACKING` binding. |
+| `prompted` | uids asked to check in. At most one per disconnect. |
+| `cancelled` | order ids the watchdog cancelled this tick. |
+| `pinged` | order ids whose vendor is silent but not yet late. |
+| `counts` | `presenceChanges`, `purgeFailures`, `promptFailures`, `awaitingVendor`. Always present, so a quiet minute is distinguishable from a broken one. |
+
+The secret is `X-Cron-Secret` or `Authorization: Bearer <secret>`, compared
+without a timing side channel. A Worker with no `CRON_SECRET` **refuses the
+route** rather than falling open.
+
+**Order matters inside a tick.** Presence is swept *before* the watchdog reads,
+so a vendor who reconnected between ticks is `online` by the time the watchdog
+asks and their order survives. The SQL proof and the unit test both assert this
+ordering, because it is the difference between the 1:59 save and the 2:00 kill.
+
+**The watchdog recomputes; nothing is scheduled.** `undal.vendor_watchdog(now)`
+re-derives every decision from `undal_presence` and the order's last
+`confirmed`/`preparing` history entry. A store with **no presence row** is treated
+as `offline`, not `online`: the vendor board is a web app, and a vendor who has
+never opened it has certainly not seen this order.
+
+**Presence reads are derived, not stored.** `GET /presence/:uid` answers as of
+the caller's clock. A uid that has never checked in returns `offline` to itself
+and an admin, and `404` to anyone else — otherwise the endpoint is a way to
+enumerate which uids exist. A customer reading a *riders'* presence is a `403`:
+their screen asks "where is my rider", which `tracking` answers; whether a phone
+is reachable is not their business.
+
 ---
 
 ## 5. Worker 4 — `notifications.api.undal.bsdc.info.bd` (`undal-notifications`)
