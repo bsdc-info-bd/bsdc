@@ -153,6 +153,8 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 
 ### Response 9 — Brain v1
 
+- **Commit:** `9931d43`. **Undal CI ✅** (`47354155175`) — all four jobs, including
+  the new `prove-brain.sql` step. BSDC suites deferred to Response 30.
 - **Files:** migration `0163`; `prove-brain.sql`; `services/brain.ts`,
   `services/ranking.ts`; `routes/brain.ts`; `shared-math/src/eta.ts` (+20 tests);
   `workers/core/test/brain.test.ts` (19); catalogue wiring; `http.ts` `private`.
