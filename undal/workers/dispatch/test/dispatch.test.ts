@@ -84,7 +84,7 @@ const env = (overrides: Partial<Env> = {}): Env => ({
   SUPABASE_URL: 'https://supabase.test',
   SUPABASE_SERVICE_ROLE_KEY: 'k',
   FIREBASE_PROJECT_ID: 'undal-test',
-  DISPATCH_SECRET: 'dispatch-secret',
+  UNDAL_INTERNAL_SECRET: 'dispatch-secret',
   ...overrides,
 });
 
@@ -259,15 +259,15 @@ describe('POST /assign', () => {
 
   it('refuses to run at all with no secret configured', async () => {
     await expect(
-      routes({ DISPATCH_SECRET: undefined }).assign(
-        routeContext({ headers: { 'X-Dispatch-Secret': 'x' }, body: { orderId: orderRow().id } }),
+      routes({ UNDAL_INTERNAL_SECRET: undefined }).assign(
+        routeContext({ headers: { 'X-Internal-Secret': 'x' }, body: { orderId: orderRow().id } }),
       ),
     ).rejects.toThrow(/no dispatch secret configured/);
   });
 
   it('offers to the top-ranked rider and returns the ranking', async () => {
     const response = await routes().assign(
-      routeContext({ headers: { 'X-Dispatch-Secret': 'dispatch-secret' }, body: { orderId: orderRow().id } }),
+      routeContext({ headers: { 'X-Internal-Secret': 'dispatch-secret' }, body: { orderId: orderRow().id } }),
     );
     expect(response.status).toBe(201);
     const payload = (await response.json()) as { riderId: string; ranking: unknown[] };
@@ -277,7 +277,7 @@ describe('POST /assign', () => {
 
   it('pushes a data-only dispatch_offer after the offer exists', async () => {
     await routes().assign(
-      routeContext({ headers: { 'X-Dispatch-Secret': 'dispatch-secret' }, body: { orderId: orderRow().id } }),
+      routeContext({ headers: { 'X-Internal-Secret': 'dispatch-secret' }, body: { orderId: orderRow().id } }),
     );
     const push = calls.find((call) => call.url.includes('/send'));
     expect(push).toBeTruthy();
@@ -296,7 +296,7 @@ describe('POST /assign', () => {
     );
     await expect(
       dispatchRoutes(deps).assign(
-        routeContext({ headers: { 'X-Dispatch-Secret': 'dispatch-secret' }, body: { orderId: orderRow().id } }),
+        routeContext({ headers: { 'X-Internal-Secret': 'dispatch-secret' }, body: { orderId: orderRow().id } }),
       ),
     ).rejects.toThrow(/only a ready order/);
   });
@@ -312,7 +312,7 @@ describe('POST /assign', () => {
     } as never);
     await expect(
       dispatchRoutes(deps).assign(
-        routeContext({ headers: { 'X-Dispatch-Secret': 'dispatch-secret' }, body: { orderId: orderRow().id } }),
+        routeContext({ headers: { 'X-Internal-Secret': 'dispatch-secret' }, body: { orderId: orderRow().id } }),
       ),
     ).rejects.toThrow(/no rider is available/);
   });
@@ -322,7 +322,7 @@ describe('POST /assign', () => {
     await expect(
       routes().assign(
         routeContext({
-          headers: { 'X-Dispatch-Secret': 'dispatch-secret' },
+          headers: { 'X-Internal-Secret': 'dispatch-secret' },
           body: { orderId: orderRow().id, alreadyOffered: ['r-near'] },
         }),
       ),
@@ -349,7 +349,7 @@ describe('POST /assign', () => {
     );
     const response = await dispatchRoutes(deps).assign(
       routeContext({
-        headers: { 'X-Dispatch-Secret': 'dispatch-secret' },
+        headers: { 'X-Internal-Secret': 'dispatch-secret' },
         body: { orderId: orderRow().id, alreadyOffered: ['r-first'] },
       }),
     );
@@ -547,7 +547,7 @@ describe('POST /batch/plan', () => {
   it('plans nothing from an empty list', async () => {
     await expect(
       routes().batchPlan(
-        routeContext({ headers: { 'X-Dispatch-Secret': 'dispatch-secret' }, body: { orderIds: [] } }),
+        routeContext({ headers: { 'X-Internal-Secret': 'dispatch-secret' }, body: { orderIds: [] } }),
       ),
     ).rejects.toThrow(/at least one order|give the orders/i);
   });

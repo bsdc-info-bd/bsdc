@@ -22,11 +22,12 @@ export interface Env {
    * Shared secret for the service-to-service routes (`POST /assign`,
    * `POST /batch/plan`, `POST /offers/sweep`).
    *
-   * Same indirection as `realtime`: the Workers secret is `DISPATCH_SECRET` and
-   * the Actions secret is `UNDAL_INTERNAL_SECRET`, which the deploy workflow
-   * pushes only when a `wrangler.toml` names it.
+   * The Workers secret is named exactly as the Actions secret — no indirection.
+   * An earlier draft renamed it on the way in (`DISPATCH_SECRET`), which meant the
+   * deploy pushed a value under one name and the code read another, and the only
+   * symptom was a 403 nobody could explain.
    */
-  readonly DISPATCH_SECRET?: string;
+  readonly UNDAL_INTERNAL_SECRET?: string;
 
   /** Service bindings (see wrangler.toml). Optional so tests can omit them. */
   readonly NOTIFICATIONS?: Fetcher;

@@ -400,6 +400,50 @@ Payload: `{ type, orderId?, ... }` — **no `notification` field, ever.**
 Clients render + loop sound per `type`. Retry: 3× exponential backoff;
 `registration-token-not-registered` → delete token.
 
+### 5.1 As built (Response 12)
+
+Two routes were added and two responses were widened, all for reasons the table
+above cannot express.
+
+| Method | Path | Auth | Contract |
+|---|---|---|---|
+| GET | `/tokens` | any authed | `{ devices: [{ token, platform, registeredAt, lastSeenAt }], empty }` |
+| GET | `/types` | — | `{ types: string[] }` — the thirteen, so a client cannot invent a fourteenth |
+
+* **`{ messageId }` is a lie the platform cannot keep.** An account has more than
+  one device; `/send` answers `{ delivered, unregistered, failed, messageIds, ok }`.
+  `ok` is true when **at least one** device accepted the message, because a wiped
+  tablet must not make a live phone delivery look like a failure. `delivered: 0`
+  is a **200**, not a 500: the platform did its job and the user has no reachable
+  device — the caller decides whether that matters.
+* **`{ ok: true }` from `POST /tokens` also reports `revoked`.** A device token
+  belongs to the handset, not the account, so re-registering moves it off whoever
+  had it. `revoked: 1` is a normal family-shop sign-in, not an anomaly.
+* **`/send` requires `X-Internal-Secret`** even though every intended caller holds a
+  service binding. A route that can put arbitrary data on any user's phone is worth
+  more than the binding's convenience. The header is the same
+  `UNDAL_INTERNAL_SECRET` that `dispatch` and `realtime` use — one name, matching
+  the Actions secret, with no renaming step in between (the R11 indirection is gone;
+  see 05 §4.6).
+* **`GET /tokens` truncates tokens** to `abcdefgh…wxyz`. A settings screen needs to
+  recognise a device, not to hold a credential it could be tricked into posting back.
+* **`/broadcast` caps at 500 accounts** and answers `{ sent, failed, users, skipped,
+  truncated, limit }`. A broadcast to 40,000 customers cannot finish inside one
+  invocation — Cloudflare caps subrequests — so the response says how many were
+  **not** reached instead of letting an admin believe everyone was told.
+
+Data payload rules, as built: values are coerced to strings (`"18500"`, `"true"`);
+objects and arrays are `JSON.stringify`-ed rather than dropped, because `{}` on the
+client is a failure nobody reports; `null`/`undefined` keys are omitted rather than
+sent as `"null"`. `type` inside `data` is written by the Worker and never trusted
+from the caller.
+
+The delivery record is `undal.undal_notifications` (0166): one row per send, one per
+user for a broadcast, carrying `status ∈ sent|unregistered|failed`, `attempts`, and a
+300-character `detail`. It is append-only and has no client insert/update grant —
+a client that could write it could claim a push happened, which is exactly the
+evidence support reads.
+
 ---
 
 ## 6. Worker 5 — `dispatch.api.undal.bsdc.info.bd` (`undal-dispatch`)

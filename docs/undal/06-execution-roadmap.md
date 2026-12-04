@@ -276,6 +276,47 @@ order `ready` — that wiring lands with the rider app in Response 14, because u
 a rider can see an offer there is nothing to accept. Response 13's tracking Worker
 starts writing the `rider_position` mirror this response reads.
 
+### 1j. Response 12 delivered — Notifications
+
+| Item | Where | Note |
+|---|---|---|
+| Service-account signer | `shared-edge/src/fcm.ts` | RS256 JWT → OAuth2 token, cached, one in-flight renewal |
+| Message shape | `shared-edge/src/fcm-send.ts` `buildMessage()` | **data-only**, 13 types, per-type TTL/priority |
+| Retry policy | `classifyError()` + `sendMessage()` | 3 attempts, 250/500 ms; 404 → delete with **no** retry |
+| One phone, one account | `0166` partial unique index + `undal.register_push_token()` | 0154's `(uid, token)` key allowed a shared handset to double-deliver |
+| Sign-out | `undal.forget_push_token()` | own token for a user, any token for the platform |
+| Delivery record | `undal.undal_notifications` + `undal.record_notification()` | append-only, `status ∈ sent/unregistered/failed`, no client write grant |
+| Targets | `undal.push_targets()` / `undal.broadcast_targets()` | 60-day freshness cutoff; broadcast is service-role only |
+| Worker | `workers/notifications/` | 8 routes, `03-api-contracts` §5.1 |
+| Secret naming | `UNDAL_INTERNAL_SECRET` everywhere | the R11 rename indirection is gone |
+
+Three findings, all of them about the *delivery* half rather than the crypto:
+
+1. **`(uid, token)` was the wrong key.** A device token belongs to the installation,
+   not the account. The same phone signing in as A then B produced two rows, and
+   every push for A still landed on B's pocket. 0166 adds a partial unique index on
+   `token` alone and `register_push_token()` moves it. The proof's first group is
+   this exact sequence, because it is the kind of bug that reads fine in review.
+2. **`{ messageId }` cannot answer the question it appears to answer.** §5's
+   contract implied one device per user. An account has a phone and a tablet; the
+   result is a tally with `ok = delivered > 0`, so a wiped tablet cannot make a live
+   phone look broken. `delivered: 0` stays a **200**.
+3. **A route guarded only by a service binding is guarded by nothing.** `/send` now
+   requires `UNDAL_INTERNAL_SECRET`, and — the part that would have shipped broken —
+   both existing callers (`dispatch`'s offer push, `realtime`'s check-in prompt) had
+   to start *sending* it. They were calling `/send` without a header, which would
+   have been a silent 403 on every offer notification.
+
+**Deliberately not done:** no idempotency key on `/send`. A duplicate push is a
+nuisance; suppressing a genuine one is a lost order, and the delivery record makes a
+duplicate visible afterwards. No client-side dedupe either — that is the app's job
+in Response 14, where it can see the `orderId` it already rendered.
+
+**Carried forward:** `core` sends `order_placed`/`cancelled` and `dispatch` sends
+`dispatch_offer`/`rider_assigned` only where the plumbing exists; the Android FCM
+client that receives these lands in Response 14. `GET /tokens` exists for the
+settings screen in Response 13's web app.
+
 ## 3. Acceptance gates (every build response)
 
 1. `undal-ci.yml` green (file-size, typecheck, lint, tests, DB prove, licence).

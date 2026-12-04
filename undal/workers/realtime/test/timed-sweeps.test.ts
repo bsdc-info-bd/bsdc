@@ -82,7 +82,7 @@ describe('the timed sweeps', () => {
     });
 
     const result = await runTimedSweeps(
-      { service: db(), tracking: binding, notifications: binding, dispatch: binding, dispatchSecret: 's' },
+      { service: db(), tracking: binding, notifications: binding, dispatch: binding, internalSecret: 's' },
       Date.now(),
     );
 
@@ -100,7 +100,7 @@ describe('the timed sweeps', () => {
     });
 
     const result = await runTimedSweeps(
-      { service: db(), tracking: binding, notifications: binding, dispatch: binding, dispatchSecret: 's' },
+      { service: db(), tracking: binding, notifications: binding, dispatch: binding, internalSecret: 's' },
       Date.now(),
     );
     expect(result.failures).toBe(1);

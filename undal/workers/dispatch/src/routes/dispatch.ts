@@ -7,7 +7,7 @@
  *   * **`/assign` and `/batch/plan` are the platform's.** A rider who could call
  *     `/assign` could assign themselves any order in the city; a vendor who could
  *     could starve a rival's kitchen of riders. They are guarded by
- *     `DISPATCH_SECRET`, the same pattern as the realtime tick.
+ *     `UNDAL_INTERNAL_SECRET`, the same pattern as the realtime tick.
  *   * **`/offers/:id/accept` and `/reject` are the rider's**, and the database
  *     re-checks ownership anyway. The route's role gate is a courtesy that saves a
  *     round trip, not the enforcement.
@@ -64,10 +64,10 @@ function secretsMatch(presented: string, expected: string): boolean {
 }
 
 function assertService(context: RouteContext, deps: Deps): void {
-  const secret = deps.env.DISPATCH_SECRET;
+  const secret = deps.env.UNDAL_INTERNAL_SECRET;
   if (!secret) throw forbidden('this Worker has no dispatch secret configured');
   const presented =
-    context.request.headers.get('X-Dispatch-Secret') ??
+    context.request.headers.get('X-Internal-Secret') ??
     (context.request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   if (!secretsMatch(presented, secret)) throw forbidden('the dispatch secret is wrong');
 }
@@ -371,7 +371,15 @@ async function notify(
   try {
     await binding.fetch('https://notifications.internal/send', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        // `/send` is secret-guarded even over a service binding: a route that can
+        // put arbitrary data on any user's phone is worth more than the binding's
+        // convenience. Without this header an offer push is a silent 403.
+        ...(deps.env.UNDAL_INTERNAL_SECRET
+          ? { 'X-Internal-Secret': deps.env.UNDAL_INTERNAL_SECRET }
+          : {}),
+      },
       body: JSON.stringify({ uid, type, data: { ...data, type } }),
     });
   } catch {

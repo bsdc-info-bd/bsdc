@@ -57,7 +57,7 @@ function buildRouter(deps: Deps): Router {
             TRACKING: deps.env.TRACKING,
             NOTIFICATIONS: deps.env.NOTIFICATIONS,
             DISPATCH: deps.env.DISPATCH,
-            DISPATCH_SECRET: deps.env.DISPATCH_SECRET,
+            UNDAL_INTERNAL_SECRET: deps.env.UNDAL_INTERNAL_SECRET,
           },
           startedAt: STARTED_AT,
         }),
@@ -119,7 +119,7 @@ export default {
           tracking: env.TRACKING,
           notifications: env.NOTIFICATIONS,
           dispatch: env.DISPATCH,
-          dispatchSecret: env.DISPATCH_SECRET,
+          internalSecret: env.UNDAL_INTERNAL_SECRET,
         },
         now,
       ).then((result) => {

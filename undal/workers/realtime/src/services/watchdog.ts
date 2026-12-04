@@ -173,12 +173,18 @@ export async function purgeLocation(
 export async function promptCheckIn(
   notifications: Fetcher | undefined,
   uid: string,
+  internalSecret?: string,
 ): Promise<boolean> {
   if (notifications === undefined) return false;
   try {
     const response = await notifications.fetch('https://notifications.internal/send', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        // `/send` is secret-guarded even over a service binding. Without this the
+        // check-in prompt is a 403 the vendor never sees and the sweep never logs.
+        ...(internalSecret ? { 'X-Internal-Secret': internalSecret } : {}),
+      },
       body: JSON.stringify({
         uid,
         type: 'checkin_prompt',
@@ -263,8 +269,8 @@ export interface TickDeps {
   readonly notifications: Fetcher | undefined;
   /** `dispatch.api`, for the offer sweep. Optional: the tick works without it. */
   readonly dispatch?: Fetcher | undefined;
-  /** The secret dispatch expects on its service routes. */
-  readonly dispatchSecret?: string | undefined;
+  /** The secret service routes expect, presented as `X-Internal-Secret`. */
+  readonly internalSecret?: string | undefined;
 }
 
 /**
@@ -305,13 +311,13 @@ export async function runTimedSweeps(
     failures += 1;
   }
 
-  if (deps.dispatch !== undefined && deps.dispatchSecret !== undefined) {
+  if (deps.dispatch !== undefined && deps.internalSecret !== undefined) {
     try {
       const response = await deps.dispatch.fetch('https://dispatch.internal/offers/sweep', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Dispatch-Secret': deps.dispatchSecret,
+          'X-Internal-Secret': deps.internalSecret,
         },
         body: JSON.stringify({}),
       });
@@ -360,7 +366,7 @@ export async function runTick(deps: TickDeps, now: number): Promise<TickResult> 
 
     if (change.promptCheckIn) {
       prompted.push(change.uid);
-      const ok = await promptCheckIn(deps.notifications, change.uid);
+      const ok = await promptCheckIn(deps.notifications, change.uid, deps.internalSecret);
       if (!ok) promptFailures += 1;
     }
   }

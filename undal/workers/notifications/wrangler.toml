@@ -1,0 +1,29 @@
+# notifications.api.undal.bsdc.info.bd — FCM v1 signer + data-only dispatcher.
+#
+# The only Worker holding a Google private key. FCM v1 has no server key: every
+# send is `Authorization: Bearer <OAuth2 access token>` and that token is bought
+# with a service-account JWT signed by `FIREBASE_PRIVATE_KEY`.
+#
+# `UNDAL_INTERNAL_SECRET` is the secret `/send` expects, named exactly as the
+# Actions secret so the deploy pushes it and the code reads it with no renaming.
+name = "undal-notifications"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+nodejs_compat = true
+workers_dev = false
+
+routes = [
+  { pattern = "notifications.api.undal.bsdc.info.bd", custom_domain = true }
+]
+
+[observability]
+enabled = true
+
+[vars]
+UNDAL_WORKER = "notifications"
+UNDAL_VERSION = "0.1.0"
+SUPABASE_SCHEMA = "undal"
+
+[[services]]
+binding = "REALTIME"
+service = "undal-realtime"

@@ -3,10 +3,10 @@
 # No cron trigger: the offer sweep runs on `realtime`'s existing minute tick, so
 # there is one clock in the platform rather than two that can disagree.
 #
-# `DISPATCH_SECRET` is a secret, not a var — it authorises `/assign`, which is the
-# ability to put any order in front of any rider. The Actions secret is
-# `UNDAL_INTERNAL_SECRET`, so it is named below as a placeholder the Worker never
-# reads; the code consults `DISPATCH_SECRET`.
+# `UNDAL_INTERNAL_SECRET` is a secret, not a var — it authorises `/assign`, which is
+# the ability to put any order in front of any rider. The name matches the Actions
+# secret exactly, so `undal-deploy.yml` pushes it and the code reads it with no
+# renaming step in between.
 name = "undal-dispatch"
 main = "src/index.ts"
 compatibility_date = "2024-11-01"
@@ -24,7 +24,6 @@ enabled = true
 UNDAL_WORKER = "dispatch"
 UNDAL_VERSION = "0.1.0"
 SUPABASE_SCHEMA = "undal"
-UNDAL_INTERNAL_SECRET = ""
 
 [[services]]
 binding = "NOTIFICATIONS"

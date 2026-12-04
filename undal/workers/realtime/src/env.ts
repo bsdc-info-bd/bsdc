@@ -52,11 +52,11 @@ export interface Env {
    */
   readonly DISPATCH?: Fetcher;
   /**
-   * The secret `dispatch` expects on its service routes. Same value as dispatch's
-   * own `DISPATCH_SECRET`; named separately because this Worker only ever
-   * *presents* it.
+   * The secret every service route expects. One name across `realtime`, `dispatch`
+   * and `notifications`, matching the Actions secret, so a pushed value cannot end
+   * up under a name the code does not read.
    */
-  readonly DISPATCH_SECRET?: string;
+  readonly UNDAL_INTERNAL_SECRET?: string;
 }
 
 /** The subset of the Workers `Fetcher` interface this Worker uses. */

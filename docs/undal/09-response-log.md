@@ -10,6 +10,67 @@
 
 ## Responses
 
+### Response 12 — Notifications
+
+- **Commit:** pending this response's push. **Undal CI:** the run is opened with one
+  `gh run watch` after the push. BSDC suites stay deferred to Response 30.
+- **Files:** new Worker `undal/workers/notifications/` (`env`, `deps`,
+  `services/dispatch.ts`, `services/tokens.ts`, `routes/notifications.ts`,
+  `index.ts`, `wrangler.toml`, 27 tests); `shared-edge/src/{fcm.ts,fcm-send.ts}`
+  (29 tests, a real 2048-bit key generated in-test); migration `0166`;
+  `prove-notifications.sql` (7 groups); both CI workflows; `03-api-contracts.md`
+  §5.1; `05-cicd-secrets.md` §4.3 + §4.6; `06-execution-roadmap.md` §1j.
+- **`(uid, token)` was the wrong primary key, and it was wrong in a way that reads
+  fine.** A device token belongs to the *installation*, not the account. The same
+  phone signing in as one vendor and then another produced two rows holding one
+  token, so every push addressed to the first vendor still landed in the second
+  vendor's pocket. On a shared handset in a family shop that is one shop reading
+  another's orders; on a resold phone it is a stranger's delivery address. 0166 adds
+  a **partial unique index on `token` alone** and `register_push_token()` moves the
+  row rather than duplicating it. The proof's first group is that exact sequence,
+  because it is the bug a reviewer's eyes slide past.
+- **`{ messageId }` could not answer the question it looks like it answers.** §5's
+  contract implied one device per user. An account has a phone and a tablet, so
+  `/send` returns `{ delivered, unregistered, failed, messageIds, ok }` and `ok` is
+  `delivered > 0` — a wiped tablet must not make a live phone look broken.
+  `delivered: 0` stays a **200**: the platform did its job and the user has no
+  reachable device, and the caller decides whether that matters.
+- **A route guarded only by a service binding is guarded by nothing.** `/send`
+  requires `X-Internal-Secret`. The finding that would have shipped broken is the
+  other half: **both existing callers** — `dispatch`'s offer push and `realtime`'s
+  check-in prompt — were calling `/send` with no header at all, which the new guard
+  turns into a silent 403 on every offer notification. They now present the secret.
+- **The secret's name stopped moving.** Through R11, `UNDAL_INTERNAL_SECRET` was
+  pushed as `DISPATCH_SECRET` and each Worker carried an empty placeholder var so
+  the deploy's "push every quoted name" step would find it. Response 12 needs the
+  same secret in three Workers — `realtime` presents it, `dispatch` and
+  `notifications` verify it — so the indirection became three chances to mistype a
+  name whose only symptom is an unexplained 403. It is now `UNDAL_INTERNAL_SECRET`
+  end to end; `UNDAL_CRON_SECRET` keeps the old pattern and §4.6 says so.
+- **FCM v1 has no server key.** Every send is `Authorization: Bearer <OAuth2 token>`
+  and that token is bought with a JWT signed by `FIREBASE_PRIVATE_KEY`. The signer
+  caches the access token with a 5-minute margin and a single in-flight renewal, so
+  two pushes in one tick do not open two token requests; a 401 invalidates and
+  retries **once**, because a second 401 is a credential problem pretending to be a
+  transient one.
+- **Data-only, and strings only.** No `notification` field, ever — the OS would
+  render a banner the app cannot act on. Numbers and booleans are stringified
+  because FCM v1 rejects a number with a 400 whose silence is indistinguishable from
+  a working system; objects are `JSON.stringify`-ed rather than dropped, because
+  `{}` on the client is a failure nobody reports.
+- **A dead token is deleted; the fact is kept.** `undal.undal_notifications` records
+  `status`, `attempts`, and a 300-character `detail` for every send, including
+  `unregistered` — the only way to answer "when did this rider stop receiving
+  pushes". Append-only, with no client insert/update grant: a client that could
+  write it could claim a push happened, which is exactly the evidence support reads.
+- **Deliberately not done:** no idempotency key on `/send`. A duplicate push is a
+  nuisance; suppressing a genuine one is a lost order, and the delivery record makes
+  a duplicate visible afterwards.
+- **Carried forward:** `core` sends `order_placed`/`cancelled` and `dispatch` sends
+  `dispatch_offer`/`rider_assigned` only where the plumbing already exists. The
+  Android FCM client that receives these lands in Response 14; `GET /tokens` exists
+  for Response 13's settings screen.
+
 ### Response 11 — Dispatch
 
 - **Commit:** `264d205`. **Undal CI ✅** (`47358595126`) — all four jobs, including

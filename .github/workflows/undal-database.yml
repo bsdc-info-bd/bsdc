@@ -151,6 +151,14 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-dispatch.sql
 
+      - name: Prove push is delivered once, to the right phone
+        # A device token belongs to one account, a sign-out stops the phone, and a
+        # stranger cannot silence another account. 0166's partial unique index is
+        # what makes the first true; this proves it.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-notifications.sql
+
       - name: Prove the Undal policies behave like PostgREST
         run: |
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \

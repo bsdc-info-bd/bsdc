@@ -60,7 +60,7 @@ binding = "NOTIFICATIONS"
 service = "undal-notifications"
 
 # The offer sweep and the accept-window expiry ride this Worker's minute tick, so
-# the platform has one clock. `DISPATCH_SECRET` is the secret dispatch expects.
+# the platform has one clock. It presents `UNDAL_INTERNAL_SECRET` to dispatch.
 [[services]]
 binding = "DISPATCH"
 service = "undal-dispatch"

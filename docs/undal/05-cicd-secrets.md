@@ -117,6 +117,21 @@ signing secret is missing (no unsigned "release" artifacts).
 | `FIREBASE_MESSAGING_SENDER_ID` | apps | FCM sender ID |
 | `FIREBASE_APP_ID` | apps | Web app ID |
 
+**Only `undal-notifications` reads the service account.** FCM v1 has no server key:
+every send is `Authorization: Bearer <OAuth2 access token>`, and that token is
+bought with a JWT signed by `FIREBASE_PRIVATE_KEY`. Consequences worth knowing:
+
+* `FIREBASE_PRIVATE_KEY` is the only credential in the platform that can put a
+  message on a stranger's phone. It is bound **only** to `undal-notifications`.
+* The key arrives with literal `\n` sequences (that is how a PEM survives an env
+  var), so `normalisePem()` rewrites them before `crypto.subtle.importKey`. A key
+  that fails to import is a `/health` field `FIREBASE_SERVICE_ACCOUNT: false` and a
+  `400` from the first send — never a silent no-op.
+* Access tokens are cached in the isolate with a 5-minute expiry margin and a single
+  in-flight renewal, so two pushes in one tick do not open two token requests. A
+  401 from FCM invalidates the cache and retries **once** immediately; a second 401
+  is a genuine credential problem and is not retried.
+
 ### 4.4 Media (imgbb + Cloudinary)
 
 | Secret | Used by | Notes |
@@ -142,17 +157,24 @@ signing secret is missing (no unsigned "release" artifacts).
 |---|---|---|
 | `OSRM_BASE_URL` | advanced-brain worker | Free demo for dev; self-hosted in production |
 | `UNDAL_CRON_SECRET` | realtime, tracking workers | Authenticates `/watchdog/tick`, `/tracking/sweep`. Pushed as `CRON_SECRET`; see the note below. |
-| `UNDAL_INTERNAL_SECRET` | dispatch, notifications, hybrid-core | Authenticates `/assign`, `/batch/plan`, `/offers/sweep`. Pushed as `DISPATCH_SECRET`. Service-to-service auth generally prefers service bindings; the secret is for callers that cannot hold one. |
+| `UNDAL_INTERNAL_SECRET` | dispatch, realtime, notifications | Authenticates `/assign`, `/batch/plan`, `/offers/sweep`, and `/send`. **Same name in Actions and in the Worker** — no indirection. Service-to-service auth generally prefers service bindings; the secret covers the route that a binding alone is not enough for. |
 
-**One indirection worth knowing before you debug a 403.** The Actions secret and the
-Workers secret have different names (`UNDAL_CRON_SECRET` → `CRON_SECRET`,
-`UNDAL_INTERNAL_SECRET` → `DISPATCH_SECRET`), and `undal-deploy.yml` only pushes a
-name that the Worker's `wrangler.toml` mentions as a quoted `"NAME"` or a
-`binding = "NAME"` line. Each Worker's `wrangler.toml` therefore carries an empty
-placeholder var with the Actions name, which nothing reads, and the code reads the
-pushed secret. If a service route returns `FORBIDDEN` with "no … secret
-configured", the secret was never pushed — check that the placeholder line is still
-in that Worker's `wrangler.toml`.
+**Response 12 removed the `UNDAL_INTERNAL_SECRET` indirection.** Through R11 this
+secret was pushed as `DISPATCH_SECRET`, and each Worker's `wrangler.toml` carried an
+empty placeholder var with the Actions name so that `undal-deploy.yml`'s
+"push every quoted name" step would find it. That worked, and it was a trap: the
+value travelled under one name and was read under another, and the only symptom of
+a mistake was a 403 with no clue (see §4.6's older note, now only about
+`UNDAL_CRON_SECRET`). Response 12 needs the *same* secret in three Workers —
+`realtime` presents it, `dispatch` verifies it, `notifications` verifies it — and
+three copies of a rename is three chances to get it wrong. So the secret is now
+`UNDAL_INTERNAL_SECRET` end to end, and the placeholder lines are gone.
+
+`UNDAL_CRON_SECRET` → `CRON_SECRET` still works the old way. `undal-deploy.yml` only
+pushes a name that the Worker's `wrangler.toml` mentions as a quoted `"NAME"` or a
+`binding = "NAME"` line, so that Worker keeps its empty placeholder. If a service
+route returns `FORBIDDEN` with "no … secret configured", the secret was never
+pushed — check the placeholder line is still present.
 
 **Rotation:** change the secret in the web UI, re-run the relevant workflow.
 No code change. Old values are never in git history (gitleaks gate in `ci.yml`).
