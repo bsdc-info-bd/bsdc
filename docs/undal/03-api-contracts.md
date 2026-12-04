@@ -78,6 +78,15 @@ Catalog, 100+ categories/subcategories, stores, menus, carts, orders, checkout.
 | POST | `/vendor/stores/:id/menu` | vendor(owner)/admin | `MenuItemDraft` → `201 MenuItem` |
 | PATCH | `/vendor/menu/:itemId` | vendor(owner)/admin | `Partial<MenuItemDraft>` → `MenuItem` |
 | DELETE | `/vendor/menu/:itemId` | vendor(owner)/admin | → `MenuItem` with `available: false` (**archived, never deleted**: past orders name it) |
+| GET | `/vendor/orders` | vendor(owner) | `?storeId&status=a,b&all=1` → `{ data: VendorOrderCard[], count }` (oldest first; each card carries `secondsToAccept`, `acceptExpired`, `nextAction`) |
+| GET | `/vendor/orders/:id` | vendor(owner) | → `VendorOrderCard` (403 for another store's order) |
+| GET | `/vendor/orders/:id/prep` | vendor(owner) | → `{ suggested, current, itemCount, min: 5, max: 200 }` (the brief's smart default) |
+| POST | `/vendor/orders/:id/accept` | vendor(owner) | → `VendorOrderCard` (409 once the 2-minute window has closed) |
+| POST | `/vendor/orders/:id/start` | vendor(owner) | `{ prepMinutes }` → `VendorOrderCard` (the promise; 5–200, required) |
+| POST | `/vendor/orders/:id/ready` | vendor(owner) | → `VendorOrderCard` |
+| PATCH | `/vendor/orders/:id/prep` | vendor(owner) | `{ minutes, reason? }` → `VendorOrderCard` (shorter only, while `preparing`; 422 otherwise) |
+| POST | `/vendor/orders/prep/step` | vendor | `{ from, delta: 1 | -1 }` → `{ minutes }` (the `+`/`−` control, clamped 5–200) |
+| GET | `/vendor/stores/:id/prep-stats` | vendor(owner) | → `{ totalPreps, onTimePreps, onTimeRatio | null, avgPrepMinutes | null }` |
 | GET | `/vendor/kyc` | vendor/rider | → `{ latest, history }` |
 | POST | `/vendor/kyc` | vendor/rider | `KycSubmissionInput` → `201 KycRow` (422 while a submission is pending or approved) |
 | POST | `/me/uploads/sign` | any | `{ purpose, contentType, bytes }` → `UploadTarget` (credentials for the browser; **file bytes never reach the Worker**) |
@@ -141,7 +150,34 @@ it does not — consumed (`picked_up`/`delivered`), expired (`qr_expires_at`), o
 simply wrong are all the same 409 to the caller, and the audit log is where the
 difference is recorded.
 
-### 2.2 The four-hour, five-day rule
+### 2.2 The vendor board: four moves, one clock
+
+```
+GET  /v1/vendor/orders?storeId=…      → cards, oldest first, with the accept clock
+POST /v1/vendor/orders/:id/accept     → confirmed        (refused after accept_by)
+POST /v1/vendor/orders/:id/start      { prepMinutes }    → preparing
+POST /v1/vendor/orders/:id/ready      → ready
+PATCH /v1/vendor/orders/:id/prep      { minutes, reason? } → shorter, while preparing only
+```
+
+- **`secondsToAccept` is the server's.** The client anchors it to `Date.now()`
+  once and counts down locally; it does not compare a phone's clock to an absolute
+  deadline each tick, which is what produces the 1:47 → 1:32 jump on a drifting
+  device. The number rounds *up*, so a fresh order's first frame reads `2:00`.
+- **Expiry is reported, not enforced, by the screen.** At 0:00 the row stays and
+  says the order was cancelled for silence; the database already refused the
+  accept. A row that vanishes reads as a bug.
+- **The promise is made at "start", not at "accept".** Accepting is "yes";
+  starting is "yes, 25 minutes". `prepMinutes` is therefore required on `/start`
+  and rejected everywhere else.
+- **Only three moves are exposed.** `rider_assigned` and every status after it
+  belong to dispatch and the rider app. A vendor route that accepted `to:
+  'delivered'` would be a way to close an order without handing it over.
+- **Shorter only.** `PATCH …/prep` refuses anything not strictly below the current
+  promise; the message tells the kitchen to ring the customer. The database
+  enforces the same rule, so the friendly 422 is not the only line of defence.
+
+### 2.3 The four-hour, five-day rule
 
 A store may only go live when it is open **at least 4 hours on at least 5 days
 each week**. The rule lives in one place — `validateSchedule` in
@@ -156,7 +192,7 @@ guarded by a trigger, so a vendor cannot approve their own store, and an edit to
 an approved store's hours that breaks the rule drops it back to `pending` in the
 same statement. `undal/supabase/checks/prove-store.sql` asserts all of it.
 
-### 2.3 Browsing: what the list guarantees
+### 2.4 Browsing: what the list guarantees
 
 Three properties a customer-facing list must have, each of which was missing
 before and is now asserted by a test:
@@ -183,7 +219,7 @@ uses, so there is one answer to "how much is delivery". A store beyond
 `MAX_QUOTED_DISTANCE_KM` shows `0`, which the UI renders as "check at checkout"
 rather than quoting a trip that will be refused.
 
-### 2.4 Why uploads are split
+### 2.5 Why uploads are split
 
 Menu photos, logos and covers go to **imgbb** with the key in the multipart body;
 KYC documents and COD proofs go to **Cloudinary** with a server-minted signature

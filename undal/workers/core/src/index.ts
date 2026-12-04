@@ -12,6 +12,7 @@ import { catalogRoutes } from './routes/catalog.js';
 import { identityRoutes } from './routes/identity.js';
 import { adminRoutes, vendorRoutes } from './routes/vendor.js';
 import { checkoutRoutes } from './routes/checkout.js';
+import { vendorOrderRoutes } from './routes/vendor-orders.js';
 
 const STARTED_AT = Date.now();
 const VERSION = '0.1.0';
@@ -22,6 +23,7 @@ function buildRouter(deps: Deps): Router {
   const vendor = vendorRoutes(deps);
   const admin = adminRoutes(deps);
   const checkout = checkoutRoutes(deps);
+  const vendorOrders = vendorOrderRoutes(deps);
   const router = new Router();
 
   router
@@ -97,6 +99,19 @@ function buildRouter(deps: Deps): Router {
     .post('/vendor/stores/:id/menu', vendor.addMenuItem, { roles: ['vendor', 'admin'] })
     .patch('/vendor/menu/:itemId', vendor.updateMenuItem, { roles: ['vendor', 'admin'] })
     .delete('/vendor/menu/:itemId', vendor.removeMenuItem, { roles: ['vendor', 'admin'] })
+
+    /* The order board. Only the three kitchen moves exist: dispatch owns
+     * `rider_assigned` and a rider owns everything after it. */
+    .get('/vendor/orders', vendorOrders.board, { roles: ['vendor', 'admin'] })
+    .get('/vendor/orders/:id', vendorOrders.get, { roles: ['vendor', 'admin'] })
+    .get('/vendor/orders/:id/prep', vendorOrders.prepSuggestion, { roles: ['vendor', 'admin'] })
+    .post('/vendor/orders/:id/accept', vendorOrders.accept, { roles: ['vendor', 'admin'] })
+    .post('/vendor/orders/:id/start', vendorOrders.start, { roles: ['vendor', 'admin'] })
+    .post('/vendor/orders/:id/ready', vendorOrders.ready, { roles: ['vendor', 'admin'] })
+    .patch('/vendor/orders/:id/prep', vendorOrders.shortenPrep, { roles: ['vendor', 'admin'] })
+    .post('/vendor/orders/prep/step', vendorOrders.step, { roles: ['vendor', 'admin'] })
+
+    .get('/vendor/stores/:id/prep-stats', vendorOrders.prepStats, { roles: ['vendor', 'admin'] })
 
     .get('/vendor/kyc', vendor.myKyc, { roles: ['vendor', 'rider'] })
     .post('/vendor/kyc', vendor.submitKyc, { roles: ['vendor', 'rider'] })

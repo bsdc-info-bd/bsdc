@@ -145,6 +145,11 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-cart.sql
 
+      - name: Prove the vendor order board
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-vendor-ops.sql
+
       - name: Prove the D1 tracking schema is valid SQLite
         run: |
           sudo apt-get install -y --no-install-recommends sqlite3

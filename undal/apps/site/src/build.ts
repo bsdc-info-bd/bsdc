@@ -14,6 +14,7 @@ import { AUTH_CSS, accountPage, onboardingPage, signInPage, signUpPage } from '.
 import { vendorKycPage, vendorStorePage } from './vendor-pages.js';
 import { BROWSE_CATEGORIES, BROWSE_CSS, categoryPage, storePage } from './browse-pages.js';
 import { CHECKOUT_CSS, checkoutPage, ordersPage } from './checkout-pages.js';
+import { VENDOR_BOARD_CSS, vendorOrdersPage } from './vendor-board-pages.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const dist = join(here, '..', 'dist');
@@ -66,6 +67,7 @@ for (const locale of ['bn', 'en'] as const) {
     'account',
     'vendor/store',
     'vendor/kyc',
+    'vendor/orders',
     'checkout',
     'orders',
   ]) {
@@ -77,6 +79,7 @@ for (const locale of ['bn', 'en'] as const) {
   writeFileSync(join(prefix, 'account', 'index.html'), configure(accountPage(locale)));
   writeFileSync(join(prefix, 'vendor', 'store', 'index.html'), configure(vendorStorePage(locale)));
   writeFileSync(join(prefix, 'vendor', 'kyc', 'index.html'), configure(vendorKycPage(locale)));
+  writeFileSync(join(prefix, 'vendor', 'orders', 'index.html'), configure(vendorOrdersPage(locale)));
   writeFileSync(join(prefix, 'checkout', 'index.html'), configure(checkoutPage(locale)));
   writeFileSync(join(prefix, 'orders', 'index.html'), configure(ordersPage(locale)));
 }
@@ -100,6 +103,7 @@ writeFileSync(join(dist, 'site.css'), SITE_CSS);
 writeFileSync(join(dist, 'auth.css'), AUTH_CSS);
 writeFileSync(join(dist, 'browse.css'), BROWSE_CSS);
 writeFileSync(join(dist, 'checkout.css'), CHECKOUT_CSS);
+writeFileSync(join(dist, 'vendor-board.css'), VENDOR_BOARD_CSS);
 
 /**
  * Browse pages.
@@ -163,6 +167,13 @@ writeFileSync(
 writeFileSync(
   join(dist, 'vendor.js'),
   readFileSync(fileURLToPath(new URL('./vendor-client.js', import.meta.url)), 'utf8'),
+);
+
+// The order board. Its own file rather than part of `vendor.js`, because the
+// board is the screen a kitchen leaves open all day and the menu editor is not.
+writeFileSync(
+  join(dist, 'vendor-orders.js'),
+  readFileSync(fileURLToPath(new URL('./vendor-orders-client.js', import.meta.url)), 'utf8'),
 );
 
 // The checkout and order-history controller. One file, because the cart, the

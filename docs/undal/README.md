@@ -151,6 +151,56 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 
 ## 7. Commit / CI-CD Status
 
+### Response 8 — Vendor order ops
+
+- **Files:** migration `0162`; `prove-vendor-ops.sql`; `services/vendor-orders.ts`;
+  `routes/vendor-orders.ts`; `vendor-board-pages.ts`, `vendor-orders-client.js`;
+  board i18n (en/bn); `workers/core/test/vendor-ops.test.ts` (34),
+  `apps/site/test/vendor-board-pages.test.ts` (27).
+- **The accept window is a deadline, not a convention.** Every placed order gets
+  `accept_by = created_at + 2 minutes` from a trigger, `undal.vendor_transition_order()`
+  refuses a confirm after it, and `undal.expire_unaccepted_orders()` cancels the
+  stragglers as `vendor_device_unreachable` — the reason the customer's screen
+  already had copy for. A vendor cannot run that function: it is service-role
+  only, because a vendor who could would be able to clear a rival's board.
+- **A promise cannot be moved upward.** `undal.guard_prep_minutes()` allows a prep
+  time only after acceptance, and during `preparing` only a *downward* correction,
+  only through `undal.record_prep_change()`. A kitchen that is running late has one
+  honest move — tell the platform, which tells the customer — and the row is
+  written to `undal_order_status_history` so the question "we said 20, it became
+  30, why?" is answerable months later.
+- **Prep reliability exists before the ranker that needs it.**
+  `undal.vendor_prep_stats()` measures on-time against `prep_minutes` counted from
+  `confirmed`, not from `created_at`: a kitchen should not be charged for the two
+  minutes it was allowed to think. It returns a **null** ratio under five preps
+  rather than zero, because response 9's ranker treats a thin record as neutral
+  (0.5) and a zero would bury a kitchen that has simply not cooked yet.
+- **The board** (`/vendor/orders/`, both languages) is the brief's V3 moment: a
+  warning-ink bar reading "1:47 left — accept this order", digits in tabular
+  numerals, no transition, one timer for the whole board, and an expired ticket
+  that stays on screen saying why it went. The request paths are `/accept`,
+  `/start` (with the promise), `/ready`, and `PATCH /prep` for a correction.
+
+#### Three defects this response found in its own work
+
+1. **`vendor_transition_order` set the prep time before moving the status.** The
+   latch correctly refuses a prep time on a `placed` order, so accepting *with* a
+   promise failed with `an order must be accepted before a prep time is set`. The
+   guard caught my own ordering — which is the argument for putting the rule in
+   the database rather than in the service. Fixed by moving first, promising second.
+2. **The board linked `/vendor.css`, which no build step writes.** A 404 and an
+   unstyled screen on the page a kitchen leaves open all day. It now links the
+   emitted `/vendor-board.css`, and the test asserts the filename rather than the
+   tag.
+3. **The countdown rebuilt its own label every second.** `time.remove()` then
+   re-append restarted layout on each tick, which on a cheap phone makes the line
+   reflow while it is being read. Two nodes are now created once and only
+   `textContent` changes; a test forbids the rebuild returning.
+
+**Deliberate:** `suggestPrepMinutes` takes `weather: 'clear'` until Response 21
+builds the weather feed. Passing rain now would inflate every ETA on the platform
+on the strength of no data.
+
 ### Response 7 — Cart & checkout
 
 - **Commits:** `98bdad1` (the response), `de2580f` (CI discovery), `d8c0d00`

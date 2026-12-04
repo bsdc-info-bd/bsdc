@@ -153,6 +153,26 @@ real money — a client-set price and a retried checkout.
 counters land in Response 8, which is also where the small-order fee and
 commission stop being constants.
 
+### 1f. Response 8 delivered — vendor order ops
+
+| Item | Where | Note |
+|---|---|---|
+| Accept window | `accept_by` + `undal_stamp_accept_by()` | 2 minutes, stamped on insert |
+| Late order sweep | `undal.expire_unaccepted_orders()` | service-role only; cancels as `vendor_device_unreachable` |
+| Prep latch | `undal.guard_prep_minutes()` | no prep time before acceptance; downward corrections only while cooking |
+| Recorded correction | `undal.record_prep_change()` | writes `prep X -> Y min: reason` to history |
+| Vendor moves | `undal.vendor_transition_order()` | re-checks store ownership and the accept deadline |
+| Prep reliability | `undal.vendor_prep_stats()` | on-time ÷ total, measured from `confirmed`; null under 5 preps |
+| API | `GET /vendor/orders`, `…/:id`, `…/:id/prep`, `POST …/accept|start|ready`, `PATCH …/prep`, `POST /vendor/orders/prep/step`, `GET /vendor/stores/:id/prep-stats` | |
+| Site | `/vendor/orders/` × 2 locales | the V3 countdown: 7.36:1 warning pair, tabular digits, no transition, one timer |
+
+Gate: `prove-vendor-ops.sql` asserts fourteen database behaviours, and two of
+them caught defects in this response's own migration.
+
+**Carried forward:** Response 9's ranker reads `vendor_prep_stats()` as stage 3
+(prep reliability, weight 0.15). The function is defined here, deliberately,
+because a ranker that back-fills it would get the definition wrong.
+
 ## 3. Acceptance gates (every build response)
 
 1. `undal-ci.yml` green (file-size, typecheck, lint, tests, DB prove, licence).
