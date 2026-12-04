@@ -5,21 +5,47 @@
  * which matters in a market where the first interaction is often a shared link.
  */
 import { badRequest, json, param, type RouteContext } from '@undal/shared-edge';
+import { StoreTypeSchema } from '@undal/shared-types';
 import { z } from 'zod';
-import { getStore, listCategories, listMenu, listStores } from '../services/catalog.js';
+import {
+  categoryCounts,
+  getStore,
+  getStorePage,
+  listCategories,
+  listMenu,
+  listStores,
+} from '../services/catalog.js';
 import type { Deps } from '../deps.js';
 
 const StoresQuery = z.object({
   lat: z.coerce.number().min(-90).max(90).optional(),
   lng: z.coerce.number().min(-180).max(180).optional(),
   categoryId: z.string().uuid().optional(),
+  type: StoreTypeSchema.optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
+  offset: z.coerce.number().int().min(0).max(10_000).optional(),
 });
 
 export function catalogRoutes(deps: Deps) {
   return {
-    categories: async ({ }: RouteContext) =>
-      json({ data: await listCategories(deps.service) }, { cacheSeconds: 60 }),
+    /**
+     * The category rail.
+     *
+     * `?counts=1` adds the live approved-store count per category, which the home
+     * screen shows beside each rail entry ("Biryani · 12"). It is one extra
+     * grouped query, not one per category.
+     */
+    categories: async ({ url }: RouteContext) => {
+      const categories = await listCategories(deps.service);
+      if (url.searchParams.get('counts') !== '1') {
+        return json({ data: categories }, { cacheSeconds: 60 });
+      }
+      const counts = await categoryCounts(deps.service);
+      return json(
+        { data: categories.map((category) => ({ ...category, itemCount: counts.get(category.id) ?? 0 })) },
+        { cacheSeconds: 60 },
+      );
+    },
 
     stores: async ({ url }: RouteContext) => {
       const parsed = StoresQuery.safeParse(Object.fromEntries(url.searchParams));
@@ -32,19 +58,26 @@ export function catalogRoutes(deps: Deps) {
           })),
         );
       }
-      return json({ data: await listStores(deps.service, parsed.data) }, { cacheSeconds: 30 });
+      const page = await listStores(deps.service, parsed.data);
+      return json(page, { cacheSeconds: 30 });
     },
 
     store: async (context: RouteContext) =>
       json(await getStore(deps.service, param(context, 'id'))),
 
-    menu: async (context: RouteContext) =>
-      json({
+    /** The store page: detail + menu grouped into sections, in one request. */
+    storePage: async (context: RouteContext) =>
+      json(await getStorePage(deps.service, param(context, 'id')), { cacheSeconds: 30 }),
+
+    menu: async (context: RouteContext) => {
+      const categoryId = context.url.searchParams.get('categoryId');
+      const includeUnavailable = context.url.searchParams.get('all') === '1';
+      return json({
         data: await listMenu(deps.service, param(context, 'id'), {
-          ...(context.url.searchParams.get('categoryId')
-            ? { categoryId: context.url.searchParams.get('categoryId') as string }
-            : {}),
+          ...(categoryId ? { categoryId } : {}),
+          includeUnavailable,
         }),
-      }),
+      });
+    },
   };
 }

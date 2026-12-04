@@ -38,6 +38,35 @@ export const SMALL_ORDER_THRESHOLD_POISHA = 10000;
 export const SMALL_ORDER_RIDER_SHARE_POISHA = 500;
 export const SMALL_ORDER_VENDOR_SHARE_POISHA = 500;
 
+/**
+ * The minimum order, in poisha.
+ *
+ * Stored in config rather than per-store because the brief sets one number for
+ * the platform and a per-store field would drift into "this vendor demands more",
+ * which is exactly the complaint the brief's single minimum exists to prevent.
+ */
+export const DEFAULT_MIN_ORDER_POISHA = 5000;
+
+/* -------------------------------------------------------------------------- */
+/* Delivery fare                                                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Defaults for `quoteFare`, used when `undal_pricing_rules` has no active row.
+ *
+ * These are *fallbacks*, not the source of truth: an admin tunes the real values
+ * in `undal_pricing_rules` (04 §3) and `undal-brain` reads them. They live here so
+ * the catalog can show a delivery estimate on a store card, and so the tests have
+ * one oracle.
+ */
+export const DEFAULT_BASE_FARE_BDT = 20;
+
+/** How far a bicycle may be sent for a quote, and a motorbike, in km. */
+export const DEFAULT_QUOTE_DISTANCE_KM = 3;
+
+/** Beyond this the card says "check at checkout" instead of quoting a guess. */
+export const MAX_QUOTED_DISTANCE_KM = 8;
+
 /** Monthly listing fee. Zero, and it stays zero: there is no paid tier. */
 export const MONTHLY_LISTING_FEE_POISHA = 0;
 

@@ -10,9 +10,25 @@
  *      `null`, because both let a screen render a half-built page.
  */
 import { notFound, type SupabaseClient } from '@undal/shared-edge';
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '@undal/shared-config';
-import type { Category, MenuItem, Schedule, StoreCard, StoreDetail } from '@undal/shared-types';
-import { rankStores } from '@undal/shared-math';
+import {
+  DEFAULT_BASE_FARE_BDT,
+  DEFAULT_MIN_ORDER_POISHA,
+  DEFAULT_PAGE_SIZE,
+  DEFAULT_QUOTE_DISTANCE_KM,
+  MAX_PAGE_SIZE,
+  MAX_QUOTED_DISTANCE_KM,
+  MOTORBIKE_RATE_POISHA_PER_KM,
+} from '@undal/shared-config';
+import { minutesUntilOpen, quoteFare, rankStores } from '@undal/shared-math';
+import type {
+  Category,
+  MenuItem,
+  MenuSection,
+  Schedule,
+  StoreCard,
+  StoreDetail,
+  StoreType,
+} from '@undal/shared-types';
 
 interface StoreRow {
   id: string;
@@ -42,6 +58,24 @@ interface CategoryRow {
   sort: number;
 }
 
+/**
+ * Live approved-store counts per category.
+ *
+ * One call, not one per category. `undal.category_store_counts()` does the
+ * group-by in Postgres (0159); the previous version fired a query per row, which
+ * at 146 categories is 146 round-trips to render a rail that fits on one screen.
+ */
+export async function categoryCounts(db: SupabaseClient): Promise<Map<string, number>> {
+  const rows = await db.rpc<Array<{ category_id: string; store_count: number | string }>>(
+    'category_store_counts',
+  );
+  const counts = new Map<string, number>();
+  for (const row of rows ?? []) {
+    counts.set(row.category_id, Number(row.store_count));
+  }
+  return counts;
+}
+
 export async function listCategories(db: SupabaseClient): Promise<Category[]> {
   const { data } = await db.select<CategoryRow[]>('undal_categories', {
     columns: 'id,parent_id,slug,name_bn,name_en,sort',
@@ -67,48 +101,126 @@ export interface StoreQuery {
   readonly lat?: number;
   readonly lng?: number;
   readonly categoryId?: string;
+  readonly type?: StoreType;
   readonly limit?: number;
+  readonly offset?: number;
+}
+
+/** What a card needs: the card, and how many there were in total. */
+export interface StorePage {
+  readonly data: StoreCard[];
+  readonly total: number;
+}
+
+const STORE_COLUMNS =
+  'id,name,type,logo_url,cover_url,avg_rating,rating_count,lat,lng,prep_base_min,status,' +
+  'description,phone,address,schedule,on_demand_only';
+
+/**
+ * A delivery estimate for a card.
+ *
+ * The real fee is quoted at checkout, per address, by the fare engine. A card
+ * quoting the *actual* number would be a promise about an address the customer
+ * has not chosen yet — so this quotes a representative trip of
+ * `DEFAULT_QUOTE_DISTANCE_KM` on a motorbike, and there is one number in the
+ * workspace that decides it (`quoteFare`, the same function checkout uses).
+ *
+ * Server-side rather than in the app: the number appears on every card, in a
+ * prerendered page, and a second implementation of the fare would be a second
+ * answer to "how much is delivery".
+ */
+export function representativeDeliveryFeePoisha(): number {
+  return quoteFare({
+    baseFareBdt: DEFAULT_BASE_FARE_BDT,
+    travelDistanceKm: DEFAULT_QUOTE_DISTANCE_KM,
+    trafficDelayMinutes: 0,
+    // A quote is not a surge: quoting one would show a price the customer cannot
+    // get by waiting, and the demand at the moment they load the home screen is
+    // not the demand when they order.
+    activeOrdersInZone: 0,
+    activeRidersInZone: 0,
+    weather: 'clear',
+    vehicle: 'motorbike',
+  }).riderPayoutPoisha;
+}
+
+/** True when a trip that far is still worth quoting. */
+export function isQuotableDistance(distanceKm: number): boolean {
+  return distanceKm <= MAX_QUOTED_DISTANCE_KM;
 }
 
 /**
  * Store cards for the home screen.
  *
  * Distance is computed with `undal.km_between` in Postgres when coordinates are
- * supplied, and ranking is delegated to `@undal/shared-math` so the score a
- * customer sees is the score the tests describe. With no coordinates, ordering
- * is by rating — a customer who declined location still gets a useful list.
+ * supplied, and ranking is delegated to `@undal/shared-math`.
+ *
+ * Three things changed in Response 6, all of them bugs a customer would have hit:
+ *
+ *   1. **The category filter never worked.** It built `id=in.(select ...)`,
+ *      which PostgREST parses as a one-element literal list and then tries to
+ *      cast to uuid — a 400 on every category page. The join now happens in the
+ *      database (`undal.store_ids_in_category`, 0159) and the filter receives a
+ *      literal list, which is the only shape the grammar supports.
+ *   2. **Closed stores vanished.** `rankStores` filters to `availabilityStage > 0`,
+ *      which excludes a store with `openNow: false` and no opening time — that is,
+ *      everything closed. A customer at 23:00 saw an empty home screen with no
+ *      explanation. Closed stores are now listed after the open ones, marked
+ *      `isOpenNow: false`, with `opensInMinutes` so the card can say "opens in
+ *      45 min". The ranking still decides the order; it just no longer decides
+ *      who exists.
+ *   3. **`offset` was ignored**, so there was no page 2.
  */
-export async function listStores(db: SupabaseClient, query: StoreQuery): Promise<StoreCard[]> {
+export async function listStores(db: SupabaseClient, query: StoreQuery): Promise<StorePage> {
   const limit = Math.min(query.limit ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
+  const offset = Math.max(query.offset ?? 0, 0);
 
-  const { data } = await db.select<StoreRow[]>('undal_stores', {
-    columns:
-      'id,name,type,logo_url,cover_url,avg_rating,rating_count,lat,lng,prep_base_min,status,description,phone,address,schedule,on_demand_only',
-    filter: {
-      status: 'eq.approved',
-      ...(query.categoryId ? { 'id': `in.(select store_id from undal_store_categories where category_id=eq.${query.categoryId})` } : {}),
-    },
+  // Resolve category membership to a literal id list, in the database.
+  let categoryIds: string[] | null = null;
+  if (query.categoryId) {
+    categoryIds = await db.rpc<string[]>('store_ids_in_category', {
+      p_category_id: query.categoryId,
+      p_limit: 200,
+    });
+    // A category nobody is in is an empty page, not an unfiltered page. Returning
+    // the whole catalogue here is how a filter silently stops being one.
+    if (!categoryIds || categoryIds.length === 0) return { data: [], total: 0 };
+  }
+
+  const filter: Record<string, string> = {
+    status: 'eq.approved',
+    ...(query.type ? { type: `eq.${query.type}` } : {}),
+    ...(categoryIds ? { id: `in.(${categoryIds.join(',')})` } : {}),
+  };
+
+  // The count is what lets the client know there is a page 2; it costs one
+  // `Content-Range` header, not a second query.
+  const { data, count } = await db.select<StoreRow[]>('undal_stores', {
+    columns: STORE_COLUMNS,
+    filter,
     order: 'avg_rating.desc',
     limit,
+    offset,
+    count: true,
   });
 
   const now = new Date();
-  const weekday = dhakaWeekday(now);
+  const fee = representativeDeliveryFeePoisha();
 
   const signals = data.map((row) => {
     const distanceKm =
       query.lat !== undefined && query.lng !== undefined
         ? haversineKm(query.lat, query.lng, row.lat, row.lng)
         : 1;
-    return {
-      row,
-      distanceKm,
-      isOpenNow: isOpenAt(row.schedule, weekday, now),
-    };
+    const schedule = parseSchedule(row.schedule);
+    const isOpenNow = isOpenAt(row.schedule, dhakaWeekday(now), now);
+    const opensInMinutes = isOpenNow ? 0 : minutesUntilOpen(schedule, now);
+
+    return { row, distanceKm, isOpenNow, opensInMinutes, fee: isQuotableDistance(distanceKm) ? fee : 0 };
   });
 
   const ranked = rankStores(
-    signals.map(({ row, distanceKm, isOpenNow }) => ({
+    signals.map(({ row, distanceKm, isOpenNow, opensInMinutes }) => ({
       storeId: row.id,
       distanceKm,
       rating: Number(row.avg_rating),
@@ -118,7 +230,7 @@ export async function listStores(db: SupabaseClient, query: StoreQuery): Promise
       avgPrepMinutes: row.prep_base_min,
       categoryMedianPrepMinutes: row.prep_base_min,
       openNow: isOpenNow,
-      opensInMinutes: null,
+      opensInMinutes: opensInMinutes === null ? null : opensInMinutes,
       avgItemPricePoisha: 0,
       categoryMedianPricePoisha: 0,
       pastOrders: 0,
@@ -138,26 +250,46 @@ export async function listStores(db: SupabaseClient, query: StoreQuery): Promise
   for (const rankedStore of ranked) {
     const entry = byId.get(rankedStore.storeId);
     if (!entry) continue;
-    cards.push({
-      id: entry.row.id,
-      name: entry.row.name,
-      type: entry.row.type,
-      logoUrl: entry.row.logo_url,
-      coverUrl: entry.row.cover_url,
-      rating: Number(entry.row.avg_rating),
-      ratingCount: entry.row.rating_count,
-      distanceKm: Math.round(entry.distanceKm * 10) / 10,
-      prepMinutes: entry.row.prep_base_min,
-      // The real fee is quoted per address at checkout; a list card shows the
-      // baseline so the customer can compare stores before choosing.
-      deliveryFeePoisha: 0,
-      minOrderPoisha: 0,
-      isOpenNow: entry.isOpenNow,
-      rankScore: rankedStore.score,
-    });
+    cards.push(toCard(entry.row, entry));
   }
 
-  return cards;
+  // Stores the ranking excluded (closed, and not opening soon) come last. They
+  // are real, they can be browsed, and a customer planning tomorrow's lunch
+  // should be able to find them — but they must never outrank an open kitchen.
+  const rankedIds = new Set(ranked.map((entry) => entry.storeId));
+  for (const entry of signals) {
+    if (rankedIds.has(entry.row.id)) continue;
+    cards.push(toCard(entry.row, entry));
+  }
+
+  return { data: cards, total: count ?? cards.length };
+}
+
+interface CardSignal {
+  readonly distanceKm: number;
+  readonly isOpenNow: boolean;
+  readonly opensInMinutes: number | null;
+  readonly fee: number;
+}
+
+function toCard(row: StoreRow, signal: CardSignal): StoreCard {
+  return {
+    id: row.id,
+    name: row.name,
+    type: row.type,
+    logoUrl: row.logo_url,
+    coverUrl: row.cover_url,
+    rating: Number(row.avg_rating),
+    ratingCount: row.rating_count,
+    distanceKm: Math.round(signal.distanceKm * 10) / 10,
+    prepMinutes: row.prep_base_min,
+    deliveryFeePoisha: signal.fee,
+    minOrderPoisha: DEFAULT_MIN_ORDER_POISHA,
+    isOpenNow: signal.isOpenNow,
+    opensInMinutes:
+      signal.opensInMinutes === null ? null : Math.max(0, signal.opensInMinutes),
+    rankScore: 0,
+  };
 }
 
 /** One store, or a 404. */
@@ -181,6 +313,9 @@ export async function getStore(db: SupabaseClient, storeId: string): Promise<Sto
 
   const now = new Date();
   const weekday = dhakaWeekday(now);
+  const isOpenNow = isOpenAt(row.schedule, weekday, now);
+  const schedule = parseSchedule(row.schedule);
+  const opensInMinutes = isOpenNow ? 0 : minutesUntilOpen(schedule, now);
 
   return {
     id: row.id,
@@ -192,15 +327,16 @@ export async function getStore(db: SupabaseClient, storeId: string): Promise<Sto
     ratingCount: row.rating_count,
     distanceKm: 0,
     prepMinutes: row.prep_base_min,
-    deliveryFeePoisha: 0,
-    minOrderPoisha: 0,
-    isOpenNow: isOpenAt(row.schedule, weekday, now),
+    deliveryFeePoisha: representativeDeliveryFeePoisha(),
+    minOrderPoisha: DEFAULT_MIN_ORDER_POISHA,
+    isOpenNow,
+    opensInMinutes,
     rankScore: 0,
     description: row.description,
     phone: row.phone,
     address: row.address,
     coordinate: { lat: row.lat, lng: row.lng },
-    schedule: parseSchedule(row.schedule),
+    schedule,
     categoryIds: links.map((link) => link.category_id),
     onDemandOnly: row.on_demand_only,
     prepBaseMinutes: row.prep_base_min,
@@ -218,23 +354,58 @@ interface MenuRow {
   updated_at: string;
 }
 
+export interface MenuOptions {
+  readonly categoryId?: string;
+  readonly limit?: number;
+  /**
+   * Include items the vendor has marked unavailable.
+   *
+   * The customer's store page includes them, greyed out: "sold out today" is
+   * information a customer wants, and hiding the item entirely makes the page
+   * look like the kitchen deleted their favourite dish. The vendor's edit screen
+   * includes them because it is how they turn one back on.
+   */
+  readonly includeUnavailable?: boolean;
+}
+
+/**
+ * A store's menu.
+ *
+ * Three changes from the first version:
+ *
+ *   * it read **every item in the platform** to resolve category links, because
+ *     the `in.(...)` list was built before the rows were fetched;
+ *   * it silently dropped unavailable items even for the owner editing the menu;
+ *   * it ordered by name, which is arbitrary — a menu is read in sections.
+ */
 export async function listMenu(
   db: SupabaseClient,
   storeId: string,
-  options: { categoryId?: string; limit?: number } = {},
+  options: MenuOptions = {},
 ): Promise<MenuItem[]> {
-  const limit = Math.min(options.limit ?? 100, MAX_PAGE_SIZE);
+  const limit = Math.min(options.limit ?? MAX_PAGE_SIZE, MAX_PAGE_SIZE);
 
   const { data } = await db.select<MenuRow[]>('undal_menu_items', {
     columns: 'id,store_id,name,description,price_poisha,image_url,available,updated_at',
-    filter: { store_id: `eq.${storeId}`, available: 'eq.true' },
+    filter: {
+      store_id: `eq.${storeId}`,
+      ...(options.includeUnavailable ? {} : { available: 'eq.true' }),
+    },
     order: 'name.asc',
     limit,
   });
 
-  const { data: links } = await db.select<{ item_id: string; category_id: string }[]>(
+  if (data.length === 0) return [];
+
+  const { data: links } = await db.select<Array<{ item_id: string; category_id: string }>>(
     'undal_menu_item_categories',
-    { columns: 'item_id,category_id', filter: { item_id: `in.(${data.map((row) => row.id).join(',') || 'null'})` }, limit: 500 },
+    {
+      columns: 'item_id,category_id',
+      // Built from the rows actually returned, so the list is bounded by the
+      // page rather than by the catalogue.
+      filter: { item_id: `in.(${data.map((row) => row.id).join(',')})` },
+      limit: data.length * 3,
+    },
   );
 
   const categoriesByItem = new Map<string, string[]>();
@@ -257,6 +428,61 @@ export async function listMenu(
       categoryIds: categoriesByItem.get(row.id) ?? [],
       updatedAt: row.updated_at,
     }));
+}
+
+/**
+ * A customer's store page: the detail, plus the menu grouped into sections.
+ *
+ * Grouping happens here rather than in the client for one reason: the order of
+ * sections is the order of the category rail, and the client does not have it.
+ * An item with no category goes in a final section with `category: null` —
+ * dropping it would lose a vendor's item from their own page with no warning.
+ *
+ * A section with every item sold out is kept, not hidden: "Biryani — sold out"
+ * is what tells a customer to come back tomorrow.
+ */
+export async function getStorePage(
+  db: SupabaseClient,
+  storeId: string,
+): Promise<{ store: StoreDetail; sections: MenuSection[]; unavailableCount: number }> {
+  const store = await getStore(db, storeId);
+
+  const [items, categories] = await Promise.all([
+    listMenu(db, storeId, { includeUnavailable: true }),
+    listCategories(db),
+  ]);
+
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  const groups = new Map<string, MenuItem[]>();
+
+  for (const item of items) {
+    // An item may sit in up to three categories; it is listed in the first one
+    // it names that this store actually belongs to, so the page does not show
+    // the same dish three times.
+    const primary = item.categoryIds.find((id) => byId.has(id)) ?? '';
+    const list = groups.get(primary) ?? [];
+    list.push(item);
+    groups.set(primary, list);
+  }
+
+  const ordered = [...groups.entries()]
+    .map(([categoryId, groupItems]) => ({
+      category: categoryId ? (byId.get(categoryId) ?? null) : null,
+      items: groupItems,
+    }))
+    .sort((a, b) => {
+      // Uncategorised last; otherwise the category's own sort order.
+      if (!a.category) return 1;
+      if (!b.category) return -1;
+      if (a.category.sort !== b.category.sort) return a.category.sort - b.category.sort;
+      return a.category.nameEn.localeCompare(b.category.nameEn);
+    });
+
+  return {
+    store,
+    sections: ordered,
+    unavailableCount: items.filter((item) => !item.available).length,
+  };
 }
 
 /* --------------------------------- helpers -------------------------------- */

@@ -20,19 +20,45 @@ const env: Env = {
   FIREBASE_PROJECT_ID: 'bsdc-bd',
 };
 
-function supabaseStub(responses: Array<{ match: RegExp; body: unknown; status?: number }>) {
-  const calls: string[] = [];
+interface StubResponse {
+  /** Matched before the regex: an RPC is a POST to `/rpc/...`, and the URL
+   *  alone cannot distinguish it from a table read on the same path. */
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  match: RegExp;
+  body: unknown;
+  status?: number;
+}
+
+const requests: Array<{ method: string; url: string; body: unknown }> = [];
+
+function supabaseStub(responses: StubResponse[]) {
+  requests.length = 0;
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      calls.push(url);
-      const match = responses.find((entry) => entry.match.test(url));
+      const method = (init?.method ?? 'GET').toUpperCase();
+      requests.push({
+        method,
+        url,
+        body: typeof init?.body === 'string' ? JSON.parse(init.body) : null,
+      });
+      const match = responses.find(
+        (entry) => entry.match.test(url) && (entry.method === undefined || entry.method === method),
+      );
       if (!match) return new Response('[]', { status: 200 });
       return new Response(JSON.stringify(match.body), { status: match.status ?? 200 });
     }),
   );
-  return { calls };
+  return { calls: requests.map((entry) => entry.url) };
+}
+
+const CATEGORY_ID = '44444444-4444-4444-8444-444444444444';
+
+/** A week where every day keeps the same hours. */
+function allWeek(from: string, to: string) {
+  const day = { open: true, from, to };
+  return { mon: day, tue: day, wed: day, thu: day, fri: day, sat: day, sun: day };
 }
 
 const verify: (token: string) => Promise<TokenClaims> = async (token) => {
@@ -46,7 +72,7 @@ const verify: (token: string) => Promise<TokenClaims> = async (token) => {
   };
 };
 
-function buildApp(responses: Array<{ match: RegExp; body: unknown; status?: number }>) {
+function buildApp(responses: StubResponse[]) {
   supabaseStub(responses);
   const service = new SupabaseClient(
     { url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_ROLE_KEY },
@@ -160,16 +186,94 @@ describe('/stores', () => {
     expect(body.error.fields?.length).toBeGreaterThan(0);
   });
 
-  it('returns an empty list, not an error, when no store is open', async () => {
-    // The zero-mock rule: an empty area is a designed state.
+  it('still lists a closed store, marked closed, and never outranks an open one', async () => {
+    // This test used to assert `data === []` — that is, it asserted the bug.
+    // `rankStores` filters to `availabilityStage > 0`, so a closed store with no
+    // opening time inside the next 30 minutes was dropped from the list entirely,
+    // and a customer browsing at 23:00 got a blank home screen with no
+    // explanation. A closed kitchen is not an absent kitchen.
     const response = await buildApp([
       {
         match: /undal_stores\?/,
-        body: [{ ...storeRow, schedule: { mon: { open: false, from: '09:00', to: '17:00' } } }],
+        body: [
+          { ...storeRow, id: '22222222-2222-4222-8222-222222222222', schedule: {} },
+        ],
       },
     ]).fetch(get('/stores?lat=24.89&lng=91.86'));
-    const body = (await response.json()) as { data: unknown[] };
+
+    const body = (await response.json()) as {
+      data: Array<{ isOpenNow: boolean; opensInMinutes: number | null }>;
+      total: number;
+    };
+    expect(body.data).toHaveLength(1);
+    expect(body.data[0]!.isOpenNow).toBe(false);
+    expect(body.data[0]!.opensInMinutes).toBeNull();
+    expect(body.total).toBe(1);
+  });
+
+  it('puts an open store ahead of a closed one regardless of rating', async () => {
+    // The closed store has the better rating on purpose: availability is the
+    // first ranking stage and must not be outvoted by quality.
+    const response = await buildApp([
+      {
+        match: /undal_stores\?/,
+        body: [
+          {
+            ...storeRow,
+            id: '22222222-2222-4222-8222-222222222222',
+            avg_rating: 4.9,
+            schedule: {},
+          },
+          {
+            ...storeRow,
+            id: '33333333-3333-4333-8333-333333333333',
+            avg_rating: 3.1,
+            schedule: allWeek('10:00', '23:00'),
+          },
+        ],
+      },
+    ]).fetch(get('/stores?lat=24.89&lng=91.86'));
+
+    const body = (await response.json()) as { data: Array<{ id: string; isOpenNow: boolean }> };
+    expect(body.data).toHaveLength(2);
+    expect(body.data[0]!.isOpenNow).toBe(true);
+    expect(body.data[1]!.isOpenNow).toBe(false);
+  });
+
+  it('returns an empty page, not an unfiltered one, for a category nobody is in', async () => {
+    // The filter used to be `id=in.(select store_id from ...)`, which PostgREST
+    // cannot parse as a join — a 400 on every category page. The fix resolves
+    // membership with an RPC; an empty result must stay empty rather than
+    // falling through to the whole catalogue, which is how a filter silently
+    // stops filtering.
+    const response = await buildApp([
+      { method: 'POST', match: /rpc\/store_ids_in_category/, body: [] },
+    ]).fetch(get(`/stores?categoryId=${CATEGORY_ID}`));
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { data: unknown[]; total: number };
     expect(body.data).toEqual([]);
+    expect(body.total).toBe(0);
+  });
+
+  it('filters by a category using a literal id list, not a subquery', async () => {
+    const app = buildApp([
+      { method: 'POST', match: /rpc\/store_ids_in_category/, body: [storeRow.id] },
+      { match: /undal_stores\?/, body: [storeRow] },
+    ]);
+    const response = await app.fetch(get(`/stores?categoryId=${CATEGORY_ID}`));
+    expect(response.status).toBe(200);
+
+    // The query string is percent-encoded, so decode before asserting on the
+    // filter's contents — `id=in.(%2244...%22)` is the same filter as
+    // `id=in.("44...")` and a test that cannot see that is testing encoding.
+    const listCall = requests.find((entry) => /undal_stores\?/.test(entry.url));
+    const query = decodeURIComponent(listCall?.url ?? '');
+    expect(query).toContain(`id=in.(${storeRow.id})`);
+    // The regression this guards: a subquery is not expressible in the filter
+    // grammar, and PostgREST answered it with a 400. Scope the check to the
+    // filter — the URL legitimately says `select=` for the column list.
+    expect(query).not.toContain('id=in.(select');
   });
 });
 

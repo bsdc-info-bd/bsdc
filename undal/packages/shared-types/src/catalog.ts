@@ -75,6 +75,12 @@ export const StoreCardSchema = z.object({
   deliveryFeePoisha: PoishaSchema,
   minOrderPoisha: PoishaSchema,
   isOpenNow: z.boolean(),
+  /**
+   * Minutes until the store opens, when it is closed but will open within the
+   * day. `null` when it is open now, or closed for the rest of the week — a card
+   * showing "opens in 3 days" is worse than one showing "closed".
+   */
+  opensInMinutes: z.number().int().min(0).nullable().default(null),
   /** Ranking score from `@undal/shared-math`. Never a paid placement. */
   rankScore: z.number().min(0).max(100),
 });
@@ -93,23 +99,6 @@ export const StoreDetailSchema = StoreCardSchema.extend({
   prepBaseMinutes: z.number().int().min(0).max(200),
 });
 export type StoreDetail = z.infer<typeof StoreDetailSchema>;
-
-/** What a vendor submits to open or edit a store. */
-export const StoreDraftSchema = z.object({
-  name: z.string().trim().min(2).max(120),
-  type: StoreTypeSchema,
-  description: z.string().trim().max(1000).default(''),
-  phone: z.string().trim().min(6).max(20),
-  address: z.string().trim().min(3).max(300),
-  coordinate: CoordinateSchema,
-  schedule: ScheduleSchema,
-  categoryIds: z.array(UuidSchema).min(1, 'choose at least one category').max(5),
-  onDemandOnly: z.boolean().default(false),
-  prepBaseMinutes: z.number().int().min(5).max(200),
-  logoUrl: z.string().url().or(z.literal('')).default(''),
-  coverUrl: z.string().url().or(z.literal('')).default(''),
-});
-export type StoreDraft = z.infer<typeof StoreDraftSchema>;
 
 /* ---------------------------------- menu ---------------------------------- */
 
@@ -135,3 +124,45 @@ export const MenuItemDraftSchema = z.object({
   categoryIds: z.array(UuidSchema).max(3).default([]),
 });
 export type MenuItemDraft = z.infer<typeof MenuItemDraftSchema>;
+
+/* ------------------------------ store pages ------------------------------- */
+
+/**
+ * One store page: the detail, plus the menu grouped by the categories its items
+ * carry.
+ *
+ * The menu is part of the page rather than a second request because a store page
+ * without its menu is a store page a customer bounces from, and the whole menu
+ * of one kitchen is a single indexed read.
+ */
+export const MenuSectionSchema = z.object({
+  /** The category, or `null` for items that belong to none. */
+  category: CategorySchema.nullable(),
+  items: z.array(MenuItemSchema),
+});
+export type MenuSection = z.infer<typeof MenuSectionSchema>;
+
+export const StorePageSchema = z.object({
+  store: StoreDetailSchema,
+  sections: z.array(MenuSectionSchema),
+  /** How many items are sold out — shown once, not per item. */
+  unavailableCount: z.number().int().min(0).default(0),
+});
+export type StorePage = z.infer<typeof StorePageSchema>;
+
+/** What a vendor submits to open or edit a store. */
+export const StoreDraftSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  type: StoreTypeSchema,
+  description: z.string().trim().max(1000).default(''),
+  phone: z.string().trim().min(6).max(20),
+  address: z.string().trim().min(3).max(300),
+  coordinate: CoordinateSchema,
+  schedule: ScheduleSchema,
+  categoryIds: z.array(UuidSchema).min(1, 'choose at least one category').max(5),
+  onDemandOnly: z.boolean().default(false),
+  prepBaseMinutes: z.number().int().min(5).max(200),
+  logoUrl: z.string().url().or(z.literal('')).default(''),
+  coverUrl: z.string().url().or(z.literal('')).default(''),
+});
+export type StoreDraft = z.infer<typeof StoreDraftSchema>;

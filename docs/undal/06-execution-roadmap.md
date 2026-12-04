@@ -73,6 +73,25 @@ address, picked five categories and uploaded two photos should not lose all of
 it because Friday's hours are ten minutes short; the store is created as
 `pending`, and the verdict tells the same screen what to fix.
 
+## 1d. Response 6 — Menus & catalog, as delivered
+
+Status: **complete**.
+
+| Planned | Delivered | Why |
+|---|---|---|
+| Menu CRUD (imgbb) | done in Response 5; this response added `all=1`, so a vendor's own edit screen sees sold-out items | the public menu hides them; the edit screen cannot |
+| Store detail | `GET /stores/:id/page` — detail + grouped menu + sold-out count in one call | a store page without its menu is a bounce, and one kitchen's whole menu is one indexed read |
+| Geo search | haversine in the Worker + `undal.km_between` in Postgres, distance and a representative fee on every card | the fee comes from `quoteFare`, the same function checkout calls — one answer to "how much is delivery" |
+| `core.api` catalog endpoints | `/categories?counts=1`, `/stores` with `type`/`offset`/`total`, `/stores/:id/page` | the browse surface needs paging and counts; both were missing |
+| Prerendered category pages | 12 top-level categories × 2 locales, in the sitemap, with the store list hydrated by `/browse.js` | the build cannot reach Postgres, so the *categories* are the crawlable surface and the stores are the live part |
+| Store pages | a single prerendered shell reached by `_redirects` for `/store/:id`, id read from the URL | a store approved a minute ago must work without a rebuild |
+
+Deviation worth recording: closed stores are now **listed**, after the open ones.
+The ranking stage that filters unavailable stores is correct for ordering and
+wrong for membership, and the first version used it for both. The sitemap still
+omits store pages — they are user-generated and a stale entry is a broken search
+result.
+
 ## 2. Responses 3–30 — build sequence (dependencies in order)
 
 | Resp | Module | Delivers (summary) | Depends on |

@@ -41,6 +41,7 @@ function buildRouter(deps: Deps): Router {
     .get('/categories', catalog.categories, { authenticated: false })
     .get('/stores', catalog.stores, { authenticated: false })
     .get('/stores/:id', catalog.store, { authenticated: false })
+    .get('/stores/:id/page', catalog.storePage, { authenticated: false })
     .get('/stores/:id/menu', catalog.menu, { authenticated: false })
     .get('/version', () => json({ worker: 'core', version: VERSION }), { authenticated: false })
 

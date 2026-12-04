@@ -151,6 +151,61 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 
 ## 7. Commit / CI-CD Status
 
+### Response 6 — Menus & catalog
+
+- **Files:** migrations `0159`, `0160`; catalog read path rewritten
+  (`services/catalog.ts`), `routes/catalog.ts`, `StoreCard`/`StorePage` contracts,
+  catalog constants, browse pages + controller, tests, `prove-store.sql` §6.
+- **Tests:** 433 passing (was 394). `npm run verify` green.
+
+#### What shipped
+
+- **Category pages that work.** `/category/:slug` is prerendered for 12 top-level
+  categories in both languages (26 URLs, all in the sitemap), and the store list
+  under it is live from `core.api`.
+- **A store page in one call** — `GET /stores/:id/page` returns the detail, the
+  menu grouped into sections in the category rail's order, and a sold-out count.
+- **`/stores` gained `type`, `offset` and `total`**, so there is a page 2 and the
+  client knows when it has reached the end.
+- **A card now says what it costs** — `deliveryFeePoisha` from the same
+  `quoteFare` checkout uses, `minOrderPoisha`, and `opensInMinutes` for a closed
+  kitchen.
+
+#### Four bugs this response found, three of them shipped
+
+1. **The category filter never worked.** `listStores` built
+   `id=in.(select store_id from …)`. PostgREST's `in` takes a literal list; it
+   parsed the subquery as a single uuid and answered 400. Every category page —
+   the main way a customer browses — was broken, and the seeded 146 categories
+   were reachable only from the admin tree. Fixed with
+   `undal.store_ids_in_category()` (0159), which is what a database is for.
+2. **Closed stores disappeared from the home screen.** `rankStores` filters to
+   `availabilityStage > 0`, which excludes anything not open and not opening
+   within 30 minutes; `listStores` returned that filtered set as if it were the
+   catalogue. A customer at 23:00 got a blank page with no explanation. A closed
+   kitchen is not an absent one: they are now listed after the open ones, marked
+   `isOpenNow: false` with `opensInMinutes`. The existing test **asserted the
+   bug** — it expected `data === []` — and was rewritten to assert the fix.
+3. **`undal.current_uid()` threw on an empty claim.** It read
+   `nullif(current_setting('request.jwt.claims', true)::jsonb ->> 'sub', '')`:
+   the `nullif` guards the result of the arrow, not the cast, so `''::jsonb`
+   raised `22P02` instead of returning NULL. Every trigger that asks "is a
+   signed-in user driving this?" therefore failed *closed with an error* on a
+   connection with no claims — the migration runner, `prove-*.sql`, service-role
+   writes. 0160 introduces `undal.jwt_claims()`, which treats absent, empty and
+   malformed alike, and rebuilds both readers on it.
+4. **The canonical `hreflang` pair was malformed**: `https:/en//undal.bsdc.info.bd/…`
+   from string-replacing one URL out of the other. Nothing validates a canonical
+   tag, so this would have shipped as an SEO fault rather than an error. Both
+   alternates are now built from the origin and the path, and a test parses every
+   absolute URL on the page with `new URL()`.
+
+Two more things worth noting: `prove-store.sql` now asserts the RPC's contract
+(approved only, capped, rating-ordered, empty array not NULL), and two of its own
+assertions had to be weakened from fixed counts to membership — earlier fixtures
+legitimately shared a category, which is exactly the fragility a fixed count
+hides.
+
 ### Response 5 — Categories & stores
 
 - **Files:** migrations `0157`, `0158`; `prove-store.sql`; `store`, `menu`,

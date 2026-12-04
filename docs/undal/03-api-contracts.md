@@ -65,10 +65,11 @@ Catalog, 100+ categories/subcategories, stores, menus, carts, orders, checkout.
 
 | Method | Path | Auth | Request → Response |
 |---|---|---|---|
-| GET | `/categories` | — | `?parentId?&limit` → `{ data: Category[], nextCursor }` |
-| GET | `/stores` | — | `?lat&lng&categoryId?&type?&cursor` → `{ data: StoreCard[], nextCursor }` (geo + `brain.api` rank via binding) |
+| GET | `/categories` | — | `?counts=1` → `{ data: Category[], nextCursor }`; with `counts=1` each carries a live approved-store `itemCount` |
+| GET | `/stores` | — | `?lat&lng&categoryId?&type?&limit&offset` → `{ data: StoreCard[], total }` (geo + `@undal/shared-math` rank) |
 | GET | `/stores/:id` | — | → `StoreDetail` (profile + categories + hours + prep base) |
-| GET | `/stores/:id/menu` | — | `?categoryId?&cursor` → `{ data: MenuItem[], nextCursor }` |
+| GET | `/stores/:id/page` | — | → `{ store, sections: MenuSection[], unavailableCount }` — the whole store page in one call |
+| GET | `/stores/:id/menu` | — | `?categoryId?&all=1` → `{ data: MenuItem[], nextCursor }` (`all=1` includes sold-out items) |
 | POST | `/vendor/stores` | vendor | `StoreDraft` → `201 { store, scheduleVerdict }` (status `pending`; invalid hours are reported, not fatal) |
 | GET | `/vendor/stores` | vendor | → `{ data: Store[] }` (own stores, max 5) |
 | GET | `/vendor/stores/:id` | vendor(owner)/admin | → `Store` (403 for someone else's) |
@@ -119,7 +120,34 @@ guarded by a trigger, so a vendor cannot approve their own store, and an edit to
 an approved store's hours that breaks the rule drops it back to `pending` in the
 same statement. `undal/supabase/checks/prove-store.sql` asserts all of it.
 
-### 2.2 Why uploads are split
+### 2.2 Browsing: what the list guarantees
+
+Three properties a customer-facing list must have, each of which was missing
+before and is now asserted by a test:
+
+1. **A category filter filters.** It used to be
+   `id=in.(select store_id from undal_store_categories where …)` — a subquery in a
+   filter, which PostgREST parses as a one-element literal list and then fails to
+   cast to `uuid`. Every category page was a 400. `undal.store_ids_in_category`
+   (0159) does the join in SQL and the filter receives a literal list, which is
+   the only shape the grammar has.
+2. **A closed store still exists.** `rankStores` filters out stores that are not
+   open *and* not opening within 30 minutes; the list passed that output straight
+   through, so a customer browsing at 23:00 saw an empty home screen. Closed
+   stores are now appended after the ranked ones with `isOpenNow: false` and
+   `opensInMinutes`, so a card can say "opens in 45 min" and a customer planning
+   tomorrow's lunch can still find the kitchen. Ranking decides the order; it
+   does not decide who exists.
+3. **The page 2 exists.** `offset` is accepted and `total` comes back from the
+   `Content-Range` header, so the client knows there is more.
+
+`deliveryFeePoisha` on a card is `quoteFare` at a representative distance
+(`DEFAULT_QUOTE_DISTANCE_KM`, no surge, no weather) — the same function checkout
+uses, so there is one answer to "how much is delivery". A store beyond
+`MAX_QUOTED_DISTANCE_KM` shows `0`, which the UI renders as "check at checkout"
+rather than quoting a trip that will be refused.
+
+### 2.3 Why uploads are split
 
 Menu photos, logos and covers go to **imgbb** with the key in the multipart body;
 KYC documents and COD proofs go to **Cloudinary** with a server-minted signature

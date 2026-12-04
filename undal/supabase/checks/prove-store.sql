@@ -253,7 +253,109 @@ select pg_temp.expect_denied(
 reset role;
 
 -- ---------------------------------------------------------------------------
--- 6. Leave no fixtures behind
+-- 6. Catalog search: the joins PostgREST cannot express (0159)
+--
+-- The category filter used to be a subquery smuggled into a PostgREST filter,
+-- which cannot work — `in.()` takes a literal list. The fix moved the join into
+-- the database, and this section asserts the function returns what the filter
+-- depends on: approved stores only, capped, and ordered by rating.
+-- ---------------------------------------------------------------------------
+
+do $$
+declare
+  v_biryani uuid;
+  v_ids uuid[];
+  v_complete integer;
+  v_statuses text[];
+begin
+  -- Section 5 left a signed-in claim set; the insert guard treats that as a
+  -- client and refuses an approved status. Reset before writing fixtures, the
+  -- same way the earlier sections do.
+  reset role;
+  -- `reset all`, not an empty string: `current_setting` on an empty jsonb cast
+  -- is a 22P02, and the guard reads the claim on every write.
+  reset request.jwt.claims;
+
+  select id into v_biryani from undal.undal_categories where slug = 'biryani';
+  perform pg_temp.expect(v_biryani is not null, 'the biryani category is missing from the seed');
+
+  insert into undal.undal_profiles (uid, role) values
+    ('cat-vendor', 'vendor')
+  on conflict (uid) do update set role = excluded.role;
+
+  insert into undal.undal_stores (id, owner_uid, type, status, name, lat, lng, avg_rating, schedule)
+  values
+    ('99999999-9999-4999-8999-999999999991', 'cat-vendor', 'restaurant', 'approved', 'In Category A', 24.9, 91.8, 4.2, '{}'::jsonb),
+    ('99999999-9999-4999-8999-999999999992', 'cat-vendor', 'restaurant', 'approved', 'In Category B', 24.9, 91.8, 4.8, '{}'::jsonb),
+    ('99999999-9999-4999-8999-999999999993', 'cat-vendor', 'restaurant', 'pending',  'Not In Category', 24.9, 91.8, 5.0, '{}'::jsonb)
+  on conflict (id) do update set status = excluded.status, avg_rating = excluded.avg_rating;
+
+  insert into undal.undal_store_categories (store_id, category_id) values
+    ('99999999-9999-4999-8999-999999999991', v_biryani),
+    ('99999999-9999-4999-8999-999999999992', v_biryani),
+    ('99999999-9999-4999-8999-999999999993', v_biryani)
+  on conflict do nothing;
+
+  -- ... the approved ones, and only those. A pending store must never leak into
+  -- a public category page, which is a claim RLS makes too but the function
+  -- makes at the source.
+  -- Membership, not a count: earlier sections of this file legitimately put
+  -- stores in the same category, and an assertion on the total would break the
+  -- day another fixture is added while proving nothing extra. The claim is
+  -- "these two are in, that one is not".
+  v_ids := undal.store_ids_in_category(v_biryani);
+  perform pg_temp.expect(
+    '99999999-9999-4999-8999-999999999991' = any(v_ids),
+    'an approved store is missing from its category');
+  perform pg_temp.expect(
+    '99999999-9999-4999-8999-999999999992' = any(v_ids),
+    'an approved store is missing from its category');
+  perform pg_temp.expect(
+    not ('99999999-9999-4999-8999-999999999993' = any(v_ids)),
+    'a pending store leaked into a category listing');
+
+  -- Rating order: the highest-rated of *these two* comes first. Compared by
+  -- position within the returned array rather than absolutely, for the same
+  -- reason as above — another fixture may legitimately outrank both.
+  perform pg_temp.expect(
+    array_position(undal.store_ids_in_category(v_biryani),
+      '99999999-9999-4999-8999-999999999992')
+    < array_position(undal.store_ids_in_category(v_biryani),
+      '99999999-9999-4999-8999-999999999991'),
+    'category ids are not ordered by rating');
+
+  -- The cap is honoured, and never zero.
+  -- `cardinality`, not `array_length`: `array_length('{}'::uuid[], 1)` is NULL,
+  -- so the empty-category case below would compare NULL and fail for the wrong
+  -- reason. cardinality counts an empty array as 0.
+  perform pg_temp.expect(
+    cardinality(undal.store_ids_in_category(v_biryani, 1)) = 1,
+    'the category limit was ignored');
+  perform pg_temp.expect(
+    cardinality(undal.store_ids_in_category(v_biryani, 0)) = 1,
+    'a zero limit must clamp to one rather than returning everything');
+
+  -- An empty category is an empty array, not NULL: `in.()` built from NULL
+  -- produces a filter that matches nothing, which is the same answer but
+  -- arrives as a 400 instead of an empty page.
+  perform pg_temp.expect(
+    cardinality(undal.store_ids_in_category(
+      (select id from undal.undal_categories where slug = 'stationery-print'))) = 0,
+    'an empty category must return an empty array, not null');
+
+  -- Counts agree with the listing.
+  -- The two reads must agree. Compare them to each other rather than to a
+  -- constant, which is what makes this a consistency check.
+  select coalesce(sum(store_count), 0) into v_complete
+  from undal.category_store_counts() where category_id = v_biryani;
+  perform pg_temp.expect(
+    v_complete = cardinality(undal.store_ids_in_category(v_biryani)),
+    'category_store_counts disagrees with store_ids_in_category');
+end
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 7. Leave no fixtures behind
 --
 -- `prove-rls.sql` asserts exact row counts ("anon sees approved stores only,
 -- expected 1"), so a store left over from this file would break it — and the
@@ -266,7 +368,19 @@ delete from undal.undal_store_categories
  where store_id = '11111111-1111-4111-8111-111111111111';
 delete from undal.undal_stores
  where id = '11111111-1111-4111-8111-111111111111';
-delete from undal.undal_profiles where uid in ('vend-1', 'adm-1');
+delete from undal.undal_store_categories
+ where store_id in (
+   '99999999-9999-4999-8999-999999999991',
+   '99999999-9999-4999-8999-999999999992',
+   '99999999-9999-4999-8999-999999999993'
+ );
+delete from undal.undal_stores
+ where id in (
+   '99999999-9999-4999-8999-999999999991',
+   '99999999-9999-4999-8999-999999999992',
+   '99999999-9999-4999-8999-999999999993'
+ );
+delete from undal.undal_profiles where uid in ('vend-1', 'adm-1', 'cat-vendor');
 
 \o
 select 'store proof: all assertions passed' as result;

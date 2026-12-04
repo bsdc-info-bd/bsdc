@@ -12,6 +12,7 @@ import { LOCALES } from '@undal/shared-ui';
 import { NOT_FOUND, SITE_CSS, page } from './pages.js';
 import { AUTH_CSS, accountPage, onboardingPage, signInPage, signUpPage } from './auth-pages.js';
 import { vendorKycPage, vendorStorePage } from './vendor-pages.js';
+import { BROWSE_CATEGORIES, BROWSE_CSS, categoryPage, storePage } from './browse-pages.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const dist = join(here, '..', 'dist');
@@ -85,6 +86,51 @@ if (!configured && process.env['UNDAL_REQUIRE_FIREBASE'] === '1') {
 }
 writeFileSync(join(dist, 'site.css'), SITE_CSS);
 writeFileSync(join(dist, 'auth.css'), AUTH_CSS);
+writeFileSync(join(dist, 'browse.css'), BROWSE_CSS);
+
+/**
+ * Browse pages.
+ *
+ * Every category gets a real page in both languages — 146 categories in the
+ * database, 12 of them top-level enough to deserve a crawlable URL — because a
+ * category a search engine cannot reach is a category customers arrive at only
+ * by tapping. The page is static; `/browse.js` fills in the store list.
+ *
+ * A store page is prerendered *once per store id seen at build time*, which for
+ * a static build means: not at all. `/store/:id` resolves through the Pages
+ * `_redirects` to the store shell, which renders the id from its own URL. That
+ * keeps the route working for a store approved a minute ago.
+ */
+const browseDirs: string[] = [];
+for (const locale of ['bn', 'en'] as const) {
+  const prefix = locale === 'en' ? join(dist, 'en') : dist;
+  for (const category of BROWSE_CATEGORIES) {
+    const directory = join(prefix, 'category', category.slug);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, 'index.html'), categoryPage(locale, category.slug));
+    browseDirs.push(directory);
+  }
+
+  const storeDirectory = join(prefix, 'store', '_');
+  mkdirSync(storeDirectory, { recursive: true });
+  writeFileSync(join(storeDirectory, 'index.html'), storePage(locale, '__STORE_ID__'));
+
+  // The category index: every rail entry on one page, so `/category/` is a real
+  // destination rather than a 404 when someone types it.
+  mkdirSync(join(prefix, 'category'), { recursive: true });
+  writeFileSync(
+    join(prefix, 'category', 'index.html'),
+    categoryPage(locale, BROWSE_CATEGORIES[0]!.slug).replace(
+      /<ul class="stores"[\s\S]*?<\/ul>/,
+      `<ul class="stores">${BROWSE_CATEGORIES.map(
+        (category) =>
+          `<li><a class="card" href="${locale === 'en' ? '/en' : ''}/category/${category.slug}/"><span class="card__body"><span class="card__name">${
+            locale === 'bn' ? category.nameBn : category.nameEn
+          }</span></span></a></li>`,
+      ).join('')}</ul>`,
+    ),
+  );
+}
 
 // The auth controller is a real file, not an inline script, so the CSP can stay
 // `script-src 'self'`. Copied verbatim from `src/` — it is written for the
@@ -92,6 +138,12 @@ writeFileSync(join(dist, 'auth.css'), AUTH_CSS);
 writeFileSync(
   join(dist, 'auth.js'),
   readFileSync(fileURLToPath(new URL('./auth-client.js', import.meta.url)), 'utf8'),
+);
+
+// The browse controller, copied the same way.
+writeFileSync(
+  join(dist, 'browse.js'),
+  readFileSync(fileURLToPath(new URL('./browse-client.js', import.meta.url)), 'utf8'),
 );
 
 // The vendor controller, copied the same way and for the same reason.
@@ -120,7 +172,30 @@ writeFileSync(
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
     `  <url><loc>${PUBLIC_ORIGIN}/</loc></url>`,
     `  <url><loc>${PUBLIC_ORIGIN}/en/</loc></url>`,
+    // Every category page, both languages. Store pages are deliberately absent:
+    // they are user-generated, they come and go, and a sitemap entry for a
+    // kitchen that closed last week is a broken result in a search engine.
+    ...BROWSE_CATEGORIES.flatMap((category) => [
+      `  <url><loc>${PUBLIC_ORIGIN}/category/${category.slug}/</loc></url>`,
+      `  <url><loc>${PUBLIC_ORIGIN}/en/category/${category.slug}/</loc></url>`,
+    ]),
     '</urlset>',
+    '',
+  ].join('\n'),
+);
+
+/**
+ * `_redirects`: `/store/<id>` and `/store/<id>/` are the same page.
+ *
+ * Cloudflare Pages matches `/store/_/index.html` for a single-segment wildcard,
+ * and the prerendered shell reads the id out of `location.pathname`, so a store
+ * that was approved a minute ago works without a rebuild.
+ */
+writeFileSync(
+  join(dist, '_redirects'),
+  [
+    '/store/:id /store/_/index.html 200',
+    '/en/store/:id /en/store/_/index.html 200',
     '',
   ].join('\n'),
 );
