@@ -41,7 +41,13 @@ class OfferViewModelTest {
      * forever. A clock that follows `currentTime` is also the honest model: the
      * countdown is driven by the server's expiry and the wall clock, not by frames.
      */
-    private val clock: () -> Long = { started + currentTime }
+    /**
+     * `currentTime` is a *receiver* member of `TestScope`, so it is only in scope
+     * inside a `runTest` body. A field initialiser is not one — the lambda captures it
+     * at construction, which is exactly where it does not exist yet.
+     */
+    private fun clock(scope: kotlinx.coroutines.test.TestScope): () -> Long =
+        ({ started + scope.currentTime })
 
     /** The contract, with only the three calls R3 uses supplied by each test. */
     private fun api(
@@ -109,7 +115,7 @@ class OfferViewModelTest {
 
     @Test
     fun `no offer is an empty state, never an error`() = runTest {
-        val vm = OfferViewModel(api(offer = { ApiResult.Ok(null) }), this, clock)
+        val vm = OfferViewModel(api(offer = { ApiResult.Ok(null) }), this, clock(this))
         vm.refresh()
         runCurrent()
 
@@ -119,7 +125,7 @@ class OfferViewModelTest {
 
     @Test
     fun `a live offer counts down and expires on its own`() = runTest {
-        val vm = OfferViewModel(api(offer = { ApiResult.Ok(offer(60_000)) }), this, clock)
+        val vm = OfferViewModel(api(offer = { ApiResult.Ok(offer(60_000)) }), this, clock(this))
         vm.refresh()
         runCurrent()
 
@@ -137,7 +143,7 @@ class OfferViewModelTest {
 
     @Test
     fun `the ticker stops when the window closes`() = runTest {
-        val vm = OfferViewModel(api(offer = { ApiResult.Ok(offer(2_000)) }), this, clock)
+        val vm = OfferViewModel(api(offer = { ApiResult.Ok(offer(2_000)) }), this, clock(this))
         vm.refresh()
         runCurrent()
 
@@ -153,7 +159,7 @@ class OfferViewModelTest {
 
     @Test
     fun `an offer whose expiry has already passed never renders as live`() = runTest {
-        val vm = OfferViewModel(api(offer = { ApiResult.Ok(offer(-1_000)) }), this, clock)
+        val vm = OfferViewModel(api(offer = { ApiResult.Ok(offer(-1_000)) }), this, clock(this))
         vm.refresh()
         runCurrent()
 
@@ -168,7 +174,7 @@ class OfferViewModelTest {
                 accept = { ApiResult.Ok(AcceptResponse(orderId = "order-1", address = "House 12, Road 4")) },
             ),
             this,
-            clock,
+            clock(this),
         )
         vm.refresh()
         runCurrent()
@@ -189,7 +195,7 @@ class OfferViewModelTest {
                 accept = { called = true; ApiResult.Ok(AcceptResponse()) },
             ),
             this,
-            clock,
+            clock(this),
         )
         vm.refresh()
         runCurrent()
@@ -218,7 +224,7 @@ class OfferViewModelTest {
                 },
             ),
             this,
-            clock,
+            clock(this),
         )
         vm.refresh()
         runCurrent()
@@ -239,7 +245,7 @@ class OfferViewModelTest {
                 reject = { _, _ -> ApiResult.Err(ApiError.Refused(409, "CONFLICT", "offer expired")) },
             ),
             this,
-            clock,
+            clock(this),
         )
         vm.refresh()
         runCurrent()
@@ -258,7 +264,7 @@ class OfferViewModelTest {
                 reject = { _, _ -> ApiResult.Ok(RejectResponse(ok = true, alternativeAvailable = true)) },
             ),
             this,
-            clock,
+            clock(this),
         )
         vm.refresh()
         runCurrent()
@@ -276,7 +282,7 @@ class OfferViewModelTest {
                 accept = { ApiResult.Err(ApiError.Offline("no network")) },
             ),
             this,
-            clock,
+            clock(this),
         )
         vm.refresh()
         runCurrent()
