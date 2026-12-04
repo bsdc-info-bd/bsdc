@@ -1,10 +1,7 @@
 package bd.info.undal.app.core
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
 
 /**
  * The opening-hours rule, pinned to the server's.
@@ -24,22 +21,22 @@ class HoursTest {
     @Test
     fun `a full six-day week clears the rule`() {
         val verdict = Hours.verdict(Hours.defaultWeek())
-        assertTrue(verdict.valid, "six days of 12 hours is exactly what the brief asks for")
-        assertEquals(6, verdict.qualifyingDays)
-        assertEquals(6 * 12 * 60, verdict.totalMinutes)
-        assertTrue(verdict.shortDays.isEmpty())
+        assertThat(verdict.valid).isTrue()
+        assertThat(verdict.qualifyingDays).isEqualTo(6)
+        assertThat(verdict.totalMinutes).isEqualTo(6 * 12 * 60)
+        assertThat(verdict.shortDays.isEmpty()).isTrue()
     }
 
     @Test
     fun `five days is the floor, four days is not`() {
         val five = Hours.DAYS.take(5).associateWith { day() } +
             mapOf("thu" to day(open = false), "fri" to day(open = false))
-        assertEquals(5, Hours.verdict(five).qualifyingDays)
-        assertTrue(Hours.verdict(five).valid)
+        assertThat(Hours.verdict(five).qualifyingDays).isEqualTo(5)
+        assertThat(Hours.verdict(five).valid).isTrue()
 
         val four = Hours.DAYS.take(4).associateWith { day() }
-        assertFalse(Hours.verdict(four).valid)
-        assertEquals(4, Hours.verdict(four).qualifyingDays)
+        assertThat(Hours.verdict(four).valid).isFalse()
+        assertThat(Hours.verdict(four).qualifyingDays).isEqualTo(4)
     }
 
     @Test
@@ -48,8 +45,8 @@ class HoursTest {
         // *broken* — two different fixes, two different messages.
         val week = Hours.defaultWeek() + ("wed" to day("10:00", "13:00"))
         val verdict = Hours.verdict(week)
-        assertEquals(listOf("wed"), verdict.shortDays)
-        assertTrue(verdict.summary.contains("Wed") || verdict.summary.contains("5 of 5"))
+        assertThat(verdict.shortDays).isEqualTo(listOf("wed"))
+        assertThat(verdict.summary.contains("Wed") || verdict.summary.contains("5 of 5")).isTrue()
     }
 
     @Test
@@ -58,68 +55,68 @@ class HoursTest {
         // inclusive here: an off-by-one makes a vendor's last valid week invalid.
         val week = Hours.DAYS.take(5).associateWith { day("10:00", "14:00") }
         val verdict = Hours.verdict(week)
-        assertEquals(5, verdict.qualifyingDays)
-        assertTrue(verdict.valid)
+        assertThat(verdict.qualifyingDays).isEqualTo(5)
+        assertThat(verdict.valid).isTrue()
     }
 
     @Test
     fun `a malformed time is broken, not short`() {
         val week = Hours.defaultWeek() + ("mon" to day("9:00", "22:00"))
         val verdict = Hours.verdict(week)
-        assertEquals(listOf("mon"), verdict.brokenDays)
+        assertThat(verdict.brokenDays).isEqualTo(listOf("mon"))
         // A broken clock blocks the week outright rather than being counted as zero.
-        assertFalse(verdict.valid)
-        assertTrue(verdict.summary.startsWith("Check the times"))
+        assertThat(verdict.valid).isFalse()
+        assertThat(verdict.summary.startsWith("Check the times")).isTrue()
     }
 
     @Test
     fun `opening and closing at the same moment is a closed day`() {
         val verdict = Hours.verdict(mapOf("mon" to day("10:00", "10:00")))
-        assertEquals(listOf("mon"), verdict.brokenDays)
-        assertEquals(0, Hours.openMinutes(day("10:00", "10:00")))
+        assertThat(verdict.brokenDays).isEqualTo(listOf("mon"))
+        assertThat(Hours.openMinutes(day("10:00", "10:00"))).isEqualTo(0)
     }
 
     @Test
     fun `a window past midnight counts the hours served, not a negative`() {
         // 22:00–02:00 is four hours, and a takeaway that serves past midnight is the
         // normal case in Dhaka, not an edge case.
-        assertEquals(4 * 60, Hours.openMinutes(day("22:00", "02:00")))
-        assertEquals(4 * 60, Hours.openMinutes(day("23:00", "03:00")))
+        assertThat(Hours.openMinutes(day("22:00", "02:00"))).isEqualTo(4 * 60)
+        assertThat(Hours.openMinutes(day("23:00", "03:00"))).isEqualTo(4 * 60)
     }
 
     @Test
     fun `a closed day serves nothing whatever its typed hours say`() {
-        assertEquals(0, Hours.openMinutes(day("10:00", "22:00", open = false)))
+        assertThat(Hours.openMinutes(day("10:00", "22:00", open = false))).isEqualTo(0)
     }
 
     @Test
     fun `parses a strict clock and refuses anything else`() {
-        assertEquals(0, Hours.minutesOf("00:00"))
-        assertEquals(605, Hours.minutesOf("10:05"))
-        assertEquals(23 * 60 + 59, Hours.minutesOf("23:59"))
+        assertThat(Hours.minutesOf("00:00")).isEqualTo(0)
+        assertThat(Hours.minutesOf("10:05")).isEqualTo(605)
+        assertThat(Hours.minutesOf("23:59")).isEqualTo(23 * 60 + 59)
         // No single-digit hour, no seconds, no stray text: the Worker's regex is the same.
-        assertNull(Hours.minutesOf("9:00"))
-        assertNull(Hours.minutesOf("09:00:00"))
-        assertNull(Hours.minutesOf("24:00"))
-        assertNull(Hours.minutesOf(""))
+        assertThat(Hours.minutesOf("9:00")).isNull()
+        assertThat(Hours.minutesOf("09:00:00")).isNull()
+        assertThat(Hours.minutesOf("24:00")).isNull()
+        assertThat(Hours.minutesOf("")).isNull()
     }
 
     @Test
     fun `stepping wraps inside the day`() {
-        assertEquals("10:00", Hours.step("09:45", 15))
-        assertEquals("09:30", Hours.step("09:45", -15))
-        assertEquals("00:00", Hours.step("23:45", 15))
-        assertEquals("23:45", Hours.step("00:00", -15))
+        assertThat(Hours.step("09:45", 15)).isEqualTo("10:00")
+        assertThat(Hours.step("09:45", -15)).isEqualTo("09:30")
+        assertThat(Hours.step("23:45", 15)).isEqualTo("00:00")
+        assertThat(Hours.step("00:00", -15)).isEqualTo("23:45")
         // A malformed value steps from midnight rather than throwing in a click handler.
-        assertEquals("00:15", Hours.step("nonsense", 15))
+        assertThat(Hours.step("nonsense", 15)).isEqualTo("00:15")
     }
 
     @Test
     fun `the default week is six twelve-hour days with Friday closed`() {
         val week = Hours.defaultWeek()
-        assertEquals(7, week.size)
-        assertFalse(week.getValue("fri").open, "Friday is the day off in Bangladesh")
-        assertEquals("10:00", week.getValue("sat").from)
-        assertEquals("22:00", week.getValue("sat").to)
+        assertThat(week.size).isEqualTo(7)
+        assertThat(week.getValue("fri").open).isFalse()
+        assertThat(week.getValue("sat").from).isEqualTo("10:00")
+        assertThat(week.getValue("sat").to).isEqualTo("22:00")
     }
 }

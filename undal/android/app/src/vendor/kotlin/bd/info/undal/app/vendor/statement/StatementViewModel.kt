@@ -77,10 +77,8 @@ class StatementViewModel(
         is ApiError.Offline -> StatementState.Failed("You are offline. The statement is not on this device.")
         is ApiError.Unauthorized -> StatementState.Failed("Your session ended. Sign in again.")
         is ApiError.Transient -> StatementState.Failed("The platform did not answer. Try again.")
-        is ApiError.Refused ->
-            // A 400 here is "that date is not a Saturday" — a client bug the API refuses
-            // by name, and the message is already the sentence to show.
-            if (status == 400) StatementState.Failed(message)
-            else StatementState.Failed(message)
+        // A 400 here is "that date is not a Saturday" — a client bug the API refuses by
+        // name, and its message is already the sentence to show.
+        is ApiError.Refused -> StatementState.Failed(message)
     }
 }

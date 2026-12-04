@@ -270,7 +270,8 @@ private fun OrderCard(
                     ) {
                         Text(if (row.busy) "Marking…" else "Food is ready")
                     }
-                    row.isLive -> OutlinedButton(
+                    // `row.order.isLive`, not `row.isLive`: the property is on the DTO.
+                    row.order.isLive -> OutlinedButton(
                         onClick = onStart,
                         enabled = !row.busy,
                         modifier = Modifier.fillMaxWidth(),

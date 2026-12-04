@@ -2,6 +2,7 @@ package bd.info.undal.app.vendor.data
 
 import bd.info.undal.app.core.Hours
 import bd.info.undal.app.core.Money
+import bd.info.undal.app.core.MoneyFormat
 import bd.info.undal.app.net.ApiClient
 import bd.info.undal.app.net.ApiResult
 import kotlinx.serialization.SerialName

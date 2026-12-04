@@ -20,6 +20,16 @@ import bd.info.undal.app.vendor.data.VendorOrderDto
  * supply the one call it needs fails with a message naming that call, rather than
  * silently receiving `null` and passing for the wrong reason.
  */
+/**
+ * Top-level, not a member.
+ *
+ * A constructor's default arguments are evaluated before the instance exists, so they
+ * cannot call one of its methods — the compiler refuses, which is how this function came
+ * to sit outside the class.
+ */
+private fun notStubbed(name: String): Nothing =
+    throw IllegalStateException("$name was not stubbed for this test")
+
 class FakeVendorApi(
     var boardOrders: suspend () -> ApiResult<List<VendorOrderDto>> = { notStubbed("board") },
     var acceptOrder: suspend (String) -> ApiResult<VendorOrderDto> = { notStubbed("accept") },
@@ -84,8 +94,6 @@ class FakeVendorApi(
     override suspend fun statement(storeId: String, saturday: String?): ApiResult<StatementDto> =
         statementOf(storeId, saturday)
 
-    private fun notStubbed(name: String): Nothing =
-        throw IllegalStateException("$name was not stubbed for this test")
 }
 
 /** An order as the board receives it: the Worker's decorated card. */
