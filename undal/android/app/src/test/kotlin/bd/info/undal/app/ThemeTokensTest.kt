@@ -44,7 +44,9 @@ class ThemeTokensTest {
     fun `the rider role colour matches the design tokens`() {
         // `--u-rider: #1F3C31` in light mode. If the CSS changes, this fails and the
         // Kotlin is updated in the same commit — the only way a duplicate stays true.
-        assertThat(tokenValue("u-rider")).isEqualToIgnoringCase("#1F3C31")
+        // Uppercased on the CSS side: the token file is lowercase, and asserting a
+        // case-insensitive match hides a token that stopped being a hex literal.
+        assertThat(tokenValue("u-rider").uppercase()).isEqualTo("#1F3C31")
         assertThat(RiderPalette.role).isEqualTo(androidx.compose.ui.graphics.Color(0xFF1F3C31))
     }
 

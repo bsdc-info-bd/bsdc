@@ -99,7 +99,7 @@ class OfferViewModelTest {
 
     @Test
     fun `no offer is an empty state, never an error`() = runTest {
-        val vm = OfferViewModel(api { ApiResult.Ok(null) }, this, { started })
+        val vm = OfferViewModel(api(offer = { ApiResult.Ok(null) }), this, { started })
         vm.refresh()
         advanceUntilIdle()
 
@@ -109,7 +109,7 @@ class OfferViewModelTest {
 
     @Test
     fun `a live offer counts down and expires on its own`() = runTest {
-        val vm = OfferViewModel(api { ApiResult.Ok(offer(60_000)) }, this, { started })
+        val vm = OfferViewModel(api(offer = { ApiResult.Ok(offer(60_000)) }), this, { started })
         vm.refresh()
         advanceUntilIdle()
 
@@ -125,7 +125,7 @@ class OfferViewModelTest {
 
     @Test
     fun `the ticker stops when the window closes`() = runTest {
-        val vm = OfferViewModel(api { ApiResult.Ok(offer(2_000)) }, this, { started })
+        val vm = OfferViewModel(api(offer = { ApiResult.Ok(offer(2_000)) }), this, { started })
         vm.refresh()
         advanceUntilIdle()
 
@@ -141,7 +141,7 @@ class OfferViewModelTest {
 
     @Test
     fun `an offer whose expiry has already passed never renders as live`() = runTest {
-        val vm = OfferViewModel(api { ApiResult.Ok(offer(-1_000)) }, this, { started })
+        val vm = OfferViewModel(api(offer = { ApiResult.Ok(offer(-1_000)) }), this, { started })
         vm.refresh()
         advanceUntilIdle()
 
