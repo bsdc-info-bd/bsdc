@@ -153,12 +153,15 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 
 ### Response 3 — `6f1277d`, `05562ff` on `arena/df599c3e-bsdc`
 
-- **Files:** 63. `undal/packages/{shared-config,shared-types,shared-edge,shared-ui}/`,
+- **Files:** 66. `undal/packages/{shared-config,shared-types,shared-edge,shared-ui}/`,
   `undal/workers/core/`, `undal/apps/site/`, `undal/scripts/lint-tokens.mjs`,
   and the gate/CI fixes listed below.
-- **Undal CI ✅** — run `47323102183`: schema proof, structural gates, and
-  `Typecheck · lint · unit tests` all green with **229 tests** across seven
-  packages.
+- **Undal CI ✅** — runs `47323102183` (code) and `47323359194` (this doc):
+  schema proof, structural gates, and `Typecheck · lint · unit tests` all green
+  with **229 tests** across seven packages. **BSDC CI** was cancelled by its own
+  `concurrency` group on each intermediate push (by design, it is re-triggered on
+  the tip); the platform-wide quality job is deferred to the end of the build per
+  the operator's instruction.
 - **Shipped and tested:**
   | Package | Tests | What it now guarantees |
   |---|---|---|
