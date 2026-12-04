@@ -64,6 +64,15 @@ export const CartSchema = z.object({
   totalPoisha: PoishaSchema.nullable(),
   /** True when the menu changed under the cart since it was filled. */
   stale: z.boolean().default(false),
+  /**
+   * Whether the cart can be checked out *now*, and why not if it cannot.
+   *
+   * Computed by the same function checkout calls, so the disabled button and the
+   * refused request always agree. Returning a reason rather than throwing is
+   * what lets the checkout screen render a state instead of an error.
+   */
+  canCheckout: z.boolean().default(false),
+  blockedReason: z.string().nullable().default(null),
 });
 export type Cart = z.infer<typeof CartSchema>;
 

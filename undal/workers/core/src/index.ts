@@ -11,6 +11,7 @@ import type { Env } from './env.js';
 import { catalogRoutes } from './routes/catalog.js';
 import { identityRoutes } from './routes/identity.js';
 import { adminRoutes, vendorRoutes } from './routes/vendor.js';
+import { checkoutRoutes } from './routes/checkout.js';
 
 const STARTED_AT = Date.now();
 const VERSION = '0.1.0';
@@ -20,6 +21,7 @@ function buildRouter(deps: Deps): Router {
   const identity = identityRoutes(deps);
   const vendor = vendorRoutes(deps);
   const admin = adminRoutes(deps);
+  const checkout = checkoutRoutes(deps);
   const router = new Router();
 
   router
@@ -60,6 +62,23 @@ function buildRouter(deps: Deps): Router {
     .post('/me/addresses/:id/default', identity.defaultAddress)
 
     .get('/serviceability', identity.serviceability, { authenticated: false })
+
+    /* ---------------------------------------------------------------------
+     * Cart, quote and orders. Everything here is the caller's own data; the
+     * services take the uid from the token and never from the body, so there is
+     * no `?customerUid=` to tamper with.
+     * ------------------------------------------------------------------- */
+    .get('/cart', checkout.getCart)
+    .put('/cart/items', checkout.setItem)
+    .delete('/cart/items/:itemId', checkout.removeItem)
+    .delete('/cart', checkout.clear)
+
+    .post('/checkout/quote', checkout.quote)
+
+    .post('/orders', checkout.place)
+    .get('/orders', checkout.list)
+    .get('/orders/:id', checkout.get)
+    .post('/orders/:id/pickup', checkout.verify, { roles: ['rider', 'vendor', 'admin'] })
 
     .get('/admin/users', identity.listUsers, { roles: ['admin'] })
     .post('/admin/users/:uid/role', identity.setRole, { roles: ['admin'] })

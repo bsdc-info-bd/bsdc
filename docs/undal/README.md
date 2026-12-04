@@ -151,6 +151,73 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 
 ## 7. Commit / CI-CD Status
 
+### Response 7 — Cart & checkout
+
+- **Files:** migration `0161`; `prove-cart.sql`; services `cart`, `checkout`;
+  `routes/checkout.ts`; `checkout-pages.ts`, `checkout-client.js`; i18n (`en`/`bn`
+  checkout keys); `apps/site/test/checkout-pages.test.ts`;
+  `workers/core/test/cart.test.ts`, `workers/core/test/checkout.test.ts` (33 + 2
+  tests, split from one 739-line file when the size gate refused it — the gate was
+  right, the two halves have nothing to say to each other).
+- **The cart is priced by the database, not the client.** `undal.guard_cart_item()`
+  overwrites `unit_price_poisha` from `undal_menu_items` on every insert *and*
+  every update. Before this, a POST with `"unit_price_poisha": 1` bought a
+  22,000-poisha tehari for one taka — the Worker would have recomputed it on
+  checkout, but the cart screen would have shown the lie in the meantime, and the
+  customer would have believed it.
+- **One cart holds one kitchen.** Adding an item from another store is refused
+  (23514) rather than silently swapping the store or emptying the basket; the
+  store can only be changed once the cart is empty, which is what "clear and start
+  again" actually needs.
+- **One order per double-tap.** `clientToken` is minted once per checkout screen
+  and guarded by a partial unique index on `(customer_uid, client_token)`. The
+  same token from a *different* customer is a different order: the index is not
+  global, because two phones can pick the same string and neither should lose.
+- **Quote, then place.** `POST /checkout/quote` returns the priced cart and a
+  10-minute TTL; `POST /orders` re-prices from the same `priceCheckout()` function
+  and answers 409 with the new numbers if anything moved. There is one pricing
+  implementation, so the quote and the charge cannot disagree.
+- **The QR token is shown once.** 20 characters from a CSPRNG over an alphabet
+  without `0/1/l/o/i`, stored only as `sha256`, rejected if consumed, expired
+  (30 min) or mismatched. A retried `clientToken` deliberately returns
+  `qrToken: ''`: the token is not recoverable, and handing it out again would make
+  the pickup handshake replayable.
+- **Checkout page:** `/checkout/` and `/orders/`, both languages, `noindex`, two
+  same-origin scripts, zero money arithmetic in the browser — every number is
+  formatted from a poisha value the quote returned, and the test asserts the only
+  division in the controller is `taka()`'s `/ 100`.
+
+#### Four defects found in this response's own work
+
+1. **`EMPTY_CART.blockedReason` was `null`.** A first-time visitor got a disabled
+   "Place order" button with no explanation — the exact button a customer taps
+   twice and then abandons. It now says the cart is empty, and the *same*
+   `checkoutBlocker()` produces that sentence as produces every other one.
+2. **A lost race on the unique index would have been a 500.** The catch tested
+   `String(error)` for `23505`, but `SupabaseError` puts the response body in
+   `.detail` and only `supabase request failed (409)` in `.message`. The customer's
+   own order existed; they were shown an error anyway. `isDuplicateKey()` now
+   reads both, and the test drives the real error shape.
+3. **The Response 5 grant gap, closed.** `undal_menu_items` and
+   `undal_menu_item_categories` had RLS write policies and no table grants, so a
+   vendor editing a dish through PostgREST got 42501 before RLS was consulted —
+   the policy was decoration, the same defect `0158` had already fixed for
+   `undal_stores`. 0161 grants the write and adds
+   `undal.guard_menu_item_price()`, which caps a vendor-set price at
+   `platform.max_item_price_poisha` (default 5,000 BDT) and stamps `updated_at`.
+   Granting write on a price column without a ceiling would have been the worse
+   bug.
+4. **`prove-cart.sql` asserted that RLS raises.** It does not: `using` *filters*,
+   so a cross-vendor `update` matched zero rows and raised nothing. The honest
+   assertion is that the row is unchanged. The fixture also gave both stores to
+   one vendor, which made every cross-store check pass through ownership and prove
+   nothing; it now has two vendors.
+
+**Known and deliberate:** the small-order fee, commission and tax rates are the
+`shared-math` constants for this response; Response 8 owns the configurable
+pricing rules. Promo codes are store-scoped percentage windows (`0154` ships no
+code field), so there is no redemption counter to race yet.
+
 ### Response 6 — Menus & catalog
 
 - **Files:** migrations `0159`, `0160`; catalog read path rewritten
@@ -416,5 +483,4 @@ routes ship inside `worker-core`, which Response 3 already wired to
 
 ---
 
-*Response 2 of 30 · Files delivered this response: 18 new + 5 modified · Commit / CI-CD: green
-(see §7).*
+*Response 2 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*

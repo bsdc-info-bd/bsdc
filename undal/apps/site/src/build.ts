@@ -13,6 +13,7 @@ import { NOT_FOUND, SITE_CSS, page } from './pages.js';
 import { AUTH_CSS, accountPage, onboardingPage, signInPage, signUpPage } from './auth-pages.js';
 import { vendorKycPage, vendorStorePage } from './vendor-pages.js';
 import { BROWSE_CATEGORIES, BROWSE_CSS, categoryPage, storePage } from './browse-pages.js';
+import { CHECKOUT_CSS, checkoutPage, ordersPage } from './checkout-pages.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const dist = join(here, '..', 'dist');
@@ -58,7 +59,16 @@ const configure = (html: string): string =>
 
 for (const locale of ['bn', 'en'] as const) {
   const prefix = locale === 'en' ? join(dist, 'en') : dist;
-  for (const directory of ['signin', 'signup', 'onboarding', 'account', 'vendor/store', 'vendor/kyc']) {
+  for (const directory of [
+    'signin',
+    'signup',
+    'onboarding',
+    'account',
+    'vendor/store',
+    'vendor/kyc',
+    'checkout',
+    'orders',
+  ]) {
     mkdirSync(join(prefix, directory), { recursive: true });
   }
   writeFileSync(join(prefix, 'signin', 'index.html'), configure(signInPage(locale)));
@@ -67,6 +77,8 @@ for (const locale of ['bn', 'en'] as const) {
   writeFileSync(join(prefix, 'account', 'index.html'), configure(accountPage(locale)));
   writeFileSync(join(prefix, 'vendor', 'store', 'index.html'), configure(vendorStorePage(locale)));
   writeFileSync(join(prefix, 'vendor', 'kyc', 'index.html'), configure(vendorKycPage(locale)));
+  writeFileSync(join(prefix, 'checkout', 'index.html'), configure(checkoutPage(locale)));
+  writeFileSync(join(prefix, 'orders', 'index.html'), configure(ordersPage(locale)));
 }
 
 /**
@@ -87,6 +99,7 @@ if (!configured && process.env['UNDAL_REQUIRE_FIREBASE'] === '1') {
 writeFileSync(join(dist, 'site.css'), SITE_CSS);
 writeFileSync(join(dist, 'auth.css'), AUTH_CSS);
 writeFileSync(join(dist, 'browse.css'), BROWSE_CSS);
+writeFileSync(join(dist, 'checkout.css'), CHECKOUT_CSS);
 
 /**
  * Browse pages.
@@ -150,6 +163,14 @@ writeFileSync(
 writeFileSync(
   join(dist, 'vendor.js'),
   readFileSync(fileURLToPath(new URL('./vendor-client.js', import.meta.url)), 'utf8'),
+);
+
+// The checkout and order-history controller. One file, because the cart, the
+// quote and the order are one flow and splitting them would mean three copies of
+// the same `api()` helper.
+writeFileSync(
+  join(dist, 'checkout.js'),
+  readFileSync(fileURLToPath(new URL('./checkout-client.js', import.meta.url)), 'utf8'),
 );
 
 // The token file is copied verbatim: one source of truth for the palette.

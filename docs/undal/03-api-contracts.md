@@ -90,10 +90,12 @@ Catalog, 100+ categories/subcategories, stores, menus, carts, orders, checkout.
 | GET | `/admin/stores/:id/menu` | admin | → `{ data: MenuItem[] }` (exactly what a customer sees) |
 | GET | `/admin/kyc` | admin | → `{ data: PendingKyc[] }` |
 | POST | `/admin/kyc/:id/decision` | admin | `{ decision: 'approved' \| 'rejected', reason }` → `KycRow` (a rejection needs a reason of 10+ characters) |
-| GET | `/cart` | customer | → `Cart` (empty → `{ items: [] }`, never 404) |
-| PUT | `/cart/items` | customer | `{ itemId, qty }` → `Cart` (price snapshot from DB, never client price) |
+| GET | `/cart` | customer | → `Cart` (empty → `lines: []` with `canCheckout: false` and a `blockedReason` sentence, never 404) |
+| PUT | `/cart/items` | customer | `{ itemId, qty }` → `Cart` (`qty: 0` removes; price comes from the menu in the database, never from the client) |
 | DELETE | `/cart/items/:itemId` | customer | → `Cart` |
-| POST | `/orders` | customer | `CheckoutInput { storeId, items[], address, paymentMethod, promoId? }` → `Order` (status `placed`, QR token minted) |
+| DELETE | `/cart` | customer | → `Cart` (empty; the store is released so a new kitchen can be started) |
+| POST | `/checkout/quote` | customer | `{ addressId, promoId? }` → `Quote` (priced cart + `expiresAt`, 10-minute TTL) |
+| POST | `/orders` | customer | `{ storeId, items[], addressId, paymentMethod, promoId?, note?, clientToken }` → `201 Order` + `qrToken`; `200` with `qrToken: ''` when `clientToken` was already used; `409` with the new quote when a price moved |
 | GET | `/orders` | customer/vendor/rider | `?status?&cursor` → `{ data: OrderCard[], nextCursor }` (scoped by role) |
 | GET | `/orders/:id` | participant | → `OrderDetail` (header + items + history + rider/vendor) |
 | POST | `/orders/:id/transition` | participant | `{ toStatus, reason? }` → `Order` (state machine enforced; see `04` §5) |
@@ -105,7 +107,41 @@ Checkout math (server-side, poisha): `subtotal = Σ(qty × unit_price)`;
 `advanced-brain` fare engine; `total = subtotal + small_fee + delivery_fee`.
 Commission 15% + tax 5% computed on `subtotal` and stored on the order.
 
-### 2.1 The four-hour, five-day rule
+### 2.1 Checkout: quote, then place
+
+Two calls, deliberately, because the confirm button has to show a number the
+server will honour.
+
+```
+POST /v1/checkout/quote   { addressId, promoId? }  →  { subtotalPoisha, discountPoisha,
+                                                       smallOrderFeePoisha, deliveryFeePoisha,
+                                                       totalPoisha, expiresAt, lines[] }
+POST /v1/orders           { storeId, items[], addressId, paymentMethod,
+                            promoId?, note?, clientToken }  →  201 { order, qrToken }
+```
+
+- **One pricing function.** `priceCheckout()` serves both endpoints. A second
+  implementation of the total is a second answer to "what does this cost", and the
+  two disagree in front of a customer.
+- **409 means "look again", not "failed".** If any line moved between the quote
+  and the place, the order is not written and the response carries a fresh quote.
+  The page re-renders the new total and says nothing was charged.
+- **`clientToken` is the idempotency key**, minted once per checkout screen. The
+  partial unique index `(customer_uid, client_token)` is what actually enforces
+  it — two requests can both pass the pre-check and one loses at the index, which
+  is the intended outcome and not an error the customer sees.
+- **`qrToken` is returned exactly once.** Only `sha256` is stored. A retried
+  `clientToken` returns `qrToken: ''` on purpose: re-issuing it would make the
+  pickup handshake replayable.
+- **`canCheckout` / `blockedReason`** travel on the cart, so the disabled button
+  and the endpoint cannot disagree about whether an order may be placed.
+
+`POST /orders/:id/pickup` verifies the token: 200 and the order advances, 409 and
+it does not — consumed (`picked_up`/`delivered`), expired (`qr_expires_at`), or
+simply wrong are all the same 409 to the caller, and the audit log is where the
+difference is recorded.
+
+### 2.2 The four-hour, five-day rule
 
 A store may only go live when it is open **at least 4 hours on at least 5 days
 each week**. The rule lives in one place — `validateSchedule` in
@@ -120,7 +156,7 @@ guarded by a trigger, so a vendor cannot approve their own store, and an edit to
 an approved store's hours that breaks the rule drops it back to `pending` in the
 same statement. `undal/supabase/checks/prove-store.sql` asserts all of it.
 
-### 2.2 Browsing: what the list guarantees
+### 2.3 Browsing: what the list guarantees
 
 Three properties a customer-facing list must have, each of which was missing
 before and is now asserted by a test:
@@ -147,7 +183,7 @@ uses, so there is one answer to "how much is delivery". A store beyond
 `MAX_QUOTED_DISTANCE_KM` shows `0`, which the UI renders as "check at checkout"
 rather than quoting a trip that will be refused.
 
-### 2.3 Why uploads are split
+### 2.4 Why uploads are split
 
 Menu photos, logos and covers go to **imgbb** with the key in the multipart body;
 KYC documents and COD proofs go to **Cloudinary** with a server-minted signature

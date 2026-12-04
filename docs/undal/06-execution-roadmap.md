@@ -131,6 +131,28 @@ deviation from `01`–`05` requires a blueprint amendment first.
 
 ---
 
+### 1e. Response 7 delivered — cart & checkout
+
+| Item | Where | Note |
+|---|---|---|
+| Cart guards | `undal.guard_cart_item()` | price from the menu on insert *and* update; one store per cart; sold-out refused |
+| Cart store change | `undal.guard_cart_store()` | allowed only while the cart is empty |
+| One cart per customer | `undal_carts_one_per_customer_idx` | unique |
+| Quotes | `undal.undal_order_quotes` + RLS | 10-minute TTL, own-row only |
+| Order idempotency | `undal_orders_client_token_idx` | partial unique `(customer_uid, client_token)` |
+| Line snapshots | `undal_order_items.name`, `undal.guard_order_item_store()` | history survives a deleted dish; lines must belong to the order's store |
+| Menu write ceiling | `undal.guard_menu_item_price()` + grants | closes the Response 5 42501 gap |
+| Cart housekeeping | `undal.purge_stale_carts(interval)` | service role only, default 7 days |
+| API | `GET/PUT/DELETE /cart*`, `POST /checkout/quote`, `POST/GET /orders`, `GET /orders/:id`, `POST /orders/:id/pickup` | |
+| Site | `/checkout/`, `/orders/` × 2 locales | `noindex`; no money arithmetic in the browser |
+
+Gate: `prove-cart.sql` asserts nine behaviours including the two that would cost
+real money — a client-set price and a retried checkout.
+
+**Carried forward:** configurable pricing rules and promo codes with redemption
+counters land in Response 8, which is also where the small-order fee and
+commission stop being constants.
+
 ## 3. Acceptance gates (every build response)
 
 1. `undal-ci.yml` green (file-size, typecheck, lint, tests, DB prove, licence).
