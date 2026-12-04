@@ -114,10 +114,31 @@ jobs:
           # Flavour tasks, not `testDebugUnitTest`: with a `role` flavour dimension
           # there is no unflavoured debug variant, and a task name that does not exist
           # fails the build — which is the good outcome, but only if it is run.
-          # `--console=plain` and no `--quiet`: when this fails, the reason must be in
-          # the log verbatim, including the Kotlin diagnostic with file:line.
-          gradle --no-daemon --console=plain --stacktrace testRiderDebugUnitTest
-          gradle --no-daemon --console=plain lintRiderDebug
+          #
+          # The output is captured and re-emitted as annotations because the job log is
+          # not always retrievable (the blob URL behind it expires), and an unreadable
+          # red build is the one failure mode this pipeline must not have.
+          set +e
+          mkdir -p "$RUNNER_TEMP/gradle"
+          gradle --no-daemon --console=plain testRiderDebugUnitTest \
+            > "$RUNNER_TEMP/gradle/test.log" 2>&1
+          test_status=$?
+          gradle --no-daemon --console=plain lintRiderDebug \
+            > "$RUNNER_TEMP/gradle/lint.log" 2>&1
+          lint_status=$?
+
+          for log in "$RUNNER_TEMP"/gradle/*.log; do
+            echo "===== $(basename "$log") (last 80 lines) ====="
+            tail -80 "$log" || true
+            # Kotlin diagnostics are `e: file:///...`, lint errors are `path:line: Error:`
+            grep -hE '^(e: |.*: Error: )' "$log" | head -30 | while IFS= read -r line; do
+              echo "::error title=$(basename "$log")::$(printf '%s' "$line" | head -c 900)"
+            done
+          done
+
+          if [ "$test_status" -ne 0 ] || [ "$lint_status" -ne 0 ]; then
+            exit 1
+          fi
 
       - name: Annotate the failures (so a red build is readable without the log)
         if: failure() && steps.detect.outputs.present == 'true'

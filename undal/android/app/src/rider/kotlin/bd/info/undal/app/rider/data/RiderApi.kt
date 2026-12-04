@@ -86,6 +86,11 @@ data class RejectResponse(
     @SerialName("alternativeAvailable") val alternativeAvailable: Boolean = false,
 )
 
+/**
+ * `POST /tracking/online` answers `{ ok, shiftId, state }` — the Postgres shift *and*
+ * the D1 session state, because going online has to do both and the rider is told only
+ * when both are done.
+ */
 @Serializable
 data class ShiftResponse(
     @SerialName("ok") val ok: Boolean = true,
