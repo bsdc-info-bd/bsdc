@@ -107,14 +107,47 @@ jobs:
           echo "keystore restored to a temporary path (never inside the repository)"
 
       - name: Unit tests and Android Lint
+        id: unit
         if: steps.detect.outputs.present == 'true'
         working-directory: undal/android
         run: |
           # Flavour tasks, not `testDebugUnitTest`: with a `role` flavour dimension
           # there is no unflavoured debug variant, and a task name that does not exist
           # fails the build — which is the good outcome, but only if it is run.
-          gradle --no-daemon testRiderDebugUnitTest
-          gradle --no-daemon lintRiderDebug
+          # `--console=plain` and no `--quiet`: when this fails, the reason must be in
+          # the log verbatim, including the Kotlin diagnostic with file:line.
+          gradle --no-daemon --console=plain --stacktrace testRiderDebugUnitTest
+          gradle --no-daemon --console=plain lintRiderDebug
+
+      - name: Annotate the failures (so a red build is readable without the log)
+        if: failure() && steps.detect.outputs.present == 'true'
+        run: |
+          # GitHub's job log can be unavailable through the API for a while after a
+          # run, and a build nobody can read is a build nobody can fix. Every compile
+          # error and every failed assertion is promoted to an annotation, which is
+          # always retrievable.
+          set -uo pipefail
+          shopt -s nullglob
+          shown=0
+          for xml in undal/android/app/build/test-results/**/*.xml; do
+            while IFS= read -r line; do
+              [ "$shown" -ge 40 ] && break
+              echo "::error title=Unit test failure::$(printf '%s' "$line" | head -c 400)"
+              shown=$((shown + 1))
+            done < <(grep -h "<failure\|<error " "$xml" | sed 's/^[[:space:]]*//')
+          done
+          echo "annotated $shown test failure(s)"
+
+      - name: Upload the Gradle reports
+        if: failure() && steps.detect.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: undal-android-reports-${{ github.run_number }}
+          if-no-files-found: warn
+          path: |
+            undal/android/app/build/reports/**
+            undal/android/app/build/test-results/**
+            undal/android/build/reports/**
 
       - name: Debug APK
         if: steps.detect.outputs.present == 'true'

@@ -39,10 +39,11 @@ import bd.info.undal.app.ui.theme.UndalRiderTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Built once per process. `AppContainer` constructs two OkHttp clients, which
-        // is expensive enough that rebuilding it per recomposition would be felt on a
-        // low-end handset.
-        val container = remember { AppContainer.fromBuildConfig() }
+        // Built once per process, not once per recomposition: this constructs two OkHttp
+        // clients, which a low-end handset feels. A field, not `remember` — `remember`
+        // is composable and `onCreate` is not, and a container rebuilt on every
+        // configuration change would drop the rider's in-flight offer.
+        val container = AppContainer.fromBuildConfig()
 
         setContent {
             UndalRiderTheme {

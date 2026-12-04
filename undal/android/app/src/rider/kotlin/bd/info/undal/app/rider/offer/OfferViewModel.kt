@@ -253,8 +253,17 @@ class OfferViewModel(
  * is how an offer ends up displayed as sixty seconds when it had three.
  */
 fun parseIsoMillis(value: String): Long? {
-    val match = ISO.matchEntire(value.trim()) ?: return null
-    val (year, month, day, hour, minute, second, fraction, offset) = match.destructured
+    // Indexed, not destructured: `List` only defines component1..component5, and a
+    // destructuring declaration of eight would not compile.
+    val parts = scanIso(value) ?: return null
+    val year = parts[0]
+    val month = parts[1]
+    val day = parts[2]
+    val hour = parts[3]
+    val minute = parts[4]
+    val second = parts[5]
+    val fraction = parts[6]
+    val offset = parts[7]
 
     val y = year.toInt()
     val mo = month.toInt()
@@ -279,9 +288,71 @@ fun parseIsoMillis(value: String): Long? {
     return millis
 }
 
-private val ISO = Regex(
-    """(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|z|[+-]\d{2}:\d{2})""",
-)
+/**
+ * The shape Postgres sends: `yyyy-MM-ddTHH:mm:ss[.fffffff](Z|±hh:mm)`.
+ *
+ * A **manual scanner** rather than a `Regex`. Two reasons, and the second is the one
+ * that decided it: 3,000-digit strings — a hostile `expires_at` — make `java.util.regex`
+ * recurse and throw `StackOverflowError`, which is an `Error` and therefore escapes
+ * every `runCatching` in this file; and a destructured match allocates a list of
+ * strings per tick, on a screen that re-renders four times a second.
+ */
+private fun scanIso(value: String): List<String>? {
+    val text = value.trim()
+    var at = 0
+
+    fun digits(count: Int): String? {
+        if (at + count > text.length) return null
+        for (index in at until at + count) {
+            if (!text[index].isDigit()) return null
+        }
+        val slice = text.substring(at, at + count)
+        at += count
+        return slice
+    }
+
+    fun literal(char: Char): Boolean {
+        if (at >= text.length || text[at] != char) return false
+        at += 1
+        return true
+    }
+
+    val year = digits(4) ?: return null
+    if (!literal('-')) return null
+    val month = digits(2) ?: return null
+    if (!literal('-')) return null
+    val day = digits(2) ?: return null
+    if (!literal('T') && !literal('t') && !literal(' ')) return null
+    val hour = digits(2) ?: return null
+    if (!literal(':')) return null
+    val minute = digits(2) ?: return null
+    if (!literal(':')) return null
+    val second = digits(2) ?: return null
+
+    var fraction = ""
+    if (at < text.length && text[at] == '.') {
+        at += 1
+        val overflow = StringBuilder()
+        while (at < text.length && text[at].isDigit()) {
+            if (overflow.length < 9) overflow.append(text[at])
+            at += 1
+        }
+        // `.`, then nothing: not a timestamp we can honour.
+        if (overflow.isEmpty()) return null
+        fraction = overflow.toString()
+    }
+
+    val rest = text.substring(at)
+    val offset = when {
+        rest == "Z" || rest == "z" -> rest
+        rest.length == 6 && (rest[0] == '+' || rest[0] == '-') &&
+            rest[1].isDigit() && rest[2].isDigit() && rest[3] == ':' &&
+            rest[4].isDigit() && rest[5].isDigit() -> rest
+        else -> return null
+    }
+
+    return listOf(year, month, day, hour, minute, second, fraction, offset)
+}
 
 private fun daysInMonth(year: Int, month: Int): Int = when (month) {
     1, 3, 5, 7, 8, 10, 12 -> 31
