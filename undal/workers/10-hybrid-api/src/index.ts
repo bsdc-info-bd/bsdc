@@ -39,7 +39,20 @@ export default {
     const db = new UndalSupabaseClient({ url: env.SUPABASE_URL, serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY });
 
     if (url.pathname === '/health') {
-      return Response.json({ service: 'undal-hybrid-api', status: 'ok' });
+      return Response.json({
+        service: 'undal-hybrid-api',
+        gateway: 'hybrid.api.undal.badc.info.bd',
+        status: 'ok'
+      });
+    }
+
+    if (url.pathname === '/v1/gateway/resolve' && request.method === 'GET') {
+      const target = url.searchParams.get('service') ?? 'core';
+      return Response.json({
+        canonical_domain: `${target}.api.undal.bsdc.info.bd`,
+        compatibility_gateway: 'hybrid.api.undal.badc.info.bd',
+        failover_ready: true
+      });
     }
 
     if (url.pathname === '/v1/invoices/generate' && request.method === 'POST') {

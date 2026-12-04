@@ -10,6 +10,7 @@ import {
   type AdminPermission
 } from '@undal/shared-auth';
 import type { UserRole, VerifiedSession } from '@undal/shared-types';
+import { handleAdminOperations } from './geofence-and-interventions.js';
 
 export interface AdminEnv {
   SUPABASE_URL: string;
@@ -116,6 +117,9 @@ export default {
         const logs = await db.select('worm_audit_logs', 'order=created_at.desc&limit=100');
         return json({ logs });
       }
+
+      const extended = await handleAdminOperations(request, url, db, session, ip);
+      if (extended) return extended;
 
       return json({ error: 'Not Found' }, 404);
     } catch (err) {
