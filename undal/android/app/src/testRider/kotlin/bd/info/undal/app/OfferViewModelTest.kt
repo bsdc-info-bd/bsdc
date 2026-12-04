@@ -15,7 +15,7 @@ import bd.info.undal.app.rider.offer.OfferViewModel
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -32,6 +32,16 @@ class OfferViewModelTest {
 
     /** The instant every fixture is relative to: 2026-12-04T10:00:00Z. */
     private val started = 1_796_378_400_000L
+
+    /**
+     * The clock the ViewModel reads: the fixture's start *plus virtual time*.
+     *
+     * A constant clock is what made the first version of this file hang — the offer
+     * never expired, so the ticker never terminated and `advanceUntilIdle()` ran
+     * forever. A clock that follows `currentTime` is also the honest model: the
+     * countdown is driven by the server's expiry and the wall clock, not by frames.
+     */
+    private val clock: () -> Long = { started + currentTime }
 
     /** The contract, with only the three calls R3 uses supplied by each test. */
     private fun api(
@@ -99,9 +109,9 @@ class OfferViewModelTest {
 
     @Test
     fun `no offer is an empty state, never an error`() = runTest {
-        val vm = OfferViewModel(api(offer = { ApiResult.Ok(null) }), this, { started })
+        val vm = OfferViewModel(api(offer = { ApiResult.Ok(null) }), this, clock)
         vm.refresh()
-        advanceUntilIdle()
+        runCurrent()
 
         // Most of a shift. A red banner here would be a rider worrying all evening.
         assertThat(vm.state.value).isEqualTo(OfferUiState.Empty)
@@ -109,41 +119,43 @@ class OfferViewModelTest {
 
     @Test
     fun `a live offer counts down and expires on its own`() = runTest {
-        val vm = OfferViewModel(api(offer = { ApiResult.Ok(offer(60_000)) }), this, { started })
+        val vm = OfferViewModel(api(offer = { ApiResult.Ok(offer(60_000)) }), this, clock)
         vm.refresh()
-        advanceUntilIdle()
+        runCurrent()
 
         val live = vm.state.value as OfferUiState.Live
         assertThat(live.tick.secondsRemaining).isEqualTo(60)
         assertThat(live.offer.payout.poisha).isEqualTo(12050L)
 
-        advanceTimeBy(31_000)
+        // 41 s in, 19 s left: past the one-third mark, so the ring is amber and the
+        // rider has been warned while the offer is still worth accepting.
+        advanceTimeBy(41_000)
         val later = vm.state.value as OfferUiState.Live
-        assertThat(later.tick.secondsRemaining).isLessThan(31)
+        assertThat(later.tick.secondsRemaining).isEqualTo(19)
         assertThat(later.tick.urgent).isTrue()
     }
 
     @Test
     fun `the ticker stops when the window closes`() = runTest {
-        val vm = OfferViewModel(api(offer = { ApiResult.Ok(offer(2_000)) }), this, { started })
+        val vm = OfferViewModel(api(offer = { ApiResult.Ok(offer(2_000)) }), this, clock)
         vm.refresh()
-        advanceUntilIdle()
+        runCurrent()
 
         assertThat(vm.state.value).isInstanceOf(OfferUiState.Live::class.java)
         advanceTimeBy(3_000)
-        advanceUntilIdle()
+        runCurrent()
 
         // The job must end here rather than spinning forever against an expired offer,
-        // which is a battery complaint and a state the card cannot render.
+        // which is a battery complaint and a state the card cannot render. The test
+        // itself is the proof: `runTest` fails if a coroutine outlives its body.
         assertThat(vm.state.value).isEqualTo(OfferUiState.Expired)
-        assertThat(coroutineContext[kotlinx.coroutines.Job]?.isActive ?: true).isTrue()
     }
 
     @Test
     fun `an offer whose expiry has already passed never renders as live`() = runTest {
-        val vm = OfferViewModel(api(offer = { ApiResult.Ok(offer(-1_000)) }), this, { started })
+        val vm = OfferViewModel(api(offer = { ApiResult.Ok(offer(-1_000)) }), this, clock)
         vm.refresh()
-        advanceUntilIdle()
+        runCurrent()
 
         assertThat(vm.state.value).isEqualTo(OfferUiState.Expired)
     }
@@ -156,12 +168,12 @@ class OfferViewModelTest {
                 accept = { ApiResult.Ok(AcceptResponse(orderId = "order-1", address = "House 12, Road 4")) },
             ),
             this,
-            { started },
+            clock,
         )
         vm.refresh()
-        advanceUntilIdle()
+        runCurrent()
         vm.accept()
-        advanceUntilIdle()
+        runCurrent()
 
         val accepted = vm.state.value as OfferUiState.Accepted
         assertThat(accepted.orderId).isEqualTo("order-1")
@@ -177,14 +189,14 @@ class OfferViewModelTest {
                 accept = { called = true; ApiResult.Ok(AcceptResponse()) },
             ),
             this,
-            { started },
+            clock,
         )
         vm.refresh()
-        advanceUntilIdle()
+        runCurrent()
         // Time has passed; the card is expired, so the button is not actionable.
         advanceTimeBy(2_000)
         vm.accept()
-        advanceUntilIdle()
+        runCurrent()
 
         assertThat(called).isFalse()
         assertThat(vm.state.value).isEqualTo(OfferUiState.Expired)
@@ -206,13 +218,13 @@ class OfferViewModelTest {
                 },
             ),
             this,
-            { started },
+            clock,
         )
         vm.refresh()
-        advanceUntilIdle()
+        runCurrent()
         vm.openRejectSheet()
         vm.reject(RejectReason.TOO_FAR)
-        advanceUntilIdle()
+        runCurrent()
 
         val refused = vm.state.value as OfferUiState.RejectRefused
         assertThat(refused.message).contains("Another rider")
@@ -227,13 +239,13 @@ class OfferViewModelTest {
                 reject = { _, _ -> ApiResult.Err(ApiError.Refused(409, "CONFLICT", "offer expired")) },
             ),
             this,
-            { started },
+            clock,
         )
         vm.refresh()
-        advanceUntilIdle()
+        runCurrent()
         vm.openRejectSheet()
         vm.reject(RejectReason.UNSAFE)
-        advanceUntilIdle()
+        runCurrent()
 
         assertThat(vm.state.value).isEqualTo(OfferUiState.Expired)
     }
@@ -246,12 +258,12 @@ class OfferViewModelTest {
                 reject = { _, _ -> ApiResult.Ok(RejectResponse(ok = true, alternativeAvailable = true)) },
             ),
             this,
-            { started },
+            clock,
         )
         vm.refresh()
-        advanceUntilIdle()
+        runCurrent()
         vm.reject(RejectReason.VEHICLE)
-        advanceUntilIdle()
+        runCurrent()
 
         assertThat(vm.state.value).isEqualTo(OfferUiState.Empty)
     }
@@ -264,12 +276,12 @@ class OfferViewModelTest {
                 accept = { ApiResult.Err(ApiError.Offline("no network")) },
             ),
             this,
-            { started },
+            clock,
         )
         vm.refresh()
-        advanceUntilIdle()
+        runCurrent()
         vm.accept()
-        advanceUntilIdle()
+        runCurrent()
 
         val failed = vm.state.value as OfferUiState.Failed
         assertThat(failed.retryable).isTrue()
