@@ -171,9 +171,11 @@ class BoardViewModelTest {
         val api = FakeVendorApi(
             boardOrders = { ApiResult.Ok(listOf(orderDto(status = "ready", secondsToAccept = null))) },
             readyOrder = {
-                ReadyResult(
-                    order = orderDto(status = "ready", secondsToAccept = null),
-                    dispatched = DispatchOutcomeDto(dispatched = false, reason = "no_rider"),
+                ApiResult.Ok(
+                    ReadyResult(
+                        order = orderDto(status = "ready", secondsToAccept = null),
+                        dispatched = DispatchOutcomeDto(dispatched = false, reason = "no_rider"),
+                    ),
                 )
             },
         )
@@ -195,9 +197,11 @@ class BoardViewModelTest {
         val api = FakeVendorApi(
             boardOrders = { ApiResult.Ok(listOf(orderDto(status = "ready", secondsToAccept = null))) },
             readyOrder = {
-                ReadyResult(
-                    order = orderDto(status = "ready", secondsToAccept = null),
-                    dispatched = DispatchOutcomeDto(dispatched = true, riderId = "rider-9"),
+                ApiResult.Ok(
+                    ReadyResult(
+                        order = orderDto(status = "ready", secondsToAccept = null),
+                        dispatched = DispatchOutcomeDto(dispatched = true, riderId = "rider-9"),
+                    ),
                 )
             },
         )
