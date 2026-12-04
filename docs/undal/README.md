@@ -151,6 +151,75 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 
 ## 7. Commit / CI-CD Status
 
+### Response 4 — `8f5a39a`, `e612683` on `arena/df599c3e-bsdc`
+
+- **Files:** 23 changed (3,697 insertions).
+- **Undal CI ✅** — run `47329781599`. All four jobs green, including the new
+  `prove-identity.sql` step.
+
+#### The vulnerability this response closed
+
+`undal_profiles.role` was **writable by its owner**. The 0155 policy was
+`uid = current_uid()`, and the role column carried a check constraint rather
+than a policy — so any signed-in customer could `PATCH` their own row to
+`role = 'admin'`, and every `undal.is_admin()` in the database would agree.
+The admin panel, the audit log, the invoice decisions and the COD remittance
+lock would all have been open.
+
+0156 closes it with a `BEFORE UPDATE` trigger, not a column grant: a grant would
+also block the two legitimate writers (the identity Worker as `service_role`,
+and a real admin changing someone else's role). `prove-identity.sql` asserts
+four cases — customer→admin denied, customer→vendor denied, `service_role`
+allowed, admin allowed and audited.
+
+| Guarantee | How it is proven |
+|---|---|
+| A customer cannot escalate their own role | trigger raises `42501` |
+| A customer cannot reverse their own onboarding | trigger raises `42501` |
+| Only one default address per account | partial unique index |
+| The 26th address is refused | `BEFORE INSERT` trigger |
+| A customer cannot write an address onto another account | RLS `42501` |
+| A customer can read delivery polygons | widened select policy |
+| A client cannot invent a sign-in method | no insert policy |
+
+#### Shipped
+
+| Area | Delivered |
+|---|---|
+| Schema | `0156_undal_identity.sql` — role guard, `undal_addresses`, onboarding integer→enum in place, `undal_sign_in_methods`, geofence read for customers. Applies, replays, and passes all three proofs on a clean PostgreSQL 16. |
+| Workers | `services/profile.ts`, `services/address.ts`, `routes/identity.ts` in `worker-core` |
+| Kernel | `RouteOptions.roles` / `profile`; `AuthContext.role` is now the `Role` union, and a role the schema rejects becomes no role |
+| Pages | `signin`, `signup`, `onboarding`, `account` in both locales, plus a 5 KB hand-written auth controller |
+
+#### Four decisions worth naming
+
+1. **Onboarding completeness is derived from data, not from the counter.** The
+   stored `onboarding_step` is what a client last reported. A customer who fills
+   in their name, phone and address and then closes the app has all the data and
+   a stale counter — and judging by the counter would leave them unable to check
+   out, with no button to press. `summarise()` computes the step from what is
+   missing; the stored step may only ever be *ahead*.
+2. **The auth pages carry no inline script.** The first version inlined the
+   controller, and the page's own `script-src 'self'` CSP refused it — correctly.
+   Rather than weaken the policy, the controller moved to `/auth.js` and receives
+   its strings as JSON. A test fails if any script tag is inline.
+3. **Role changes happen in the kernel, not the handler.** `RouteOptions.roles`
+   authorises before the handler runs, so a new route cannot forget the check.
+   `AuthContext.role` was `string`; it is now the `Role` union, which turned the
+   escalation surface into a compile error in three places.
+4. **A CI build and a deploy need different guarantees.** The build refuses to
+   emit placeholder Firebase config *only* when `UNDAL_REQUIRE_FIREBASE=1`, which
+   is set for the site in the deploy workflow. CI builds the same pages to prove
+   the builder works and has no secrets to give it. (This was the one CI failure
+   of the response: the gate was written for publishing and applied to CI.)
+
+#### Still open
+
+The FCM data-only dispatcher, the JWT→role cache and the identity Worker's own
+deploy are not here — the first arrives with Response 11, and the identity
+routes ship inside `worker-core`, which Response 3 already wired to
+`undal-deploy.yml`.
+
 ### Response 3 — `6f1277d`, `05562ff` on `arena/df599c3e-bsdc`
 
 - **Files:** 66. `undal/packages/{shared-config,shared-types,shared-edge,shared-ui}/`,

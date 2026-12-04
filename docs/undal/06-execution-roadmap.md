@@ -32,6 +32,24 @@ all deliberate:
 The D1 binding is deferred to Response 13 with the `tracking` Worker that owns
 it; a binding with no writer is configuration that cannot be tested.
 
+## 1b. Response 4 — Auth & onboarding, as delivered
+
+Status: **complete** (`8f5a39a`, `e612683`).
+
+| Planned | Delivered | Why |
+|---|---|---|
+| Firebase providers | Email/Password, Phone+Password, Google, GitHub, Yahoo | as specified. Phone is a *password* account with a phone identifier: an OTP would need paid SMS, which the brief forbids |
+| Multi-step location | search text, GPS fix, saved-pin | the third path is the address row itself; an interactive map (Leaflet, 150 KB) is deferred to the customer app where it can be lazy-loaded |
+| `undal_profiles` | extended: email, `last_seen_at`, `location_source`, `location_set_at` | plus the role guard, which was a live privilege-escalation hole |
+| empty states | `empty.vendors.*`, `empty.outsideArea`, `account.noAddresses` | every one renders a designed state, never a fake row |
+
+**Added beyond the plan, because the schema demanded it:** `undal_addresses` (a
+single lat/lng on the profile is a data-loss bug for anyone with two addresses),
+`undal_sign_in_methods` (support needs to know which method to suggest),
+`undal.jwt_role()` (the individual claim GUC is shadowed by `SET ROLE`), and the
+geofence select widened to signed-in customers so checkout can refuse an
+unserved address *before* payment.
+
 ## 2. Responses 3–30 — build sequence (dependencies in order)
 
 | Resp | Module | Delivers (summary) | Depends on |
