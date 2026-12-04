@@ -156,6 +156,9 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 - **Files:** migrations `0159`, `0160`; catalog read path rewritten
   (`services/catalog.ts`), `routes/catalog.ts`, `StoreCard`/`StorePage` contracts,
   catalog constants, browse pages + controller, tests, `prove-store.sql` §6.
+- **Commit:** `257c8d5`.
+- **Undal CI ✅** — run `47334463569`. All four jobs green, including
+  `prove-store.sql` §6 against a database built from nothing in that job.
 - **Tests:** 433 passing (was 394). `npm run verify` green.
 
 #### What shipped
