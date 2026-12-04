@@ -3,6 +3,8 @@
  */
 import { ADMIN_DOMAINS } from './domains';
 import { mountSuperMap } from './super-map';
+import { renderInspectorDrawer } from './inspector-drawer';
+import { renderCodApprovalQueue } from './approval-desk';
 
 const root = document.getElementById('admin-root')!;
 let activeDomainId = 'super-map';
@@ -39,8 +41,10 @@ function render() {
 
         ${
           activeDomainId === 'super-map'
-            ? `<div class="adm-card"><div id="supermap-el" class="adm-supermap"></div></div>`
-            : ''
+            ? `<div class="adm-card"><div id="supermap-el" class="adm-supermap"></div></div>${renderInspectorDrawer(null)}`
+            : activeDomainId === 'finance'
+              ? renderCodApprovalQueue([])
+              : ''
         }
 
         <div class="adm-card">
