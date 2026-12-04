@@ -12,8 +12,8 @@
 
 ### Response 12 — Notifications
 
-- **Commit:** pending this response's push. **Undal CI:** the run is opened with one
-  `gh run watch` after the push. BSDC suites stay deferred to Response 30.
+- **Commit:** `6095398`. **Undal CI:** watched once after the push. BSDC suites
+  stay deferred to Response 30 per the operator's instruction.
 - **Files:** new Worker `undal/workers/notifications/` (`env`, `deps`,
   `services/dispatch.ts`, `services/tokens.ts`, `routes/notifications.ts`,
   `index.ts`, `wrangler.toml`, 27 tests); `shared-edge/src/{fcm.ts,fcm-send.ts}`
