@@ -12,7 +12,9 @@
 
 ### Response 11 — Dispatch
 
-- **Commit:** pending.
+- **Commit:** `264d205`. **Undal CI ✅** (`47358595126`) — all four jobs, including
+  the new `prove-dispatch.sql` step. BSDC suites deferred to Response 30 per the
+  operator's instruction.
 - **Files:** new Worker `undal/workers/dispatch/` (`env`, `deps`,
   `services/assignment.ts`, `services/batching.ts`, `routes/dispatch.ts`,
   `index.ts`, `wrangler.toml`); `shared-math/src/dispatch.ts` (+36 tests);
