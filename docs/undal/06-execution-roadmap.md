@@ -233,6 +233,49 @@ dispatch accept-window on a Worker that does not own the accept window. It lands
 with dispatch in Response 11. Response 12 replaces the `NOTIFICATIONS` stub
 contract with the real FCM signer; this response only requires `POST /send`.
 
+### 1i. Response 11 delivered — Dispatch
+
+| Item | Where | Note |
+|---|---|---|
+| Rider scoring | `shared-math/src/dispatch.ts` `rankRiders()` | minutes, not kilometres; radius excludes, never depresses |
+| Reject guard | `hasAlternativeRider()` + `undal.reject_offer()` | zone count **or** another rider ≥ 0.5 |
+| Offer hand-off | `nextOfferCandidate()` | expired moves to the *next* rider, not back to the top |
+| Assignment | `undal.offer_order_to_rider()` / `accept_offer()` / `reject_offer()` | one live offer per order, by partial unique index |
+| Offer sweep | `undal.expire_stale_offers()` + `POST /offers/sweep` | on realtime's minute tick; returns `needsRedispatch` |
+| Batching | `planBatches()` | marginal ≤15% detour; capacity breaks to a second batch |
+| Supply | `undal.zone_dispatch_supply()` | one query; `locked` riders excluded, no-position riders excluded |
+| QR pickup | `undal.verify_pickup()` | single-use, hash never leaves the Worker, four distinct codes |
+| Delivery | `undal.complete_delivery()` | 7 ledger rows, COD purse, rider released |
+| Accept window wired | `expire_unaccepted_orders()` on the tick | Response 8's promise, kept |
+| API | 8 routes, `03-api-contracts` §6.1 | |
+
+Gate: `prove-dispatch.sql` asserts 9 groups of behaviours. Two of them found real
+defects in the schema while being written:
+
+1. **`undal_ledger_sale_once` was one column too strict.** It was
+   `(order_id, kind)`, which rejects the second `small_fee_share` row that §2.4
+   *requires* — the 25 BDT fee is split vendor/rider/platform. Widened to
+   `(order_id, kind, owner_uid)`: the double-tap guard survives, the split is
+   admitted.
+2. **`undal_dispatch_events` had no `rider_uid`.** It was named for orders and
+   indexed on `order_id`; the coarse position mirror has no order. Added, with a
+   partial index, because dispatch needs one query for forty riders and D1 is not
+   reachable from Postgres.
+
+**A third finding was mine, not the schema's:** `picked_up → delivered` is not an
+edge in §4.1's machine. `complete_delivery()` walks the rider through `on_the_way`
+first, through `transition_order()`, rather than refusing a legitimate delivery
+over a step nobody watched.
+
+**Deliberately unchanged:** `VEHICLE_RADIUS_KM` and `VEHICLE_BATCH_CAPACITY` come
+from `fare.ts` (Response 2) and were not re-declared here; a second copy of
+"motorbike carries 3" is how a platform ends up with two answers.
+
+**Carried forward:** `POST /assign` is called by `core` when a vendor marks an
+order `ready` — that wiring lands with the rider app in Response 14, because until
+a rider can see an offer there is nothing to accept. Response 13's tracking Worker
+starts writing the `rider_position` mirror this response reads.
+
 ## 3. Acceptance gates (every build response)
 
 1. `undal-ci.yml` green (file-size, typecheck, lint, tests, DB prove, licence).

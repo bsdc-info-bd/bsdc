@@ -459,7 +459,14 @@ describe('one watchdog tick', () => {
     // A vendor who reconnected this tick must be `online` when the watchdog asks,
     // so the sweep has to run first.
     const order = calls.map((call) => call.url.split('/rpc/')[1]?.split('?')[0]).filter(Boolean);
-    expect(order).toEqual(['apply_presence_sweep', 'vendor_watchdog', 'run_vendor_watchdog']);
+    expect(order).toEqual([
+      'apply_presence_sweep',
+      'vendor_watchdog',
+      'run_vendor_watchdog',
+      // Response 11 added the two other deadlines, after the cancels so a dead
+      // order is not also re-dispatched in the same tick.
+      'expire_unaccepted_orders',
+    ]);
   });
 });
 

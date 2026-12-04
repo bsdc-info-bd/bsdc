@@ -141,8 +141,18 @@ signing secret is missing (no unsigned "release" artifacts).
 | Secret | Used by | Notes |
 |---|---|---|
 | `OSRM_BASE_URL` | advanced-brain worker | Free demo for dev; self-hosted in production |
-| `UNDAL_CRON_SECRET` | realtime, tracking workers | Authenticates `/watchdog/tick`, `/tracking/sweep` |
-| `UNDAL_INTERNAL_SECRET` | hybrid-core worker | Service-to-service auth (bindings preferred) |
+| `UNDAL_CRON_SECRET` | realtime, tracking workers | Authenticates `/watchdog/tick`, `/tracking/sweep`. Pushed as `CRON_SECRET`; see the note below. |
+| `UNDAL_INTERNAL_SECRET` | dispatch, notifications, hybrid-core | Authenticates `/assign`, `/batch/plan`, `/offers/sweep`. Pushed as `DISPATCH_SECRET`. Service-to-service auth generally prefers service bindings; the secret is for callers that cannot hold one. |
+
+**One indirection worth knowing before you debug a 403.** The Actions secret and the
+Workers secret have different names (`UNDAL_CRON_SECRET` → `CRON_SECRET`,
+`UNDAL_INTERNAL_SECRET` → `DISPATCH_SECRET`), and `undal-deploy.yml` only pushes a
+name that the Worker's `wrangler.toml` mentions as a quoted `"NAME"` or a
+`binding = "NAME"` line. Each Worker's `wrangler.toml` therefore carries an empty
+placeholder var with the Actions name, which nothing reads, and the code reads the
+pushed secret. If a service route returns `FORBIDDEN` with "no … secret
+configured", the secret was never pushed — check that the placeholder line is still
+in that Worker's `wrangler.toml`.
 
 **Rotation:** change the secret in the web UI, re-run the relevant workflow.
 No code change. Old values are never in git history (gitleaks gate in `ci.yml`).

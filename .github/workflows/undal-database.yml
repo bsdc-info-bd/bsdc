@@ -141,6 +141,16 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-realtime.sql
 
+      - name: Prove the dispatch guards (one live offer, single-use QR, ledger once)
+        # Four promises a rider and a customer both depend on: one rider per bag,
+        # a QR that cannot be replayed, a delivered order that pays its rider
+        # exactly once, and a decline that is refused when no alternative rider
+        # exists. The ledger's unique index had no writer before this migration, so
+        # this is the first time it does any work.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-dispatch.sql
+
       - name: Prove the Undal policies behave like PostgREST
         run: |
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \

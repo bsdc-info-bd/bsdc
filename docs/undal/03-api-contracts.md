@@ -421,6 +421,67 @@ within radius with `score >= threshold`). No reason → `422 BUSINESS_RULE`.
 QR: `qr_token` (UUID, single-use, 30 min TTL) minted at checkout; verify
 consumes it (replay → `409 STATE_CONFLICT`).
 
+### 6.1 As built (Response 11)
+
+**Rider scoring is a pure function, and its inputs are evidence.**
+
+`shared-math/src/dispatch.ts` — `rankRiders()`, weights `proximity 0.45 ·
+availability 0.35 · quality 0.12 · experience 0.08`:
+
+* The score is *minutes to the vendor*, not kilometres to the vendor. A rider 2 km
+  away finishing a drop is worse than one 3 km away standing still, and the
+  customer pays for minutes. `pickupEtaMinutes = km×3 + activeOrders×12 + 3`.
+* A rider outside their vehicle's radius (motorbike 10 km, bicycle 4 km) is
+  **excluded**, not scored low: a bicycle 9 km away is not a worse option, it is
+  not an option.
+* A rider with fewer than 5 ratings scores the neutral `4/5`, not their literal
+  average. A new rider at 0.0 would never be offered work, and one scored at 5.0
+  would win every offer on their first day.
+* Ties break by pickup time then uid, so two dispatchers in the same second choose
+  the same rider.
+
+**Two different facts, two different consequences.** A rider whose offer *expired*
+has had their 60 seconds — `alreadyOffered` skips them, because re-offering wastes
+the customer's next minute. A rider who *declined* is available and merely
+expressed a preference — they are penalised 0.05 by `rankRiders()` and remain in
+the pool. Conflating the two is how an order bounces between the same two riders
+until it dies.
+
+**The routes as built.**
+
+| Method | Path | Guard | Notes |
+|---|---|---|---|
+| POST | `/assign` | `X-Dispatch-Secret` | 201 with `{ riderId, score, etaMinutes, assignmentId, expiresAt, ranking, excluded }`. `ranking` and `excluded` are for the dispatcher's audit, never a rider's screen. |
+| POST | `/offers/:id/accept` | rider token | uid comes from the token, never the body. |
+| POST | `/offers/:id/reject` | rider token | `422 BUSINESS_RULE` for the guard (not 409: it is a rule, not a state). |
+| GET | `/offers/current` | rider token | the live offer, so a backgrounded app can resume. |
+| POST | `/batch/plan` | `X-Dispatch-Secret` | `{ batches, rejected, skipped, fallbackToSingles }`. |
+| POST | `/pickup/verify` | rider token | 409 with `code ∈ verified/already_verified/expired/mismatch`. |
+| POST | `/dropoff/verify` | rider token | returns `codCollectedPoisha`, `riderPaidPoisha`, `vendorNetPoisha`. |
+| POST | `/offers/sweep` | `X-Dispatch-Secret` | called by realtime's minute tick; returns `needsRedispatch`. |
+
+**The QR never leaves in the clear.** `/pickup/verify` hashes the scanned token
+with SHA-256 before the RPC. The column holds a hash, so the comparison happens
+over hashes — which means a compromised Postgres log cannot be replayed at a
+vendor's counter.
+
+**Batching has a marginal rule, not a total one.** §2.5's "detour ≤ 15%" is
+implemented as *marginal* cost: adding an order to a batch may cost at most 15%
+more than delivering that order alone. The total-cost reading can never exceed 1
+(batching always saves the repeated trip to the kitchen), so it would never reject
+anything. Two drop-offs in opposite directions are refused; two on the same road
+are accepted.
+
+**A full vehicle is not a rejection.** `planBatches()` breaks out of the group when
+capacity is reached and plans the leftovers as a *second batch*. Recording it as
+rejected would tell a dispatcher an order was refused when it is waiting its turn.
+
+**Two other deadlines now ride the same minute** (`realtime`'s tick, §4.1):
+`expire_unaccepted_orders()` — Response 8's 2-minute vendor accept window, which had
+no caller until now — and `POST /offers/sweep`. Both are counted, neither is fatal:
+an unreachable dispatch means an offer lives a minute longer, not that the tick
+failed.
+
 ---
 
 ## 7. Worker 6 — `tracking.api.undal.bsdc.info.bd` (`undal-tracking`) + D1

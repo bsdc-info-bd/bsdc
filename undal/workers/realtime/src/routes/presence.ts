@@ -232,6 +232,8 @@ export function realtimeRoutes(deps: Deps) {
           service: deps.service,
           tracking: deps.env.TRACKING,
           notifications: deps.env.NOTIFICATIONS,
+          dispatch: deps.env.DISPATCH,
+          dispatchSecret: deps.env.DISPATCH_SECRET,
         },
         tickNow,
       );

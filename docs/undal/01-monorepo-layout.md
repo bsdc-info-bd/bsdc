@@ -23,7 +23,10 @@ bsdc/                                    # existing BSDC monorepo (untouched)
 │   ├── 03-api-contracts.md
 │   ├── 04-ai-math-statemachines.md
 │   ├── 05-cicd-secrets.md
-│   └── 06-execution-roadmap.md
+│   ├── 06-execution-roadmap.md
+│   ├── 07-ux-screenshot-analysis.md
+│   ├── 08-state-machine-diagrams.md
+│   └── 09-response-log.md               # per-response commit / CI record, R3–R30
 ├── supabase/migrations/
 │   ├── 0154_undal_schema.sql            # undal schema DDL (Response 1)
 │   └── 0155_undal_rls.sql               # RLS policies (Response 1)

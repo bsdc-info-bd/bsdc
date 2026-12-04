@@ -65,6 +65,14 @@ export interface TickResult {
   cancelled: string[];
   /** Orders that were pinged rather than cancelled — silent, not yet late. */
   pinged: string[];
+  /** Orders cancelled because a vendor never accepted inside the 2-minute window. */
+  unacceptedCancelled: number;
+  /** Rider offers that hit their 60 s deadline this tick. */
+  offersExpired: number;
+  /** Order ids that now have no rider and need a fresh offer. */
+  needsRedispatch: readonly string[];
+  /** Timed-sweep calls that failed. Non-zero is visible, and never fatal. */
+  sweepFailures: number;
   /** Diagnostics, so a tick that did nothing can still be distinguished from a tick that failed. */
   counts: {
     presenceChanges: number;
@@ -253,6 +261,76 @@ export interface TickDeps {
   readonly service: SupabaseClient;
   readonly tracking: Fetcher | undefined;
   readonly notifications: Fetcher | undefined;
+  /** `dispatch.api`, for the offer sweep. Optional: the tick works without it. */
+  readonly dispatch?: Fetcher | undefined;
+  /** The secret dispatch expects on its service routes. */
+  readonly dispatchSecret?: string | undefined;
+}
+
+/**
+ * Two pieces of timed work that are not presence, folded into the same minute.
+ *
+ * `expire_unaccepted_orders()` (Response 8) cancels a `placed` order whose vendor
+ * never accepted inside the two-minute window; `POST /offers/sweep` (dispatch)
+ * expires a 60 s rider offer. Both are deadlines, both are the platform's, and
+ * both belong on the one clock the platform already has rather than on a second
+ * cron that can drift from it.
+ *
+ * Neither failure stops the tick. An unreachable dispatch means offers live a
+ * minute longer than they should; a missing function means an older database. The
+ * cancels that this Worker *can* do still happen.
+ */
+export interface TimedSweepResult {
+  readonly unacceptedCancelled: number;
+  readonly offersExpired: number;
+  readonly needsRedispatch: readonly string[];
+  readonly failures: number;
+}
+
+export async function runTimedSweeps(
+  deps: TickDeps,
+  now: number,
+): Promise<TimedSweepResult> {
+  let failures = 0;
+  let unacceptedCancelled = 0;
+  let offersExpired = 0;
+  let needsRedispatch: readonly string[] = [];
+
+  try {
+    const rows = await deps.service.rpc<Array<{ id: string }>>('expire_unaccepted_orders', {
+      p_now: new Date(now).toISOString(),
+    });
+    unacceptedCancelled = (rows ?? []).length;
+  } catch {
+    failures += 1;
+  }
+
+  if (deps.dispatch !== undefined && deps.dispatchSecret !== undefined) {
+    try {
+      const response = await deps.dispatch.fetch('https://dispatch.internal/offers/sweep', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Dispatch-Secret': deps.dispatchSecret,
+        },
+        body: JSON.stringify({}),
+      });
+      if (response.ok) {
+        const payload = (await response.json()) as {
+          expired?: number;
+          needsRedispatch?: string[];
+        };
+        offersExpired = payload.expired ?? 0;
+        needsRedispatch = payload.needsRedispatch ?? [];
+      } else {
+        failures += 1;
+      }
+    } catch {
+      failures += 1;
+    }
+  }
+
+  return { unacceptedCancelled, offersExpired, needsRedispatch, failures };
 }
 
 /**
@@ -295,8 +373,17 @@ export async function runTick(deps: TickDeps, now: number): Promise<TickResult> 
 
   const cancelled = await runWatchdog(deps.service, now);
 
+  // The two other deadlines, after the cancels: an order cancelled this tick must
+  // not also be re-dispatched, and running these first would offer a rider a bag
+  // for an order that is about to die.
+  const timed = await runTimedSweeps(deps, now);
+
   return {
     now: new Date(now).toISOString(),
+    unacceptedCancelled: timed.unacceptedCancelled,
+    offersExpired: timed.offersExpired,
+    needsRedispatch: timed.needsRedispatch,
+    sweepFailures: timed.failures,
     disconnected,
     offline,
     prompted,

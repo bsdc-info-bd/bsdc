@@ -56,6 +56,8 @@ function buildRouter(deps: Deps): Router {
             CRON_SECRET: deps.env.CRON_SECRET,
             TRACKING: deps.env.TRACKING,
             NOTIFICATIONS: deps.env.NOTIFICATIONS,
+            DISPATCH: deps.env.DISPATCH,
+            DISPATCH_SECRET: deps.env.DISPATCH_SECRET,
           },
           startedAt: STARTED_AT,
         }),
@@ -116,6 +118,8 @@ export default {
           service: deps.service,
           tracking: env.TRACKING,
           notifications: env.NOTIFICATIONS,
+          dispatch: env.DISPATCH,
+          dispatchSecret: env.DISPATCH_SECRET,
         },
         now,
       ).then((result) => {
@@ -131,6 +135,10 @@ export default {
             prompted: result.prompted.length,
             cancelled: result.cancelled.length,
             pinged: result.pinged.length,
+            unacceptedCancelled: result.unacceptedCancelled,
+            offersExpired: result.offersExpired,
+            needsRedispatch: result.needsRedispatch.length,
+            sweepFailures: result.sweepFailures,
             ...result.counts,
           }),
         );

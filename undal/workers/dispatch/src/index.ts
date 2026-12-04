@@ -1,0 +1,81 @@
+/**
+ * `dispatch.api.undal.bsdc.info.bd` — the Worker that hands a bag to a person.
+ *
+ * Two things make this Worker different from `core`:
+ *
+ *   * **Half of it is service-to-service.** `/assign`, `/batch/plan` and the offer
+ *     sweep are called by `core` (after a vendor accepts) and by the realtime tick,
+ *     never by a phone. They are guarded by a shared secret rather than a token,
+ *     because the caller is the platform.
+ *   * **The rider half is thin on purpose.** `accept`, `reject`, `pickup` and
+ *     `dropoff` all delegate to a database function that re-checks ownership. A
+ *     dispatch Worker that trusted its own role check would be one refactor away
+ *     from letting a rider accept someone else's bag.
+ */
+import { createWorker, healthResponse, json, Router } from '@undal/shared-edge';
+import { createDeps, type Deps } from './deps.js';
+import type { Env } from './env.js';
+import { dispatchRoutes } from './routes/dispatch.js';
+
+const STARTED_AT = Date.now();
+const VERSION = '0.1.0';
+
+function buildRouter(deps: Deps): Router {
+  const dispatch = dispatchRoutes(deps);
+  const router = new Router();
+
+  router
+    .get(
+      '/health',
+      () =>
+        healthResponse({
+          worker: 'dispatch',
+          version: VERSION,
+          bindings: {
+            SUPABASE_URL: deps.env.SUPABASE_URL,
+            SUPABASE_SERVICE_ROLE_KEY: deps.env.SUPABASE_SERVICE_ROLE_KEY,
+            FIREBASE_PROJECT_ID: deps.env.FIREBASE_PROJECT_ID,
+            DISPATCH_SECRET: deps.env.DISPATCH_SECRET,
+            NOTIFICATIONS: deps.env.NOTIFICATIONS,
+            TRACKING: deps.env.TRACKING,
+          },
+          startedAt: STARTED_AT,
+        }),
+      { authenticated: false },
+    )
+    .get('/version', () => json({ worker: 'dispatch', version: VERSION }), {
+      authenticated: false,
+    })
+
+    /* Platform → dispatch. Secret-guarded inside the handler. */
+    .post('/assign', dispatch.assign, { authenticated: false })
+    .post('/batch/plan', dispatch.batchPlan, { authenticated: false })
+    .post('/offers/sweep', dispatch.sweep, { authenticated: false })
+
+    /* Rider → dispatch. */
+    .get('/offers/current', dispatch.current, { roles: ['rider', 'admin'] })
+    .post('/offers/:id/accept', dispatch.accept, { roles: ['rider', 'admin'] })
+    .post('/offers/:id/reject', dispatch.reject, { roles: ['rider', 'admin'] })
+
+    .post('/pickup/verify', dispatch.pickupVerify, { roles: ['rider', 'admin'] })
+    .post('/dropoff/verify', dispatch.dropoffVerify, { roles: ['rider', 'admin'] });
+
+  return router;
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const deps = createDeps(env);
+    const app = createWorker({
+      name: 'dispatch',
+      version: VERSION,
+      router: buildRouter(deps),
+      auth: deps.auth,
+      startedAt: STARTED_AT,
+    });
+    return app.fetch(request);
+  },
+};
+
+/** Exported for the route-level tests, which build the router without a runtime. */
+export { buildRouter as buildRouterForTest };

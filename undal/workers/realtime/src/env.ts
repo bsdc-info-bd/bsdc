@@ -43,6 +43,20 @@ export interface Env {
   /** Workers service bindings (wrangler.toml). Optional so tests can omit them. */
   readonly TRACKING?: Fetcher;
   readonly NOTIFICATIONS?: Fetcher;
+  /**
+   * `dispatch` — three calls a minute, not a dependency: the offer sweep (60 s
+   * offers that expired), the re-dispatch of orders whose rider went quiet, and
+   * `expire_unaccepted_orders()` for the vendor accept window. All three are
+   * *work generation*, and a tick that could not reach dispatch must still cancel
+   * the orders it can see.
+   */
+  readonly DISPATCH?: Fetcher;
+  /**
+   * The secret `dispatch` expects on its service routes. Same value as dispatch's
+   * own `DISPATCH_SECRET`; named separately because this Worker only ever
+   * *presents* it.
+   */
+  readonly DISPATCH_SECRET?: string;
 }
 
 /** The subset of the Workers `Fetcher` interface this Worker uses. */

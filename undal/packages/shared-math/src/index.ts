@@ -13,3 +13,4 @@ export * from './invoice.js';
 export * from './lifecycle.js';
 export * from './schedule.js';
 export * from './eta.js';
+export * from './dispatch.js';
