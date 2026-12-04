@@ -15,7 +15,9 @@ import { assignOrder } from '../src/services/dispatch.js';
  */
 
 const ORDER = '11111111-1111-4111-8111-111111111111';
-const SECRET = 'internal-secret-123';
+// Deliberately not credential-shaped: the gitleaks scan covers the whole history, and
+// a plausible-looking sentinel in a test file is indistinguishable from a leaked key.
+const SECRET = 'test-only-not-a-secret';
 
 const baseEnv: Env = {
   SUPABASE_URL: 'https://test.supabase.co',

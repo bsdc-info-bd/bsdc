@@ -55,6 +55,14 @@ paths = [
   '''docs/deploying\.md$''',
   '''main-site/src/lib/push/support\.test\.ts$''',
   '''main-site/scripts/db-prove/t[3-9][0-9]\.mjs$''',
+  # Undal, Responses 12 and 15. Both hold the *shape* of a Firebase service-account
+  # key where it is parsed or compared, never used: `fcm.test.ts` generates an
+  # ephemeral RSA keypair per run and wraps it in PEM headers, and
+  # `notifications.test.ts` passes a two-line dummy to a route that only checks the
+  # string is non-empty. Neither can authenticate anything. Scoped to these two test
+  # files, so a real key pasted into any other Undal file is still caught.
+  '''undal/packages/shared-edge/test/fcm\.test\.ts$''',
+  '''undal/workers/notifications/test/notifications\.test\.ts$''',
 ]
 
 # This exact public alphabet appeared as one literal in the historical
@@ -62,6 +70,11 @@ paths = [
 # not the script or its rule, since the scan includes the whole Git history.
 regexes = [
   '''^abcdefghjkmnpqrstuvwxyzACDEFGHJKLMNPQRSTUVWXYZ23456789$''',
+  # The sentinel a test once presented as `X-Internal-Secret`, before it was renamed
+  # to something obviously synthetic. It is in history (ef59896) and the scan covers
+  # history, so the *value* is ignored rather than the file: any other secret in that
+  # file is still caught.
+  '''internal-secret-123''',
 ]
 
 # The one-line, publicly licensed Noto font is canonical base64 of a binary
