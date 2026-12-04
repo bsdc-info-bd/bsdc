@@ -53,9 +53,18 @@ class OrderAlarmForegroundService : Service() {
     }
 
     private fun startLoopingAlarm() {
-        val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
         mediaPlayer?.release()
-        mediaPlayer = MediaPlayer().apply {
+        mediaPlayer = MediaPlayer.create(applicationContext, R.raw.undal_order_alarm)?.apply {
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            isLooping = true
+            start()
+        } ?: MediaPlayer().apply {
+            val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ALARM)
