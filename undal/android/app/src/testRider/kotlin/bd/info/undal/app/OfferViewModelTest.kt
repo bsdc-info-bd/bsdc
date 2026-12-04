@@ -42,12 +42,15 @@ class OfferViewModelTest {
      * countdown is driven by the server's expiry and the wall clock, not by frames.
      */
     /**
-     * `currentTime` is a *receiver* member of `TestScope`, so it is only in scope
-     * inside a `runTest` body. A field initialiser is not one — the lambda captures it
-     * at construction, which is exactly where it does not exist yet.
+     * The clock, read from the test's *scheduler*.
+     *
+     * `TestScope.currentTime` is an extension property that has to be imported to be
+     * seen from here, and a field initialiser cannot see the receiver at all. The
+     * scheduler is a plain member of both, so `scope.testScheduler.currentTime` works
+     * wherever the scope does — and it is the same number `advanceTimeBy` moves.
      */
     private fun clock(scope: kotlinx.coroutines.test.TestScope): () -> Long =
-        ({ started + scope.currentTime })
+        ({ started + scope.testScheduler.currentTime })
 
     /** The contract, with only the three calls R3 uses supplied by each test. */
     private fun api(
