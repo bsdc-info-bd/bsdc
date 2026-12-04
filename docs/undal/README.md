@@ -151,6 +151,43 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 
 ## 7. Commit / CI-CD Status
 
+### Response 3 — `6f1277d`, `05562ff` on `arena/df599c3e-bsdc`
+
+- **Files:** 63. `undal/packages/{shared-config,shared-types,shared-edge,shared-ui}/`,
+  `undal/workers/core/`, `undal/apps/site/`, `undal/scripts/lint-tokens.mjs`,
+  and the gate/CI fixes listed below.
+- **Undal CI ✅** — run `47323102183`: schema proof, structural gates, and
+  `Typecheck · lint · unit tests` all green with **229 tests** across seven
+  packages.
+- **Shipped and tested:**
+  | Package | Tests | What it now guarantees |
+  |---|---|---|
+  | `shared-config` | 15 | Business constants live once; a test scans the tree and fails on a duplicate |
+  | `shared-types` | 18 | zod contracts; money is integer poisha; client prices are stripped; KYC differs per vendor kind |
+  | `shared-edge` | 51 | Router, auth, rate limit, Supabase client, health — the kernel every Worker reuses |
+  | `shared-math` | 77 | Fare, order split, ranking, invoices, lifecycle |
+  | `shared-ui` | 17 | Tokens sampled from `brand/undal/`, complete bn/en string table |
+  | `worker-core` | 24 | Catalog routes over PostgREST, store schedules |
+  | `apps/site` | 27 | Prerendered public page: landmarks, alt text, locale, pricing copy |
+- **Four defects caught by the new tests, all of the "would have shipped" kind:**
+  1. **Store hours were read against a UTC weekday.** Bangladesh is UTC+6, so for
+     six hours every day — most of the dinner rush — Dhaka's "today" was
+     yesterday's, and a store open Friday 09:00–22:00 was judged against
+     Thursday. `dhakaWeekday()` fixes it; two tests pin the boundary.
+  2. **The English page's canonical URL pointed at the Bengali page**, and
+     **its footer rendered Bengali links**. Both were literal ternaries scattered
+     through the template; all site copy now comes from the string table, so a
+     missing translation is a test failure rather than a mixed-language page.
+  3. **The file-size and zero-mock gates scanned zero files** when invoked via
+     `npm run lint` from `undal/`, printing a cheerful "0 inspected". They are
+     now anchored to the script's own location and scan 79 files either way.
+  4. **The deploy workflow installed with `npm ci` per package**, which an npm
+     workspace cannot satisfy; the first real deploy would have failed before
+     Wrangler ran. Workers and Pages now install once at `undal/`.
+- **New gate:** `undal/scripts/lint-tokens.mjs` fails the build on a hex colour,
+  an `rgb()`/`hsl()`, or a hard-coded `px` font-size anywhere outside
+  `tokens.css` (and the one `THEME` mirror, which a test proves matches the CSS).
+
 ### Response 2 — `10550cb` on `arena/df599c3e-bsdc`
 
 - **Files:** `docs/undal/07-ux-screenshot-analysis.md`,

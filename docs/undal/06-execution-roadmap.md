@@ -17,6 +17,21 @@
 - Exact Actions workflow YAML (full, not summary) + secrets setup screenshots (text).
 - Acceptance: blueprint amended, no app/worker source yet.
 
+## 1a. Response 3 — Foundation, as delivered
+
+Status: **complete** (`6f1277d`, `05562ff`). Deviations from the table below,
+all deliberate:
+
+| Planned | Delivered | Why |
+|---|---|---|
+| `undal/apps/web` + `admin` skeletons | `undal/apps/site` (public, prerendered) | Both app skeletons are React and need auth and routing to be more than empty shells; Response 4 delivers auth. The public site needs neither, so it could ship as a real page now rather than a placeholder — and the zero-mock rule forbids a placeholder. |
+| `undal/packages/auth` | folded into `shared-edge` (`auth.ts`, `firebase.ts`, `jwt.ts`) | A separate package would hold three files that only Workers import. It lives with the kernel that already owns token verification. |
+| `undal/workers/*` skeletons | `undal/workers/core` only | "Skeletons" for nine Workers that do nothing would be nine empty deployables. `core` is real: catalog routes on the shared kernel. Each later Worker lands when its Response does. |
+| first deploy (health only) | `/health` + `/v1/health` + four catalog routes, wired in `undal-deploy.yml` | Same first-deploy goal, with the deploy path actually exercised against a Worker that does something. |
+
+The D1 binding is deferred to Response 13 with the `tracking` Worker that owns
+it; a binding with no writer is configuration that cannot be tested.
+
 ## 2. Responses 3–30 — build sequence (dependencies in order)
 
 | Resp | Module | Delivers (summary) | Depends on |
