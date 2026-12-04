@@ -12,17 +12,17 @@
 
 ### Response 15 — Rider app (Android) + the `/assign` wire
 
-- **Commit:** one commit; **Undal CI** watched once — the Android job is Kotlin's only
-  compiler here.
-- **Files:** `undal/android/`; `workers/core/src/services/dispatch.ts` + 13 tests;
-  `orderNumber` on the vendor board; `10-as-built.md` §6; `06` §1m.
+- **Commit:** `ef59896`…`247e9c1`. **Undal CI** ✅ and **Undal Android** ✅ on
+  `247e9c1`; the sandbox has no JDK, so CI was Kotlin's only compiler and the six
+  commits after the first push are what it found (`06` §1m).
+- **Files:** `undal/android/`; `core/src/services/dispatch.ts` + 13 tests;
+  `orderNumber` on the vendor board; `10` §6; `06` §1m.
 - **Closed the gap Response 7 left:** `POST /assign` had no caller, so a `ready` order
   waited for the sweep. `ready` now answers `{ order, dispatched }` — `true`,
   `no_rider`, `unavailable` or `no_secret`.
-- **A consequence must not undo what it follows.** The transition is committed before
-  dispatch is called, so a 500 would make a cook tap into a no-op. The service
-  classifies, the route reports, the sweep is the safety net.
-- **The vendor board lacked R14's order number** — two names for one order at support.
+- **A consequence must not undo what it follows:** the transition is committed before
+  dispatch is called, so a 500 would make a cook tap into a no-op.
+- **The vendor board lacked R14's order number:** two names for one order at support.
 - **Five build-critical lines:** the Kotlin 2.0 Compose plugin, `kotlin.srcDir` (AGP
   does not compile `src/main/kotlin`, so tests would be green against nothing), flavour
   source sets, `BuildConfig`, `abortOnError`. **No `java.time`** — the ISO parser is

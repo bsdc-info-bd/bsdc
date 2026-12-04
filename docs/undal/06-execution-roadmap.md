@@ -449,6 +449,22 @@ Five findings.
    `packages/shared-ui/src/tokens.css` and fails if the two disagree, then recomputes
    the 12.01:1 contrast rather than quoting it.
 
+6. **There is no JDK in this sandbox, so CI *is* the compiler — and that changes the
+   shape of the work.** The first push went red six times, each for one real reason:
+   `remember` called from `onCreate`; eight components destructured out of a `List`
+   (which has five); a trailing lambda binding to the *last* parameter, so
+   `api { offer }` was silently supplying the reject callback; a `RejectResponse`
+   fixture naming a field that had been renamed; a test clock that was a *constant*,
+   so the ticker never terminated and every offer test timed out after a minute; and
+   `advanceTimeBy`'s exclusive boundary, which leaves the frame due at 41 s pending.
+
+   Two of those are the kind a compiler catches in a second and a review cannot catch
+   at all. The response is not "be more careful": GitHub's job logs and artifacts both
+   redirect to a blob host this environment cannot reach, so the job now *annotates*
+   its own `e:` diagnostics and lint errors, and uploads its reports — a red build that
+   cannot be read is a gate that gets disabled. Every fix after the first round came
+   from an annotation, not from a guess.
+
 **Deliberately not done:** no active-delivery screen (R4), no COD lock (R6), no earnings
 (R5). Each reads an endpoint that does not exist yet — `POST /pickup/verify` is there,
 but the slide-to-deliver flow around it is Response 16's, and a tab showing a mock of
