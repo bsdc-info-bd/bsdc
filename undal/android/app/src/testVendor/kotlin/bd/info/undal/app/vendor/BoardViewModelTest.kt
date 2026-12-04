@@ -45,16 +45,18 @@ class BoardViewModelTest {
         model.refresh()
         runCurrent()
 
-        val first = (model.state.value as BoardState.Loaded).orders.single()
-        assertThat(first.localSeconds).isEqualTo(120)
+        // The frame a cook actually sees: the full 2:00, not 1:59. The ticker waits a
+        // second before its first decrement precisely so this assertion can hold.
+        assertThat((model.state.value as BoardState.Loaded).orders.single().localSeconds).isEqualTo(120)
 
-        // Two ticks. `advanceTimeBy` runs work *strictly before* the new time, so the
-        // `runCurrent()` is what makes the second decrement actually happen.
+        // `advanceTimeBy` runs work *strictly before* the new time, so the extra
+        // millisecond is what carries the frame due at exactly 1 000.
         advanceTimeBy(1_001)
         runCurrent()
+        assertThat((model.state.value as BoardState.Loaded).orders.single().localSeconds).isEqualTo(119)
+
         advanceTimeBy(1_000)
         runCurrent()
-
         assertThat((model.state.value as BoardState.Loaded).orders.single().localSeconds).isEqualTo(118)
     }
 

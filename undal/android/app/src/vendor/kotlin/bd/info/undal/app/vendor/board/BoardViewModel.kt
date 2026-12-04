@@ -103,6 +103,10 @@ class BoardViewModel(
                 is ApiResult.Ok -> {
                     val rows = result.value.map { it.toRow() }
                     _state.value = if (rows.isEmpty()) BoardState.Empty else BoardState.Loaded(rows)
+                    // Three panels of the brief say the bar is at 0:00 the instant the
+                    // window closes, not one second later — so no frame is ever drawn
+                    // showing `0:01 left — accept this order` for a dead order.
+                    expireClosedWindows()
                     startTicker()
                 }
                 is ApiResult.Err -> {
@@ -113,6 +117,7 @@ class BoardViewModel(
                     } else {
                         result.error.toState()
                     }
+                    expireClosedWindows()
                     startTicker()
                 }
             }
@@ -137,10 +142,13 @@ class BoardViewModel(
         scope.launch {
             when (val result = api.ready(orderId)) {
                 is ApiResult.Ok -> {
+                    // The order the transition returned *is* the authoritative one, and
+                    // the sentence belongs to it. Re-fetching and then re-attaching the
+                    // note was racy by construction: the read could land before the state
+                    // it was meant to describe. One update, from one response.
                     update(result.value.order.id) {
-                        it.copy(busy = false, note = result.value.dispatched.sentence)
+                        it.copy(order = result.value.order, busy = false, note = result.value.dispatched.sentence)
                     }
-                    refreshKeepingNotes()
                 }
                 is ApiResult.Err -> fail(orderId, result.error)
             }
@@ -165,6 +173,23 @@ class BoardViewModel(
         val loaded = _state.value as? BoardState.Loaded ?: return
         _state.value = loaded.copy(
             orders = loaded.orders.map { row -> notes[row.id]?.let { row.copy(note = it) } ?: row },
+        )
+    }
+
+    /**
+     * Turn any row whose window has closed into its expired form, once, on arrival.
+     *
+     * This is the fix for the bug the tests caught: `localSeconds == 0` arrived with
+     * `expired == false`, so the first frame still offered an Accept button on an order
+     * the platform had already cancelled.
+     */
+    private fun expireClosedWindows() {
+        val loaded = _state.value as? BoardState.Loaded ?: return
+        _state.value = loaded.copy(
+            orders = loaded.orders.map { row ->
+                val seconds = row.localSeconds
+                if (seconds != null && seconds <= 0) row.copy(expired = true) else row
+            },
         )
     }
 
@@ -207,16 +232,26 @@ class BoardViewModel(
         ticker = scope.launch {
             while (true) {
                 val loaded = _state.value as? BoardState.Loaded ?: return@launch
+                // Nothing to count: do not schedule a frame at all. A kitchen with eight
+                // accepted orders must not run a one-second timer for the whole shift.
                 val anyLive = loaded.orders.any { (it.localSeconds ?: 0) > 0 }
                 if (!anyLive) return@launch
 
-                val next = loaded.orders.map { row ->
-                    val seconds = row.localSeconds ?: return@map row
-                    if (seconds <= 0) return@map row
-                    row.copy(localSeconds = seconds - 1, expired = seconds - 1 <= 0)
-                }
-                _state.value = loaded.copy(orders = next)
+                // **Delay first.** The first version decremented before its first
+                // `delay`, so a fresh 2:00 window rendered as 1:59 in the same frame it
+                // arrived — a bar that is wrong on the one frame a cook actually looks
+                // at. The test that caught it asserts 120 after one `runCurrent()`.
                 delay(tickMillis)
+
+                val current = _state.value as? BoardState.Loaded ?: return@launch
+                _state.value = current.copy(
+                    orders = current.orders.map { row ->
+                        val seconds = row.localSeconds ?: return@map row
+                        if (seconds <= 0) return@map row
+                        val next = seconds - 1
+                        row.copy(localSeconds = next, expired = next <= 0)
+                    },
+                )
             }
         }
     }

@@ -42,11 +42,13 @@ class HoursTest {
     @Test
     fun `a day open three hours is short, and is named`() {
         // 3 hours is below the 4-hour floor but above zero, so it is *short* rather than
-        // *broken* — two different fixes, two different messages.
+        // *broken* — two different fixes, two different messages. The week is still valid
+        // (five other days clear the floor) but the short day is called out.
         val week = Hours.defaultWeek() + ("wed" to day("10:00", "13:00"))
         val verdict = Hours.verdict(week)
         assertThat(verdict.shortDays).isEqualTo(listOf("wed"))
-        assertThat(verdict.summary.contains("Wed") || verdict.summary.contains("5 of 5")).isTrue()
+        assertThat(verdict.valid).isTrue()
+        assertThat(verdict.summary.contains("under 4 hours")).isTrue()
     }
 
     @Test
@@ -60,13 +62,29 @@ class HoursTest {
     }
 
     @Test
-    fun `a malformed time is broken, not short`() {
+    fun `a malformed time is broken, not short, and never counts`() {
+        // `9:00` is not `HH:MM`. The server skips such a day rather than failing the week,
+        // so six other good days still make this valid — and the screen says which day to
+        // fix, because a vendor cannot act on "invalid".
         val week = Hours.defaultWeek() + ("mon" to day("9:00", "22:00"))
         val verdict = Hours.verdict(week)
         assertThat(verdict.brokenDays).isEqualTo(listOf("mon"))
-        // A broken clock blocks the week outright rather than being counted as zero.
-        assertThat(verdict.valid).isFalse()
+        assertThat(verdict.qualifyingDays).isEqualTo(5)
+        assertThat(verdict.valid).isTrue()
         assertThat(verdict.summary.startsWith("Check the times")).isTrue()
+    }
+
+    @Test
+    fun `a week whose only six days include two broken ones fails`() {
+        // The boundary the previous test does not reach: dropping from five good days to
+        // four is what makes a week invalid, and validity must track that count alone.
+        val week = Hours.defaultWeek() +
+            ("mon" to day("9:00", "22:00")) +
+            ("tue" to day("22:00", "22:00"))
+        val verdict = Hours.verdict(week)
+        assertThat(verdict.brokenDays).isEqualTo(listOf("mon", "tue"))
+        assertThat(verdict.qualifyingDays).isEqualTo(4)
+        assertThat(verdict.valid).isFalse()
     }
 
     @Test

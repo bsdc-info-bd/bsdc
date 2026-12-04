@@ -39,6 +39,9 @@ object Hours {
         val summary: String
             get() = when {
                 brokenDays.isNotEmpty() -> "Check the times for ${brokenDays.joinToString(", ")}"
+                valid && shortDays.isNotEmpty() ->
+                    "$qualifyingDays days a week · ${shortDays.size} " +
+                        (if (shortDays.size == 1) "day is" else "days are") + " under 4 hours"
                 valid -> "$qualifyingDays days a week · ${Duration.hoursMinutes(totalMinutes)} total"
                 else ->
                     "$qualifyingDays of $MIN_DAYS_PER_WEEK days long enough — " +
@@ -57,19 +60,22 @@ object Hours {
     }
 
     /**
-     * Minutes this day is open.
+     * Minutes this day is open — the server's own expression, character for character.
      *
-     * A window that wraps midnight (`20:00`–`02:00`) is counted as the remaining
-     * minutes of the day — `240`, not a negative — because the rule is about hours
-     * served, and the server counts it the same way.
+     * A window past midnight is the sum of both halves: `22:00`–`02:00` is four hours
+     * (`60 * 24 - 1320 + 120`), not "the two hours left in the day". The first version
+     * of this function dropped the `+ to` term, which said 2 h and would have told a
+     * takeaway serving until 2 a.m. that its evening was too short to go live.
      */
     fun openMinutes(day: Day): Int {
         if (!day.open) return 0
         val from = minutesOf(day.from) ?: return 0
         val to = minutesOf(day.to) ?: return 0
         if (from == to) return 0
-        return if (to > from) to - from else 24 * 60 - from
+        return if (to > from) to - from else MINUTES_PER_DAY - from + to
     }
+
+    private const val MINUTES_PER_DAY = 24 * 60
 
     /**
      * The verdict, computed exactly as `validateSchedule()` computes it.
@@ -103,7 +109,12 @@ object Hours {
         }
 
         return Verdict(
-            valid = qualifying >= MIN_DAYS_PER_WEEK && broken.isEmpty(),
+            // The server's rule is `qualifyingDays >= 5` and nothing else: a day with a
+            // broken clock simply never reaches the count (`validateSchedule` skips it
+            // with a `continue`). Adding `&& broken.isEmpty()` here made the app stricter
+            // than the platform — it would have told a vendor with six good days and one
+            // typo "stay offline" while the Worker would have approved them.
+            valid = qualifying >= MIN_DAYS_PER_WEEK,
             qualifyingDays = qualifying,
             totalMinutes = total,
             shortDays = short,
@@ -125,7 +136,12 @@ object Hours {
         return "%02d:%02d".format(next / 60, next % 60)
     }
 
-    /** The default a new store starts with: 10:00–22:00, six days, Friday closed. */
+    /**
+     * The default a new store starts with: 10:00–22:00, six days, Friday closed.
+     *
+     * Six twelve-hour days is 72 hours against a 20-hour floor, so a vendor who saves
+     * the default is live — which is the point of a default.
+     */
     fun defaultWeek(): Map<String, Day> = DAYS.associateWith { day ->
         if (day == "fri") Day(open = false, from = "10:00", to = "22:00")
         else Day(open = true, from = "10:00", to = "22:00")
