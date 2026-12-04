@@ -12,28 +12,30 @@
 
 ### Response 16 — Vendor app (Android) + the statement
 
-- **Commit:** `8edb71c`. **Undal CI** ✅ · **Undal Android** ✅ (two flavours built,
-  tested, linted, signed) · **CI** ✅ — run ids in `06` §1n.
+- **Commit:** `bc7b68a`. **Undal CI** ✅ `47393228516` · **Undal Android** ✅
+  `47393228670` (both flavours built, tested, linted, proved) · **CI** ✅
+  `47393228806` — secret scan and all 19 quality jobs passed.
 - **Files:** `android/app/src/vendor/` (board, prep, menu, shop, statement),
-  `main/core/{Clock,Hours}.kt`, `main/net/Session.kt` (`UnauthenticatedTokens` moved to
-  `main` so both flavours share one "not signed in"), `services/invoices.ts` + 17 tests,
-  `GET /vendor/stores/:id` categories, `06` §1n.
+  `main/core/{Clock,Hours}.kt`, `main/net/Session.kt` (one "not signed in" for both
+  flavours), `services/invoices.ts` + 17 tests, `GET /vendor/stores/:id` categories,
+  `06` §1n.
 - **Four tabs, each a promise the platform has to keep.** V3's countdown decrements from
   the server's `secondsToAccept`, never the phone's clock — a device four minutes fast
-  would otherwise lose an order it could still take. V4's stepper asks the Worker for the
-  next value, so a tap that cannot succeed spends no request. V2's sold-out switch reverts
-  on refusal. V6's verdict is computed while typing, pinned to `validateSchedule()`.
+  would lose an order it could still take. V4's stepper asks the Worker for the next value,
+  so a tap that cannot succeed spends no request. V2's switch reverts on refusal. V6's
+  verdict is computed while typing, pinned to `validateSchedule()`.
 - **Two backend gaps the screens exposed.** `PATCH` *replaces* a store's categories, so
-  `GET /vendor/stores/:id` had to return them or the Shop screen would wipe the taxonomy
-  on its first save. And `undal_invoices` had no route: the Money tab sums `undal_ledger`
-  through `buildVendorInvoice` and refuses to draw a statement whose residual is non-zero.
-- **Two defects its own gates found.** `mostRecentSaturday()` truncated to the UTC date
-  *before* applying +6, dating a Friday-night statement a week early (caught by the test
-  naming Dhaka midnight). `file-size.mjs` never scanned `android/`: 3,300 Kotlin lines sat
-  outside a budget that claims to cover the tree.
+  `GET /vendor/stores/:id` had to return them or the Shop screen would wipe the taxonomy on
+  first save. And `undal_invoices` had no route: the Money tab sums `undal_ledger` through
+  `buildVendorInvoice` and refuses a statement whose residual is non-zero.
+- **Four defects the Kotlin tests found on their first run**, all in `06` §1n: the
+  midnight-window arithmetic, a validity rule stricter than the server's, a ticker that
+  decremented before its first delay, and a zero-second order drawn as acceptable. Plus
+  two gate defects: `mostRecentSaturday()` applied +6 *after* truncating to the UTC date,
+  and `file-size.mjs` never scanned `android/`.
 - **CI was rider-hardcoded:** test, lint, debug, release, signing and upload now loop the
-  shipped flavours, and each report must name its own classes — a build that compiles
-  nothing must not go green.
+  shipped flavours, and each report must name its classes — a build that compiles nothing
+  must not go green.
 
 ### Response 15 — Rider app (Android) + the `/assign` wire
 
@@ -679,13 +681,12 @@ routes ship inside `worker-core`, which Response 3 already wired to
 
 - **Files:** 66. `undal/packages/{shared-config,shared-types,shared-edge,shared-ui}/`,
   `undal/workers/core/`, `undal/apps/site/`, `undal/scripts/lint-tokens.mjs`, and the
-  gate/CI fixes below. **Undal CI** ✅ `47323102183` / `47323359194`: schema proof,
-  structural gates and typecheck all green, **229 tests**. **BSDC CI** was cancelled by
-  its own `concurrency` group on each intermediate push (by design — the tip re-triggers
-  it); the platform-wide quality job is deferred to the end of the build per instruction.
+  gate fixes below. **Undal CI** ✅ `47323102183` / `47323359194`: schema proof,
+  structural gates and typecheck green, **229 tests**. **BSDC CI** was cancelled by its own
+  `concurrency` group on each intermediate push; platform-wide quality is deferred to R30.
 - **New gate:** `undal/scripts/lint-tokens.mjs` fails the build on a hex colour, an
   `rgb()`/`hsl()`, or a hard-coded `px` font-size outside `tokens.css` (and the one
-  `THEME` mirror, which a test proves matches the CSS).
+  `THEME` mirror a test proves matches it).
 - **Four defects caught by the new tests, all of the "would have shipped" kind** — the
   full account of each is in `06` §1c/§1d, which is the authority:
   1. **Store hours were read against a UTC weekday.** For six hours every day — most of
@@ -693,6 +694,6 @@ routes ship inside `worker-core`, which Response 3 already wired to
   2. **The English page's canonical URL and footer pointed at Bengali.** All site copy
      now comes from the string table, so a missing translation fails a test.
   3. **Both structural gates scanned zero files** via `npm run lint` from `undal/`,
-     printing a cheerful "0 inspected"; they are now anchored to the script's own path.
+     printing "0 inspected"; they are now anchored to the script's own path.
   4. **The deploy workflow ran `npm ci` per package**, which an npm workspace cannot
-     satisfy; the first real deploy would have failed before Wrangler ran.
+     satisfy — it would have failed before Wrangler.

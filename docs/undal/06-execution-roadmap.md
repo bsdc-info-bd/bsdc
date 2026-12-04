@@ -485,7 +485,8 @@ Response 27.
 | V6 hours | `main/core/Hours.kt`, `vendor/profile/` | verdict while typing, pinned to `validateSchedule()` |
 | Statement | `workers/core/src/services/invoices.ts` | sums `undal_ledger`, hands it to `buildVendorInvoice` |
 | API | `vendor/data/VendorApi.kt` | every field name read from the Worker, not guessed |
-| Tests | `src/test`, `src/testVendor` | `Duration`, `Hours`, board, prep, menu, profile, statement; 17 TS |
+| Tests | `src/test`, `src/testVendor` | `Duration`, `Hours`, board, prep, menu, profile, statement; 30 TS |
+| Proof | `Undal Android` `47393228670` | both flavours built, tested, linted, and each report's classes asserted |
 
 **The countdown is the server's.** `decorate()` already computed `secondsToAccept` from
 `accept_by` in Response 8; the app decrements a local copy once a second and never
@@ -509,6 +510,23 @@ whether the customer or the network was at fault.
    is still exactly **one** implementation of what a vendor is owed. The response carries
    `residualPoisha`, and the app refuses to render a statement whose residual is not
    zero: a wrong payout figure is money, not a layout bug.
+
+**Runs:** `Undal CI` `47393228516` ✅ · `Undal Android` `47393228670` ✅ · repo-wide
+`CI` `47393228806` ✅ — secret scan and all nineteen quality jobs; the deferred
+`Quality (main-site)` job was not waited on, per the standing instruction.
+
+**Four bugs the Kotlin tests found on their first execution**, which is why they exist:
+
+1. `Hours.openMinutes` dropped the `+ to` term, so a kitchen open 22:00–02:00 was
+   credited two hours instead of four and told its evening was too short to go live.
+   It now ports `dayWindow()` exactly.
+2. `Hours.verdict` added `&& broken.isEmpty()` to the server's rule. A vendor with six
+   good days and one typo would have been told to stay offline while the Worker would
+   have approved them. Validity now tracks the server's count alone.
+3. The board's ticker decremented *before* its first delay, so a fresh 2:00 window
+   rendered as 1:59 in the frame it arrived.
+4. An order arriving with `localSeconds == 0` kept `expired = false` and offered Accept
+   on an order already cancelled.
 
 **Three findings.**
 
