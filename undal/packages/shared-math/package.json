@@ -1,0 +1,20 @@
+{
+  "name": "@undal/shared-math",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Undal fare, order economics, ranking and invoice math. Pure functions, integer poisha, zero dependencies.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}

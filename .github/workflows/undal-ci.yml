@@ -173,20 +173,20 @@ jobs:
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=No Undal package yet::undal/package.json does not exist (Response 1 is architecture + schema). Code gates activate when Response 3 lands."
+            echo "::notice title=No Undal package yet::undal/package.json does not exist. Code gates activate when it lands."
           fi
 
       - uses: actions/setup-node@v4
         if: steps.detect.outputs.present == 'true'
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: undal/package-lock.json
 
       - name: Install
         if: steps.detect.outputs.present == 'true'
         working-directory: undal
-        run: npm ci --no-audit --no-fund
+        # `npm install`, matching this repository's convention of not committing
+        # lockfiles: `npm ci` would fail with EUSAGE before resolving anything.
+        run: npm install --no-audit --no-fund
 
       - name: Typecheck
         if: steps.detect.outputs.present == 'true'

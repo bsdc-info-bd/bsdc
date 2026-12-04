@@ -79,12 +79,21 @@ SDR = active_riders_in_zone / max(1, active_orders_in_zone)
 
 | SDR band | Label | Surge multiplier |
 |---|---|---|
-| `SDR < 0.5` | Severe Shortage | `1.5 + 0.7 × (0.5 − SDR) / 0.5` → range **1.5×–2.2×** (interpolated) |
-| `0.5 ≤ SDR ≤ 1.0` | Moderate Demand | `1.2 + 0.2 × (1.0 − SDR) / 0.5` → range **1.2×–1.4×** (interpolated) |
+| `SDR < 0.5` | Severe Shortage | `1.5 + 0.7 × (0.5 − SDR) / 0.5` → **1.5×** approaching SDR 0.5 from below, rising to **2.2×** at SDR 0 |
+| `0.5 ≤ SDR ≤ 1.0` | Moderate Demand | `1.2 + 0.2 × (1.0 − SDR) / 0.5` → **1.4×** at SDR 0.5 exactly, falling to **1.2×** at SDR 1.0 |
 | `SDR > 1.0` | Sufficient Supply | **1.0×** |
 
-Interpolation is linear within each band (no cliff edges). Caps: surge ≤ 2.2×
-always (admin `surge_cap` rule can lower it).
+Interpolation is linear within each band, so a single rider coming online never
+jumps a fare. The one discontinuity is at **exactly SDR 0.5**, where the first
+band's ceiling (1.5×) meets the second band's floor (1.4×): the brief's own
+inequalities put 0.5 inside the moderate band (`0.5 ≤ SDR ≤ 1.0`), so 1.4× is
+correct there and the 1.5× is a limit, not a value. `shared-math` implements it
+that way and tests both sides of the boundary.
+
+**Empty zone:** if `active_orders_in_zone = 0`, the multiplier is **1.0×**
+regardless of SDR. A marketplace with nothing to deliver is not in shortage, and
+`0/1 = 0` would otherwise read as "severe shortage" and surge a zone that is
+simply closed. Caps: surge ≤ 2.2× always (admin `surge_cap` rule can lower it).
 
 ### 2.3 Fare formula (poisha)
 
@@ -273,6 +282,14 @@ External Google Maps: one-tap `https://www.google.com/maps/dir/?api=1&origin=…
 
 ---
 
+## 6.1 Implementation and diagrams
+
+The specification below is implemented in `undal/packages/shared-math`
+(`money.ts`, `fare.ts`, `order.ts`, `ranking.ts`, `invoice.ts`, `lifecycle.ts`).
+Its test suite reproduces every worked example in §7 to the poisha and, where
+the spec was wrong, the spec was corrected rather than the test. Mermaid
+diagrams of §4's machines live in `docs/undal/08-state-machine-diagrams.md`.
+
 ## 7. Worked examples (unit tests must reproduce these)
 
 **Example A — motorbike, rain, moderate demand.**
@@ -290,7 +307,12 @@ External Google Maps: one-tap `https://www.google.com/maps/dir/?api=1&origin=…
 **Example C — order economics (subtotal 250 BDT).**
 `subtotal=25000`, `smallFee=2500` (250>100), `commission=3750` (15%),
 `tax=1250` (5%), `riderBonus=750` (3% from tax). Vendor net (excl. delivery)
-`=25000−3750−1250+500=20500`. Platform (excl. delivery) `=3750+1500=5250`.
+`=25000−3750−1250+500=20500`. Platform (excl. delivery) `=3750+1500+500=5750`.
+Vendor 20500 + platform 5750 = 26250 = 25000 subtotal + 2500 small-order fee, so
+every poisha of the fee is allocated and none is counted twice: 500 rider + 500
+vendor + 1500 platform. (An earlier draft of this example wrote 5250, which
+dropped the vendor's 5 BDT share; `shared-math/test/order.test.ts` now asserts
+5750 *and* the zero residual, so the arithmetic cannot drift again.)
 
 **Example D — ranking.** Store X: geo 0.8, quality 0.9, prepRel 0.95,
 prepSpeed 0.7, avail 1.0, price 0.6, affinity 0.4, demand 0.8, fresh 0.9,

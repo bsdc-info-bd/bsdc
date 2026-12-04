@@ -35,21 +35,28 @@ No `npm install`, no `wrangler`, no `gradlew`, no Supabase CLI on a tablet.
 
 ## Status of this repository state
 
-This tree is **Response 1 of 30** — the Master Architecture & Execution
-Blueprint. It contains the architecture docs, the Supabase schema + RLS
-migrations (`0154`, `0155`), the D1 schema, this readme, and the four Undal
-workflows. Application and Worker source code begins in Response 3 per
-`06-execution-roadmap.md`; the folder skeletons below are contracts, not stubs.
+This tree now holds **Responses 1 and 2**. Response 1 delivered the
+architecture docs, the Supabase schema + RLS migrations (`0154`, `0155`), the
+D1 schema and the four Undal workflows. Response 2 adds the UX/design system
+(`docs/undal/07-ux-screenshot-analysis.md`) and `@undal/shared-math`: the real,
+tested fare, order, ranking, invoice and state-machine code that every later
+response calls into.
 
 ```
 undal/
 ├── apps/       # web (undal-mn-bsdc) + admin (undal-admin-bsdc) — Response 3+
-├── workers/    # 10 Workers; tracking/schema.sql ships now (D1)
-├── packages/   # shared-types, shared-math, shared-config, shared-ui, shared-auth
+├── workers/    # 10 Workers; tracking/schema.sql (D1) ships now
+├── packages/
+│   └── shared-math/   # 77 tests: money, fare, order, ranking, invoice, lifecycle
 ├── android/    # Kotlin + Compose, 3 flavors — Response 15+
 ├── supabase/   # checks/ SQL assertions run in CI (no seed data)
-└── scripts/    # audit, file-size, licence checks
+└── scripts/    # file-size and zero-mock gates, both enforced in CI
 ```
+
+`docs/undal/04-ai-math-statemachines.md` is the specification; `shared-math` is
+the implementation, and its test suite reproduces the worked examples in §7
+number for number. Where the two disagreed, the blueprint was corrected — see
+the note under Example C.
 
 There is **no mock, demo, seed, or placeholder code anywhere** in Undal. Any
 list with no data renders an explicit empty state ("No vendors available in
@@ -90,5 +97,13 @@ your area yet.") — never fabricated rows.
 ## Working locally is optional
 
 If you ever *do* use a machine with a terminal, the npm workspace scripts mirror
-the CI jobs (`npm run typecheck|lint|test|build` from `undal/`). That is a
-convenience for contributors, never a requirement for shipping Undal.
+the CI jobs. From `undal/`:
+
+```
+npm install            # workspace install (packages, workers, apps)
+npm test               # every workspace's tests
+npm run typecheck      # strict tsc, no emit
+npm run verify         # file-size + zero-mock + typecheck + test, i.e. CI locally
+```
+
+That is a convenience for contributors, never a requirement for shipping Undal.

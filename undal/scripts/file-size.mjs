@@ -24,6 +24,12 @@ const GENERATED_LIMIT = 2000;
 
 const SCAN_ROOTS = ['undal', 'docs/undal'];
 const SKIP_DIRS = new Set(['node_modules', '.git', 'build', 'dist', '.gradle', '.next', 'out']);
+/**
+ * Generated or machine-written files are not hand-maintained source, and a
+ * 700-line budget on them would only encourage lying about them. Lockfiles are
+ * the obvious case: they are produced by npm and nobody reads them.
+ */
+const SKIP_FILES = new Set(['package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock']);
 
 /** Files governed by BSDC's own 700-line gate; Undal adds its migrations. */
 function extraFiles() {
@@ -66,6 +72,7 @@ let checked = 0;
 
 for (const file of files) {
   if (!isText(file)) continue;
+  if (SKIP_FILES.has(file.split('/').pop() ?? '')) continue;
   const full = isAbsolute(file) ? file : join(ROOT, file);
   let content;
   try {
