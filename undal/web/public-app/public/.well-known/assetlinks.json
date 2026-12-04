@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "bd.info.bsdc.undal.customer",
+      "sha256_cert_fingerprints": [
+        "INJECT_SHA256_FINGERPRINT_FROM_UNDAL_GENERATE_KEYSTORE_WORKFLOW"
+      ]
+    }
+  }
+]
