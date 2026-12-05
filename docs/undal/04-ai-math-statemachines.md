@@ -141,6 +141,43 @@ capacity (motorbike ≤ 3, bicycle ≤ 2 concurrent). `POST /route/optimize`
 returns the sequence minimizing `totalKm + 0.5 × totalMinutes`. Batching
 reduces per-order `travel_distance_km` (shared legs counted once).
 
+### 2.6a As built (Response 21) — where these inputs come from
+
+`04` §2.2 defined surge as a function of the SDR and nothing produced the SDR: the
+quote took the caller's counts, so a client that sent zeros paid no surge at all.
+`0173` and `shared-math/brain-v2.ts` supply it now, from three reads that are all
+`stable` — a fare must be reproducible from the same second's data.
+
+**Supply is rider-equivalents, not a headcount.** An idle rider is `1.0` whatever
+they ride; a motorbike holding one of three orders is `2/3` and a bicycle holding one
+of two is `1/2`. Counting riders would let a zone where everybody is online and
+everybody is mid-delivery report "sufficient supply" while customers wait — which is
+exactly the evening a surge exists for. `zone_supply()` returns both the weighted
+figure and the raw counts (`riders_present`, `riders_busy`), because "nine online,
+all full" is a staffing problem and "nobody online" is an outage, and one number
+cannot tell an operator which they have.
+
+`quoteFare` therefore accepts a **fractional** `activeRidersInZone`. Rounding would
+invent supply or refuse to surge, and both are invisible in a test that only ever
+passed whole numbers.
+
+**The zone is the store's, not the customer's.** Surge is a property of the
+kitchen's neighbourhood: the rider has to reach the shop first. `zone_for_point` is
+Postgres's answer and the Worker never re-derives it; a point in no fence is `null`,
+which is a real state (a store whose pin drifted) and is reported rather than
+dropped.
+
+**Weather is a reading with an age.** `undal_weather_readings` stores what a provider
+observed, and `weather_now()` resolves zone → citywide → `clear`. Classification is
+`classifySky`, which has no clock in it: ≥0.1 mm/h is rain, ≥15 mm/h is a storm, ≥38 °C
+is extreme heat, and a storm outranks heat when both apply because the rain is what
+makes the road dangerous. Staleness is a property of the **read** (`expires_at`, plus
+a one-minute future tolerance so a fast device clock cannot hold a premium); a late
+reading is stored as the storm it observed, never rewritten to `clear`.
+
+The ETA now reads the same sky as the fare, which closes the item carried forward
+from Response 9: prep inflated for rain while the delivery fee was priced clear.
+
 ### 2.6 Retention nudges (behavioral, ad-free)
 
 `POST /nudge/plan` returns ≤3 nudges: `rate_your_order` (if delivered <7 d,

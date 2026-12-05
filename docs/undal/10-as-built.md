@@ -573,85 +573,127 @@ missing total shown as `—` rather than `৳০`.
 
 ## 10. The operator's desk: what the platform allows next, and money already moved (Response 20)
 
-`07` §4.4 A4–A7 — KYC and menu moderation, pricing, remittances, disputes — plus
-promotions. Four screens that had a database and no way in, and one thread running
-through all of them: **every one is a number or a decision that has already been made
-somewhere else**, and the desk's job is to show it back honestly.
+`07` §4.4 A4–A7 plus promotions. One thread runs through all of it: **every screen is a
+number or a decision that has already been made somewhere else**, and the desk's job is
+to show it back honestly.
 
 ### One migration, five surfaces
 
-`0172` is one file because the surfaces share a shape. Readers first:
-
-- **`setting_json(key, default)`**, **`setting_poisha(key, default)`**,
-  **`setting_number(key, default)`** — a rule is honoured only while `active`, and a
-  row that is paused falls back to the **compiled default**, not to zero. `paused` and
-  `default` are the same fare and different states, which is why `pricing_view()`
-  returns `source` rather than just a value.
-- **`pricing_view()`** — all eleven keys, including the ones with no row, because "no
-  rule" is not "no setting". Each carries `kind`, `value`, `effect` and `source`.
-- **`pricing_preview(key, value, km, subtotal, …)`** — prices a sample order under a
-  proposed rule and returns both sides with the delta. Arithmetic mirrors `quoteFare`
-  deliberately; a preview computed differently is a preview that lies.
+`0172` is one file because the surfaces share a shape. Readers first —
+`setting_json` / `setting_poisha` / `setting_number` honour `active` and fall back to the
+**compiled default**, not to zero, because `paused` and `default` are the same fare and
+different states. That is why `pricing_view()` returns `source` beside `value`.
 
 The unit split is the defect this round was written to prevent. `fare.base_bdt` is
-**BDT** (the engine's input); every other money key is **poisha**. So the fare key
-carries `{"bdt": N}` and the rest carry `{"poisha": N}`, the schema refuses the wrong
-one, and the Worker test reads the unit from `pricing_view()` rather than trusting the
-client to have got it right.
+**BDT** (the engine's input); every other money key is **poisha**. The fare key carries
+`{"bdt": N}`, the rest `{"poisha": N}`, the schema refuses the wrong one, and the Worker
+test reads the unit from `pricing_view()` rather than trusting the client.
 
 ### The fare an operator sets is the fare a customer is charged
 
-A5's screen is decoration unless `checkout.ts` reads it. `priceCheckout` now asks
-`undal.setting_number` for `fare.base_bdt` and `fare.surge_cap` on every quote, coerces
-both (PostgREST returns `numeric` as a **string**), and passes the cap into `quoteFare`.
+A5's screen is decoration unless `checkout.ts` reads it, and it did not: `baseFareBdt ??
+20` was compiled in. `priceCheckout` now asks `undal.setting_number` for both fare keys
+every time and passes the cap into `quoteFare`.
 
-Writing the test for that exposed something worth recording: **the compiled cap of 2.2
-sits exactly on `surgeMultiplierFor`'s maximum** (1.5 at a ratio of 0, plus 0.7 of the
-shortage term). Raising the cap above 2.2 is therefore a no-op; only tightening it
-changes a fare. The panel shows a widened cap as having no effect, and the test says so.
+That test exposed a fact worth recording: **the compiled cap of 2.2 sits exactly on
+`surgeMultiplierFor`'s maximum**, so raising it is a no-op and only tightening it moves a
+fare. A test pins it.
 
-### Moderation: a queue that is oldest-first for a reason
+### Moderation and cash
 
-`admin_kyc_queue` sorts by `submitted_at` ascending and returns `waiting_seconds`. A
-document submitted Friday night and still pending Sunday is a rider who cannot earn,
-and a newest-first queue hides exactly the person the platform is failing.
+`admin_kyc_queue` sorts oldest-first: a document submitted Friday night and still
+pending Sunday is a rider who cannot earn, and a newest-first queue hides that person. `kyc_decide` refuses a second decision (`23505`) rather
+than overwriting the first; `kyc_bulk_decide` runs each id in its own sub-transaction so
+one bad id cannot roll back forty good ones.
 
-`kyc_decide` takes a reason, refuses a second decision (`23505`) rather than
-overwriting the first, and reports `stillPending` so a bulk run can say how many
-documents a rider has left. `kyc_bulk_decide` runs each id in its own sub-transaction
-and returns `{approved, failed, results, refusals}` — one bad id must not roll back
-forty good ones.
+`cod_outstanding()` and the redefined `start_rider_shift` are the whole COD feature: a
+rider holding cash cannot start a new shift. A reconciliation screen that shows a
+balance while the rider keeps collecting is a report, not a control.
 
-Menu moderation looks *after* the vendor, not before: `admin_menu_flags` surfaces a
-zero price (a dropped keystroke) and a price that moved by more than half in a day.
-`admin_unlist_item` requires a reason of at least eight characters, because a vendor
-reading "removed" learns nothing.
+### The split, and a load order that would have broken silently
 
-### Cash: the lock is the point
+`admin-ops-desk.ts` (728) and `admin-ops-client.js` (747) crossed the budget. The
+TypeScript split is by concern — pricing/KYC/menu is *what the platform allows next*,
+`admin-cash` is *money already moved*. The browser split had the worse failure mode:
+three files, no bundler, and `admin-ops-cash.js` originally wrapped
+`window.UndalAdminOps.load`. That works until the `<script>` order changes, and then the
+pricing tab silently never loads. The fix is a registry in `admin-ops-common.js`; a test
+loads all three in tag order against a bare `window` and asserts the registry has every
+view.
 
-`cod_outstanding(uid)` returns `{locked_shifts, cash_poisha, pending_remittances,
-blocked}` and `start_rider_shift` was redefined to refuse a rider holding cash. That
-redefinition is the whole feature: a reconciliation screen that shows a balance while
-the rider keeps collecting is a report, not a control.
+## 11. Brain v2: surge had a formula and no inputs (Response 21)
 
-### The split, again — and what the load order cost
+`04` §2.2 has defined surge as a function of the Supply-Demand Ratio in a zone since
+Response 1. `quoteFare` implemented it. Nothing produced the SDR — `quoteDelivery`
+accepted `activeOrdersInZone` and every real caller left it at `0`, so **no fare ever
+surged**, and the one client that did send counts could talk its own price down. That
+is the defect this round exists for, and it is the kind that survives a test suite:
+every formula test passed, because the formulas were right.
 
-`admin-ops-desk.ts` (728) and `admin-ops-client.js` (747) both crossed the budget. The
-TypeScript split is by concern: `admin-ops-desk` owns pricing/KYC/menu — *what the
-platform allows next* — and `admin-cash` owns disputes/remittances/promos — *money
-already moved*. Shared coercion went to `admin-desk-shared.ts`, types to
-`admin-desk-types.ts`; the first split run aborted on a guessed type location, which is
-why the types are now extracted rather than moved.
+`0173` and `shared-math/brain-v2.ts` supply the missing half.
 
-The browser split had a worse failure mode. Three files with no bundler, loaded by
-three `<script>` tags, and `admin-ops-cash.js` originally wrapped
-`window.UndalAdminOps.load` and delegated. That works until the order changes. The fix
-is a registry in `admin-ops-common.js`: each file registers the views it owns, and the
-panel calls one dispatcher. `apps/site/test/admin-ops.test.ts` loads all three in tag
-order against a bare `window` and asserts the registry has all four views — a
-reordered `<script>` list is now a red build instead of a pricing tab that silently
-never loads.
+### Supply is rider-equivalents, not a headcount
 
-Two more assertions live there because the desk shows money to the person accountable
-for it: poisha renders as lakh-grouped Bengali taka (`৳১,২৪,০৫০`), a missing total is
-`—` and not `৳০`, and no file in the trio uses `innerHTML` or an inline handler.
+An idle rider is `1.0` whatever they ride; a motorbike holding one of three orders is
+`2/3`, a bicycle holding one of two is `1/2`. The case that matters is Friday evening:
+every rider online, every rider carrying two orders, twelve customers waiting. A
+headcount says "fifteen riders, plenty of supply"; the weighted figure says `5.0` over
+`12`, which is a severe shortage and the reason a fare exists at all.
+
+`quoteFare` therefore accepts a **fractional** `activeRidersInZone`. The assertion that
+rejected it (`must be a non-negative integer`) was right for Brain v1 and wrong for v2,
+and the fix is not to round: rounding invents supply upward or refuses to surge
+downward, and both are invisible in a test that only ever passed whole numbers.
+
+`zone_supply()` returns the weighted figure *and* `riders_present` / `riders_busy`,
+because "nine online, all full" is a staffing problem and "nobody online" is an outage,
+and one number cannot tell an operator which they have. The admin pricing screen shows
+the band per fence, including a row for orders outside every fence — a store whose pin
+drifted out of its own polygon is a bug worth seeing, not a rounding error.
+
+### The quote reads the zone; the client does not supply it
+
+`priceCheckout` now resolves the fence from the **store's** coordinates before pricing.
+Surge belongs to the kitchen's neighbourhood — the rider has to reach the shop first —
+so pricing on the customer's location would surge a quiet area because a busy one is
+across the river. Because the read happens first, a client sending `activeOrdersInZone:
+0` to dodge surge gets the live zone anyway; the overrides survive only for a re-price
+from stored evidence (`skipLiveZone`).
+
+The zone is carried on the price, not returned beside it: every screen that shows a
+delivery fee can then say *why*, and an operator reading a complaint has the zone, the
+queue length and the sky in front of them.
+
+### Weather is a reading with an age
+
+`undal_weather_readings` stores what a provider observed; `weather_now()` resolves
+zone → citywide → `clear`. Three decisions:
+
+* **Classification has no clock in it.** `classifySky` turns numbers into a condition
+  (≥0.1 mm/h rain, ≥15 mm/h storm, ≥38 °C heat, storm outranking heat because rain is
+  what makes the road dangerous). The provider's own label is not trusted: a "storm" at
+  2 mm/h prices as rain, because rain-versus-storm is 20% against 40%.
+* **Staleness is a property of the read.** An expired reading is excluded, and a
+  reading more than a minute in the future is excluded too — a device clock an hour
+  fast would otherwise hold a premium until it caught up. An earlier version rewrote a
+  late reading to `clear` on the way *in*; that falsifies what happened, and the read
+  already handles the age.
+* **The ETA reads the same sky.** This closes the item carried forward from Response 9:
+  prep inflated for rain while the delivery fee was priced clear, so the two screens
+  described different weather.
+
+### Two defects the proof found
+
+`weather_now()` never filtered on `expires_at` — the column was written and nothing
+read it, so an afternoon storm was still being charged at midnight. And
+`nudge_candidates` joined reviews on `comment`, a column the reviews table calls `text`;
+the join would have failed on first call, in production, because PL/pgSQL bodies are not
+type-checked at `CREATE`.
+
+### Nudges are facts, or they do not exist
+
+Five kinds, at most three cards, one per kind. Every branch is the customer's own
+history or an active vendor promotion; there is no `promoted` kind and no column a paid
+placement could live in, which is the cheapest way to keep the brief's no-CPC promise.
+Ties break on kind order rather than insertion, so a refresh does not reshuffle a list
+someone is reading.

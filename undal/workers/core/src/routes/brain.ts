@@ -23,6 +23,12 @@ import {
 import { z } from 'zod';
 import type { Deps } from '../deps.js';
 import { etaForStore, explain, recordInteraction } from '../services/brain.js';
+import {
+  liveZone,
+  nudgePlan,
+  recordWeather,
+  weatherFor,
+} from '../services/brain-v2.js';
 import { findStoreForRanking, scoreStoreById } from '../services/ranking.js';
 
 function uidOf(context: RouteContext): string {
@@ -56,6 +62,32 @@ const InteractionBody = z.object({
 });
 
 const WeatherEnum = z.enum(['clear', 'rain', 'storm', 'extreme_heat']);
+
+/** A store coordinate, for the v2 supply read. */
+const ZoneQuery = z.object({
+  storeId: z.string().uuid().optional(),
+  lat: z.coerce.number().min(-90).max(90).optional(),
+  lng: z.coerce.number().min(-180).max(180).optional(),
+  zoneId: z.string().uuid().nullable().optional(),
+});
+
+/**
+ * One reading from the provider, or from the operator's phone.
+ *
+ * `observedAt` is required and is the **provider's** clock: a reading with no time
+ * is a reading with no age, and a reading with no age cannot be trusted — `0173`
+ * prices it as stale rather than as the storm it claims. The millimetre figure is
+ * what decides rain versus storm, so it is required even when the provider has
+ * already labelled the condition.
+ */
+const WeatherBody = z.object({
+  condition: WeatherEnum,
+  rainMmPerHour: z.number().min(0).max(500),
+  temperatureC: z.number().min(-5).max(60),
+  observedAt: z.string().datetime(),
+  zoneId: z.string().uuid().nullable().default(null),
+  ttlMinutes: z.number().int().min(5).max(240).default(30),
+});
 
 const EtaQuery = z.object({
   storeId: z.string().uuid(),
@@ -101,12 +133,21 @@ export function brainRoutes(deps: Deps) {
           })),
         );
       }
+      // The ETA's weather is the zone's live reading unless the caller names one.
+      // `04` §2.6's prep factor and the fare's weather premium then describe the
+      // same sky, which is the carried-forward defect from Response 9: the ETA
+      // assumed `clear` on every order while the fare charged for rain.
+      const weather =
+        parsed.data.weather === 'clear'
+          ? (await liveZone(deps.service, parsed.data.lat, parsed.data.lng)).weather
+          : parsed.data.weather;
+
       const eta = await etaForStore(deps.service, {
         storeId: parsed.data.storeId,
         lat: parsed.data.lat,
         lng: parsed.data.lng,
         itemCount: parsed.data.items,
-        weather: parsed.data.weather,
+        weather,
       });
       // An ETA depends on where the customer is, so it is theirs alone.
       return json(eta, { private: true });
@@ -138,5 +179,118 @@ export function brainRoutes(deps: Deps) {
       // Personalised when there is a caller (stage 7), shared otherwise.
       return json(explain(storeId, score, distanceKm, stages), uid ? { private: true } : {});
     },
+
+    /* ------------------------------ Brain v2 ------------------------------ */
+
+    /**
+     * What a zone is charged at, right now.
+     *
+     * Public, because it is a fact about the neighbourhood that a customer can
+     * check: the store page shows "busy right now" from this, and a surge the
+     * platform will not state is a surge it cannot defend. Either `storeId` (the
+     * zone is the store's — surge belongs to the kitchen's area, since the rider
+     * must reach the shop first) or a bare coordinate.
+     */
+    zone: async ({ url }: RouteContext) => {
+      const parsed = ZoneQuery.safeParse(Object.fromEntries(url.searchParams));
+      if (!parsed.success) {
+        throw badRequest(
+          'give a store or a position',
+          parsed.error.issues.map((issue) => ({
+            path: issue.path.join('.'),
+            message: issue.message,
+          })),
+        );
+      }
+
+      const { storeId, lat, lng } = parsed.data;
+      if (storeId) {
+        const store = await findStoreForRanking(deps.service, storeId);
+        if (!store) throw notFound('no such store');
+        const zone = await liveZone(deps.service, store.lat, store.lng);
+        return json(publicZone(zone));
+      }
+      if (lat === undefined || lng === undefined) {
+        throw badRequest('give a store or both a latitude and a longitude');
+      }
+      const zone = await liveZone(deps.service, lat, lng);
+      return json(publicZone(zone));
+    },
+
+    /**
+     * The sky, as the platform will charge it.
+     *
+     * Includes `stale`, because a customer who sees a rain badge on a clear evening
+     * should be able to tell that the platform's reading aged out rather than that
+     * it is raining somewhere else.
+     */
+    weather: async ({ url }: RouteContext) => {
+      const parsed = ZoneQuery.safeParse(Object.fromEntries(url.searchParams));
+      if (!parsed.success) throw badRequest('that zone id is not a uuid');
+      return json(await weatherFor(deps.service, parsed.data.zoneId ?? null));
+    },
+
+    /**
+     * Record a reading. **Not** a customer route: the Worker calls it, and an
+     * operator may push one by hand when the provider is down. The body re-checks
+     * the role, because a customer who could write a storm would surcharge every
+     * fare in the city for twenty minutes.
+     */
+    recordWeather: async (context: RouteContext) => {
+      requireStaff(context);
+      const parsed = WeatherBody.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest(
+          'that is not a weather reading',
+          parsed.error.issues.map((issue) => ({
+            path: issue.path.join('.'),
+            message: issue.message,
+          })),
+        );
+      }
+      const id = await recordWeather(deps.service, parsed.data);
+      return json({ id, recorded: true }, { status: 201 });
+    },
+
+    /**
+     * The customer's own nudge cards — at most three, never bought.
+     *
+     * `private` because the plan is their history: two customers asking the same
+     * second get different cards, and a shared cache would hand one of them the
+     * other's.
+     */
+    nudges: async (context: RouteContext) => {
+      const uid = uidOf(context);
+      const plan = await nudgePlan(deps.service, uid);
+      return json(plan, { private: true });
+    },
   };
+}
+
+/**
+ * The zone as the world may see it.
+ *
+ * The fleet is narrowed deliberately: a customer is told how busy the area is and
+ * what the sky is doing, not how many riders are online or how many are busy.
+ * Ridership is an operational figure — a competitor reading it every minute learns
+ * the platform's staffing — so it is reduced to the one thing the customer can act
+ * on: a band, and whether the number is real.
+ */
+function publicZone(zone: { supply: { activeOrders: number }; weather: string; degraded: boolean; zoneId: string | null; zoneName: string | null }) {
+  const orders = zone.supply.activeOrders;
+  const band = orders === 0 ? 'quiet' : orders >= 5 ? 'busy' : 'steady';
+  return {
+    zoneId: zone.zoneId,
+    zoneName: zone.zoneName,
+    ordersWaiting: orders,
+    weather: zone.weather,
+    band,
+    degraded: zone.degraded,
+  };
+}
+
+/** Admin or the platform: anyone else is refused before a write is attempted. */
+function requireStaff(context: RouteContext): void {
+  const role = context.auth?.role;
+  if (role !== 'admin') throw forbidden('only an operator may record weather');
 }

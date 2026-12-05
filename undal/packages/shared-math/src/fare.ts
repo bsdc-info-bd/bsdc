@@ -73,7 +73,11 @@ export const DEFAULT_SURGE_CAP = 2.2;
  * the only order in it.
  */
 export function supplyDemandRatio(activeRidersInZone: number, activeOrdersInZone: number): number {
-  assertCount(activeRidersInZone, 'activeRidersInZone');
+  // Riders may be **fractional**: Brain v2 measures supply in rider-equivalents, so
+  // a rider carrying two of three orders is worth 1/3. Rounding here would either
+  // invent supply (round up) or refuse to surge a zone that needs it (round down) —
+  // both wrong, and both invisible in a test that only ever passed whole numbers.
+  assertQuantity(activeRidersInZone, 'activeRidersInZone');
   assertCount(activeOrdersInZone, 'activeOrdersInZone');
   return activeRidersInZone / Math.max(1, activeOrdersInZone);
 }
@@ -171,6 +175,10 @@ export function quoteFare(input: FareInput): FareQuote {
   const distanceFarePoisha = roundPoisha(travelDistanceKm * rateFor(vehicle));
   const subtotalPoisha = baseFarePoisha + distanceFarePoisha;
 
+  // The fractional supply is what the ratio is built from; an idle bike with two of
+  // three slots free must not be counted as a whole rider, or a zone where everybody
+  // is mid-delivery reads as staffed.
+  //
   // An empty zone is not a shortage. With zero orders there is nobody to surge,
   // and with zero riders as well the ratio of 0 would have claimed "severe
   // shortage" for a marketplace that is simply closed. Surge only applies where
@@ -208,5 +216,12 @@ export function quoteFare(input: FareInput): FareQuote {
 function assertCount(value: number, label: string): void {
   if (!Number.isInteger(value) || value < 0) {
     throw new MoneyError(`${label} must be a non-negative integer, got ${value}`);
+  }
+}
+
+/** A count that may be fractional — see `supplyDemandRatio`. */
+function assertQuantity(value: number, label: string): void {
+  if (!Number.isFinite(value) || value < 0) {
+    throw new MoneyError(`${label} must be a non-negative number, got ${value}`);
   }
 }

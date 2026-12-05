@@ -10,6 +10,32 @@
 
 ## Responses
 
+### Response 21 — Brain v2 (surge with real inputs, weather with an age)
+
+- **Files:** `0173_undal_brain_v2.sql`, `prove-brain-v2.sql`,
+  `shared-math/{src,test}/brain-v2.ts`, `services/brain-v2.ts` + 4 routes + 66 tests,
+  and `services/checkout.ts` for the zone read the quote was missing.
+- **The defect the round exists for:** surge had a formula and no inputs. `quoteFare`
+  implemented `04` §2.2 correctly, `quoteDelivery` accepted `activeOrdersInZone`, and
+  every real caller left it at zero — so no fare ever surged, and a client that did send
+  counts could talk its own price down. Every formula test passed, because the formulas
+  were right.
+- **Supply is rider-equivalents.** A rider holding two of three orders is worth `1/3`.
+  The case that matters is every rider online and every rider full, where a headcount
+  says "plenty" and the weight says severe shortage. `quoteFare` now accepts a
+  fractional count; the integer assertion was right for v1 and wrong for v2, and
+  rounding either invents supply or refuses to surge.
+- **Weather is a reading with an age**, and the ETA now reads the same sky as the fare —
+  the item carried forward from Response 9. Classification (`classifySky`) has no clock
+  in it; staleness belongs to the read, because rewriting a late storm to `clear` on the
+  way in falsifies what happened.
+- **Two defects the proof found:** `weather_now()` never filtered on `expires_at` (the
+  column existed and nothing read it), and `nudge_candidates` joined reviews on
+  `comment` where the table says `text` — a call-time failure, because PL/pgSQL bodies
+  are not type-checked at `CREATE`.
+- **Tests:** 31 math (including `04` §7 Examples A and B through the new inputs), 19
+  service, 16 route. 1215 total, 57 files. **17/17 proofs** on a pristine database.
+
 ### Response 20 — Operator desk (A4–A7: pricing, moderation, cash, cases)
 
 - **Commit:** `87265a7` + docs `b28f7f1`. **Undal CI** ✅ `47498325380` / `47499981727`
@@ -641,41 +667,10 @@ allowed, admin allowed and audited.
 
 #### Shipped
 
-| Area | Delivered |
-|---|---|
-| Schema | `0156_undal_identity.sql` — role guard, `undal_addresses`, onboarding integer→enum in place, `undal_sign_in_methods`, geofence read for customers. Applies, replays, and passes all three proofs on a clean PostgreSQL 16. |
-| Workers | `services/profile.ts`, `services/address.ts`, `routes/identity.ts` in `worker-core` |
-| Kernel | `RouteOptions.roles` / `profile`; `AuthContext.role` is now the `Role` union, and a role the schema rejects becomes no role |
-| Pages | `signin`, `signup`, `onboarding`, `account` in both locales, plus a 5 KB hand-written auth controller |
-
-#### Four decisions worth naming
-
-1. **Onboarding completeness is derived from data, not from the counter.** The
-   stored `onboarding_step` is what a client last reported. A customer who fills
-   in their name, phone and address and then closes the app has all the data and
-   a stale counter — and judging by the counter would leave them unable to check
-   out, with no button to press. `summarise()` computes the step from what is
-   missing; the stored step may only ever be *ahead*.
-2. **The auth pages carry no inline script.** The first version inlined the
-   controller, and the page's own `script-src 'self'` CSP refused it — correctly.
-   Rather than weaken the policy, the controller moved to `/auth.js` and receives
-   its strings as JSON. A test fails if any script tag is inline.
-3. **Role changes happen in the kernel, not the handler.** `RouteOptions.roles`
-   authorises before the handler runs, so a new route cannot forget the check.
-   `AuthContext.role` was `string`; it is now the `Role` union, which turned the
-   escalation surface into a compile error in three places.
-4. **A CI build and a deploy need different guarantees.** The build refuses to
-   emit placeholder Firebase config *only* when `UNDAL_REQUIRE_FIREBASE=1`, which
-   is set for the site in the deploy workflow. CI builds the same pages to prove
-   the builder works and has no secrets to give it. (This was the one CI failure
-   of the response: the gate was written for publishing and applied to CI.)
-
-#### Still open
-
-The FCM data-only dispatcher, the JWT→role cache and the identity Worker's own
-deploy are not here — the first arrives with Response 11, and the identity
-routes ship inside `worker-core`, which Response 3 already wired to
-`undal-deploy.yml`.
+`0156_undal_identity.sql` (role guard, `undal_addresses`, onboarding integer→enum in
+place, `undal_sign_in_methods`, geofence read for customers), `services/profile.ts`,
+`services/address.ts`, `routes/identity.ts`, and `RouteOptions.roles` in the kernel.
+Applies, replays, and passes all three proofs on a clean PostgreSQL 16.
 
 ### Response 3 — `6f1277d`, `05562ff` on `arena/df599c3e-bsdc`
 

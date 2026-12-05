@@ -28,10 +28,11 @@ import {
   type SupabaseClient,
 } from '@undal/shared-edge';
 import { MAX_QUOTED_DISTANCE_KM, SURGE_CAP } from '@undal/shared-config';
-import { computeOrderEconomics, quoteFare } from '@undal/shared-math';
+import { computeOrderEconomics, quoteFare, type WeatherCondition } from '@undal/shared-math';
 import type { CheckoutInput, OrderQuote, OrderStatus, PaymentMethod } from '@undal/shared-types';
 import { haversineKm } from './catalog.js';
 import { checkoutBlocker, readCartForCheckout, getOrCreateCart } from './cart.js';
+import { liveZone, type LiveZone } from './brain-v2.js';
 import { getStoreRow } from './store.js';
 
 /** How long a quote is honoured. Long enough to read, short enough to mean something. */
@@ -45,9 +46,20 @@ export interface QuoteDeps {
   readonly baseFareBdt?: number;
   /** The surge ceiling, for a caller that already read the live rule. */
   readonly surgeCap?: number;
-  /** Live demand, when the brain is reachable. Absent means "no surge". */
+  /**
+   * Live demand, when the caller already has the fleet picture.
+   *
+   * Left undefined, v2 reads the zone itself (`liveZone`) — which is the path a
+   * real quote takes, because a client that supplies its own counts could opt out
+   * of surge by sending zeros. These overrides exist for the tests and for the
+   * Brain's own preview, where the fleet is already in hand.
+   */
   readonly activeOrdersInZone?: number;
   readonly activeRidersInZone?: number;
+  /** The sky, when it is already known. Otherwise read from `0173`'s readings. */
+  readonly weather?: WeatherCondition;
+  /** Skip the zone read entirely. For a re-price from stored evidence. */
+  readonly skipLiveZone?: boolean;
   readonly now?: Date;
 }
 
@@ -117,6 +129,7 @@ export function quoteDelivery(input: {
   surgeCap?: number;
   activeOrdersInZone?: number;
   activeRidersInZone?: number;
+  weather?: WeatherCondition;
 }) {
   // A rider starts within a few km of the kitchen; treating them as *at* the
   // kitchen is the conservative assumption (it under-quotes the pickup leg
@@ -141,7 +154,7 @@ export function quoteDelivery(input: {
       trafficDelayMinutes: 0,
       activeOrdersInZone: input.activeOrdersInZone ?? 0,
       activeRidersInZone: input.activeRidersInZone ?? 0,
-      weather: 'clear',
+      weather: input.weather ?? 'clear',
       vehicle: 'motorbike',
     }),
   };
@@ -155,6 +168,23 @@ export interface PricedCheckout {
   readonly fare: ReturnType<typeof quoteFare>;
   readonly distanceKm: number;
   readonly expiresAt: string;
+  /**
+   * The zone the fare was priced in, and whether its numbers were real.
+   *
+   * Carried on the price rather than returned beside it, because every screen that
+   * shows a delivery fee needs to be able to say *why*: "৳62, busy right now" and
+   * "৳62" are different promises, and an operator reading a complaint needs the
+   * zone, the queue length and the weather in front of them.
+   */
+  readonly zone: {
+    readonly id: string | null;
+    readonly name: string | null;
+    readonly activeOrders: number;
+    readonly activeRiders: number;
+    readonly weather: WeatherCondition;
+    readonly degraded: boolean;
+    readonly note: string;
+  };
 }
 
 /**
@@ -183,6 +213,21 @@ export async function priceCheckout(
   // are what the customer is charged, which is the entire point of A5.
   const live =
     deps.baseFareBdt === undefined || deps.surgeCap === undefined ? await liveFareRules(db) : null;
+
+  /*
+   * The zone, read from the store's own coordinates.
+   *
+   * This is the half Brain v1 never had: `quoteDelivery` has always accepted
+   * `activeOrdersInZone`, and nothing filled it in, so every real quote was priced
+   * as if the zone were empty. The read is skipped only for a re-price from stored
+   * evidence (`skipLiveZone`) and for a caller that supplied both counts.
+   */
+  const hasCounts = deps.activeOrdersInZone !== undefined && deps.activeRidersInZone !== undefined;
+  const zone: LiveZone | null =
+    deps.skipLiveZone || hasCounts
+      ? null
+      : await liveZone(db, Number(store.lat), Number(store.lng));
+
   const { distanceKm, fare } = quoteDelivery({
     storeLat: store.lat,
     storeLng: store.lng,
@@ -190,6 +235,13 @@ export async function priceCheckout(
     addressLng: address.lng,
     baseFareBdt: deps.baseFareBdt ?? live?.baseFareBdt ?? 20,
     surgeCap: deps.surgeCap ?? live?.surgeCap ?? SURGE_CAP,
+    weather: deps.weather ?? zone?.weather ?? 'clear',
+    ...(zone
+      ? {
+          activeOrdersInZone: zone.supply.activeOrders,
+          activeRidersInZone: zone.supply.activeRiders,
+        }
+      : {}),
     ...(deps.activeOrdersInZone === undefined ? {} : { activeOrdersInZone: deps.activeOrdersInZone }),
     ...(deps.activeRidersInZone === undefined ? {} : { activeRidersInZone: deps.activeRidersInZone }),
   });
@@ -225,6 +277,15 @@ export async function priceCheckout(
     fare,
     distanceKm,
     expiresAt: new Date((deps.now ?? new Date()).getTime() + QUOTE_TTL_MS).toISOString(),
+    zone: {
+      id: zone?.zoneId ?? null,
+      name: zone?.zoneName ?? null,
+      activeOrders: zone?.supply.activeOrders ?? deps.activeOrdersInZone ?? 0,
+      activeRiders: zone?.supply.activeRiders ?? deps.activeRidersInZone ?? 0,
+      weather: deps.weather ?? zone?.weather ?? 'clear',
+      degraded: zone?.degraded ?? false,
+      note: zone?.note ?? 'priced from the caller’s own zone counts',
+    },
   };
 }
 

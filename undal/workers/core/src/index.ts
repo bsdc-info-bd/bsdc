@@ -78,6 +78,20 @@ function buildRouter(deps: Deps): Router {
     .get('/brain/explain/:id', brain.explainStore, { authenticated: false })
 
     /* ---------------------------------------------------------------------
+     * Brain v2 (R21). The supply picture, the sky and the nudge cards.
+     *
+     * `zone` and `weather` are public because they are facts a customer can
+     * check; the fleet itself is not, and the handler narrows it. `nudges` is the
+     * caller's own history. `record-weather` is the provider's write and is
+     * re-checked in the handler, because the route is mounted unauthenticated for
+     * the Worker-to-Worker call.
+     * ------------------------------------------------------------------- */
+    .get('/brain/zone', brain.zone, { authenticated: false })
+    .get('/brain/weather', brain.weather, { authenticated: false })
+    .post('/brain/record-weather', brain.recordWeather, { authenticated: false })
+    .get('/brain/nudges', brain.nudges)
+
+    /* ---------------------------------------------------------------------
      * Cart, quote and orders. Everything here is the caller's own data; the
      * services take the uid from the token and never from the body, so there is
      * no `?customerUid=` to tamper with.

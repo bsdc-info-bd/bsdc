@@ -617,6 +617,28 @@ exactly `surgeMultiplierFor`'s maximum, so *raising* the cap is a no-op and only
 it moves a fare. Recorded in `10` §10 and pinned by a test, because a preview that shows a
 raised cap costing customers more would be lying to the operator who sets it.
 
+### 1q. Response 21 delivered — Brain v2
+
+| Piece | Where | What it locks in |
+|---|---|---|
+| Supply | `0173`, `brain-v2.ts` | rider-equivalents, so a busy fleet is a shortage |
+| Zones | `zone_supply(_for_point)` | the store's fence; `null` for an unfenced order |
+| Weather | `undal_weather_readings`, `weather_now()` | a reading with an age; future is not evidence |
+| Quotes | `services/checkout.ts` | the zone decides the surge, not the client |
+| ETA | `routes/brain.ts` | prep and delivery fee describe the same sky |
+| Nudges | `nudge_candidates`, `nudge_plan` | five facts, one card each, at most three |
+| Tests | 31 math · 19 service · 16 routes | units, coercion, degraded paths |
+| Proof | `prove-brain-v2.sql` | eight sections, in `undal-ci.yml` |
+
+**The defect this round existed for:** surge had a formula and no inputs. `quoteDelivery`
+accepted `activeOrdersInZone` and every real caller left it at zero, so no fare ever
+surged — and a client that *did* send counts could talk its own price down. The quote
+now reads the zone from the store's coordinates before pricing.
+
+**A second defect, found by the proof:** `weather_now()` never filtered on
+`expires_at`, so an afternoon storm was still being charged at midnight. The column
+existed and nothing read it.
+
 ## 3. Acceptance gates (every build response)
 
 1. `undal-ci.yml` green (file-size, typecheck, lint, tests, DB prove, licence).
@@ -628,4 +650,4 @@ raised cap costing customers more would be lying to the operator who sets it.
 
 ---
 
-*Response 20 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*
+*Response 21 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*

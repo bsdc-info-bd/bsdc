@@ -53,8 +53,8 @@ Roles: `customer`, `vendor`, `rider`, `admin`. A token with no `undal_profiles` 
 | Cache | `GET` catalog: `Cache-Control: public, max-age=60` (edge); orders/tracking: `no-store` | Route handlers |
 | Rate limit | 120 req/min/uid (reads), 30/min/uid (writes), 10/min/IP (auth-adjacent) | Middleware (KV-free: in-memory per isolate + Supabase counter for abuse) |
 
-Service bindings (Worker→Worker) count as 1 subrequest and add ~0 ms vs.
-public `fetch()` (~30–80 ms). All inter-Worker calls use bindings.
+Service bindings (Worker→Worker) count as 1 subrequest, ~0 ms, against ~30–80 ms for a
+public `fetch()`. All inter-Worker calls use bindings.
 
 ---
 
@@ -78,7 +78,11 @@ Catalog, 100+ categories/subcategories, stores, menus, carts, orders, checkout.
 | PATCH | `/vendor/menu/:itemId` | vendor(owner)/admin | `Partial<MenuItemDraft>` → `MenuItem` |
 | DELETE | `/vendor/menu/:itemId` | vendor(owner)/admin | → `MenuItem` with `available: false` (**archived, never deleted**: past orders name it) |
 | POST | `/brain/interactions` | customer | `{ storeId, kind }` → `202 { recorded: true }` (`kind` ∈ view, cart_add, cart_remove, search, favorite, order_again, try_new, abandon) |
-| GET | `/brain/eta` | — | `?storeId&lat&lng&items&weather` → `{ prepMinutes, travelMinutes, totalMinutes, confidence, lowMinutes, highMinutes, basis, distanceKm }` (`private`) |
+| GET | `/brain/eta` | — | `?storeId&lat&lng&items&weather` → the range + `basis` (`private`); weather defaults to the zone's reading (R21) |
+| GET | `/brain/zone` | — | `?storeId=` or `?lat&lng` → `{ zoneId, zoneName, ordersWaiting, weather, band, degraded }` — the **band**, never the fleet (R21) |
+| GET | `/brain/weather` | — | `?zoneId=` → `{ condition, stale, source, observedAt }` (R21) |
+| POST | `/brain/record-weather` | admin, service | mm/h + °C + `observedAt` → `201 { id }`; a customer is 403 (R21) |
+| GET | `/brain/nudges` | signed in | ≤3 cards, one per kind, never bought (`private`) (R21) |
 | GET | `/brain/explain/:id` | — | → `{ storeId, score, distanceKm, reasons[] }` — the stages that moved this store's position, scored by the same function as the list |
 | GET | `/vendor/orders` | vendor(owner) | `?storeId&status=a,b&all=1` → `{ data: VendorOrderCard[], count }` (oldest first; each card carries `secondsToAccept`, `acceptExpired`, `nextAction`) |
 | GET | `/vendor/orders/:id` | vendor(owner) | → `VendorOrderCard` (403 for another store's order) |
@@ -212,11 +216,10 @@ reliability 0.03`.
 
 ### 2.4 ETA: a range, not a point
 
-`GET /brain/eta` returns `prepMinutes + travelMinutes` with a **confidence** and
-therefore a range: `25–35 min` when the roads are unpredictable, collapsing to a
-point estimate when they are not. A kitchen's confirmed promise replaces the
-estimate outright rather than being averaged with it — an average of two numbers
-is a third number nobody is working to. The floor is 10 minutes.
+`GET /brain/eta` returns `prepMinutes + travelMinutes` with a **confidence**: a range
+(`25–35`) when the roads are unpredictable, a point when not. A kitchen's confirmed
+promise replaces the estimate rather than averaging with it — an average of two numbers
+is a third nobody is working to. Floor: 10 minutes.
 
 ### 2.5 The four-hour, five-day rule
 
@@ -289,8 +292,8 @@ Zero paid AI APIs. All math in `shared-math/ranking.ts` (tested).
 | POST | `/analyze/interaction` | customer | `{ event, payload }` → `{ signals: InteractionSignals }` (feeds ranking; no PII out) |
 | GET | `/health` | — | `{ ok: true, worker: "brain", version }` |
 
-`RankedStore = { storeId, score (0–100), stages: { geo, quality, prep, reliability, … } }`.
-No CPC/paid boost field exists. Any `boost` param → `400 VALIDATION_FAILED`.
+`RankedStore = { storeId, score (0–100), stages }`. No CPC or paid-boost field exists;
+any `boost` param is a `400`.
 
 ---
 
@@ -609,7 +612,7 @@ record, `planned`/`fanOut` reported separately, the 2 s cadence is the client's.
 ## 9. Worker 8 — `admin.api.undal.bsdc.info.bd` (`undal-admin`)
 
 Super Admin RBAC, audit, geofence, pricing, KYC/menu moderation, COD/payout, disputes.
-**As built (R18):** the panel lives in `core.api` under `/admin/*` (§3, `10` §8).
+**As built (R18):** lives in `core.api` under `/admin/*` (§3, `10` §8).
 
 | Method | Path | Auth | Request → Response |
 |---|---|---|---|
@@ -626,26 +629,24 @@ Super Admin RBAC, audit, geofence, pricing, KYC/menu moderation, COD/payout, dis
 | PUT | `/promos` | admin | 1–60%, a ceiling; a closed window is refused |
 | POST | `/invoices/:id/decide` | admin | `verified` \| `paid` \| `rejected` → `Invoice` |
 
-The R20 handler is `/kyc/:id/decide`; the legacy `/admin/kyc` pair stays for the
-vendor app. Mutations audit atomically (0170: append-only).
+`/kyc/:id/decide` is the R20 handler; mutations audit atomically (0170: append-only).
 
 ---
 
 ## 10. Worker 9 — `advanced-brain-ai.api.undal.bsdc.info.bd` (`undal-advanced-brain`)
 
-AI Engine v2: fare/payout optimizer, surge/weather/traffic compensator, batch
-routing optimizer, retention nudges.
+**As built (R21):** v2 ships in `core.api` (§2) beside v1 — one `rpc` on the connection
+the quote already uses, against a hop per checkout for a ninth Worker. The mapping:
 
-| Method | Path | Auth | Request → Response |
-|---|---|---|---|
-| POST | `/fare/quote` | service/customer | `FareInput` (see `04` §3) → `FareQuote` (base, surge, weather, traffic, total, riderPayout) |
-| POST | `/fare/settle` | service | `{ orderId }` → `FareQuote` (final payout written to ledger) |
-| POST | `/route/optimize` | service | `{ orderIds[], riderId }` → `{ sequence, totalKm, totalMinutes }` (OSRM-based) |
-| POST | `/nudge/plan` | service | `{ customerUid }` → `{ nudges: Nudge[] }` (ratings, reviews, order-again, try-new, discounts) |
-| GET | `/health` | — | `{ ok: true, worker: "advanced-brain", version }` |
+| Planned | Shipped | Where |
+|---|---|---|
+| `POST /fare/quote` | `POST /checkout/quote` | zone read + `quoteFare` in one call |
+| `POST /fare/settle` | `POST /orders` + ledger | the placement re-prices identically |
+| `POST /route/optimize` | `planBatches` | greedy, deterministic, no OSRM needed |
+| `POST /nudge/plan` | `GET /brain/nudges` | at most three, one per kind |
 
-OSRM: free public demo server for dev; production uses self-hosted-compatible
-OSRM endpoint via secret (`OSRM_BASE_URL`). No paid routing API.
+OSRM remains a free-tier option for distance; the engine itself needs no paid routing
+API and works from the straight-line `haversineKm` every module already shares.
 
 ---
 
@@ -691,9 +692,7 @@ Fail-safe: if the target is down, `503 { error: { code: "UPSTREAM_DOWN" } }` wit
 
 ## 13. Contract test matrix (CI)
 
-Every endpoint above has a contract test in its Worker's `test/`: schema match,
-400 / 401 / 403 / 409 / 422 as the table implies, run in `undal-ci.yml`.
+Every endpoint above has a test in its Worker's `test/`: schema match plus the status
+codes the table implies, in `undal-ci.yml`.
 
----
-
-*Response 20 of 30 · Commit / CI-CD status: `README.md` §7.*
+*Response 21 of 30 · Commit / CI-CD status: `README.md` §7.*
