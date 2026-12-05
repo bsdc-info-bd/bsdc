@@ -1,0 +1,6 @@
+{
+  "name": "@undal/shared-config",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A stand-in for one of the workspace packages, so the licence audit's manifest read is tested against a real file rather than a mock."
+}

@@ -10,6 +10,7 @@
  * them without a Worker runtime; the scripts themselves are invoked from `npm run lint`
  * and from `undal-ci.yml`.
  */
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 // The scripts are `.mjs` because they run under bare `node` in CI; their types live in
 // `scripts/audit-scripts.d.ts`, which is a checked surface rather than `allowJs`.
@@ -133,6 +134,31 @@ describe('the licence audit', () => {
     ]);
     expect(result.failures).toEqual([]);
     expect(result.checked).toBe(0);
+  });
+
+  it('reads a workspace package\u2019s own manifest, because `npm ls` omits `private` on a fresh install', () => {
+    // The bug this pins: `npm ls --long` reports `private` for the workspace packages on
+    // a tree that was installed and then re-inspected, and omits it on the tree a clean
+    // `npm install` just made. CI is always the second kind, so every `@undal/*` package
+    // looked like a published dependency with no licence and the gate failed there while
+    // passing on a developer's machine.
+    const tree = {
+      dependencies: {
+        '@undal/shared-config': {
+          version: '0.1.0',
+          // An absolute path, because that is what `npm ls` reports: `flatten` reads the
+          // manifest at exactly the path npm gave it.
+          path: fileURLToPath(
+            new URL('./fixtures/audit-licence/private-package', import.meta.url),
+          ),
+          link: true,
+        },
+      },
+    };
+    const packages = flatten(tree);
+    expect(packages).toHaveLength(1);
+    expect(packages[0].private).toBe(true);
+    expect(auditPackages(packages).failures).toEqual([]);
   });
 
   it('flattens the npm tree and keeps the installed flag honest', () => {

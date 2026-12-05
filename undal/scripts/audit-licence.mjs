@@ -23,7 +23,8 @@
  *   node scripts/audit-licence.mjs --json     # machine-readable, for the runbook
  */
 import { execFileSync } from 'node:child_process';
-import { dirname, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -118,11 +119,32 @@ export function flatten(tree, out = []) {
      * this gate fails on every machine that is not every platform at once.
      */
     const installed = typeof record.path === 'string' && record.path !== '';
+    /**
+     * What the package says about itself, read from disk.
+     *
+     * `npm ls --long` is an index, not the authority: on a fresh install of a workspace
+     * tree it omits `private` for the symlinked workspace packages, so every `@undal/*`
+     * package looked like a published dependency with no licence and this gate failed
+     * — on CI and on any clean clone, while passing on a machine that had installed
+     * earlier. The manifest next to the installed copy is the thing a recipient
+     * actually receives, so it is what the licence question is asked of.
+     */
+    let manifest = null;
+    if (installed) {
+      try {
+        manifest = JSON.parse(readFileSync(join(record.path, 'package.json'), 'utf8'));
+      } catch {
+        manifest = null;
+      }
+    }
     out.push({
       name,
-      version: typeof record.version === 'string' ? record.version : '0.0.0',
-      license: record.license ?? null,
-      private: record.private === true,
+      version:
+        typeof record.version === 'string'
+          ? record.version
+          : (typeof manifest?.version === 'string' ? manifest.version : '0.0.0'),
+      license: record.license ?? manifest?.license ?? null,
+      private: record.private === true || manifest?.private === true,
       installed,
     });
     flatten(record, out);
