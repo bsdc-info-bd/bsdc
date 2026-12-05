@@ -10,6 +10,49 @@
 
 ## Responses
 
+### Response 41 — Reliability and insight: the platform keeps its promises
+
+- **Files:** `0188` (`undal_outbox` + `enqueue`/`claim_outbox`/`settle_outbox`/`outbox_health`/
+  `reap_stale_outbox`, `undal_job_leases` + `claim_job_lease`/`finish_job_lease`/`job_leases`,
+  `undal_settlement_runs`/`_lines` + `settle`/`settle_yesterday`, `revenue_report`,
+  `store_report`, `retention`, two enqueue triggers), `prove-reliability.sql`,
+  `realtime/services/outbox.ts` (breaker + drain), `realtime/services/tick-outbox.ts`,
+  `core/services/analytics.ts` + `routes/analytics.ts`, the `/admin/insight/` screen (page + two
+  controllers), `reconciliation.read` on the compliance role in `0186` *and* `roles.ts`.
+  **206 routes**, **106 files / 2046 tests**, **30 proofs**.
+- **A delivery intent is written by a trigger, in the fact's own transaction.** `placeOrder`
+  called the notifications Worker *after* the insert; a restart in between left an order no
+  kitchen ever heard about and nothing recorded that it should have. The trigger writes the
+  intent; the cron drains it. The vendor's ping and the customer's confirmation carry different
+  dedupe keys, because one key for both would drop one of them.
+- **The backoff lives in SQL.** `settle_outbox` computes `2^attempts` capped at ten minutes; the
+  Worker reports an *outcome* (`sent`/`retry`/`dead`) and never a time. Two clocks are two
+  schedules, and the one in the row is the one a restart cannot forget.
+- **`dead` is the point.** A retry loop with no dead letter is a message that is either delivered
+  or silently forgotten. A permanent failure (a 4xx that is not 429, a push with no recipient, a
+  webhook with no partner) is dead on the first attempt; `reap_stale_outbox` counts the attempt
+  for a row whose drain died, so a message that kills its sender still ends somewhere visible.
+- **An open circuit leaves rows pending, not retried.** The breaker is per instance, per channel,
+  in memory: threshold 3, 30-second cooldown, one half-open probe. Settling skipped rows as
+  `retry` would spend every queued message's budget on an outage the platform already knows about.
+- **One sweep, many instances.** `undal_job_leases` is a named lock with an expiry: a live lease
+  refuses a second holder, an expired one is taken over, and finishing releases early. The drain
+  takes `outbox.drain` for 45 seconds.
+- **A settlement is a statement; a second one for the same window is refused.** Overlap is a SQL
+  refusal translated to `created: false` in TS — the second click after a click that did not seem
+  to land is the correct thing to do, not an error. `settle_yesterday()` settles one Dhaka day and
+  is idempotent, so a doubled cron is one statement.
+- **The reports are computed from the facts.** Revenue by day and zone, the kitchen league table
+  with a *median* accept time, weekly cohorts, all live queries — no summary table to drift. Take
+  rate is (commission + tax) over *subtotal*, never averaged across days; delivery is shown apart
+  from order value, because a ride is not a purchase.
+- **The screen says which of the two refusals it refused.** `/admin/insight/` validates its own
+  window (92-day cap, inclusive Dhaka days), prints a footer from the Worker's totals rather than
+  summing its own cells, and calls a queue calm or paged using the same three rules as the alert:
+  `dead > 0`, oldest pending > 300 s, or pending > 500.
+- **Delta:** ~3,450 lines — 2,105 source, 1,344 tests, 1,349 SQL (migration + proof); ~128,000
+  total, measured, against the 300,000 floor.
+
 ### Response 40 — The customer surface: search, a wallet, a friend, and a tip
 
 - **Files:** `0187` (`store_search`, `undal_favourites` + `toggle_favourite`, `undal_credit_entries`

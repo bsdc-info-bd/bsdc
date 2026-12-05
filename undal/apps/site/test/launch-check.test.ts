@@ -42,6 +42,9 @@ const HEALTHY: Record<string, number> = {
   approved_stores_with_menu: 12,
   unbalanced_ledger_orders: 0,
   delivered_without_pickup: 0,
+  // R41: the outbox. A dead letter stops the launch; a waiting one is a backlog worth a look.
+  outbox_dead: 0,
+  outbox_pending: 0,
 };
 
 /** The same values as `psql -At -F'|'` would print them. */

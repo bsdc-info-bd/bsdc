@@ -41,6 +41,7 @@ function strings(locale: Locale): Record<string, string> {
     'admin.nav.tower',
     'admin.nav.audit',
     'admin.nav.map',
+    'admin.nav.insight',
     'admin.nav.pricing',
     'admin.nav.moderation',
     'admin.nav.disputes',
@@ -237,6 +238,11 @@ export function adminPage(locale: Locale): string {
          on every tab switch or keep a 15 s poll running behind the audit log. -->
     <a class="ops__tab ops__tab--link" href="/admin/map/">${escapeHtml(
       t(locale, 'admin.nav.map'),
+    )}</a>
+    <!-- R41: reports are their own document for the same reason the map is — they are read
+         after a day has ended, by somebody who is not watching the tower. -->
+    <a class="ops__tab ops__tab--link" href="/admin/insight/">${escapeHtml(
+      t(locale, 'admin.nav.insight'),
     )}</a>
   </nav>
 

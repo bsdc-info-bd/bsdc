@@ -120,6 +120,8 @@ export default {
           notifications: env.NOTIFICATIONS,
           dispatch: env.DISPATCH,
           internalSecret: env.UNDAL_INTERNAL_SECRET,
+          // The release, so a lease holder or a stuck row can be attributed to one deploy.
+          instance: `realtime@${VERSION}`,
         },
         now,
       ).then((result) => {
@@ -136,6 +138,11 @@ export default {
             cancelled: result.cancelled.length,
             pinged: result.pinged.length,
             unacceptedCancelled: result.unacceptedCancelled,
+            outboxSent: result.outbox.sent,
+            outboxRetried: result.outbox.retried,
+            outboxDead: result.outbox.dead,
+            outboxPending: result.outbox.pending,
+            outboxPages: result.outbox.page,
             offersExpired: result.offersExpired,
             needsRedispatch: result.needsRedispatch.length,
             sweepFailures: result.sweepFailures,

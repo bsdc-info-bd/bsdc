@@ -138,7 +138,10 @@ as $$
       or (me.role = 'finance'    and p_scope in ('payouts.read', 'payouts.approve', 'payouts.pay', 'ledger.read', 'invoices.read'))
       or (me.role = 'dispatch'   and p_scope in ('fleet.read', 'fleet.reassign', 'orders.read', 'batching.write'))
       or (me.role = 'onboarding' and p_scope in ('kyc.decide', 'stores.decide', 'catalog.read', 'menu.review'))
-      or (me.role = 'compliance' and p_scope in ('audit.read', 'orders.read', 'fleet.read', 'payouts.read', 'ledger.read', 'kyc.read'))
+      -- R41 gave operations the reconciliation screen: the scope exists here and in
+  -- `STAFF_SCOPES`, because a button the database refuses is a button that teaches an
+  -- operator to distrust both tables.
+  or (me.role = 'compliance' and p_scope in ('audit.read', 'orders.read', 'fleet.read', 'payouts.read', 'ledger.read', 'kyc.read', 'reconciliation.read'))
   );
 $$;
 

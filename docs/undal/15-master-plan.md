@@ -1,4 +1,4 @@
-# 15 — Master plan: the ten-response upgrade (R31–R40)
+# 15 — Master plan: the two-phase upgrade (R31–R41)
 
 > **Plan response.** This file is the map for the ten responses that follow it: five on
 > the Android ecosystem and five on the web platform and backend. It contains no code
@@ -13,16 +13,20 @@
 
 ## 1. The tree, measured (not estimated)
 
-| Surface | Lines | Files | Note |
+| Surface | Lines at R30 | Lines at R41 | Note |
 |---|---|---|---|
-| TypeScript + JS, excluding tests | **32,298** | 121 source files | Workers, packages, site, 16 gate scripts |
-| Test code | **21,087** | 73 files / 1,483 tests | every one runs in CI |
-| SQL (migrations + proofs) | **9,930** | 24 migrations, 20 proofs | replays from empty on PG 16 |
-| Kotlin | **11,562** | 34 files | rider + vendor flavours |
-| Documentation | **~11,000** | 16 documents | includes this one |
+| TypeScript + JS, excluding tests | **32,298** | **47,366** | Workers, packages, site, 16 gate scripts |
+| Test code | **21,087** | **29,399** | 106 files / 2,046 tests, every one runs in CI |
+| SQL (migrations + proofs) | **9,930** | **27,189** | 34 Undal migrations, 30 proofs, replaying from empty on PG 16 |
+| Kotlin | **11,562** | **17,179** | 92 files, rider + vendor + customer flavours |
+| Documentation | **~11,000** | **6,915** (Undal set) | 20 documents, renumbered and split at R33 |
 
-**Total shipped: ~86,000 lines**, of which ~53,000 are code and the rest proof, test and
-documentation.
+**Total shipped: ~128,000 lines**, of which ~75,000 are code and the rest proof, test and
+documentation — measured with the same commands that produced the R30 column (the SQL
+figure counts the Undal migrations and proofs only; the BSDC migrations that share the
+directory are a different product). The R30 figure of ~86,000 was the tree after ten
+responses; the eleven since have added ~42,000 lines, and 13,800 of those are tests and
+proofs rather than features. R41 alone added ~3,450.
 
 ### 1.1 The line-count target, stated plainly
 
@@ -144,7 +148,7 @@ proofs, `release-check`, `feature-registry --check` — and is committed and pus
 | 34 | Vendor app complete | Board with prep controls, menu editor (variants, add-ons, availability), hours, promos, statements, sold-out by inventory | tests per screen; menu round-trip against the API contract |
 | 35 | Customer app ✅ | The third app's remaining gap: the variant picker, a line's whole choice through cart → checkout → receipt, per-line kitchen notes | tests per screen (`VariantPickerTest`, `CartStateTest`); a receipt names both options |
 
-### Web platform and backend (R36–R40)
+### Web platform and backend (R36–R41)
 
 | # | Title | Delivers | Proves it with |
 |---|---|---|---|
@@ -153,10 +157,11 @@ proofs, `release-check`, `feature-registry --check` — and is committed and pus
 | 38 | Admin: fleet and dispatch ✅ | Full-screen live map (SVG vehicles, vendor and customer pins, per-entity side panel), reassign/unassign, batching controls, exception triggers | `prove-fleet-map`: the three anomalies ring and the rider with no food does not, a fence's ratio is null not infinite, a reassignment moves, releases and audits; executed-page tests against rendered DOM |
 | 39 | Admin: governance and money ✅ | RBAC beyond `admin` (finance, dispatch, onboarding, compliance), TOTP, session timeout, read-audit, immutable log, payout engine with review states | `prove-governance`: each role's scope boundary, a factor that is required and a secret that is never read, an expired session that cannot renew, an append-only read audit, a ledger-summed payout with four eyes; tests for the TOTP arithmetic (RFC 6238 vectors), the scope table in SQL vs TypeScript, and the buttons the screen is allowed to draw |
 | 40 | Customer web, growth, and the audit ✅ | Search and filters, favourites, reorder, wallet, referral, loyalty tiers; then the final handover audit | `prove-customer-surface`: a dish found by name, a referral paid once on delivery, a wallet spent once within its balance, a bounded tip on the rider's ledger, a tier with its numbers, a quoted promo, a reorder at today's prices; executed-page tests for the search screen |
+| 41 | Reliability and insight ✅ | An outbox written by trigger in the same transaction as the fact (dedupe keyed on the fact, exponential backoff in SQL, dead letters, lease-and-reap); job leases so one sweep across many instances runs once; a circuit breaker per Worker per channel; revenue by day and zone, the kitchen league table with a median accept time, weekly cohort retention, settlement runs with an overlap refusal, and the screen for all of it | `prove-reliability`: an order queues exactly one vendor ping and one customer confirmation in its own transaction, a replayed intent queues nothing, a transient failure backs off and a permanent one dies on the first attempt, a reaped row counts its attempt, a live lease refuses a second instance and an expired one is taken over, an overlapping settlement is refused and the daily run is idempotent, and the reports agree with the ledger; tests for the breaker's three states, the window's two refusals, the footer that must not sum its own cells, and every grant in 0188 |
 
 ---
 
-## 5. Rules that hold across all ten
+## 5. Rules that hold across all eleven
 
 These are the constraints every response is reviewed against, restated once so no later
 response has to rediscover them:
@@ -181,6 +186,6 @@ response has to rediscover them:
 ## 6. What this document is not
 
 It is not a substitute for the per-response record. `09-response-log.md` keeps the log,
-`13-feature-registry.md` is generated from the routers and will be regenerated at R40, and
+`13-feature-registry.md` is generated from the routers and is regenerated whenever a route is added, and
 `14-handover.md` stays the audit of what is proven and what is not — including, at the end
 of this series, whether the target in §1 was met.

@@ -34,6 +34,8 @@ import {
 } from '@undal/shared-math';
 import type { SupabaseClient } from '@undal/shared-edge';
 import type { Fetcher } from '../env.js';
+import { ChannelBreaker } from './outbox.js';
+import { runOutboxTick } from './tick-outbox.js';
 
 export interface SweepChange {
   uid: string;
@@ -73,6 +75,24 @@ export interface TickResult {
   needsRedispatch: readonly string[];
   /** Timed-sweep calls that failed. Non-zero is visible, and never fatal. */
   sweepFailures: number;
+  /**
+   * R41: the outbox drain, as it ran this tick.
+   *
+   * A field rather than a log line of its own, because "did the platform announce anything this
+   * minute" and "did it sweep the fleet" are the same question to an operator reading one minute
+   * of log: something was queued and something went out, or the drain is down.
+   */
+  outbox: {
+    ran: boolean;
+    sent: number;
+    retried: number;
+    dead: number;
+    skipped: number;
+    pending: number;
+    oldestPendingSeconds: number;
+    page: boolean;
+    reason: string;
+  };
   /** Diagnostics, so a tick that did nothing can still be distinguished from a tick that failed. */
   counts: {
     presenceChanges: number;
@@ -271,6 +291,16 @@ export interface TickDeps {
   readonly dispatch?: Fetcher | undefined;
   /** The secret service routes expect, presented as `X-Internal-Secret`. */
   readonly internalSecret?: string | undefined;
+  /** The instance running this tick, so a lease holder and a stuck row can be named. */
+  readonly instance?: string | undefined;
+  /**
+   * The breaker, carried by the caller across ticks.
+   *
+   * A breaker built fresh inside `runTick` would reset every minute, which is exactly the
+   * behaviour it exists to prevent: an FCM outage would be re-probed three times a minute and
+   * every queued row would spend an attempt. The caller owns it.
+   */
+  readonly breaker?: ChannelBreaker | undefined;
 }
 
 /**
@@ -384,12 +414,38 @@ export async function runTick(deps: TickDeps, now: number): Promise<TickResult> 
   // for an order that is about to die.
   const timed = await runTimedSweeps(deps, now);
 
+  // R41: the outbox, last. Deliberately after the sweeps: a `cancelled` push queued by this
+  // tick's watchdog must describe a cancel that has already happened, and a drain that ran
+  // first would announce the previous state of the world. A drain failure never fails the
+  // tick — the sweeps above already did their work, and the next minute retries the queue.
+  const outbox = await runOutboxTick({
+    service: deps.service,
+    now,
+    instance: deps.instance ?? 'scheduled',
+    ...(deps.notifications ? { notifications: deps.notifications } : {}),
+    ...(deps.dispatch ? { dispatch: deps.dispatch } : {}),
+    ...(deps.tracking ? { tracking: deps.tracking } : {}),
+    ...(deps.internalSecret ? { internalSecret: deps.internalSecret } : {}),
+    ...(deps.breaker ? { breaker: deps.breaker } : {}),
+  });
+
   return {
     now: new Date(now).toISOString(),
     unacceptedCancelled: timed.unacceptedCancelled,
     offersExpired: timed.offersExpired,
     needsRedispatch: timed.needsRedispatch,
     sweepFailures: timed.failures,
+    outbox: {
+      ran: outbox.ran,
+      sent: outbox.drain?.sent ?? 0,
+      retried: outbox.drain?.retried ?? 0,
+      dead: outbox.drain?.dead ?? 0,
+      skipped: outbox.drain?.skipped ?? 0,
+      pending: outbox.drain?.health.pending ?? 0,
+      oldestPendingSeconds: outbox.drain?.health.oldestPendingSeconds ?? 0,
+      page: outbox.page,
+      reason: outbox.reason,
+    },
     disconnected,
     offline,
     prompted,

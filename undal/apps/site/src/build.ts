@@ -19,6 +19,7 @@ import { BILLING_CSS, billingPage } from './billing-pages.js';
 import { VENDOR_BOARD_CSS, vendorOrdersPage } from './vendor-board-pages.js';
 import { ADMIN_CSS, adminPage } from './admin-pages.js';
 import { COMMAND_MAP_CSS, commandMapPage } from './command-map-pages.js';
+import { INSIGHT_CSS, insightPage } from './insight-pages.js';
 import {
   WELL_KNOWN_HEADERS,
   androidPathPrefixes,
@@ -104,6 +105,7 @@ for (const locale of ['bn', 'en'] as const) {
     'earnings',
     'admin',
     'admin/map',
+    'admin/insight',
   ]) {
     mkdirSync(join(prefix, directory), { recursive: true });
   }
@@ -119,6 +121,7 @@ for (const locale of ['bn', 'en'] as const) {
   writeFileSync(join(prefix, 'earnings', 'index.html'), configure(billingPage(locale)));
   writeFileSync(join(prefix, 'admin', 'index.html'), configure(adminPage(locale)));
   writeFileSync(join(prefix, 'admin', 'map', 'index.html'), configure(commandMapPage(locale)));
+  writeFileSync(join(prefix, 'admin', 'insight', 'index.html'), configure(insightPage(locale)));
 
   // The four linked documents. They are the same builder for both locales, and they
   // exist because every one of them was a 404 from the home page's footer until R26.
@@ -175,6 +178,7 @@ writeFileSync(join(dist, 'billing.css'), BILLING_CSS);
 writeFileSync(join(dist, 'vendor-board.css'), VENDOR_BOARD_CSS);
 writeFileSync(join(dist, 'admin.css'), ADMIN_CSS);
 writeFileSync(join(dist, 'command-map.css'), COMMAND_MAP_CSS);
+writeFileSync(join(dist, 'insight.css'), INSIGHT_CSS);
 
 /**
  * Browse pages.
@@ -285,6 +289,10 @@ for (const [source, output] of [
   ['admin-ops-client.js', 'admin-ops.js'],
   ['admin-ops-cash.js', 'admin-ops-cash.js'],
   ['admin-ops-payouts.js', 'admin-ops-payouts.js'],
+  // R41: the reporting page's two files. `insight.js` owns the window and the money;
+  // `insight-health.js` owns the queue, which is read on a different cadence.
+  ['insight-client.js', 'insight.js'],
+  ['insight-health.js', 'insight-health.js'],
 ] as const) {
   writeFileSync(join(dist, output), readFileSync(fileURLToPath(new URL(`./${source}`, import.meta.url)), 'utf8'));
 }

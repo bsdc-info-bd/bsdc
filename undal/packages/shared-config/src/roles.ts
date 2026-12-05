@@ -182,7 +182,10 @@ export const STAFF_SCOPES: Readonly<Record<StaffRole, readonly string[]>> = {
   finance: ['payouts.read', 'payouts.approve', 'payouts.pay', 'ledger.read', 'invoices.read'],
   dispatch: ['fleet.read', 'fleet.reassign', 'orders.read', 'batching.write'],
   onboarding: ['kyc.decide', 'stores.decide', 'catalog.read', 'menu.review'],
-  compliance: ['audit.read', 'orders.read', 'fleet.read', 'payouts.read', 'ledger.read', 'kyc.read'],
+  // R41: `reconciliation.read` is the finance/ops view of the general ledger and the
+  // settlement runs. It is a read scope on purpose — reconciliation *finds* a discrepancy;
+  // only `move_payout` and the refund route may act on one.
+  compliance: ['audit.read', 'orders.read', 'fleet.read', 'payouts.read', 'ledger.read', 'kyc.read', 'reconciliation.read'],
 };
 
 /** Every scope a staff role holds, wildcard expanded by the caller's question, not here. */

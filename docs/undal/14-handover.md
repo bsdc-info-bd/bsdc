@@ -44,11 +44,11 @@ node scripts/launch-check.mjs --dsn "$UNDAL_DB_URL"
 
 | Gate | Value | Fails when |
 |---|---|---|
-| Test suite | **102 files, 1974 tests** | any test fails |
-| Database proofs | **29**, on a pristine replay | any proof fails, or a migration does not replay |
+| Test suite | **106 files, 2046 tests** | any test fails |
+| Database proofs | **30**, on a pristine replay | any proof fails, or a migration does not replay |
 | Source + docs budget | 340 files, **≤700 lines each** | one file crosses 700 |
 | Lint scripts | **12** | see §1 |
-| Route registry | **199 routes, 7 Workers** | the doc and the routers disagree |
+| Route registry | **206 routes, 7 Workers** | the doc and the routers disagree |
 
 The number that matters most is the one that is not in this table: **how many of those
 tests would fail if the feature were removed.** §4 is the honest accounting of the ones
@@ -69,9 +69,14 @@ column that makes this an audit — what the command does **not** cover.
 | Push fan-out reaches the right phones, once | fan-out tests, `pushes_last_hour` | the push service itself; FCM is a network the sandbox does not have |
 | The site's pages render and its links resolve | `audit-bundle.mjs` on `dist/` | what they look like; no browser, so no layout assertion (see §3.1) |
 | The release has one version | `release-check.mjs` | that the AAB was actually uploaded; `publish-play.mjs` does that, and it has never run against Play |
-| Six alerts name signals the launch check judges | `audit-monitoring.mjs` | that they fire; they are YAML for a service that is not deployed |
+| Seven alerts name signals the launch check judges | `audit-monitoring.mjs` | that they fire; they are YAML for a service that is not deployed |
 | The docs describe this tree | `lint-docs.mjs` | whether they describe it *well* |
 | The registry matches the routers | `feature-registry.mjs --check` | that the routes work; `describe()` is registration, not behaviour |
+| A delivery intent cannot be lost between the fact and the Worker | `prove-reliability` §1–§3, `outbox.test.ts` | a *slow* FCM: the proof shows a queued row is retried and eventually dies, not that five attempts arrive inside a minute |
+| One sweep runs once across many instances | `prove-reliability` §4, `claim_job_lease` | a **clock skew** between instances. The lease is `now()` in the database, so it is one clock — but a two-minute skew in a Worker's own view of "is it time" is untested |
+| A settlement is a statement and cannot be quietly replaced | `prove-reliability` §5 | a finance reader's interpretation of `gross`/`net`; the columns are asserted, the accounting policy is not |
+| The reports agree with the ledger | `prove-reliability` §6, `analytics.test.ts` | a **zone that was redrawn**: the report attributes by containment at read time, so yesterday's revenue moves if somebody edits a polygon today |
+| The breaker opens, probes and re-opens | `outbox.test.ts` (three states, per-channel independence) | that Cloudflare's isolate actually lives long enough to carry a circuit between ticks; a cold start is a closed breaker |
 
 ---
 
@@ -93,6 +98,20 @@ admin dispute filter, now `min-width: 0` inside a wrapping row.
 It does **not** prove that at 50 px the page shows who is signed in, the cart count and
 a way to reach help. **Nothing does.** That needs a browser; it is the first thing to add
 when one is available.
+
+### 3.1a The zone a number is attributed to can move under the report
+
+`revenue_report` resolves a kitchen's zone by containment against `undal_geofence_zones`
+**at read time**, because the zone column that would freeze it does not exist on
+`undal_orders`. That is the right choice for "which zone is this order in" and the wrong one
+for "what did Zone A earn last Tuesday": redraw a polygon today and yesterday's report changes.
+
+What freezes a number is a settlement run — the window's totals are written into
+`undal_settlement_runs` and its per-owner lines into `undal_settlement_lines`, and the
+overlap refusal means the run cannot be replaced. So the rule for a successor is: **quote a
+settlement run for history, quote `revenue_report` for the current shape of the network.**
+A future response that needs the second to be stable adds `zone_id` to the order at placement,
+which is a backfill and a decision, not a bug fix.
 
 ### 3.2 The customer surface is the website
 

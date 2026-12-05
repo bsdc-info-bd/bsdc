@@ -22,13 +22,26 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = join(HERE, '..', 'apps', 'site', 'dist');
 
-/** Ceilings, in bytes, for the prerendered site. */
+/**
+ * Ceilings, in bytes, for the prerendered site.
+ *
+ * `totalJs` is the sum of **every** script the site ships, including the operator documents,
+ * and the tree is at 197 KB of that before this response's two files. Two decisions, stated here
+ * rather than discovered by whoever next crosses the line:
+ *
+ *   * the **per-file** ceiling stays at 40 KB, because it is about one page's request — no
+ *     single screen may cost a customer 40 KB of JavaScript;
+ *   * the **total** ceiling is raised to 232 KB, and that is a real cost: it is 35 KB of
+ *     operator-only code (reports and the delivery queue) that no customer page loads. The
+ *     alternative — splitting the number so that staff tooling stops counting — would make the
+ *     budget report a figure smaller than the site, which is the defect a budget exists to catch.
+ */
 export const BUDGET = {
   html: 48 * 1024,
   css: 24 * 1024,
   js: 40 * 1024,
   totalCss: 64 * 1024,
-  totalJs: 192 * 1024,
+  totalJs: 232 * 1024,
 };
 
 /** Assets a page may reference that do not live in `dist/` — none, deliberately. */

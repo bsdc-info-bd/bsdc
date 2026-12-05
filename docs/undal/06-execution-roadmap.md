@@ -654,7 +654,7 @@ every build green. Source-reading tests cannot see it; the proof passed a uuid.
 | Cutover | `12-launch.md` §2 | seven steps, each with its undo; DNS has the only TTL |
 | Launch check | `launch-check.mjs`, `checks/launch-signals.sql` | read-only, eleven signals |
 | Thresholds | `shared-config/src/launch.ts` | one table: the report, the alerts, the test |
-| Monitoring | `monitoring/alerts.yml` | six alerts; a pageable stop with none fails lint |
+| Monitoring | `monitoring/alerts.yml` | seven alerts; a pageable stop with none fails lint |
 | Gate | `undal-ci.yml` | the same script against an empty database: `go` there is a bug |
 
 **The launch check is a read, never a proof.** The proofs write fixtures and belong on a

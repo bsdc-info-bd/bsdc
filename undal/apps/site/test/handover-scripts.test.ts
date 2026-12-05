@@ -219,8 +219,8 @@ describe('the numbers this documentation set quotes', () => {
     // Twenty-nine as of R40 (the customer surface: search, favourites, referral, wallet, tip,
     // tier, promo quote, reorder). The number is asserted rather than bounded because a proof
     // that is written but never run is exactly the failure this counts.
-    expect(count('undal/supabase/checks', /^prove.*\.sql$/)).toBe(29);
-    expect(count('undal/supabase/checks', /\.sql$/)).toBeGreaterThanOrEqual(29);
+    expect(count('undal/supabase/checks', /^prove.*\.sql$/)).toBe(30);
+    expect(count('undal/supabase/checks', /\.sql$/)).toBeGreaterThanOrEqual(30);
     expect(count('undal/supabase/checks', /^zz-nonexistent/)).toBe(0);
   });
 

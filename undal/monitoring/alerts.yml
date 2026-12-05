@@ -49,6 +49,15 @@ alerts:
     runbook: 05-cicd-secrets.md §4.3
     action: The FCM service account or its private key. A Worker with a stale one answers 200 to every send and delivers nothing.
 
+  - id: outbox-dead
+    name: The outbox has given up on a delivery
+    signal: outbox_dead
+    window: 5m
+    threshold: ">= 1"
+    severity: page
+    runbook: 11-release-runbook.md §8
+    action: Read the dead letter on /admin/insight/ — it names the message, the attempt count and FCM's own reason. A dead row is the only state the queue cannot recover from, so it is a customer who was never told something.
+
   - id: catalogue-empty
     name: No approved store has anything to sell
     signal: approved_stores_with_menu

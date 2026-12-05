@@ -51,6 +51,23 @@ select 'vendors_online' as signal,
 from undal.undal_presence
 where state = 'online';
 
+-- 3b. The outbox — R41's reliability spine, and the one place a delivery can be *lost* rather
+--     than delayed. A pending row that has waited is a backoff working; a `dead` row is a
+--     message the platform gave up on, and zero is the only acceptable number. The count of the
+--     waiting rows is here so the launch report can say "the queue is moving" rather than
+--     "nothing is dead", which are different claims.
+select 'outbox_dead' as signal,
+       count(*)::text as value,
+       'deliveries the platform gave up on — a dead letter is the only state the outbox cannot recover from' as detail
+from undal.undal_outbox
+where status = 'dead';
+
+select 'outbox_pending' as signal,
+       coalesce(extract(epoch from now() - min(next_attempt_at))::integer, 0)::text as value,
+       'seconds the oldest waiting delivery has waited — five minutes is a page, not a backlog' as detail
+from undal.undal_outbox
+where status = 'pending';
+
 -- 4. Push delivery — the most common silent failure after a release. A Worker with a
 --    stale service account answers 200 to every send and records `failed`, so the
 --    platform looks healthy while no kitchen is told anything.

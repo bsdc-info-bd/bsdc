@@ -32,9 +32,9 @@ const ROOT = join(HERE, '..');
 const ALERTS = join(ROOT, 'monitoring', 'alerts.yml');
 
 /**
- * The five signals a page is allowed to fire on, plus `health`.
+ * The six signals a page is allowed to fire on, plus `health`.
  *
- * Deliberately a list, not "everything with severity page": the point of five alerts is
+ * Deliberately a list, not "everything with severity page": the point of six alerts is
  * that the sixth is a decision somebody has to make here, in a diff, rather than a line
  * added to a YAML file at midnight.
  */
@@ -42,6 +42,7 @@ export const PAGEABLE = [
   'health',
   'unaccepted_orders',
   'push_failures_last_hour',
+  'outbox_dead',
   'approved_stores_with_menu',
   'unbalanced_ledger_orders',
 ];

@@ -151,7 +151,35 @@ and it is read-only: eleven signals, judged `go` (exit 0), `watch` (1) or `stop`
 5. **When it is fixed**, write the entry in `09-response-log.md` *before* closing the
    incident. The next person to read it is the person on call next month.
 
-## 8. Handover checklist
+## 8. The queue page: `outbox-dead`
+
+A dead letter is the only state the delivery queue cannot recover from, so this page is read
+differently from the others: something has *already* failed permanently and the question is
+not "is it up" but "who was never told".
+
+1. **Open `/admin/insight/` → Delivery queue.** The dead letters are under the five counters,
+   with the message kind, the attempt count and FCM's own reason. The reason is FCM's, truncated
+   at 300 characters at write time — it never contains a customer's address.
+2. **Read the reason before doing anything.** `unregistered` is a phone that was wiped: the
+   customer will re-register on next sign-in and there is nothing to fix. A `4xx` on a payload
+   is a code defect that will repeat for every order. A `5xx` that ended in `dead` means the row
+   exhausted `max_attempts` — five attempts, `2, 4, 8, 16 …` seconds apart, capped at ten
+   minutes.
+3. **Check the breaker before re-sending anything.** A channel that was open when a row was
+   claimed leaves the row `inflight` rather than retried, and `reap_stale_outbox` counts the
+   attempt two minutes later. If `/admin/insight/` shows a queue that is growing and a channel
+   that is not draining, the dependency is still down and a manual retry only spends the same
+   budget again.
+4. **The lease tells you whether the drain is running at all.** `outbox.drain` should be taken
+   for 45 seconds every minute. A lease that is held with an expiry in the past is an instance
+   that died mid-run; a lease nobody has ever taken is a cron that is not firing — and those two
+   need different phone calls.
+5. **The settlement page is the other half.** `Settle this window` freezes the ledger for a
+   window; a window that is already settled comes back as "already settled" rather than as an
+   error, because the second click after a click that did not seem to land is the correct thing
+   to do. The daily run settles yesterday on its own.
+
+## 9. Handover checklist
 
 - [ ] Every secret in §3 set in the `production` environment, and no secret in a tracked file.
 - [ ] `wrangler rollback` practised once on a Worker nobody minds.
@@ -159,10 +187,11 @@ and it is read-only: eleven signals, judged `go` (exit 0), `watch` (1) or `stop`
 - [ ] App Links verified: `assetlinks.json` lists two fingerprints, and a link on a real
       phone opens the app rather than the browser.
 - [ ] `/help/`, `/terms/`, `/privacy/`, `/licence/` reachable in both languages.
-- [ ] The **29** proofs green on a database built from nothing this morning, and
+- [ ] The **30** proofs green on a database built from nothing this morning, and
       `node scripts/launch-check.mjs` says `go` against the live database.
-- [ ] `npm run lint` green — ten audits, including `lint-docs` and `lint-txn`.
-- [ ] The suite at **73 files / 1483 tests**, and `feature-registry.mjs --check`.
+- [ ] `npm run lint` green — fourteen gates, including `lint-docs`, `lint-txn` and the
+      generated-file checks (`gen-android-channels`, `gen-earnings-parity`).
+- [ ] The suite at **106 files / 2046 tests**, and `feature-registry.mjs --check` (**206 routes**).
 - [ ] LOSDA signed. Without it there is no commercial operation to release (`14-handover.md` §3.3).
 - [ ] This page printed and in the same drawer as the phone.
 

@@ -466,6 +466,13 @@ describe('one watchdog tick', () => {
       // Response 11 added the two other deadlines, after the cancels so a dead
       // order is not also re-dispatched in the same tick.
       'expire_unaccepted_orders',
+      // Response 41 put the outbox drain at the very end: a `cancelled` push queued by
+      // this tick's watchdog must describe a cancel that has already happened.
+      'claim_job_lease',
+      'reap_stale_outbox',
+      'claim_outbox',
+      'outbox_health',
+      'finish_job_lease',
     ]);
   });
 });

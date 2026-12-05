@@ -60,6 +60,15 @@ export const PUSH_FAILURE_STOP_RATE = 0.2;
 export const PUSH_FAILURE_WATCH_RATE = 0.05;
 
 /**
+ * How long a queued delivery may wait before it is worth a look.
+ *
+ * Five minutes, which is the same number the drain's own health verdict pages on: a queue of
+ * five rows that clears in a second is not an incident, and one row that has waited twenty
+ * minutes is. Two numbers for one question would eventually disagree.
+ */
+export const OUTBOX_STALE_SECONDS = 300;
+
+/**
  * Orders allowed past `accept_by` without a vendor touching them. Zero: the sweep exists
  * precisely so that this number stays zero, and one stale order means the tick is not
  * running — an outage that no health endpoint reports.
@@ -112,6 +121,26 @@ export const LAUNCH_THRESHOLDS: readonly LaunchThreshold[] = [
     },
     action: 'the FCM service account or its private key (05 §4.3) — a 200 with every send refused',
     page: true,
+  },
+  {
+    signal: 'outbox_dead',
+    label: 'deliveries the outbox has given up on',
+    /**
+     * Any dead row stops the launch report, for the same reason a ledger mismatch does: a retry
+     * loop with no dead letter is a message that is either delivered or silently forgotten, and
+     * this is the count that makes "forgotten" visible. One row is one customer who was never
+     * told something the platform promised to tell them.
+     */
+    judge: (value) => (value === 0 ? 'go' : 'stop'),
+    action: 'an operator must read the dead letter on /admin/insight/ — 11 §8 has the drain',
+    page: true,
+  },
+  {
+    signal: 'outbox_pending',
+    label: 'seconds the oldest waiting delivery has waited',
+    judge: (value) => (value > OUTBOX_STALE_SECONDS ? 'watch' : 'go'),
+    action: 'the drain is behind — check the outbox.drain lease in /admin/insight/, then the breaker',
+    page: false,
   },
   {
     signal: 'approved_stores_with_menu',

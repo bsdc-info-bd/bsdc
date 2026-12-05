@@ -17,6 +17,7 @@ import { checkoutRoutes } from './routes/checkout.js';
 import { fleetRoutes } from './routes/fleet.js';
 import { governanceRoutes } from './routes/governance.js';
 import { customerRoutes } from './routes/customer.js';
+import { analyticsRoutes } from './routes/analytics.js';
 import { lifecycleRoutes } from './routes/lifecycle.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
 import { brainRoutes } from './routes/brain.js';
@@ -37,6 +38,7 @@ function buildRouter(deps: Deps): Router {
   const fleet = fleetRoutes(deps);
   const gov = governanceRoutes(deps);
   const shopper = customerRoutes(deps);
+  const stats = analyticsRoutes(deps);
   const vendorOrders = vendorOrderRoutes(deps);
   const brain = brainRoutes(deps);
   const cash = codRoutes(deps);
@@ -243,6 +245,15 @@ function buildRouter(deps: Deps): Router {
     // R39: the panel's own operators, their second factors, and the money.
     .get('/admin/me', gov.whoAmI, { roles: ['admin'] })
     .get('/admin/staff', gov.staff, { roles: ['admin'] })
+    // R41: what the platform earned and what it gave up on. Reads for compliance and
+    // finance; the one write is the settlement, which needs `payouts.pay`.
+    .get('/admin/analytics/revenue', stats.revenue, { roles: ['admin'] })
+    .get('/admin/analytics/stores', stats.stores, { roles: ['admin'] })
+    .get('/admin/analytics/retention', stats.retention, { roles: ['admin'] })
+    .get('/admin/outbox', stats.outbox, { roles: ['admin'] })
+    .get('/admin/jobs', stats.jobs, { roles: ['admin'] })
+    .get('/admin/settlements', stats.settlements, { roles: ['admin'] })
+    .post('/admin/settlements', stats.settle, { roles: ['admin'] })
     .get('/admin/reads', gov.reads, { roles: ['admin'] })
     .post('/admin/mfa/verify', gov.verifyMfa, { roles: ['admin'] })
     .get('/admin/payouts', gov.payouts, { roles: ['admin'] })
