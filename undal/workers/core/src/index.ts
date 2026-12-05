@@ -16,6 +16,7 @@ import { adminPanelRoutes } from './routes/admin.js';
 import { checkoutRoutes } from './routes/checkout.js';
 import { fleetRoutes } from './routes/fleet.js';
 import { governanceRoutes } from './routes/governance.js';
+import { customerRoutes } from './routes/customer.js';
 import { lifecycleRoutes } from './routes/lifecycle.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
 import { brainRoutes } from './routes/brain.js';
@@ -35,6 +36,7 @@ function buildRouter(deps: Deps): Router {
   const lifecycle = lifecycleRoutes(deps);
   const fleet = fleetRoutes(deps);
   const gov = governanceRoutes(deps);
+  const shopper = customerRoutes(deps);
   const vendorOrders = vendorOrderRoutes(deps);
   const brain = brainRoutes(deps);
   const cash = codRoutes(deps);
@@ -57,6 +59,22 @@ function buildRouter(deps: Deps): Router {
         }),
       { authenticated: false },
     )
+    /* ---------------------------------------------------------------------
+     * R40: the customer surface. Search and the home screen are public —
+     * a shared link lands on one of them, and requiring a session to render
+     * the first screen makes the platform invisible to someone deciding
+     * whether to sign up. Everything personal is `private`: two customers'
+     * wallets are not the same document.
+     * ------------------------------------------------------------------- */
+    .get('/search', shopper.search, { authenticated: false })
+    .get('/home', shopper.home, { authenticated: false })
+    .get('/me/favourites', shopper.favourites)
+    .post('/stores/:id/favourite', shopper.favourite)
+    .get('/me/wallet', shopper.wallet)
+    .get('/me/tier', shopper.tier)
+    .get('/me/referral', shopper.referralCode)
+    .post('/me/referral', shopper.redeem)
+
     .get('/categories', catalog.categories, { authenticated: false })
     .get('/stores', catalog.stores, { authenticated: false })
     .get('/stores/:id', catalog.store, { authenticated: false })
@@ -119,6 +137,9 @@ function buildRouter(deps: Deps): Router {
     .post('/orders', checkout.place)
     .get('/orders', checkout.list)
     // R37: the order a customer changes after placing it.
+    // R40: after the delivery. Both are the customer's own order, checked in the service.
+    .post('/orders/:id/tip', shopper.tip)
+    .post('/orders/:id/reorder', shopper.reorder)
     .get('/orders/:id/lifecycle', lifecycle.read)
     .post('/orders/:id/items', lifecycle.addItem)
     .post('/orders/:id/cancel-line', lifecycle.cancelLine)

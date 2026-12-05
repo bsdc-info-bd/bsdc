@@ -13,6 +13,7 @@ import { NOT_FOUND, SITE_CSS, page } from './pages.js';
 import { AUTH_CSS, accountPage, onboardingPage, signInPage, signUpPage } from './auth-pages.js';
 import { vendorKycPage, vendorStorePage } from './vendor-pages.js';
 import { BROWSE_CATEGORIES, BROWSE_CSS, categoryPage, storePage } from './browse-pages.js';
+import { SEARCH_CSS, searchPage } from './search-pages.js';
 import { CHECKOUT_CSS, checkoutPage, ordersPage } from './checkout-pages.js';
 import { BILLING_CSS, billingPage } from './billing-pages.js';
 import { VENDOR_BOARD_CSS, vendorOrdersPage } from './vendor-board-pages.js';
@@ -202,6 +203,11 @@ for (const locale of ['bn', 'en'] as const) {
   mkdirSync(storeDirectory, { recursive: true });
   writeFileSync(join(storeDirectory, 'index.html'), storePage(locale, '__STORE_ID__'));
 
+  // R40: the search screen. One prerendered shell per locale; the query is the URL, so a
+  // shared link is the search and nothing has to be built per term.
+  mkdirSync(join(prefix, 'search'), { recursive: true });
+  writeFileSync(join(prefix, 'search', 'index.html'), searchPage(locale));
+
   // The category index: every rail entry on one page, so `/category/` is a real
   // destination rather than a 404 when someone types it.
   mkdirSync(join(prefix, 'category'), { recursive: true });
@@ -232,6 +238,14 @@ writeFileSync(
   join(dist, 'browse.js'),
   readFileSync(fileURLToPath(new URL('./browse-client.js', import.meta.url)), 'utf8'),
 );
+
+// The search controller and its styles: the query lives in the URL, so one file serves every
+// term and a shared link is the search.
+writeFileSync(
+  join(dist, 'search.js'),
+  readFileSync(fileURLToPath(new URL('./search-client.js', import.meta.url)), 'utf8'),
+);
+writeFileSync(join(dist, 'search.css'), SEARCH_CSS);
 
 // The vendor controller, copied the same way and for the same reason.
 writeFileSync(

@@ -24,6 +24,7 @@ const messages = {
     'nav.orders': 'Orders',
     'nav.cart': 'Cart',
     'nav.profile': 'Profile',
+    'nav.search': 'Search',
     'nav.help': 'Help',
 
     'action.retry': 'Try again',
@@ -322,6 +323,7 @@ const messages = {
     'nav.orders': 'অর্ডার',
     'nav.cart': 'কার্ট',
     'nav.profile': 'প্রোফাইল',
+    'nav.search': 'খুঁজুন',
     'nav.help': 'সহায়তা',
 
     'action.retry': 'আবার চেষ্টা করুন',

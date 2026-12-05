@@ -119,6 +119,7 @@ export function page({ locale }: { locale: Locale }): string {
   </a>
   <nav aria-label="Main">
     <a href="/">${escapeHtml(text.nav.home)}</a>
+    <a href="/search/">${escapeHtml(t(locale, 'nav.search'))}</a>
     <a href="/help/">${escapeHtml(text.nav.help)}</a>
     <a href="${other === 'bn' ? '/' : '/en/'}" hreflang="${other}" lang="${other}">${other === 'bn' ? 'বাংলা' : 'English'}</a>
   </nav>

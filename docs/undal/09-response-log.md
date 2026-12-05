@@ -10,6 +10,32 @@
 
 ## Responses
 
+### Response 40 — The customer surface: search, a wallet, a friend, and a tip
+
+- **Files:** `0187` (`store_search`, `undal_favourites` + `toggle_favourite`, `undal_credit_entries`
+  + `credit_balance`/`spend_credit`, `undal_referrals` + `redeem_referral`/`qualify_referral`,
+  `tip_rider`, `customer_tier`, `promo_quote`, `customer_home`, `reorder`),
+  `prove-customer-surface.sql`, `shared-math/customer.ts`, `customer.ts` service + routes, the
+  `/search/` screen (page + controller), the home-page search entry. **199 routes**, **102 files /
+  1974 tests**, **29 proofs**.
+- **A wallet is entries, never a number.** `undal_credit_entries` with a `sum` for a balance: a
+  stored balance drifts from its history, cannot be audited, and a double-spend has no row to
+  point at. One spend per order is a unique index, not a service check.
+- **A referral pays nothing at sign-up.** Both sides are credited when the invitee's *first
+  delivery* lands, because paying on sign-up is how twenty accounts become twenty credits and no
+  food. Self-referral is a column constraint; one invitee, one invitation, is a unique index.
+- **A tip is not a fare.** It is a `bonus` ledger row tagged `tip`, bounded at ৳500 in SQL *and*
+  in `shared-math`, measured from the delivery rather than `updated_at`, and once per order.
+- **A tier is history, with the numbers that produced it.** Two legs (orders or spend), never a
+  stored label, and the same thresholds in SQL and in `shared-math` — asserted equal, because a
+  badge that says silver beside a support tool that says bronze is a trust failure.
+- **A search is two sections, ranked in Postgres.** Stores (a destination) above dishes (a
+  choice), exact name beats mention, `pg_trgm` is a tie-break only, and the query is the URL so
+  a shared link *is* the search. The one-character threshold is shared with the Worker, so a
+  short query costs no request.
+- **A reorder is today's prices and a report, not a refusal.** Sold-out lines come back as
+  `skipped` with a reason; the cart is replaced rather than merged.
+
 ### Response 39 — Governance: who may do which thing, and the money
 
 - **Files:** `0186` (staff roles, `staff_totp_secret`, `confirm_totp`, `staff_mfa_ticket`,

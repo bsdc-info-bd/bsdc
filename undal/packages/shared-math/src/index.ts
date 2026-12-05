@@ -16,3 +16,4 @@ export * from './eta.js';
 export * from './dispatch.js';
 export * from './geofence.js';
 export * from './brain-v2.js';
+export * from './customer.js';

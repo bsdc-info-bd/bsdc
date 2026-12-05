@@ -216,11 +216,11 @@ describe('the transaction-control lint', () => {
 describe('the numbers this documentation set quotes', () => {
   it('counts what a proof is called and nothing else', () => {
     // A helper that matches every `.sql` would make the proof count look right by luck.
-    // Twenty-eight as of R39 (governance: roles, a factor, a session clock, and payouts).
-    // The number is asserted rather than bounded because a proof that is written but never
-    // run is exactly the failure this counts.
-    expect(count('undal/supabase/checks', /^prove.*\.sql$/)).toBe(28);
-    expect(count('undal/supabase/checks', /\.sql$/)).toBeGreaterThanOrEqual(28);
+    // Twenty-nine as of R40 (the customer surface: search, favourites, referral, wallet, tip,
+    // tier, promo quote, reorder). The number is asserted rather than bounded because a proof
+    // that is written but never run is exactly the failure this counts.
+    expect(count('undal/supabase/checks', /^prove.*\.sql$/)).toBe(29);
+    expect(count('undal/supabase/checks', /\.sql$/)).toBeGreaterThanOrEqual(29);
     expect(count('undal/supabase/checks', /^zz-nonexistent/)).toBe(0);
   });
 
