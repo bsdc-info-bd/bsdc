@@ -62,10 +62,14 @@ class BrowseRulesTest {
     @Test
     fun `a closed shop says when it opens, not just that it is shut`() {
         val inForty = BrowseRules.closedLine(store(open = false, opensInMinutes = 40))
-        val tomorrow = BrowseRules.closedLine(store(open = false, opensInMinutes = 11 * 60))
+        val tonight = BrowseRules.closedLine(store(open = false, opensInMinutes = 11 * 60))
+        val tomorrow = BrowseRules.closedLine(store(open = false, opensInMinutes = 13 * 60))
         val unknown = BrowseRules.closedLine(store(open = false))
 
         assertThat(inForty).isEqualTo("Opens in 40 minutes")
+        // Within twelve hours the shop opens today, and the wait is worth knowing.
+        assertThat(tonight).isEqualTo("Opens in 11 h")
+        // Beyond that it opens on another day, which is the more useful word.
         assertThat(tomorrow).isEqualTo("Opens in tomorrow")
         assertThat(unknown).isEqualTo("Closed now")
         assertThat(BrowseRules.closedLine(store(open = true))).isNull()
@@ -110,8 +114,9 @@ class BrowseRulesTest {
         assertThat(Hours.spokenDuration(25)).isEqualTo("25 minutes")
         assertThat(Hours.spokenDuration(60)).isEqualTo("1 h")
         assertThat(Hours.spokenDuration(80)).isEqualTo("1 h 20 m")
-        assertThat(Hours.spokenDuration(23 * 60)).isEqualTo("23 h")
-        // Past a day, "tomorrow" is the word the customer already thinks in.
-        assertThat(Hours.spokenDuration(24 * 60)).isEqualTo("tomorrow")
+        // Twelve hours is the boundary: later today, or another day entirely.
+        assertThat(Hours.spokenDuration(11 * 60)).isEqualTo("11 h")
+        assertThat(Hours.spokenDuration(12 * 60)).isEqualTo("tomorrow")
+        assertThat(Hours.spokenDuration(23 * 60)).isEqualTo("tomorrow")
     }
 }

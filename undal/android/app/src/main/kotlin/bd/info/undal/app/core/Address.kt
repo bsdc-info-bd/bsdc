@@ -22,6 +22,9 @@ object AddressRules {
     private val MOBILE = Regex("""^01[3-9]\d{8}$""")
 
     const val MAX_LABEL = 24
+
+    /** Short enough for "House 12, Road 5", long enough to be more than a word. */
+    const val MIN_ADDRESS = 10
     const val MAX_TEXT = 300
 
     fun phoneValid(phone: String): Boolean = MOBILE.matches(phone.trim())
@@ -47,10 +50,23 @@ object AddressRules {
         }
     }
 
+    /**
+     * An address has to be findable, and one word never is.
+     *
+     * "Mirpur" is a neighbourhood of several hundred thousand people. The first version
+     * of this rule only checked the length, so six characters of area name passed as a
+     * delivery address — the kind of validation that looks present and does nothing. A
+     * real address names at least two things (a house and a road, a road and an area),
+     * and this asks for exactly that plus enough characters to hold them.
+     */
     fun textProblem(text: String): String? {
         val trimmed = text.trim()
+        val words = trimmed.split(Regex("""\s+""")).filter { word ->
+            word.any { it.isLetterOrDigit() }
+        }
         return when {
-            trimmed.length < 6 -> "Add the house, road and area — a rider has to find it."
+            trimmed.length < MIN_ADDRESS || words.size < 2 ->
+                "Add the house, road and area — a rider has to find it."
             trimmed.length > MAX_TEXT -> "That address is too long."
             else -> null
         }

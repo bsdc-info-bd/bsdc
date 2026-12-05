@@ -40,7 +40,9 @@ class AddressRulesTest {
 
     @Test
     fun `an address must be findable, which means more than a word`() {
+        // One word is a neighbourhood of several hundred thousand people, not a door.
         assertThat(AddressRules.textProblem("Mirpur")).isNotNull()
+        assertThat(AddressRules.textProblem("Road 5")).isNotNull()
         assertThat(AddressRules.textProblem("House 12, Road 5, Mirpur 10")).isNull()
         assertThat(AddressRules.textProblem("x".repeat(AddressRules.MAX_TEXT + 1))).isNotNull()
     }
