@@ -18,37 +18,23 @@
 | 10 | The operator's desk: pricing, KYC, disputes, cash | 20 |
 | 11 | Brain v2: surge had a formula and no inputs | 21 |
 | 12 | COD: a lock with no key | 22 |
+| 13 | Invoices: the document was missing | 23 |
 
 ---
 
 ## 1. `realtime.api.undal.bsdc.info.bd` (Response 10)
 
-`03` §4 is the contract; these are the parts a client needs that a table cannot
-fit, plus the four claims the implementation adds.
+`03` §4 is the contract; these are the parts a table cannot hold.
 
-**The heartbeat response is the whole contract a client needs.**
+**The heartbeat response is the whole contract a client needs:** `{ state,
+lastHeartbeatAt, serverTime, graceMs, heartbeatIntervalMs, recovered }`. `serverTime` is
+the Worker's clock, not the handset's: a phone two hours fast would otherwise believe it
+has been beating for two hours while the sweep has had it `offline` for five. `recovered`
+drops the "still there?" banner without the client diffing states.
 
-```json
-{
-  "state": "online",
-  "lastHeartbeatAt": "2026-12-04T12:00:00.000Z",
-  "serverTime": "2026-12-04T12:00:00.000Z",
-  "graceMs": 2000,
-  "heartbeatIntervalMs": 1000,
-  "recovered": true
-}
-```
-
-`serverTime` is the Worker's clock, not the handset's: a phone two hours fast would
-otherwise believe it has been beating for two hours while the sweep has had it `offline`
-for five minutes. `recovered` is true when this beat cleared a `disconnected` or
-`offline` state — it drops the "still there?" banner without the client diffing states.
-
-**A heartbeat always writes `online`.** The state is not recomputed from the
-timestamp on the beat path. Recomputing would let a 2.1 s stall mark a *live*
-vendor disconnected on the very beat that proves otherwise; the sweep will find
-them `disconnected` a minute later if the stall was real, and the sweep is the
-only place that decision belongs.
+**A heartbeat always writes `online`.** Recomputing from the timestamp would let a 2.1 s
+stall mark a *live* vendor disconnected on the beat that proves otherwise; the sweep finds
+them a minute later if it was real.
 
 **One prompt per disconnect.** `undal_presence` gained `prompted_at` and
 `disconnected_at` in `0164`; the prompt is raised when a sweep *first* sees
@@ -56,40 +42,34 @@ only place that decision belongs.
 prompted every minute for five minutes learns to mute the platform, and a muted vendor
 has effectively cancelled every future order.
 
-**`POST /watchdog/tick` — request and response as built.**
+**`POST /watchdog/tick`.**
 
 | Field | Meaning |
 |---|---|
-| `{ now? }` | Optional ISO timestamp or epoch ms. Bounded by `REALTIME_MAX_TICK_SKEW_MINUTES` (default 60); an unbounded `now` is the ability to cancel any order by claiming it is two minutes in the future. |
-| `{ explain? }` | `true` adds `explain: { decisions, disagreements, agree }` — the database's verdict and `shared-math`'s side by side. |
-| `disconnected` | uids the sweep moved to `disconnected` this tick. |
-| `offline` | uids that crossed into `offline`; their D1 row was purged via the `TRACKING` binding. |
+| `{ now? }` | ISO timestamp or epoch ms, bounded by `REALTIME_MAX_TICK_SKEW_MINUTES` (60): an unbounded `now` is the ability to cancel any order by claiming it is two minutes away. |
+| `{ explain? }` | adds `explain: { decisions, disagreements, agree }` — the database's verdict and `shared-math`'s side by side. |
+| `disconnected` / `offline` | uids this tick moved; an `offline` uid's D1 row was purged via `TRACKING`. |
 | `prompted` | uids asked to check in. At most one per disconnect. |
-| `cancelled` | order ids the watchdog cancelled this tick. |
-| `pinged` | order ids whose vendor is silent but not yet late. |
-| `counts` | `presenceChanges`, `purgeFailures`, `promptFailures`, `awaitingVendor`. Always present, so a quiet minute is distinguishable from a broken one. |
+| `cancelled` / `pinged` | orders cancelled; orders whose vendor is silent but not yet late. |
+| `counts` | `presenceChanges`, `purgeFailures`, `promptFailures`, `awaitingVendor` — always present, so a quiet minute differs from a broken one. |
 
-The secret is `X-Cron-Secret` or `Authorization: Bearer <secret>`, compared
-without a timing side channel. A Worker with no `CRON_SECRET` **refuses the
-route** rather than falling open.
+The secret is `X-Cron-Secret` or `Authorization: Bearer <secret>`, compared without a
+timing side channel. A Worker with no `CRON_SECRET` **refuses the route** rather than
+falling open.
 
-**Order matters inside a tick.** Presence is swept *before* the watchdog reads,
-so a vendor who reconnected between ticks is `online` by the time the watchdog
-asks and their order survives. The SQL proof and the unit test both assert this
-ordering, because it is the difference between the 1:59 save and the 2:00 kill.
+**Order matters inside a tick.** Presence is swept *before* the watchdog reads, so a
+vendor who reconnected between ticks is `online` when asked. The proof and the unit test
+both assert the ordering: it is the difference between the 1:59 save and the 2:00 kill.
 
-**The watchdog recomputes; nothing is scheduled.** `undal.vendor_watchdog(now)`
-re-derives every decision from `undal_presence` and the order's last
-`confirmed`/`preparing` history entry. A store with **no presence row** is treated
-as `offline`, not `online`: the vendor board is a web app, and a vendor who has
-never opened it has certainly not seen this order.
+**The watchdog recomputes; nothing is scheduled.** `undal.vendor_watchdog(now)` re-derives
+every decision from `undal_presence` and the order's last history entry. A store with **no
+presence row** is `offline`, not `online`: a vendor who never opened the board has
+certainly not seen the order.
 
-**Presence reads are derived, not stored.** `GET /presence/:uid` answers as of
-the caller's clock. A uid that has never checked in returns `offline` to itself
-and an admin, and `404` to anyone else — otherwise the endpoint is a way to
-enumerate which uids exist. A customer reading a *riders'* presence is a `403`:
-their screen asks "where is my rider", which `tracking` answers; whether a phone
-is reachable is not their business.
+**Presence reads are derived, not stored.** `GET /presence/:uid` answers as of the
+caller's clock; a uid that has never checked in is `offline` to itself and an admin, and
+`404` to anyone else — otherwise it enumerates which uids exist. A customer reading a
+*rider's* presence is a `403`: "where is my rider" is `tracking`'s question.
 
 
 
@@ -114,12 +94,11 @@ availability 0.35 · quality 0.12 · experience 0.08`:
 * Ties break by pickup time then uid, so two dispatchers in the same second choose
   the same rider.
 
-**Two different facts, two different consequences.** A rider whose offer *expired*
-has had their 60 seconds — `alreadyOffered` skips them, because re-offering wastes
-the customer's next minute. A rider who *declined* is available and merely
-expressed a preference — they are penalised 0.05 by `rankRiders()` and remain in
-the pool. Conflating the two is how an order bounces between the same two riders
-until it dies.
+**Two different facts, two different consequences.** An *expired* offer has had its 60
+seconds, so `alreadyOffered` skips them — re-offering wastes the customer's next minute. A
+*declined* offer is available and merely a preference: penalised 0.05 by `rankRiders()` and
+still in the pool. Conflating the two bounces an order between the same riders until it
+dies.
 
 **The routes as built.**
 
@@ -134,27 +113,21 @@ until it dies.
 | POST | `/dropoff/verify` | rider token | returns `codCollectedPoisha`, `riderPaidPoisha`, `vendorNetPoisha`. |
 | POST | `/offers/sweep` | `X-Dispatch-Secret` | called by realtime's minute tick; returns `needsRedispatch`. |
 
-**The QR never leaves in the clear.** `/pickup/verify` hashes the scanned token
-with SHA-256 before the RPC. The column holds a hash, so the comparison happens
-over hashes — which means a compromised Postgres log cannot be replayed at a
-vendor's counter.
+**The QR never leaves in the clear.** `/pickup/verify` hashes the scanned token with
+SHA-256 before the RPC, so a compromised Postgres log cannot be replayed at a counter.
 
-**Batching has a marginal rule, not a total one.** §2.5's "detour ≤ 15%" is
-implemented as *marginal* cost: adding an order to a batch may cost at most 15%
-more than delivering that order alone. The total-cost reading can never exceed 1
-(batching always saves the repeated trip to the kitchen), so it would never reject
-anything. Two drop-offs in opposite directions are refused; two on the same road
-are accepted.
+**Batching has a marginal rule, not a total one.** §2.5's "detour ≤ 15%" is *marginal*
+cost: adding an order may cost at most 15% more than delivering that one alone. The
+total-cost reading can never exceed 1 — batching always saves the repeated trip to the
+kitchen — so it would reject nothing. Two drop-offs in opposite directions are refused.
 
-**A full vehicle is not a rejection.** `planBatches()` breaks out of the group when
-capacity is reached and plans the leftovers as a *second batch*. Recording it as
-rejected would tell a dispatcher an order was refused when it is waiting its turn.
+**A full vehicle is not a rejection.** `planBatches()` plans the leftovers as a *second*
+batch. Recording it as rejected would tell a dispatcher an order was refused when it is
+waiting its turn.
 
-**Two other deadlines now ride the same minute** (`realtime`'s tick, §4.1):
-`expire_unaccepted_orders()` — Response 8's 2-minute vendor accept window, which had
-no caller until now — and `POST /offers/sweep`. Both are counted, neither is fatal:
-an unreachable dispatch means an offer lives a minute longer, not that the tick
-failed.
+**Two other deadlines ride the same minute:** `expire_unaccepted_orders()` — Response 8's
+accept window, which had no caller until this response — and `POST /offers/sweep`. Both are
+counted and neither is fatal: an unreachable dispatch means an offer lives a minute longer.
 
 
 
@@ -666,34 +639,61 @@ order, so a refresh does not reshuffle a list someone is reading.
 ## 12. COD: a lock with no key (Response 22)
 
 `0167` locks a shift when a rider ends it holding cash; `0172` lets an operator approve a
-remittance to release it. Between them sat nothing — **no rider could file a
-declaration**, so the lock screen had a button with no route behind it. `0174` is that
-half.
+remittance to release it. Between them sat nothing — **no rider could file a declaration**,
+so the lock screen had a button with no route behind it. `0174` is that half, and requires
+an `amount_poisha` it writes itself.
 
-**A shortfall is accepted, not refused.** A rider who sent ৳1,200 of ৳1,850 has to be
-able to say so: refusing leaves the shift locked and the money unreportable. The database
-computes `max(0, collected − sent)` and the route answers **200** with `shortfallPoisha`,
-because a 4xx renders as "something went wrong" — a broken form, and a retry that files
-nothing. What *is* refused is sending more than you collected: cash that does not exist.
+**A shortfall is accepted, not refused.** A rider who sent ৳1,200 of ৳1,850 has to be able
+to say so: refusing leaves the shift locked and the money unreportable. The database
+computes `max(0, collected − sent)` and the route answers **200** with `shortfallPoisha` — a
+4xx renders as "something went wrong", inviting a retry that files nothing. Sending *more*
+than you collected is refused: cash that does not exist.
 
 **A shortfall cannot be approved.** Approving ৳1,200 of ৳1,850 marks a customer's money as
-settled inside a status change nobody can audit. An operator who means to forgive the
-difference adjusts the amount first, and `adjust_remittance` writes the old figure, the new
-one and the reason. A rejection requires a sentence a rider can act on, and leaves the
-shift locked, because the money did not arrive.
+settled inside a status change nobody can audit. Forgiving the difference goes through
+`adjust_remittance`, which writes both figures and the reason. A rejection needs a sentence
+and leaves the shift locked.
 
 **Proof is checked against our own uploads.** A screenshot outside `undal/cod_proof/` is
-refused, including a KYC document pasted in as a receipt. The TxID check requires a
-letter: `01710000009` is a phone number, and it is what people paste most.
+refused, including a KYC document pasted in as a receipt. The TxID check requires a letter:
+`01710000009` is a phone number.
 
-A unique index on `shift_id` reads as obviously correct — one declaration per shift, so
-nobody approves the same cash twice — and made a rejection **terminal**: the rejected row
-held the slot, the shift stayed locked, and the rider could neither file again nor start a
-shift. It is partial now (`status <> 'rejected'`).
+A unique index on `shift_id` reads as correct — one declaration per shift, so nobody
+approves the same cash twice — and made a rejection **terminal**: the rejected row held the
+slot, so the rider could neither file again nor start a shift. It is partial now.
 
-`cod_outstanding` counted every unapproved declaration as claimed cash. A rejected one
-means the money never arrived — the rider still holds it — and a pending one has been
-claimed and is not. `cod_account` answers in the three states the machine has. It is a new
-name because `create or replace` cannot widen an OUT row, and doing it in place made
-replaying `0172` fail, which is what `db-push --verify` catches.
+`cod_outstanding` counted every unapproved declaration as claimed cash — but a rejected one
+means the money never arrived. `cod_account` answers in the three states the machine has,
+under a new name because `create or replace` cannot widen an OUT row and doing it in place
+broke replaying `0172`.
 
+## 13. Invoices: the week was arithmetic, the document was missing (Response 23)
+
+`04` §5 has defined the Friday and Saturday invoices since Response 3, and `shared-math`
+implemented them then. `undal_invoices` had a status column since `0154` and **no writer**:
+the formulas were right, the app showed a live statement, and no invoice was ever issued.
+
+**The total is summed in SQL, with no parameter for it.** `invoice_totals` reads
+`undal_ledger`; `issue_invoice` has no `p_totals`. A Worker posting its own number is a
+second implementation of what a vendor is owed, and the two agree until a rate changes.
+
+**A definition was settled, not duplicated.** The first draft required a rider week to end
+on a *Friday*; `invoicePeriodFor` — shipped in Response 3, already read by Response 16's
+statement — ends a week the day **before** issue. The migration enforces the shipped one,
+and the proof pins the 23:59:30 boundary.
+
+**`paid` needs a `verified` first.** A payout reachable in one step has no name on the
+check; one that can be un-done can be paid twice. Neither is a rule a screen can be trusted
+with, so both are refusals in SQL.
+
+**A negative net cannot be paid.** Penalties can exceed payouts and the machine has no
+"the rider owes us": paying zero erases the debt, a negative transfer is not a thing. The
+options are reject-with-a-reason, or adjust and re-issue.
+
+**A vendor invoice belongs to one store.** A shopkeeper with two kitchens shares only an
+`owner_uid`; without `store_id` their two Saturdays collapse into one row. The unique index
+is partial on `status <> 'rejected'` — a rejection must leave its week re-issuable.
+
+**A re-run is a no-op.** `invoices_due` reports `already_issued`; the run answers `{ issued,
+skipped }` separately, because a Cron that fired twice must read as "nothing to do". Each
+owner is caught individually, so one bad week cannot abort a run of two hundred.

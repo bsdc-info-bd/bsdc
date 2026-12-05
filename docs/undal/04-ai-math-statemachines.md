@@ -339,6 +339,31 @@ netPoisha         = grossPoisha − commissionPoisha − taxPoisha − discounts
 
 PDF: branded, <1 MB, Cloudinary. Same lifecycle. Listing fee is always 0.
 
+### 5.3 As built (Response 23) — the week, the document, the signature
+
+The formulas above are `shared-math/invoice.ts` and have been since Response 3; Response 23
+is the row that says a week was **closed**, what it was worth, and who signed it off.
+
+| Rule | Why the database enforces it |
+|---|---|
+| The total is summed from `undal_ledger`, never supplied | A Worker that posts its own number is a second implementation of what a vendor is owed |
+| `period_end = period_start + 6` | A six-day week is a day of somebody's pay |
+| A rider week ends **Thursday**, a vendor week **Friday** | `invoicePeriodFor` ends a week the day before issue; two definitions would drift |
+| A vendor invoice needs a `store_id` | A shopkeeper with two kitchens otherwise gets one statement for half their work |
+| One live invoice per owner, kind, week and store | Partial on `status <> 'rejected'`, so a rejection leaves the week re-issuable |
+| `paid` only from `verified` | A payout with no name on the check is a payout nobody can explain |
+| A negative net cannot be paid | Penalties can exceed payouts; the machine has no "rider owes us" |
+
+The window is an exclusive upper bound at the next midnight in Asia/Dhaka, not
+`lte 23:59:59`: a row written at 23:59:59.500 belongs to the week that is ending. The proof
+puts one order at 23:59:30 on the last day and asserts it lands in both the rider's week and
+the vendor's, because the two weeks end a day apart.
+
+The document is optional at issue and required by nobody: `verified` means "the numbers are
+checked, the file is outstanding", and the numbers live in `totals` on the row so a PDF
+rendered a month later says the same thing. A replacement file is allowed until the invoice
+is paid — a re-render after a typo in a store name is not a financial event.
+
 ---
 
 ## 6. QR pickup verification

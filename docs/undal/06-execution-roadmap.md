@@ -662,6 +662,27 @@ send the cash nor report it, so the index is now partial (`status <> 'rejected'`
 `cod_outstanding` counted a *rejected* claim as cash still claimed; `cod_account`
 separates cash in hand from a shortfall a declaration admits.
 
+### 1s. Response 23 delivered — invoices
+
+| Piece | Where | What it locks in |
+|---|---|---|
+| The week | `invoicePeriodFor` (R3), enforced by `0175` | a rider week ends Thursday, a vendor week Friday |
+| The totals | `invoice_totals` | summed from `undal_ledger`, signed once, never supplied |
+| Issuing | `issue_invoice`, `invoices_due` | one live invoice per owner + kind + week + store |
+| The run | `POST /admin/invoices/issue` | everyone with activity; a repeat reports `skipped` |
+| The machine | `decide_invoice` | `paid` only from `verified`; a negative net cannot be paid |
+| The document | `attach_invoice_document` | our folder only; replaceable until paid |
+| Proof | `prove-invoices.sql` | eight sections, in `undal-ci.yml` |
+
+**The defect this round exists for:** `undal_invoices` has had a status column since
+`0154` and no writer, so `04` §4.6 described a lifecycle the database could not express —
+and a vendor's statement (Response 16) was a live read with nothing behind it.
+
+**A definition settled rather than duplicated.** `invoicePeriodFor` ends a week the day
+*before* issue, so a "Friday invoice" covers Saturday..Thursday. The migration enforces
+that shipped definition; the first draft enforced the opposite and the proof caught a week
+that would have been a day of pay nobody could find.
+
 ## 3. Acceptance gates (every build response)
 
 1. `undal-ci.yml` green (file-size, typecheck, lint, tests, DB prove, licence).
@@ -673,4 +694,4 @@ separates cash in hand from a shortfall a declaration admits.
 
 ---
 
-*Response 22 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*
+*Response 23 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*

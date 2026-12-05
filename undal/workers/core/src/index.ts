@@ -16,6 +16,7 @@ import { checkoutRoutes } from './routes/checkout.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
 import { brainRoutes } from './routes/brain.js';
 import { codRoutes } from './routes/cod.js';
+import { invoiceRoutes } from './routes/invoices.js';
 
 const STARTED_AT = Date.now();
 const VERSION = '0.1.0';
@@ -30,6 +31,7 @@ function buildRouter(deps: Deps): Router {
   const vendorOrders = vendorOrderRoutes(deps);
   const brain = brainRoutes(deps);
   const cash = codRoutes(deps);
+  const billing = invoiceRoutes(deps);
   const router = new Router();
 
   router
@@ -221,6 +223,13 @@ function buildRouter(deps: Deps): Router {
     .get('/me/cod/remittances', cash.declarations, { roles: ['rider'] })
     .post('/me/cod/shifts/:id/remit', cash.remit, { roles: ['rider'] })
     .patch('/me/cod/remittances/:id', cash.correct, { roles: ['rider'] })
+    // Response 23: the week's document. A rider sees Fridays, a vendor sees Saturdays,
+    // and the operator's run issues and decides.
+    .get('/me/invoices', billing.mine, { roles: ['rider', 'vendor', 'admin'] })
+    .post('/me/invoices/:id/document', billing.attach, { roles: ['rider', 'vendor', 'admin'] })
+    .get('/admin/invoices', billing.queue, { roles: ['admin'] })
+    .post('/admin/invoices/issue', billing.issue, { roles: ['admin'] })
+    .post('/admin/invoices/:id/decide', billing.decide, { roles: ['admin'] })
     .put('/admin/promos', panel.savePromo, { roles: ['admin'] });
 
   return router;

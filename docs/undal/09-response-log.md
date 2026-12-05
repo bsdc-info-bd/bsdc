@@ -10,6 +10,19 @@
 
 ## Responses
 
+### Response 23 — Invoices: the week was arithmetic, the document was missing
+
+- **Files:** `0175_undal_invoices.sql`, `prove-invoices.sql`, `invoice-documents.ts`,
+  `routes/invoices.ts`, 41 tests. **The gap:** `04` §5 defined both invoices in R3 and
+  `shared-math` implemented them, but `undal_invoices` had no writer.
+- **The total is summed in SQL with no parameter** — a Worker posting its own number is a
+  second implementation of what a vendor is owed. **A definition settled:** the first draft
+  ended a rider week on a Friday; `invoicePeriodFor` ends it the day before issue.
+- **Refusals, not conventions:** seven days; one store per vendor invoice; `paid` only from
+  `verified`; no negative net; a rejection leaves its week re-issuable.
+- **A re-run is a no-op.** `invoices_due` reports `already_issued`; the run answers
+  `{ issued, skipped }`. **Tests:** 26 service, 15 route; 1296 total. **19/19 proofs**.
+
 ### Response 22 — COD: a lock with no key
 
 - **Files:** `0174_undal_cod_remittance.sql`, `prove-cod-remittance.sql`,
@@ -134,84 +147,71 @@
 
 ### Response 17 — Customer app (Android) + order detail + reviews
 
-- **Commit:** `c162acf`. **Undal CI** ✅ `47490006917` · **Undal Android** ✅ `47490006961`
-  (three flavours built, tested, linted, signed) · **Android** ✅ `47490006899`; `CI`'s
-  `Quality (main-site)` still deferred to R30.
+- **Commit:** `c162acf`. **Undal CI** ✅, **Undal Android** ✅ (three flavours built,
+  tested, linted) and the repo **CI** ✅; `Quality (main-site)` still deferred to R30.
 - **Files:** `android/app/src/customer/` (six screens), `main/core/{Loyalty,Address}.kt`,
-  `services/{order-detail,reviews,inbox}.ts` + 29 tests, `0169`, `prove-reviews.sql`.
+  three services + 29 tests, `0169`, `prove-reviews.sql`.
 - **Two holes older than this response.** `GET /orders/:id` answered a raw `OrderRow`, so
-  `OrderDetailSchema` — written in R3 — was unreachable. And `undal_reviews` had no route,
-  so `avg_rating` was 0.00 for every shop and every ranked list sorted by a constant.
-- **The rating is recomputed, never incremented.** `+1` on an average drifts permanently
-  after one deletion; the trigger recounts, and `security definer` lets a customer's review
-  move a rating 0158 forbids a vendor to write. A guard refuses an undelivered order and
-  rewrites `store_id` from it, so a customer cannot shift a rival's average.
-- **The rider's number is not read until pickup**, and the ETA answers `null` from `ready`
-  on — the road belongs to tracking.
+  R3's `OrderDetailSchema` was unreachable; and `undal_reviews` had no route, so
+  `avg_rating` was 0.00 everywhere and every ranked list sorted by a constant.
+- **The rating is recomputed, never incremented.** `+1` drifts permanently after one
+  deletion; the trigger recounts, and `security definer` lets a customer move a rating 0158
+  forbids a vendor to write. A guard rewrites `store_id` from the order, so a customer
+  cannot shift a rival's average.
+- **The rider's number is not read until pickup**; the ETA answers `null` from `ready` on.
 - **The inbox is not the notification log.** `undal_notifications` has no title or body;
-  `GET /inbox` reads the status history, so read state is derived, not stored.
-- **Six defects, four found only by CI:** two wrong expectations of mine, a `search_path`
-  leak in 0169, a proof whose fixtures broke the next proof, "opens in 11 h" at 9 pm,
-  and "Mirpur" saving as a delivery address.
+  `GET /inbox` reads the history, so read state is derived, not stored.
+- **Six defects, four found only by CI:** two wrong expectations, a `search_path` leak in
+  0169, fixtures that broke the next proof, "opens in 11 h" at 9 pm, and "Mirpur" saving as
+  a delivery address.
 
 ### Response 16 — Vendor app (Android) + the statement
 
 - **Commit:** `bc7b68a`. **Undal CI** ✅ `47393228516` · **Undal Android** ✅ `47393228670`
   · **Android** ✅ `47393228806`. **Files:** `android/app/src/vendor/` (four screens),
-  `services/invoices.ts`, `0166`, `prove-tracking.sql`.
-- **The statement is Friday-to-Friday** with the same arithmetic the invoice run uses: a
-  statement a vendor cannot reconcile is a support ticket every Saturday.
+  `invoices.ts`, `0166`, `prove-tracking.sql`.
+- **The statement is Friday-to-Friday** with the same arithmetic the invoice run uses: one
+  a vendor cannot reconcile is a support ticket every Saturday.
 
 ### Response 15 — Rider app (Android) + the `/assign` wire
 
-- **Commit:** `ef59896`…`baeffa8`. **Undal CI** ✅, **Undal Android** ✅ and the
-  repository **CI** ✅ on `baeffa8`. No JDK in the sandbox, so CI was Kotlin's only
-  compiler and the six commits after the first push are what it found (`06` §1m).
-- **Files:** `undal/android/`; `core/src/services/dispatch.ts` + 13 tests;
-  `orderNumber` on the vendor board; `10` §6; `06` §1m.
+- **Commit:** `ef59896`…`baeffa8`. **Undal CI** ✅, **Undal Android** ✅, repo **CI** ✅.
+  No JDK in the sandbox, so CI was Kotlin's only compiler — six commits followed.
+- **Files:** `undal/android/`; `dispatch.ts` + 13 tests; `orderNumber` on the board; `10` §6.
 - **Closed the gap Response 7 left:** `POST /assign` had no caller, so a `ready` order
-  waited for the sweep. `ready` now answers `{ order, dispatched }` — `true`,
-  `no_rider`, `unavailable` or `no_secret` — and the transition is committed *before*
-  dispatch is called, so a dispatch failure cannot make a cook tap into a no-op.
+  waited for the sweep. `ready` answers `{ order, dispatched }`, and the transition commits
+  *before* dispatch is called, so a failure cannot make a cook tap into a no-op.
 - **The vendor board lacked R14's order number:** two names for one order.
 - **Its push turned two other gates red, both really:** gitleaks flagged three
-  credential-shaped *fixtures*, and two catalog suites asserted a store was open at 23:06
-  Dhaka. Fixed at the cause — a sentinel, a path-scoped allowlist with its reason, and a
-  schedule open at every hour (`06` §1m).
-- **Five build-critical lines** (`06` §1m) — `kotlin.srcDir` among them, because AGP does
-  not compile `src/main/kotlin` and tests were green against nothing. **No `java.time`**.
+  credential-shaped *fixtures*, and two catalog suites assumed a store open at 23:06. Fixed
+  at the cause: a sentinel, a scoped allowlist with its reason, an all-hours schedule.
+- **Five build-critical lines** (`06` §1m), `kotlin.srcDir` among them: AGP does not
+  compile `src/main/kotlin`, so tests were green against nothing. **No `java.time`**.
 
 ### Response 14 — Hybrid-core
 
 - **Commit:** `7d6dccd`. **Undal CI:** watched once; BSDC suites deferred to R30.
 - **Files:** `undal/workers/hybrid-core/` (`services/bridge.ts`, `routes/sync.ts`, 34
-  tests); `shared-config/src/fanout.ts` (+17); `shared-types/src/notification.ts` (the
-  vocabulary moved); `0168`; `prove-bridge.sql`; `tracking` gained `POST /tracking/purge`;
-  both CI workflows; `10` §5.
+  tests); `shared-config/src/fanout.ts`; `shared-types/src/notification.ts`; `0168`;
+  `prove-bridge.sql`; `tracking` gained `POST /tracking/purge`; `10` §5.
 - **The payload addressed a column that did not exist.** `orderNumber` is in the fan-out
-  because a locked phone cannot fetch anything, and nobody says "the order ending f3a2" at
-  a counter. 0168 adds `UND-YYYY-NNNNNN` via a per-year counter **table** (a sequence cannot
-  restart on 1 January without a `setval` dance that fails once a year), atomic
-  `insert … on conflict … returning`, and a chronological backfill.
+  because a locked phone cannot fetch anything. 0168 adds `UND-YYYY-NNNNNN` via a per-year
+  counter **table** — a sequence cannot restart on 1 January without a `setval` dance that
+  fails once a year — with an atomic `insert … on conflict … returning` and a backfill.
 - **`shared-config` cannot import `shared-edge`** — the vocabulary moved to
-  `shared-types`, which both depend on. The dependency graph was the reviewer.
+  `shared-types`, which both depend on.
 - **`purgeRider` was written against a route that cannot be called:** `/tracking/offline`
   derives the uid from a token, so `tracking` gained `POST /tracking/purge`. **A 2 s cron
-  is not expressible** (minimum one minute), so 2 s is the client's poll and the cron is
-  the minute sweep.
+  is not expressible**, so 2 s is the client's poll and the cron is the minute sweep.
 - **A status with no audience is a real answer** (`preparing`/`ready` fan out to nobody),
-  and `Record<OrderStatus, …>` makes an undecided status a compile error. **A duplicate push
-  beats a missing one** — no suppression state.
-- **CI found what my sandbox did not.** I ran three proofs, saw green, pushed. The run
-  failed in `prove-rls.sql`: **four existing proofs insert orders with no number**, and
-  0168's first draft defaulted the column to `''`, so all collided at once. The column was
-  the bug — a schema where "give this order a number" is *optional* produces exactly that,
-  and it would have surfaced the first time any path but checkout inserted an order. A
-  `before insert` trigger numbers every order arriving without one, and preserves a
-  supplied one so a restore is not silently renumbered.
-- **The lesson is the smaller one:** run *all* the proofs, not the new one — they are fast
-  because they are independent, which is what makes checking only the touched one
-  tempting.
+  and `Record<OrderStatus, …>` makes an undecided status a compile error.
+- **CI found what three green local proofs did not.** The run failed in `prove-rls.sql`:
+  **four existing proofs insert orders with no number**, and 0168's first draft defaulted
+  the column to `''`, so all collided at once. The column was the bug — a schema where
+  "give this order a number" is *optional* produces exactly that. A `before insert` trigger
+  now numbers every order arriving without one and preserves a supplied one.
+- **The lesson is the smaller one:** run *all* the proofs, not the new one. They are fast
+  because they are independent, which is what makes checking only the touched one tempting.
 ### Response 13 — Tracking
 
 - **Commit:** `59a2282`. **Undal CI:** watched once; BSDC suites deferred to R30 per the

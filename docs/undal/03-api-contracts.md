@@ -626,7 +626,8 @@ Super Admin RBAC, audit, geofence, pricing, KYC/menu moderation, COD/payout, dis
 | GET | `/me/cod[/remittances]` | rider | cash in hand + shortfall; own declarations |
 | POST/PATCH | `/me/cod/shifts/:id/remit`, `/me/cod/remittances/:id` | rider | proof + amount → 200 with `shortfallPoisha`; a correction is pending-only and audited |
 | PUT | `/promos` | admin | 1–60%, a ceiling; a closed window is refused |
-| POST | `/invoices/:id/decide` | admin | `verified` \| `paid` \| `rejected` → `Invoice` |
+| POST | `/invoices/:id/decide` | admin | `verified` \| `paid` \| `rejected`; **R23** |
+| GET/POST | `/me/invoices*`, `/admin/invoices*` | owner, admin | own weeks newest first / the unpaid queue; attach the PDF (ours only) / `{ kind, issueDate }` → `{ issued[], skipped[] }` |
 
 `/kyc/:id/decide` is the R20 handler; mutations audit atomically (0170: append-only).
 
@@ -695,4 +696,4 @@ Fail-safe: if the target is down, `503 { error: { code: "UPSTREAM_DOWN" } }` wit
 Every endpoint above has a test in its Worker's `test/`: schema match plus the status
 codes the table implies, in `undal-ci.yml`.
 
-*Response 22 of 30 · Commit / CI-CD status: `README.md` §7.*
+*Response 23 of 30 · Commit / CI-CD status: `README.md` §7.*
