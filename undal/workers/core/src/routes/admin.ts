@@ -24,6 +24,13 @@ import { z } from 'zod';
 import type { Deps } from '../deps.js';
 import type { Role } from '@undal/shared-types';
 import { getOverview, getTower } from '../services/admin-ops.js';
+import {
+  deleteZone,
+  getCommandMap,
+  listTemplates,
+  saveZone,
+  type ZoneTemplate,
+} from '../services/command-map.js';
 import { getOrderDetail, intervene, listAudit, refund } from '../services/admin-actions.js';
 
 /**
@@ -83,6 +90,25 @@ const InterveneInput = z.object({
    * the same second.
    */
   expect: z.string().trim().max(40).optional(),
+});
+
+/**
+ * A polygon, as the map sends it: `[[lng, lat], …]`.
+ *
+ * Two numbers per corner and no nested object, because that is what GeoJSON's
+ * coordinate array is and what every map library hands back. The order is the
+ * thing that bites: `[lat, lng]` reads more naturally in prose and puts the fence
+ * in the ocean, so `validatePolygon` names the convention in its refusal.
+ */
+const PolygonInput = z
+  .array(z.tuple([z.number().finite(), z.number().finite()]))
+  .min(3, 'a zone needs at least three corners')
+  .max(60, 'a zone with more than 60 corners is a boundary, not a delivery fence');
+
+const ZoneInput = z.object({
+  name: z.string().trim().min(2, 'a zone needs a name').max(80),
+  polygon: PolygonInput,
+  active: z.boolean().optional(),
 });
 
 const RefundInput = z.object({
@@ -190,6 +216,53 @@ export function adminPanelRoutes(deps: Deps) {
           reason: parsed.data.reason,
         }),
       );
+    },
+
+    /* ---------------------------------------------------------------------
+     * A2 — the command map
+     * ------------------------------------------------------------------- */
+
+    /** Everything the map draws: fleet, clusters, live orders, fences. */
+    map: async (context: RouteContext) => {
+      const { role } = caller(context);
+      return json(await getCommandMap(deps.service, role));
+    },
+
+    /** The polygon picker's starting points. */
+    templates: async (context: RouteContext) => {
+      const { role } = caller(context);
+      // Templates are reference data with no operational content, but the picker
+      // lives on an admin page and answering a customer would be a curiosity.
+      if (role !== 'admin') throw forbidden('only an admin may draw a zone');
+      const templates: ZoneTemplate[] = await listTemplates(deps.service);
+      return json({ data: templates });
+    },
+
+    /** Draw or edit a fence. */
+    saveZone: async (context: RouteContext) => {
+      const { role } = caller(context);
+      const parsed = ZoneInput.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest(
+          parsed.error.issues[0]?.message ?? 'the zone is incomplete',
+          parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+        );
+      }
+      return json(
+        await saveZone(deps.service, {
+          actorRole: role,
+          id: param(context, 'id') === 'new' ? null : param(context, 'id'),
+          name: parsed.data.name,
+          polygon: parsed.data.polygon,
+          ...(parsed.data.active === undefined ? {} : { active: parsed.data.active }),
+        }),
+        { status: param(context, 'id') === 'new' ? 201 : 200 },
+      );
+    },
+
+    deleteZone: async (context: RouteContext) => {
+      const { role } = caller(context);
+      return json(await deleteZone(deps.service, role, param(context, 'id')));
     },
 
     /** What this account may do, so the page can hide what it cannot. */

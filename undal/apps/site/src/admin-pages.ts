@@ -40,6 +40,7 @@ function strings(locale: Locale): Record<string, string> {
     'admin.nav.overview',
     'admin.nav.tower',
     'admin.nav.audit',
+    'admin.nav.map',
     'admin.overview.title',
     'admin.overview.window',
     'admin.kpi.orders',
@@ -163,6 +164,13 @@ export function adminPage(locale: Locale): string {
     <button type="button" class="ops__tab" data-view="audit">${escapeHtml(
       t(locale, 'admin.nav.audit'),
     )}</button>
+    <!-- A2 is its own document: it is full-screen, it holds a page-long-lived
+         state (the fence being drawn), and an operator keeps it on a second
+         monitor. Making it a fourth tab would either unmount a half-drawn fence
+         on every tab switch or keep a 15 s poll running behind the audit log. -->
+    <a class="ops__tab ops__tab--link" href="/admin/map/">${escapeHtml(
+      t(locale, 'admin.nav.map'),
+    )}</a>
   </nav>
 
   <!-- A1 ---------------------------------------------------------------- -->
@@ -252,6 +260,7 @@ export const ADMIN_CSS = `/* Operations panel. */
   font: inherit; color: var(--u-ink-soft); cursor: pointer; white-space: nowrap;
 }
 .ops__tab[aria-current='page'] { color: var(--u-ink); border-bottom-color: var(--u-ink); font-weight: 600; }
+.ops__tab--link { text-decoration: none; }
 
 .ops__view { padding-top: var(--u-4); }
 .ops__viewhead { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--u-3); }

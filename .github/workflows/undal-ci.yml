@@ -251,6 +251,22 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-admin.sql
 
+      - name: Prove the command map (fences, stale fleet, the 60 s boundary)
+        # Response 19's promises, and most of them are about *disagreement* between
+        # two implementations of the same idea:
+        #   * the polygon rules (a crossing overlap refused, a contained one allowed)
+        #     are the same ones `command-map-geo.js` applies in the browser, so a
+        #     fence drawn on screen is a fence the database accepts;
+        #   * a rider 59 s silent is live and 61 s silent is stale, asserted against a
+        #     pinned `now` — a boundary that drifts is a map that flickers;
+        #   * a rider who has never reported appears as stale with null coordinates
+        #     rather than vanishing, because that is the state an operator rings about;
+        #   * dropping a fence riders are standing in is refused (23503), which is why
+        #     the page offers "deactivate" first.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-map.sql
+
       - name: Prove the Undal policies behave like PostgREST
         # Emulates a request per role with JWT claims, exactly as BSDC's
         # rls-proof.sql does, so a policy that "reads correctly" cannot pass.

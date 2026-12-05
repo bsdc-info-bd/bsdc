@@ -10,6 +10,31 @@
 
 ## Responses
 
+### Response 19 — Admin command map (A2: fences, stale fleet, 60 s)
+
+- **Commit:** `HEAD` of `arena/df599c3e-bsdc` — see `README.md` §7 for the hash and
+  the Undal CI run. 171 migrations, **15/15** proofs on a pristine database, 1085 tests.
+- **Files:** `0171_undal_command_map.sql`, `prove-map.sql`, `shared-math/geofence.ts`,
+  `services/command-map.ts` + `routes/admin.ts` (4 routes) + 21 tests, and the page in five
+  files so the two pure ones — projection and money — load with no DOM (52 tests).
+- **One rule, two implementations.** The polygon rule now lives in Postgres and in the
+  browser (no bundler, so no import). The test runs a square, a reversed winding, a
+  concave "C" and a cross through both; divergence is a red build, not a fence in the
+  wrong place.
+- **The projection was wrong the first time.** It fitted a 10:7 box in *degrees* and
+  then projected `y` through Mercator, stretching x by `1/cos 24.9°` = 1.104. Caught as
+  a centre at 350.01 instead of 350; on screen it is a fence 10% wider than the stored
+  one. Both axes are fitted in Mercator now.
+- **The split found a real bug.** At 1237 lines the controller was over budget; splitting
+  it exposed that geometry exported its internals from the top of the IIFE, so `VIEW`,
+  `MIN_SPAN` and `PADDING` were `undefined` and every projection returned `NaN`.
+- **Nested fences are allowed, crossing ones are not** — tagging picks the *smallest*
+  containing polygon, so Sylhet → Zindabazar → Amberkhana is legitimate; a partial
+  overlap has no smallest container and would resolve by row order.
+- **My proof loop was wrong before the code was.** Running them without
+  `--single-transaction` (as CI does) committed a mid-proof failure's fixtures and turned
+  the next thirteen red. Replayed properly: 15/15.
+
 ### Response 18 — Admin panel core (A1 overview, A3 tower, A7 audit)
 
 - **Commit:** `cff2bfc`. **Undal CI** ✅ `47492581786` (170 migrations, 14/14 proofs,
@@ -44,23 +69,21 @@
   after one deletion; the trigger recounts, and `security definer` lets a customer's review
   move a rating 0158 forbids a vendor to write. A guard refuses an undelivered order and
   rewrites `store_id` from it, so a customer cannot shift a rival's average.
-- **The rider's number is not read until pickup** — a stranger's number in memory for an
-  order nobody collected is a leak with no product value — and the ETA answers `null` from
-  `ready` on, because the road belongs to tracking.
-- **The inbox is not the notification log.** `undal_notifications` is an FCM delivery
-  record with no title or body; an inbox built on it would have invented its words.
-  `GET /inbox` reads the order status history; read state is derived, not stored.
+- **The rider's number is not read until pickup**, and the ETA answers `null` from `ready`
+  on — the road belongs to tracking.
+- **The inbox is not the notification log.** `undal_notifications` has no title or body;
+  `GET /inbox` reads the status history, so read state is derived, not stored.
 - **Six defects, four found only by CI:** two wrong expectations of mine, a `search_path`
-  leak in 0169, a proof whose committed fixtures broke the proof after it, "opens in 11 h"
-  at 9 pm, and "Mirpur" saving as a delivery address.
+  leak in 0169, a proof whose fixtures broke the next proof, "opens in 11 h" at 9 pm,
+  and "Mirpur" saving as a delivery address.
 
 ### Response 16 — Vendor app (Android) + the statement
 
-- **Commit:** `bc7b68a`. **Undal CI** ✅ `47393228516` · **Undal Android** ✅
-  `47393228670` · **Android** ✅ `47393228806`. **Files:** `android/app/src/vendor/`
-  (four screens), `services/invoices.ts`, `0166`, `prove-tracking.sql` (7th proof).
-- **The statement is Friday-to-Friday** and shows the same arithmetic the invoice run
-  will use: a statement a vendor cannot reconcile is a support ticket every Saturday.
+- **Commit:** `bc7b68a`. **Undal CI** ✅ `47393228516` · **Undal Android** ✅ `47393228670`
+  · **Android** ✅ `47393228806`. **Files:** `android/app/src/vendor/` (four screens),
+  `services/invoices.ts`, `0166`, `prove-tracking.sql`.
+- **The statement is Friday-to-Friday** with the same arithmetic the invoice run uses: a
+  statement a vendor cannot reconcile is a support ticket every Saturday.
 
 ### Response 15 — Rider app (Android) + the `/assign` wire
 
@@ -75,46 +98,42 @@
   dispatch is called, so a dispatch failure cannot make a cook tap into a no-op.
 - **The vendor board lacked R14's order number:** two names for one order.
 - **Its push turned two other gates red, both really:** gitleaks flagged three
-  credential-shaped *fixtures*, and two catalog suites asserted a store was open at
-  23:06 Dhaka. Fixed at the cause — a sentinel, a path-scoped allowlist with its reason,
-  and a schedule open at every hour (`06` §1m).
-- **Five build-critical lines** (`06` §1m): the Kotlin 2.0 Compose plugin, `kotlin.srcDir`
-  (AGP does not compile `src/main/kotlin`, so tests are green against nothing), flavour
-  source sets, `BuildConfig`, `abortOnError`. **No `java.time`** — hand-rolled parser.
+  credential-shaped *fixtures*, and two catalog suites asserted a store was open at 23:06
+  Dhaka. Fixed at the cause — a sentinel, a path-scoped allowlist with its reason, and a
+  schedule open at every hour (`06` §1m).
+- **Five build-critical lines** (`06` §1m) — `kotlin.srcDir` among them, because AGP does
+  not compile `src/main/kotlin` and tests were green against nothing. **No `java.time`**.
 
 ### Response 14 — Hybrid-core
 
 - **Commit:** `7d6dccd`. **Undal CI:** watched once; BSDC suites deferred to R30.
-- **Files:** new Worker `undal/workers/hybrid-core/` (`env`, `deps`, `types`,
-  `services/bridge.ts`, `routes/sync.ts`, `index.ts`, `wrangler.toml`, 34 tests);
-  `shared-config/src/fanout.ts` (+17 tests); `shared-types/src/notification.ts`
-  (the vocabulary moved); migration `0168`; `prove-bridge.sql`; `tracking` gained
-  `POST /tracking/purge`; both CI workflows; `10-as-built.md` §5.
+- **Files:** `undal/workers/hybrid-core/` (`services/bridge.ts`, `routes/sync.ts`, 34
+  tests); `shared-config/src/fanout.ts` (+17); `shared-types/src/notification.ts` (the
+  vocabulary moved); `0168`; `prove-bridge.sql`; `tracking` gained `POST /tracking/purge`;
+  both CI workflows; `10` §5.
 - **The payload addressed a column that did not exist.** `orderNumber` is in the fan-out
-  because a locked phone cannot fetch anything, and nobody says "the order ending f3a2"
-  at a counter. 0168 adds `UND-YYYY-NNNNNN` via a per-year counter **table** (a sequence
-  cannot restart on 1 January without a `setval` dance that fails once a year), atomic
-  `insert … on conflict … returning`, and a backfill that keeps rows chronological.
+  because a locked phone cannot fetch anything, and nobody says "the order ending f3a2" at
+  a counter. 0168 adds `UND-YYYY-NNNNNN` via a per-year counter **table** (a sequence cannot
+  restart on 1 January without a `setval` dance that fails once a year), atomic
+  `insert … on conflict … returning`, and a chronological backfill.
 - **`shared-config` cannot import `shared-edge`** — the vocabulary moved to
   `shared-types`, which both depend on. The dependency graph was the reviewer.
 - **`purgeRider` was written against a route that cannot be called:** `/tracking/offline`
-  derives the uid from a token, so `tracking` gained `POST /tracking/purge` rather than
-  weakening the rider route. **A 2 s cron is not expressible** (minimum: one minute), so
-  the 2 s cadence is the client's poll and the cron is the minute sweep.
+  derives the uid from a token, so `tracking` gained `POST /tracking/purge`. **A 2 s cron
+  is not expressible** (minimum one minute), so 2 s is the client's poll and the cron is
+  the minute sweep.
 - **A status with no audience is a real answer** (`preparing`/`ready` fan out to nobody),
-  and `Record<OrderStatus, …>` makes an undecided status a compile error. **A duplicate
-  push beats a missing one** — no suppression state.
-- **CI found what my sandbox did not.** I ran three proofs locally, saw green, and
-  pushed. The run failed in `prove-rls.sql`: **four existing proofs insert orders
-  with no number**, and 0168's first draft left the column defaulted to `''`, so all
-  of them collided on the unique index at once. The column was the bug, not the
-  proofs — a schema where "give this order a number" is *optional* produces exactly
-  that, and it would have appeared in production the first time any path other than
-  checkout inserted an order. A `before insert` trigger now numbers every order
-  arriving without one, and preserves one the caller supplied so a restore is not
-  silently renumbered.
-- **The lesson is the smaller one:** run *all* the proofs, not the new one — they are
-  fast because they are independent, which is what makes checking only the touched one
+  and `Record<OrderStatus, …>` makes an undecided status a compile error. **A duplicate push
+  beats a missing one** — no suppression state.
+- **CI found what my sandbox did not.** I ran three proofs, saw green, pushed. The run
+  failed in `prove-rls.sql`: **four existing proofs insert orders with no number**, and
+  0168's first draft defaulted the column to `''`, so all collided at once. The column was
+  the bug — a schema where "give this order a number" is *optional* produces exactly that,
+  and it would have surfaced the first time any path but checkout inserted an order. A
+  `before insert` trigger numbers every order arriving without one, and preserves a
+  supplied one so a restore is not silently renumbered.
+- **The lesson is the smaller one:** run *all* the proofs, not the new one — they are fast
+  because they are independent, which is what makes checking only the touched one
   tempting.
 ### Response 13 — Tracking
 
@@ -136,24 +155,23 @@
   updated. A test asserting `clearPosition` was called caught it; the fix names the stale
   set before the delete.
 - **A position is not availability.** `zone_dispatch_supply()` joins the mirror to
-  `undal_riders.status`, so a rider who ended their shift vanishes from dispatch even
-  though the mirror holds a good fix. The proof asserts both halves.
+  `undal_riders.status`, so a rider who ended their shift vanishes from dispatch despite a
+  good fix. The proof asserts both halves.
 - **SQL is a value, not a side effect.** The first `d1.ts` took an executor and ran
-  statements, which forced a synchronous API over an asynchronous database and a
-  snapshot layer to bridge them; that snapshot returned nothing, so *every* point was
-  "the first fix". The functions now return SQL text. Production runs it on D1, CI runs the same strings on
-  `node:sqlite`, and there is no bridge left to be wrong.
-- **The heartbeat is the rule that is easy to omit.** Without it a rider at a red light
-  stops writing and "last seen 4 minutes ago" reads as a crash. 120 s is the compromise:
-  30 rows an hour for a stationary rider, short enough that a map never looks dead.
-- **`stored:false` is a 200, an impossible fix is a 400.** The first is a fix not worth a
-  row — a 4xx would make a correct client log a failure at every red light. The second is
-  a GPS→cell handover that moves the dot 4 km, which a customer reads as teleporting.
-- **`docs/03-api-contracts.md` reached 726/700 lines.** Docs count against the same
-  budget, so the four "as built" notes (Responses 10–13) moved to a new
-  `10-as-built.md` and `03` keeps four one-line pointers. The contract tables never
-  moved; only the prose that had grown in their shadow.
-- **Carried forward:** `hybrid-core` (R14) polls `GET /tracking/order/:id` every 2 s;
+  statements, forcing a synchronous API over an asynchronous database and a snapshot layer
+  that returned nothing — so *every* point was "the first fix". The functions return SQL
+  text now: production runs it on D1, CI on `node:sqlite`, and no bridge is left to be
+  wrong.
+- **The heartbeat is the rule easy to omit.** Without it a rider at a red light stops
+  writing and "last seen 4 minutes ago" reads as a crash. 120 s is the compromise: 30 rows
+  an hour for a stationary rider, short enough that a map never looks dead.
+- **`stored:false` is a 200, an impossible fix a 400.** The first is a fix not worth a row
+  — a 4xx makes a correct client log a failure at every red light. The second is a GPS→cell
+  handover that moves the dot 4 km, which a customer reads as teleporting.
+- **`03` reached 726/700 lines** (docs count too), so the four "as built" notes for
+  Responses 10–13 moved to `10-as-built.md` and `03` keeps four one-line pointers. The
+  contract tables never moved; only the prose that had grown in their shadow.
+- **Carried forward:** `hybrid-core` polls `GET /tracking/order/:id` every 2 s;
   `dispatch`'s delivery path should call `clear_rider_position()` rather than wait for the
   rider's next Offline tap.
 
@@ -165,47 +183,42 @@
   `shared-edge/src/{fcm.ts,fcm-send.ts}` (29 tests, a real 2048-bit key generated
   in-test); `0166`; `prove-notifications.sql` (7 groups); both CI workflows;
   `03-api-contracts.md` §5.1; `05-cicd-secrets.md` §4.3 + §4.6; `06` §1j.
-- **`(uid, token)` was the wrong primary key, and it was wrong in a way that reads
-  fine.** A device token belongs to the *installation*, not the account. The same
-  phone signing in as one vendor and then another produced two rows holding one
-  token, so every push addressed to the first vendor still landed in the second
-  vendor's pocket. On a shared handset in a family shop that is one shop reading
-  another's orders; on a resold phone it is a stranger's delivery address. 0166 adds
-  a **partial unique index on `token` alone** and `register_push_token()` moves the
-  row rather than duplicating it. The proof's first group is that exact sequence,
-  because it is the bug a reviewer's eyes slide past.
-- **`{ messageId }` could not answer the question it looks like it answers.** §5 implied
-  one device per user; an account has a phone and a tablet, so `/send` returns
+- **`(uid, token)` was the wrong primary key, and it reads fine.** A token belongs to the
+  *installation*, not the account. One phone signing in as two vendors produced two rows
+  holding one token, so a push for the first landed in the second's pocket: on a shared
+  handset in a family shop, one shop reading another's orders. 0166 adds a **partial
+  unique index on `token` alone** and `register_push_token()` moves the row instead of
+  duplicating it. The proof's first group is that sequence, because it is the bug a
+  reviewer's eyes slide past.
+- **`{ messageId }` could not answer what it looks like it answers.** §5 implied one
+  device per user; an account has a phone and a tablet, so `/send` returns
   `{ delivered, unregistered, failed, messageIds, ok }` with `ok = delivered > 0` — a
-  wiped tablet must not make a live phone look broken. `delivered: 0` stays a **200**:
-  the platform did its job and the user has no reachable device.
-- **A route guarded only by a service binding is guarded by nothing.** `/send`
-  requires `X-Internal-Secret`. The finding that would have shipped broken is the
-  other half: **both existing callers** — `dispatch`'s offer push and `realtime`'s
-  check-in prompt — were calling `/send` with no header at all, which the new guard
-  turns into a silent 403 on every offer notification. They now present the secret.
+  wiped tablet must not make a live phone look broken. `delivered: 0` stays a **200**.
+- **A route guarded only by a service binding is guarded by nothing.** `/send` requires
+  `X-Internal-Secret` — and the half that would have shipped broken: **both existing
+  callers** (`dispatch`'s offer push, `realtime`'s check-in prompt) were calling `/send`
+  with no header, which the new guard turns into a silent 403 on every offer push.
 - **The secret's name stopped moving.** Through R11 the secret was pushed as
   `DISPATCH_SECRET` with an empty placeholder var in each Worker so the deploy's "push
   every quoted name" step would find it. R12 needs it in three Workers — `realtime`
   presents it, `dispatch` and `notifications` verify it — so the indirection became three
   chances to mistype a name whose only symptom is an unexplained 403. It is now
   `UNDAL_INTERNAL_SECRET` end to end.
-- **FCM v1 has no server key.** Every send is `Authorization: Bearer <OAuth2 token>`
-  and that token is bought with a JWT signed by `FIREBASE_PRIVATE_KEY`. The signer
-  caches the access token with a 5-minute margin and a single in-flight renewal, so
-  two pushes in one tick do not open two token requests; a 401 invalidates and
-  retries **once**, because a second 401 is a credential problem pretending to be a
-  transient one.
+- **FCM v1 has no server key.** Every send is `Bearer <OAuth2 token>`, bought with a JWT
+  signed by `FIREBASE_PRIVATE_KEY`. The signer caches with a 5-minute margin and a single
+  in-flight renewal, so two pushes in one tick do not open two token requests; a 401
+  invalidates and retries **once** — a second 401 is a credential problem pretending to
+  be a transient one.
 - **Data-only, and strings only.** No `notification` field, ever — the OS would
   render a banner the app cannot act on. Numbers and booleans are stringified
   because FCM v1 rejects a number with a 400 whose silence is indistinguishable from
   a working system; objects are `JSON.stringify`-ed rather than dropped, because
   `{}` on the client is a failure nobody reports.
-- **A dead token is deleted; the fact is kept.** `undal.undal_notifications` records
-  `status`, `attempts` and a 300-char `detail` for every send, including `unregistered` —
-  the only way to answer "when did this rider stop receiving pushes". Append-only, no
-  client insert/update grant: a client that could write it could claim a push happened,
-  which is exactly the evidence support reads.
+- **A dead token is deleted; the fact is kept.** `undal_notifications` records `status`,
+  `attempts` and a 300-char `detail` for every send, including `unregistered` — the only
+  way to answer "when did this rider stop receiving pushes". Append-only, no client
+  insert grant: a client that could write it could claim a push happened, which is
+  exactly the evidence support reads.
 - **Deliberately not done:** no idempotency key on `/send`. A duplicate push is a nuisance;
   suppressing a genuine one is a lost order, and the delivery record makes a duplicate
   visible afterwards.
@@ -216,49 +229,42 @@
 
 - **Commit:** `264d205`. **Undal CI ✅** (`47358595126`) — all four jobs including the
   new `prove-dispatch.sql`; BSDC suites deferred to R30.
-- **Files:** new Worker `undal/workers/dispatch/` (`env`, `deps`,
-  `services/{assignment,batching}.ts`, `routes/dispatch.ts`, 29 tests);
-  `shared-math/src/dispatch.ts` (+36 tests); `0165`; `prove-dispatch.sql`;
-  `workers/realtime` gained `runTimedSweeps()` and the `DISPATCH` binding (+5 tests,
-  split into `test/timed-sweeps.test.ts` when the original crossed 700 lines);
-  `05-cicd-secrets.md` §4.6.
-- **`undal_rider_assignments` had a status column and no writer since 0154.** This
-  response is the writer, and it is where four sentences become refusals: one live
-  offer per order (a partial unique index, not a `SELECT` that can race), an offer
-  that belongs to one rider (42501), a pickup code that is single-use (the hash is
-  cleared, so a replay and a guess get the same answer), and a delivery that pays
-  exactly once.
+- **Files:** `undal/workers/dispatch/` (`services/{assignment,batching}.ts`, 29 tests);
+  `shared-math/src/dispatch.ts` (+36); `0165`; `prove-dispatch.sql`; `realtime` gained
+  `runTimedSweeps()` and the `DISPATCH` binding (+5, split into `timed-sweeps.test.ts` at
+  700 lines); `05` §4.6.
+- **`undal_rider_assignments` had a status column and no writer since 0154.** This is the
+  writer, and where four sentences become refusals: one live offer per order (a partial
+  unique index, not a `SELECT` that can race), an offer that belongs to one rider (42501),
+  a pickup code that is single-use, and a delivery that pays exactly once.
 - **The ranking is in minutes, not kilometres.** `rankRiders()` scores *time to the
-  vendor*: a rider 2 km away finishing a drop is worse than one 3 km away standing
-  still, and the customer is paying for minutes. The radius *excludes* rather than
-  depresses — a bicycle 9 km away is not a worse option, it is not an option, and a
-  0.01 that could still win a quiet afternoon is how someone waits forty minutes.
-- **Two facts that look alike and are not.** A rider whose offer *expired* has had their
-  minute and is skipped on the retry; one who *declined* is available and merely ranked
-  0.05 lower. Conflating them bounces an order between two riders until it dies — the bug
-  my own first test caught.
-- **Batching's detour rule had to be re-read.** §2.5's "detour ≤ 15%" measured against the
-  sum of separate routes can never exceed 1, because batching always saves the repeated
-  trip to the kitchen — so it would never reject anything. The customer-protecting rule is
-  *marginal*: adding this order may cost at most 15% more than delivering it alone.
+  vendor*: a rider 2 km away finishing a drop is worse than one 3 km away standing still.
+  The radius *excludes* rather than depresses — a bicycle 9 km away is not a worse
+  option, it is not an option, and a 0.01 that could win a quiet afternoon is how someone
+  waits forty minutes.
+- **Two facts that look alike and are not.** An *expired* offer has had its minute and is
+  skipped on the retry; a *declined* one is available and merely ranked 0.05 lower.
+  Conflating them bounces an order between two riders until it dies — the bug my own
+  first test caught.
+- **Batching's detour rule had to be re-read.** §2.5's "detour ≤ 15%" against the sum of
+  separate routes can never exceed 1 — batching always saves the repeated trip to the
+  kitchen — so it would reject nothing. The customer-protecting rule is *marginal*:
+  adding this order may cost at most 15% more than delivering it alone.
 - **The ledger index was wrong, and this is the first code that noticed.**
-  `undal_ledger_sale_once` was `(order_id, kind)`, rejecting the second
-  `small_fee_share` row §2.4 *requires* — the 25 BDT fee splits three ways. Widened to
-  `(order_id, kind, owner_uid)`: the double-tap guard survives, the split is admitted.
-  `undal.complete_delivery()` writes the seven rows §2.4 describes, moves the COD purse
-  and releases the rider.
-- **Two deadlines that had no clock now have one.** `expire_unaccepted_orders()` (R8's
-  2-minute accept window) and dispatch's 60 s offer sweep ride `realtime`'s minute tick.
-  Both are counted and neither is fatal: an unreachable dispatch means an offer lives a
-  minute longer, not that the tick failed.
-- **The QR never leaves the Worker in the clear.** `/pickup/verify` hashes the
-  scanned token before the RPC, so a compromised Postgres log cannot be replayed at
-  a vendor's counter. Three failure modes get three different `code` values,
-  because "expired — ask the vendor to rescan" and "check the digits" are
-  different actions.
-- **Carried forward:** `POST /assign` is not yet called by anything — `core` will
-  call it when a vendor marks an order `ready`, and that wiring lands with the rider app
-  in R14; R13's tracking Worker begins writing the `rider_position` mirror this reads.
+  `undal_ledger_sale_once` was `(order_id, kind)`, rejecting the second `small_fee_share`
+  row §2.4 *requires* — the 25 BDT fee splits three ways. Widened to
+  `(order_id, kind, owner_uid)`: the double-tap guard survives. `complete_delivery()`
+  writes the seven rows, moves the COD purse and releases the rider.
+- **Two deadlines that had no clock now have one.** `expire_unaccepted_orders()` and
+  dispatch's 60 s offer sweep ride `realtime`'s minute tick. Both are counted and neither
+  is fatal: an unreachable dispatch means an offer lives a minute longer, not that the
+  tick failed.
+- **The QR never leaves the Worker in the clear.** `/pickup/verify` hashes the scanned
+  token before the RPC, so a Postgres log cannot be replayed at a vendor's counter —
+  and three failure modes get three `code` values, because "expired, rescan" and
+  "check the digits" are different actions.
+- **Carried forward:** `POST /assign` had no caller (landed in R15); R13's tracking
+  Worker begins writing the `rider_position` mirror this reads.
 
 ### Response 10 — Realtime & presence
 
@@ -280,22 +286,18 @@
      `prompted_at` tracks it. A prompt every minute for five minutes is four
      notifications a vendor learns to ignore — and a vendor who mutes the platform
      has, in effect, cancelled every order they will ever receive.
-  3. **The watchdog recomputes; it does not schedule.** Nothing queues a
-     cancellation. Every tick re-derives the decision from the clock and the vendor's
-     `undal_presence` row, so **a vendor who checks in at 1:59 saves the order** — one a
-     timer set at 0:00 would kill at 2:00 with no way to un-kill it. Asserted three ways:
-     a unit test, a SQL proof (`prove-realtime.sql` §5, at 119 s vs 121 s), and
-     `POST /watchdog/tick?explain=1`, which returns the database's decision and
-     `shared-math`'s side by side and lists any disagreement.
+  3. **The watchdog recomputes; it does not schedule.** No timer queues a cancellation,
+     so **a vendor who checks in at 1:59 saves the order** — one set at 0:00 would kill it
+     at 2:00 with no way to un-kill it. Asserted three ways: a unit test, `prove-realtime`
+     §5 at 119 s vs 121 s, and `POST /watchdog/tick?explain=1`, which returns both
+     answers side by side and lists any disagreement.
 - **The cron and the HTTP route are one function.** `scheduled()` calls `runTick()`, the
   same function `POST /watchdog/tick` calls — a second implementation would be a sweep
   that can cancel an order the other path would have saved.
-- **Two things happen outside Postgres, and the tick owns them.** Going offline
-  purges the rider's D1 row through the `TRACKING` binding; the first disconnect
-  raises a **data-only** `checkin_prompt` through `NOTIFICATIONS`. Both are
-  attempted and individually caught, so an unreachable binding cannot stop the
-  cancels later in the same tick — and the report counts the failures instead of
-  hiding them.
+- **Two things happen outside Postgres, and the tick owns them.** Going offline purges
+  the rider's D1 row; the first disconnect raises a **data-only** `checkin_prompt`. Both
+  are individually caught, so an unreachable binding cannot stop the cancels later in the
+  same tick — and the report counts the failures instead of hiding them.
 - **`POST /watchdog/tick` accepts a `now`, and bounds it.** Replaying a tick at a chosen
   instant is how the 119/121 boundary is demonstrated in production. The bound (60 min,
   configurable) exists because an unbounded `now` is the ability to cancel any order on
@@ -304,10 +306,8 @@
   the state from `last_heartbeat_at` and the caller's clock; the stored row would be up to
   a minute stale — the difference between "they are coming" and "they left ten minutes
   ago".
-- **Carried forward:** `expire_unaccepted_orders()` (R8's 2-minute window) still had no
-  caller; it lands with dispatch in R11 rather than being half-wired here, and R12's
-  notifications Worker replaces the `NOTIFICATIONS` binding's stub contract with the real
-  FCM signer.
+- **Carried forward:** `expire_unaccepted_orders()` still had no caller (landed in R11);
+  R12 replaced the `NOTIFICATIONS` stub with the real FCM signer.
 
 ### Response 9 — Brain v1
 

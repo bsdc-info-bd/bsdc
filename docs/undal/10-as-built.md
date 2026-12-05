@@ -443,3 +443,130 @@ The intervention route is `/cancel` or `/advance` decided **by the path**: an ea
 draft had both paths hit one handler that read `action` from the body, so
 `POST /cancel` with `{"action":"advance"}` would have advanced. Two URLs that differ
 only by a JSON field are two ways to hit the wrong one.
+
+---
+
+## 9. The command map: one polygon rule, two implementations (Response 19)
+
+`07` §4.4 A2 asks for a full-screen map with vehicle SVGs, polygon geofencing and
+zone templates. The hard part is not the map. It is that **the same polygon rule now
+exists twice** — once in Postgres (`0171`) and once in the browser
+(`command-map-geo.js`, because the site has no bundler) — and two implementations of
+one rule diverge silently and in the direction that loses money: a fence drawn on
+screen that the database accepts but stores differently, or a rider tagged into a
+zone the operator did not draw.
+
+The answer is not to hope. `0171`'s helpers and the browser module are pinned to the
+same fixtures by `apps/site/test/command-map.test.ts`, which runs a square, a
+reversed winding, a concave "C" and a cross with no vertex inside through both. A
+divergence is a red build instead of a fence in the wrong place.
+
+### What `0171` adds, and why each piece exists
+
+**`undal.orientation` must be defined before `undal.segments_cross`.** The first
+version defined it after, and the migration failed at line 554 with `function
+undal.orientation(double precision ×6) does not exist` — Postgres resolves function
+bodies at `CREATE` for SQL functions, not lazily. Same class of failure as R13's
+plpgsql bodies that compile green and fail on first call, opposite mechanism.
+
+**Overlap is a deliberate definition, not a by-product.** `undal.rings_overlap` is
+true if any vertex of one ring is inside the other, or any two edges *strictly* cross.
+Containment counts — and that is asymmetric with `save_zone`, which **allows** a new
+fence inside an existing one and refuses one that crosses it. The reason is tagging:
+`admin_map_fleet` assigns a rider to the *smallest* containing polygon, so nested
+fences are a legitimate hierarchy (Sylhet → Zindabazar → Amberkhana). Two fences that
+overlap partially have no smallest-container, and the answer would depend on row
+order.
+
+**A shared edge collides.** Two fences meeting exactly on a line are refused, because
+`point_in_ring` is undefined for a point on the boundary and a rider standing there
+would be in zero zones or two depending on floating-point noise in a stored
+coordinate.
+
+**`save_zone` refuses zero-area with a shoelace test.** Three collinear taps produce a
+polygon that contains nothing and would silently take a name in the zone list. The
+threshold is `1e-9` on the shoelace sum — a fence with an area under about 1 m² in
+Sylhet is a mis-tap, not a delivery area.
+
+**The shoelace loop's `generate_series` cannot be aliased `i`.** The first version did,
+and it shadowed the plpgsql variable `i`: `column reference "i" is ambiguous` at
+runtime — not at create time, because plpgsql bodies are not validated against the
+schema. Renamed to `n`.
+
+### The 60-second boundary
+
+`STALE_POSITION_MS = 60_000` in `shared-math/geofence.ts` and
+`STALE_AFTER_SECONDS = 60` in the core Worker are the same promise stated twice, and
+`admin_map_fleet(p_now, p_stale_seconds := 60)` takes `now` as a parameter so the
+proof can pin it: **59 s is live, 61 s is stale**, asserted at both sides. A boundary
+that drifts with the wall clock is a map that flickers.
+
+A rider who has **never** reported is not absent. `admin_map_fleet` returns them with
+`stale = true`, `observed_at = null`, `lat/lng = null` and a row in the inspector
+saying "never". They are the state an operator rings about, and dropping them from the
+fleet list would make the count wrong in the direction that looks fine.
+
+**`admin_map_orders` deliberately withholds the drop address.** It returns the store
+and drop *coordinates* and the store name, and no street address. The command map is
+an operations surface, not a customer database, and the coordinates are enough to
+place a pin — the exact "House 12, Road 3, Block C" is not something an admin needs to
+read off a screen in an office.
+
+### Templates create nothing
+
+`undal.zone_templates()` returns nine keys — `sylhet`, `dhaka-north`, `dhaka-south`,
+`chattogram`, `khulna`, `rajshahi`, `barishal`, `rangpur`, `mymensingh` — as a
+bounding polygon each. They are **shapes to start from, never rows**. A template that
+inserted itself would have created nine "Sylhet" zones the first time an operator
+opened the picker and cancelled.
+
+### The page: the overlay is the product
+
+**No map library.** Leaflet or Mapbox is 150 kB and a network dependency on a screen
+kept open all day, in a country where the office connection drops. Instead: tiles are
+CSS `background-image`s, riders are SVG positioned by a Web Mercator projection, and
+**every feature works with no tiles at all** — the inspector, the clusters, the fence
+editor. The notice when tiles fail says what is still true, not what is missing.
+
+**The projection fits in Mercator space, not degrees.** The first version fitted a
+10:7 box in degrees and then projected `y` through `ln(tan(π/4+φ/2))`, which stretches
+x by `1/cos φ` = **1.104 at Sylhet's 24.9°**. The tests caught it as a centre at
+x = 350.01 instead of 350, and the same error on screen is a fence about 10% wider
+than the one stored in Postgres — invisible on a square window, obvious on a 21:9
+one. Fitting both axes in Mercator units is the fix, and
+`keeps the viewBox aspect ratio` is the assertion that holds it.
+
+**Client coordinates undo the slice crop, not a division.** The overlay is
+`preserveAspectRatio="xMidYMid slice"`, so it is scaled to *cover* the stage and
+cropped. Dividing by the element's width puts the mark a few hundred metres east, and
+further the wider the monitor. `clientToGeo` inverts the crop.
+
+**The frame is frozen while a fence is drawing.** An operator can spend two minutes
+placing eight corners; a 15 s poll that grew the frame when a new rider appeared would
+slide those corners under the cursor and the ninth tap would land somewhere else.
+
+**The list is half the product, not a fallback.** The inspector is a sibling of the
+stage, sorts riders carrying an order first then stale then freshest, and renders from
+the same payload. `setInterval` is not used anywhere: a slow response must not stack a
+second request, so the poll is a chained `setTimeout`.
+
+**Deactivate before delete, and the database enforces the order.** `delete_zone` refuses
+while riders reference the fence (`23503`) — a rider whose only zone vanished becomes
+undispatchable. The page offers "deactivate" first and turns a `23503` into that
+sentence rather than showing the code.
+
+**Deletion writes an audit row; you cannot delete the audit row.** `undal_audit_log`
+is append-only; deleting a zone writes `zone.deleted` with `after = '{}'::jsonb` and
+creation writes `before = '{}'::jsonb`, because the table's `before` and `entity_id`
+are `NOT NULL` — a `null` on creation is rejected, and that was the first version.
+
+### The split, and the defect it exposed
+
+`command-map-client.js` reached 1237 lines on the first pass — over the 700 budget —
+and splitting it by concern (`geo`, `fmt`, `draw`, `panel`, controller) exposed a real
+bug rather than only a style one: the geometry exported its internals from the top of
+the IIFE, so `VIEW`, `MIN_SPAN` and `PADDING` were `undefined` (hoisted `var`, no
+value yet) and every projection returned `NaN`. The test caught it because the export
+sits at the bottom now. The formatter's own tests pin the BD-specific parts: Bengali
+digits, **integer poisha to lakh-grouped taka** (`১,২৪,০৫০`), a signed refund, and a
+missing total shown as `—` rather than `৳০`.

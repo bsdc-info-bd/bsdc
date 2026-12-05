@@ -105,20 +105,22 @@ Catalog, 100+ categories/subcategories, stores, menus, carts, orders, checkout.
 | GET | `/admin/orders/:id` | admin | → `AdminOrderDetail` — status, history, operator actions, disputes, `refundable` |
 | GET | `/admin/audit` | admin | `?q&actor&entity&action&before&limit` → `{ entries, hasMore, nextBefore }`; keyset, `limit` 1–200 |
 | GET | `/admin/rbac` | signed in | → `{ uid, role, capabilities }`. A non-admin gets `[]`, not a 403 |
+| GET | `/admin/map` | admin | `{ riders, clusters, orders, zones }` in one trip; `stale` is a field, never a filter |
+| GET | `/admin/zones/templates` | admin | nine region shapes; **creates nothing** — a cancelled picker makes no zone |
+| PUT · DELETE | `/admin/zones/:id` | admin | draw/edit (`new` creates); crossing overlap refused, contained allowed; delete `409` with riders in it |
 | POST | `/admin/orders/:id/cancel` | admin | `{ reason(5+), expect? }` → `{ orderId, status, action }` (409-class refusals from 0170) |
 | POST | `/admin/orders/:id/advance` | admin | same body → one legal step only; `placed→confirmed→preparing→ready` |
 | POST | `/admin/orders/:id/refund` | admin | `{ amountPoisha, reason }` → `{ disputeId }`. Delivered only, once, ≤ total |
 | GET | `/cart` | customer | → `Cart`; empty → `canCheckout: false` + a `blockedReason`; never 404 |
 | PUT | `/cart/items` | customer | `{ itemId, qty }` → `Cart` (`qty: 0` removes; the price comes from the database, never the client) |
-| DELETE | `/cart/items/:itemId` | customer | → `Cart` |
-| DELETE | `/cart` | customer | → `Cart` empty; the store is released |
+| DELETE | `/cart/items/:itemId` · `/cart` | customer | → `Cart`; the second empties it and releases the store |
 | POST | `/checkout/quote` | customer | `{ addressId, promoId? }` → `Quote` (priced cart + `expiresAt`, 15-minute TTL) |
 | POST | `/orders` | customer | `{ storeId, items[], addressId, paymentMethod, promoId?, note?, clientToken }` → `201 Order` + `qrToken`; `200` with `qrToken: ''` when `clientToken` was used; `409` + the new quote when a price moved |
 | GET | `/orders` | customer/vendor/rider | `?status?&cursor` → `{ data: OrderCard[], nextCursor }` (scoped by role) |
-| GET | `/orders/:id` | participant | → `OrderDetail` (header + items + history + rider/vendor) — `10-as-built.md` §5 |
+| GET | `/orders/:id` | participant | → `OrderDetail` (header + items + history + rider/vendor) — `10` §5 |
 | POST | `/orders/:id/transition` | participant | `{ toStatus, reason? }` → `Order` (state machine; `04` §5) |
 | POST | `/reviews` | customer | `{ orderId, stars 1–5, text? }` → `201 Review`; `409` already reviewed, `400` before delivery |
-| GET | `/reviews/reviewable`, `/inbox`, `/orders/:id/review` | customer | the R17 reads (`10-as-built.md` §5) |
+| GET | `/reviews/reviewable`, `/inbox`, `/orders/:id/review` | customer | the R17 reads (`10` §5) |
 | GET | `/health` | — | `{ ok: true, worker, version }` |
 
 Checkout math (server-side, poisha): `subtotal = Σ(qty × unit_price)`;
@@ -663,37 +665,34 @@ with `Retry-After: 5`. Never proxy request bodies (no body buffering on free tie
 
 - **Routes:** `/` (home, prerendered), `/store/:id`, `/checkout`, `/orders`,
   `/vendor/*`, `/rider/*`, `/auth/*`, `/profile/*`. iOS riders use `/rider/*`.
-- **SEO:** prerendered/crawler-friendly (no empty SPA shell), dynamic head
-  (title/description/OG per store/item), `/sitemap.xml`, `/robots.txt`,
-  `/rss.xml` via Pages Functions. Domain configurable via
-  `UNDAL_PUBLIC_DOMAIN` secret (subdomain → custom-domain switch, no rebuild).
-- **App Links:** `/assetlinks.json` + `/apple-app-site-association` so
-  installed Undal apps intercept matching URLs (deep links).
+- **SEO:** prerendered (no empty SPA shell), per-store head, `/sitemap.xml`,
+  `/robots.txt`, `/rss.xml` via Pages Functions. Domain via `UNDAL_PUBLIC_DOMAIN`
+  (subdomain → custom-domain switch, no rebuild).
+- **App Links:** `/assetlinks.json` + `/apple-app-site-association` (deep links).
 - **Functions:** `/api/health`, `/api/media/upload` (imgbb proxy),
   `/api/media/cloudinary` (private docs), `/sitemap.xml`, `/robots.txt`.
-- **Empty states:** every list renders the §5 states from `02-data-architecture.md`.
+- **Empty states:** every list renders §5 of `02-data-architecture.md`.
 
 ### 12.2 `undal-admin-bsdc` — `admin.undal.bsdc.info.bd` (Super Admin Panel)
 
-- **Routes:** `/` (overview), `/map` (full-screen OSM command map),
-  `/orders`, `/zones`, `/pricing`, `/kyc`, `/invoices`, `/remittances`,
-  `/disputes`, `/audit`, `/analytics`.
-- **Command map:** Leaflet/MapLibre + OSM, full-screen. Active riders (custom
-  vehicle SVGs: motorbike/bicycle), vendors, customers. Click entity →
-  slide-over inspection (active orders, live route, telemetry, contact).
-  Polygon drawing + zone templates. Responsive 50px → 200px+ → ultrawide.
-- **Functions:** `/api/health`, `/api/admin/proxy` (forwards to `admin.api`
-  with admin token), `/sitemap.xml` (noindex), `/robots.txt` (disallow all).
+- **Routes:** `/` (overview), `/map`, `/orders`, `/pricing`, `/kyc`, `/invoices`,
+  `/remittances`, `/disputes`, `/audit`, `/analytics`.
+- **Command map:** `/admin/map/` (R19), **without** a map library — tiles are CSS
+  backgrounds, marks are SVG on a Web Mercator projection, so fleet, cluster, fence
+  and inspector all work with tiles unavailable. Click entity → slide-over. Polygon
+  drawing + nine templates. Responsive 50px → 200px+ → ultrawide.
+- **Functions:** `/api/health`, `/api/admin/proxy` (forwards to `admin.api` with an
+  admin token), `/robots.txt` (disallow all).
 
 ---
 
 ## 13. Contract test matrix (CI)
 
-Every endpoint above has a contract test in its Worker's `test/` folder:
-valid request → 200 + schema match; invalid → 400; unauthenticated → 401;
-wrong role → 403; illegal transition → 409; business rule → 422. Tests run
-in `undal-ci.yml` (vitest). No endpoint ships without a test (zero-mock rule).
+Every endpoint above has a contract test in its Worker's `test/` folder: 200 + schema
+match; invalid → 400; unauthenticated → 401; wrong role → 403; illegal transition →
+409; business rule → 422. Runs in `undal-ci.yml` (vitest); zero-mock rule, no endpoint
+without a test.
 
 ---
 
-*Response 17 of 30 · Commit / CI-CD status: `README.md` §7.*
+*Response 19 of 30 · Commit / CI-CD status: `README.md` §7.*

@@ -16,6 +16,7 @@ import { BROWSE_CATEGORIES, BROWSE_CSS, categoryPage, storePage } from './browse
 import { CHECKOUT_CSS, checkoutPage, ordersPage } from './checkout-pages.js';
 import { VENDOR_BOARD_CSS, vendorOrdersPage } from './vendor-board-pages.js';
 import { ADMIN_CSS, adminPage } from './admin-pages.js';
+import { COMMAND_MAP_CSS, commandMapPage } from './command-map-pages.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const dist = join(here, '..', 'dist');
@@ -57,7 +58,14 @@ if (!configured) {
 const configure = (html: string): string =>
   html
     .replaceAll('__FIREBASE_PROJECT_ID__', FIREBASE_PROJECT || 'missing-project')
-    .replaceAll('__FIREBASE_API_KEY__', FIREBASE_API_KEY || 'missing-api-key');
+    .replaceAll('__FIREBASE_API_KEY__', FIREBASE_API_KEY || 'missing-api-key')
+    // The tile template is optional: an empty value leaves the command map with a
+    // plain surface and a note saying the overlay still works, which is the
+    // designed behaviour rather than a degraded one.
+    .replaceAll(
+      '__UNDAL_TILE_URL__',
+      process.env['UNDAL_TILE_URL'] || '',
+    );
 
 for (const locale of ['bn', 'en'] as const) {
   const prefix = locale === 'en' ? join(dist, 'en') : dist;
@@ -72,6 +80,7 @@ for (const locale of ['bn', 'en'] as const) {
     'checkout',
     'orders',
     'admin',
+    'admin/map',
   ]) {
     mkdirSync(join(prefix, directory), { recursive: true });
   }
@@ -85,6 +94,7 @@ for (const locale of ['bn', 'en'] as const) {
   writeFileSync(join(prefix, 'checkout', 'index.html'), configure(checkoutPage(locale)));
   writeFileSync(join(prefix, 'orders', 'index.html'), configure(ordersPage(locale)));
   writeFileSync(join(prefix, 'admin', 'index.html'), configure(adminPage(locale)));
+  writeFileSync(join(prefix, 'admin', 'map', 'index.html'), configure(commandMapPage(locale)));
 }
 
 /**
@@ -108,6 +118,7 @@ writeFileSync(join(dist, 'browse.css'), BROWSE_CSS);
 writeFileSync(join(dist, 'checkout.css'), CHECKOUT_CSS);
 writeFileSync(join(dist, 'vendor-board.css'), VENDOR_BOARD_CSS);
 writeFileSync(join(dist, 'admin.css'), ADMIN_CSS);
+writeFileSync(join(dist, 'command-map.css'), COMMAND_MAP_CSS);
 
 /**
  * Browse pages.
@@ -187,6 +198,24 @@ writeFileSync(
   join(dist, 'admin.js'),
   readFileSync(fileURLToPath(new URL('./admin-client.js', import.meta.url)), 'utf8'),
 );
+
+// The command map, in five files: the two that are pure (geometry, formatting) are
+// loadable by a test with no DOM, and the three that touch it are split by what they
+// draw. Emitted in dependency order, because they are plain `<script>` tags and
+// `draw` reads `window.UndalGeo` as it loads.
+for (const name of [
+  'command-map-geo.js',
+  'command-map-fmt.js',
+  'command-map-draw.js',
+  'command-map-panel.js',
+  'command-map-client.js',
+]) {
+  const output = name === 'command-map-client.js' ? 'command-map.js' : name;
+  writeFileSync(
+    join(dist, output),
+    readFileSync(fileURLToPath(new URL(`./${name}`, import.meta.url)), 'utf8'),
+  );
+}
 
 // The checkout and order-history controller. One file, because the cart, the
 // quote and the order are one flow and splitting them would mean three copies of

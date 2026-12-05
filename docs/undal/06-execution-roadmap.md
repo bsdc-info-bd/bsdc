@@ -112,7 +112,7 @@ result.
 | 16 | Vendor app (Android) ✅ | Vendor flavor: orders, prep controls, menu, KYC, statement — §1n | 8, 11 |
 | 17 | Customer app (Android) ✅ | Customer flavor: browse, cart, checkout, tracking, reviews, nudges | 7, 9, 13 |
 | 18 | Admin panel core ✅ | RBAC, overview, live order tower, slide-over inspection, audit log | 14 |
-| 19 | Admin command map | Full-screen OSM map, vehicle SVGs, polygon geofence + templates | 13, 18 |
+| 19 | Admin command map ✅ | Full-screen OSM map, vehicle SVGs, polygon geofence + templates | 13, 18 |
 | 20 | Admin ops | Pricing rules, KYC/menu moderation, disputes, promos/flash deals | 18 |
 | 21 | Brain v2 | Fare optimizer, surge/weather/traffic, batch routing, nudges (`advanced-brain-ai`) | 9, 12 |
 | 22 | COD remittance | Shift-end lock, selfie (imgbb), bKash TxID/screenshots, Admin approval | 15, 20 |

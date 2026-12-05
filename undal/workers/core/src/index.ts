@@ -172,7 +172,13 @@ function buildRouter(deps: Deps): Router {
     .get('/admin/rbac', panel.rbac)
     .post('/admin/orders/:id/cancel', panel.cancel, { roles: ['admin'] })
     .post('/admin/orders/:id/advance', panel.advance, { roles: ['admin'] })
-    .post('/admin/orders/:id/refund', panel.refund, { roles: ['admin'] });
+    .post('/admin/orders/:id/refund', panel.refund, { roles: ['admin'] })
+
+    /* A2 — the command map. The fleet read is one query; the zones are editable. */
+    .get('/admin/map', panel.map, { roles: ['admin'] })
+    .get('/admin/zones/templates', panel.templates, { roles: ['admin'] })
+    .put('/admin/zones/:id', panel.saveZone, { roles: ['admin'] })
+    .delete('/admin/zones/:id', panel.deleteZone, { roles: ['admin'] });
 
   return router;
 }
