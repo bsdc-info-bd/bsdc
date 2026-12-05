@@ -10,6 +10,24 @@
 
 ## Responses
 
+### Response 29 — Launch: a checklist that runs itself
+
+- **Files:** `12-launch.md`; `launch-check.mjs` (+23 tests); `launch-signals.sql`;
+  `launch.ts`; `alerts.yml`; `audit-monitoring.mjs`; one `undal-ci.yml` step.
+- **The launch check is a read.** Eleven selects against production, judged
+  `go`/`watch`/`stop`. The proofs write fixtures; a launch does not get to.
+- **Two files that must agree drift.** Thresholds live in TypeScript so the report, the CI
+  gate and the alerts read one table, and `audit-monitoring` walks the `page: true` signals
+  against the YAML. It found the sixth alert missing from the first draft: a `delivered`
+  order with no `picked_up` could stop a launch with nobody paged.
+- **The push rate had its denominator wrong.** `pushes_last_hour` already counts attempts,
+  so adding the failures again halves the rate: a total outage read as 50%. A test pins
+  1-of-1 as 100%.
+- **An empty database must never be `go`.** The CI step runs the real script on a fresh
+  schema and fails if it says `go`; it answers `stop` on `approved_stores_with_menu`.
+- **Seven cutover steps, the undo beside each.** The irreversible one is Play's rollout, and
+  it goes last — after an evening of real orders through the web.
+
 ### Response 28 — Verification: the pages nobody had ever loaded
 
 - **Files:** `browse-behaviour` (8), `empty-states` (9), `spec-agreement` (10) tests;
@@ -30,8 +48,8 @@
 ### Response 27 — Release: every step has its undo on the same page
 
 - **Files:** `scripts/{release-check,publish-play,preflight}.mjs` + 3 `.d.mts`;
-  `apps/site/test/release-scripts.test.ts` (22); `11-release-runbook.md`;
-  `release-notes.md`; both workflows.
+  `release-scripts.test.ts` (22); `11-release-runbook.md`; `release-notes.md`; both
+  workflows.
 - **The gap:** `03` §13 described a release and nothing checked one. Three numbers can
   disagree — `package.json`, Gradle's `versionName`, the tag — and only Play notices, after
   the upload.
@@ -39,36 +57,35 @@
   positive integer that only rises. It runs in the `code` job, so a mistyped tag fails in
   ninety seconds rather than at the upload.
 - **The Play plan refuses three real accidents:** a first production push above 10% (no
-  rollback exists for an APK, so the staged rollout *is* the rollback), empty notes (Play
-  would show the previous release's), a zero-byte AAB (a cancelled Gradle task).
+  rollback exists for an APK, so the staged rollout *is* the rollback), empty notes, a
+  zero-byte AAB (a cancelled Gradle task).
 - **Preflight counts names, never prints values**, treats `undefined`/`changeme` as unset,
   and splits seven fatal from four degraded — a missing tile URL is a grey map, not a
   failed launch. Here it reports 7 fatal / 5 degraded with nothing set, which is correct.
-- **`--upload` exits 2 on purpose.** There is no JDK in this sandbox and no OAuth dance I
-  can test; the runbook hands that step to `fastlane supply` rather than shipping a
-  signer I could not run.
+- **`--upload` exits 2 on purpose.** No JDK here and no OAuth dance to test; the runbook
+  hands that step to `fastlane supply` rather than shipping a signer I could not run.
 
 ### Response 26 — Hardening: six gates for rules nobody should have to remember
 
-- **Files:** `scripts/audit-{grants,licence,rate-limits,bundle}.mjs` + 3 `.d.mts`;
-  `app-check.ts`; `legal-pages.ts`; `assets/brand/*.jpg`; `app.ts`, `http.ts`, `router.ts`.
+- **Files:** `audit-{grants,licence,rate-limits,bundle}.mjs` + 3 `.d.mts`; `app-check.ts`;
+  `legal-pages.ts`; `assets/brand/*.jpg`; `app.ts`, `http.ts`, `router.ts`.
 - **The gap:** every rule here was a review-checklist paragraph, and a checklist cannot fail
   a build. `audit-bundle` immediately found three brand images 404 on the home page since R6
   and a footer linking to four documents the build never wrote.
 - **`readJson` threw a plain `Error`**, so `text/plain` was a `500` quoting a character of a
-  body that can hold a token. It is a `400` with `fields` now.
+  body that can hold a token. Now a `400` with `fields`.
 - **The body ceiling is counted, not just declared:** a chunked request has no
   `Content-Length`, so the body is wrapped and counted as it streams — 256 KB by default,
   `2 MB` for KYC, per route.
 - **App Check is a divisor, not a refusal:** `VERIFIED` ×1, `UNKNOWN` ×3, absent ×2, on one
   bucket — a first launch is `UNKNOWN` for an hour, and a stolen token gets a third.
-- **The inventory is the point.** Thirteen unauthenticated writes, each with its guard, and
-  the gate asserts the guard still exists — deleting the secret check fails CI.
+- **The inventory is the point.** Thirteen unauthenticated writes, each with its guard; the
+  gate asserts the guard still exists, so deleting the secret check fails CI.
 
 ### Response 25 — SEO and App Links: a promise in two formats
 
-- **Files:** `apps/site/src/{app-links,seo}.ts` + 18 tests; `APP_LINK_PATHS`;
-  `src/customer/AndroidManifest.xml` (new); `build.ts`; `undal-deploy.yml`.
+- **Files:** `app-links.ts`, `seo.ts` + 18 tests; `APP_LINK_PATHS`; the customer
+  `AndroidManifest.xml`; `build.ts`; `undal-deploy.yml`.
 - **The gap:** `03` §12 promised both App Link files and the build wrote neither, so a
   shared link opened the browser on a phone with the app installed — silently.
 - **One table, three consumers:** Android gets a statement per package, Apple a
@@ -78,12 +95,12 @@
 - **`sitemap.xml` carries `hreflang` alternates** — a crawler that has not fetched the page
   cannot see the head — and store pages stay out, because they close.
 - **Two defects found by reading the output:** the customer launcher lived in the *vendor*
-  manifest every build merges, and the `.well-known` block split the CSP in `_headers`.
+  manifest every build merges, and `.well-known` split the CSP in `_headers`.
 
 ### Response 24 — Gateway: a redirector with no opinion
 
-- **Files:** `undal/workers/hybrid/` (gateway + compat services, routes, 68 tests);
-  `RouteOptions.anonymous` in `shared-edge`; `GATEWAY_ROUTES` in `shared-config`.
+- **Files:** `workers/hybrid/` (gateway and compat services, 68 tests);
+  `RouteOptions.anonymous`; `GATEWAY_ROUTES`.
 - **The gap:** `hybrid.api` was a row in `03` §11 with no Worker behind it — nine
   Workers, nine domains, and no path from a legacy BSDC client to any of them.
 - **The kernel change:** a public route still resolves a token when present. A gateway
@@ -94,9 +111,8 @@
 - **The fail-safe is only where it is observable:** `/route/*` never calls the target,
   so it cannot claim a `503`; `/compat/*` holds the response and answers `UPSTREAM_DOWN`
   with `Retry-After: 5`. The body is streamed, never buffered.
-- **Two bugs the tests found:** the domain switch counted host labels, and the legacy
-  token strip list compared camel-case names against lower-cased iteration — forwarding
-  the token twice.
+- **Two bugs the tests found:** the domain switch counted host labels, and the legacy token
+  strip list compared camel-case names against lower-cased iteration, forwarding it twice.
 
 ### Response 23 — Invoices: the week was arithmetic, the document was missing
 
@@ -109,13 +125,12 @@
 - **Refusals, not conventions:** seven days; one store per vendor invoice; `paid` only from
   `verified`; no negative net; a rejection leaves its week re-issuable.
 - **A re-run is a no-op.** `invoices_due` reports `already_issued`; the run answers
-  `{ issued, skipped }`. **Tests:** 26 service, 15 route; 1296 total. **19/19 proofs**.
+  `{ issued, skipped }`. **Tests:** 26 service, 15 route. **19/19 proofs**.
 
 ### Response 22 — COD: a lock with no key
 
-- **Files:** `0174_undal_cod_remittance.sql`, `prove-cod-remittance.sql`,
-  `services/cod-rider.ts`, `routes/cod.ts`, + 39 tests, and the admin queue rewritten
-  onto `admin_remittances`.
+- **Files:** `0174`, `prove-cod-remittance.sql`, `cod-rider.ts`, `routes/cod.ts` + 39 tests,
+  and the admin queue rewritten onto `admin_remittances`.
 - **The loop this round closed:** `0167` locks a shift holding cash and `0172` approves a
   remittance, but no rider could file one — the only way back on the road was an operator
   writing a row by hand.
@@ -123,7 +138,7 @@
   unreportable, so the database computes `max(0, collected − sent)` and the route answers 200
   with `shortfallPoisha`; a 4xx reads as a broken form.
 - **A shortfall cannot be approved.** Approving ৳1,200 of ৳1,850 writes off a customer's
-  money inside a status change nobody can audit; `adjust_remittance` writes both figures.
+  money inside a status change nobody can audit; `adjust_remittance` writes both.
 - **Two defects the proof found:** a unique index on `shift_id` made a rejection terminal
   (now partial), and `cod_outstanding` counted a rejected claim as cash — `cod_account`
   separates them, because widening an OUT row in place breaks `0172`'s replay.
@@ -131,12 +146,12 @@
 
 ### Response 21 — Brain v2 (surge with real inputs, weather with an age)
 
-- **Files:** `0173_undal_brain_v2.sql`, `prove-brain-v2.sql`, `shared-math/brain-v2.ts`,
-  `services/brain-v2.ts` + 4 routes + 66 tests, `services/checkout.ts` for the zone read.
+- **Files:** `0173`, `prove-brain-v2.sql`, `brain-v2.ts` (math and service), 4 routes + 66
+  tests, `checkout.ts` for the zone read.
 - **The defect the round exists for:** surge had a formula and no inputs. Every caller left
   `activeOrdersInZone` at zero, so no fare ever surged — and a client that did send counts
   could talk its own price down. Every formula test passed.
-- **Supply is rider-equivalents.** A rider holding two of three orders is worth `1/3`;
+- **Supply is rider-equivalents.** A rider holding two of three orders is worth `1/3`, and a
   headcount says "plenty" exactly when everyone is full. `quoteFare` takes a fraction.
 - **Weather is a reading with an age**, and the ETA reads the same sky as the fare.
   `classifySky` has no clock in it: rewriting a late storm to `clear` on the way in falsifies
@@ -150,17 +165,16 @@
 
 - **Commit:** `87265a7` + docs `b28f7f1`. **Undal CI** ✅ (16/16 proofs, 1148 tests) ·
   **CI** ✅ all 21 · **Android** ✅.
-- **Files:** `0172_undal_admin_ops.sql`, `prove-admin-ops.sql`, four `admin-*` services,
-  16 routes + 38 tests, the page in three scripts + 15 tests.
+- **Files:** `0172`, `prove-admin-ops.sql`, four `admin-*` services, 16 routes + 38 tests,
+  the page in three scripts + 15 tests.
 - **A5's screen was decoration until the checkout read it.** `priceCheckout` had
   `baseFareBdt ?? 20` compiled in, so a rule saved from the panel changed nothing a customer
   paid.
 - **The compiled surge cap never binds.** 2.2 is exactly `surgeMultiplierFor`'s maximum, so
-  raising it is a no-op and only tightening moves a fare. Found by writing the test for the
-  read above; recorded in `10` §10 and pinned.
+  raising it is a no-op and only tightening moves a fare. Recorded and pinned.
 - **`is_admin()` cannot answer "is this the Worker".** The Worker arrives as `service_role`
-  with no `sub` claim, so the obvious check refuses it. `undal.actor_role()` names the
-  distinction; three finance functions exempt a service caller and still refuse a customer.
+  with no `sub` claim, so the obvious check refuses it. `actor_role()` names the distinction;
+  three finance functions exempt a service caller and still refuse a customer.
 - **Two older proofs caught the change, which is the point of them:** `prove-admin` wanted
   23514 for a second refund (a moved guard returned 23505), and `prove-tracking` wanted to
   restart a shift R20 refuses while cash is unremitted.
@@ -193,13 +207,13 @@
 
 - **Commit:** `cff2bfc`. **Undal CI** ✅ (14/14 proofs, 980 tests) · **Android** ✅ ·
   `CI` 20/20 with main-site deferred; Undal Android skipped, its filter untouched.
-- **Files:** `0170_undal_admin.sql`, `prove-admin.sql`, `admin-ops.ts` +
-  `admin-actions.ts` + 42 tests, `admin-{pages.ts,client.js}`.
+- **Files:** `0170`, `prove-admin.sql`, `admin-ops.ts` + `admin-actions.ts` + 42 tests,
+  `admin-{pages,client}`.
 - **Four defects older than the panel, found by building it:** the audit log granted
-  `insert/update/delete` to `authenticated` (no policy, so unexploited — a loaded gun);
-  `undal_disputes` had no writer since 0154; `transition_order` was a second road to
-  `refunded`; `grant execute` to `authenticated` granted nothing, because Postgres already
-  grants to `PUBLIC` — `anon` could read every stuck order.
+  `insert/update/delete` to `authenticated` (no policy — a loaded gun); `undal_disputes` had
+  no writer since 0154; `transition_order` was a second road to `refunded`; `grant execute`
+  to `authenticated` granted nothing, because Postgres grants to `PUBLIC` — `anon` could read
+  every stuck order.
 - **A zero is a measurement.** A1's rule is enforced in code (no truthiness test near a
   number) and in the proof (queue asserted at 119/121 s and 2× prep + 10 min, pinned `now`).
 - **The path decides the verb:** one draft had `/cancel` read `action` from the body, so
@@ -222,7 +236,7 @@
 - **The inbox is not the notification log.** `undal_notifications` has no title or body;
   `GET /inbox` reads the history, so read state is derived, not stored.
 - **Six defects, four found only by CI:** two wrong expectations, a `search_path` leak in
-  0169, fixtures that broke the next proof, "opens in 11 h" at 9 pm, "Mirpur" saved as a
+  0169, fixtures that broke the next proof, "opens in 11 h" at 9 pm, and "Mirpur" saved as a
   delivery address.
 
 ### Response 16 — Vendor app (Android) + the statement
@@ -250,9 +264,8 @@
 ### Response 14 — Hybrid-core
 
 - **Commit:** `7d6dccd`. **Undal CI:** watched once; BSDC suites deferred to R30.
-- **Files:** `undal/workers/hybrid-core/` (`services/bridge.ts`, `routes/sync.ts`, 34
-  tests); `shared-config/src/fanout.ts`; `shared-types/src/notification.ts`; `0168`;
-  `prove-bridge.sql`; `tracking` gained `POST /tracking/purge`; `10` §5.
+- **Files:** `workers/hybrid-core/` (`bridge.ts`, `sync.ts`, 34 tests); `fanout.ts`;
+  `shared-types/src/notification.ts`; `0168`; `prove-bridge.sql`; `POST /tracking/purge`.
 - **The payload addressed a column that did not exist.** `orderNumber` is in the fan-out
   because a locked phone cannot fetch anything. 0168 adds `UND-YYYY-NNNNNN` via a per-year
   counter **table** — a sequence cannot restart on 1 January without a `setval` dance that
@@ -261,16 +274,15 @@
   `shared-types`, which both depend on.
 - **`purgeRider` was written against a route that cannot be called:** `/tracking/offline`
   derives the uid from a token, so `tracking` gained `POST /tracking/purge`. **A 2 s cron is
-  not expressible**; 2 s is the client's poll and the cron is the minute sweep.
+  not expressible**; 2 s is the client's poll.
 - **A status with no audience is a real answer** (`preparing`/`ready` fan out to nobody),
   and `Record<OrderStatus, …>` makes an undecided status a compile error.
 - **CI found what three green local proofs did not.** `prove-rls.sql` failed: **four
   existing proofs insert orders with no number**, and 0168's first draft defaulted the column
   to `''`, so all collided at once. The column was the bug — a schema where "give this order
-  a number" is *optional* produces exactly that. A `before insert` trigger now numbers every
-  order arriving without one and keeps a supplied one. **The lesson is the smaller one:** run
-  *all* the proofs. They are fast because they are independent, which is what makes checking
-  only the touched one tempting.
+  a number" is *optional* produces exactly that. A `before insert` trigger numbers every order
+  arriving without one. **The lesson is the smaller one:** run *all* the proofs.
+
 ### Response 13 — Tracking
 
 - **Commit:** `59a2282`. **Undal CI:** watched once; BSDC suites deferred to R30.
@@ -285,13 +297,13 @@
   `undal_riders.status`, so a rider who ended their shift vanishes despite a good fix.
 - **SQL is a value, not a side effect.** The first `d1.ts` took an executor and ran
   statements; the functions return SQL text — production on D1, CI on `node:sqlite`.
-- **The heartbeat is the rule easy to omit:** without it a rider at a red light stops
-  writing and "last seen 4 minutes ago" reads as a crash. 120 s is the compromise.
+- **The heartbeat is the easy rule to omit:** a rider at a red light stops writing and "last
+  seen 4 minutes ago" reads as a crash. 120 s is the compromise.
 - **`stored:false` is a 200, an impossible fix a 400:** the first is a fix not worth a row
   (a 4xx makes a correct client log a failure at every red light), the second a GPS→cell
   handover that teleports the dot 4 km.
 - **`03` reached 726/700 lines**, so the four "as built" notes for R10–13 moved to
-  `10-as-built.md`; the contract tables never moved, only the prose in their shadow.
+  `10-as-built.md`; the contract tables never moved.
 - **Carried forward:** `dispatch`'s delivery path should call `clear_rider_position()`
   rather than wait for the rider's next Offline tap.
 
@@ -302,12 +314,10 @@
   `shared-edge/src/{fcm,fcm-send}.ts` (29 tests, a real 2048-bit key generated in-test);
   `0166`; `prove-notifications.sql`; both workflows.
 - **`(uid, token)` was the wrong primary key, and it reads fine.** A token belongs to the
-  *installation*, not the account. One phone signing in as two vendors produced two rows
-  holding one token, so a push for the first landed in the second's pocket: on a shared
-  handset in a family shop, one shop reading another's orders. 0166 adds a **partial
-  unique index on `token` alone** and `register_push_token()` moves the row instead of
-  duplicating it. The proof's first group is that sequence, because it is the bug a
-  reviewer's eyes slide past.
+  *installation*, not the account: one phone signing in as two vendors produced two rows
+  holding one token, so a push for the first landed in the second's pocket. 0166 adds a
+  **partial unique index on `token` alone** and `register_push_token()` moves the row. The
+  proof's first group is that sequence, because it is the bug a reviewer's eyes slide past.
 - **`{ messageId }` could not answer what it looks like it answers.** An account has a phone
   and a tablet, so `/send` returns `ok = delivered > 0`; a wiped tablet must not make a live
   phone look broken.
@@ -324,8 +334,8 @@
   banner the app cannot act on. Numbers are stringified, because FCM v1 rejects one with a
   400 indistinguishable from a working system.
 - **A dead token is deleted; the fact is kept.** `undal_notifications` records `status`,
-  `attempts` and `detail` for every send, including `unregistered` — the only way to answer
-  "when did this rider stop receiving pushes".
+  `attempts` and `detail` for every send — the only way to answer "when did this rider stop
+  receiving pushes".
 - **Deliberately not done:** no idempotency key on `/send` — a duplicate push is a
   nuisance, suppressing a genuine one is a lost order.
 - **Carried forward:** `core` sends `order_placed`/`cancelled`, `dispatch`
@@ -335,10 +345,9 @@
 
 - **Commit:** `264d205`. **Undal CI ✅** (`47358595126`) — all four jobs including the
   new `prove-dispatch.sql`; BSDC suites deferred to R30.
-- **Files:** `undal/workers/dispatch/` (`services/{assignment,batching}.ts`, 29 tests);
-  `shared-math/src/dispatch.ts` (+36); `0165`; `prove-dispatch.sql`; `realtime` gained
-  `runTimedSweeps()` and the `DISPATCH` binding (+5, split into `timed-sweeps.test.ts` at
-  700 lines); `05` §4.6.
+- **Files:** `workers/dispatch/` (`assignment`, `batching`, 29 tests); `dispatch.ts` (+36);
+  `0165`; `prove-dispatch.sql`; `realtime` gained `runTimedSweeps()` and the `DISPATCH`
+  binding; `05` §4.6.
 - **`undal_rider_assignments` had a status column and no writer since 0154.** This is the
   writer, and where four sentences become refusals: one live offer per order (a partial
   unique index, not a racing `SELECT`), an offer belonging to one rider, a single-use pickup
@@ -361,18 +370,17 @@
   60 s sweep ride `realtime`'s minute tick, both counted and neither fatal: an unreachable
   dispatch means an offer lives a minute longer, not that the tick failed.
 - **The QR never leaves the Worker in the clear.** `/pickup/verify` hashes the scanned
-  token before the RPC, so a Postgres log cannot be replayed at a vendor's counter —
-  and three failure modes get three `code` values, because "expired, rescan" and
-  "check the digits" are different actions.
-- **Carried forward:** `POST /assign` had no caller (landed in R15); R13's tracking
-  Worker begins writing the `rider_position` mirror this reads.
+  token before the RPC, so a Postgres log cannot be replayed at a counter — and three
+  failure modes get three `code` values: "expired, rescan" and "check the digits" are
+  different actions.
+- **Carried forward:** `POST /assign` had no caller (R15); R13's mirror is what it reads.
 
 ### Response 10 — Realtime & presence
 
 - **Commit:** `7af0ff5`. **Undal CI ✅** (`47355964198`); BSDC suites deferred to R30.
-- **Files:** new Worker `workers/realtime/` (`services/{presence,watchdog}.ts`,
-  `routes/presence.ts`, `wrangler.toml` with the only `[triggers]` block); `0164`;
-  `prove-realtime.sql`; 42 tests; both workflows; `shared-edge` gained `scheduled()`.
+- **Files:** `workers/realtime/` (`presence`, `watchdog`, `routes/presence.ts`,
+  `wrangler.toml` with `[triggers]`); `0164`; `prove-realtime.sql`; 42 tests;
+  `scheduled()` in `shared-edge`.
 - **The clock is now real.** `lifecycle.ts` has held `advancePresence()` and `watchVendor()`
   since R2, every branch tested, and until now no code called either. Every promise about a
   quiet phone — 2 s, 5 min, 120 s — was arithmetic in a library.
@@ -384,8 +392,8 @@
      it: a vendor who mutes the platform has, in effect, cancelled every order they will
      ever receive.
   3. **The watchdog recomputes; it does not schedule.** No timer queues a cancellation, so
-     **a vendor who checks in at 1:59 saves the order** — asserted by a unit test,
-     `prove-realtime` §5 at 119 s vs 121 s, and `?explain=1`, which returns both answers.
+     **a vendor who checks in at 1:59 saves the order** — a unit test, `prove-realtime` §5
+     at 119 s vs 121 s, and `?explain=1` all say so.
 - **The cron and the route are one function.** `scheduled()` calls `runTick()`, which
   `POST /watchdog/tick` also calls; a second implementation could cancel an order the other
   path would have saved.
@@ -393,10 +401,9 @@
   rider's D1 row; the first disconnect raises a **data-only** `checkin_prompt`. Both are
   caught individually, so a dead binding cannot stop the cancels later in the same tick, and
   the report counts the failures rather than hiding them.
-- **`POST /watchdog/tick` accepts a `now`, and bounds it.** Replaying a tick at a chosen
-  instant is how the 119/121 boundary is demonstrated in production. The bound (60 min,
-  configurable) exists because an unbounded `now` is the ability to cancel any order by
-  claiming it is two minutes in the future.
+- **`POST /watchdog/tick` accepts a `now`, and bounds it.** Replaying a tick is how the
+  119/121 boundary is shown in production; the bound exists because an unbounded `now` is
+  the ability to cancel any order by claiming it is two minutes away.
 - **Presence reads as of *now*.** `GET /presence/:uid` derives state from
   `last_heartbeat_at` and the caller's clock; the stored row is a minute stale.
 - **Carried forward:** `expire_unaccepted_orders()` had no caller (R11); R12 replaced the
@@ -406,14 +413,12 @@
 
 - **Commit:** `9931d43`. **Undal CI ✅** (`47354155175`) — all four jobs including the
   new `prove-brain.sql`; BSDC suites deferred to R30.
-- **Files:** `0163`; `prove-brain.sql`; `services/{brain,ranking}.ts`; `routes/brain.ts`;
-  `shared-math/src/eta.ts` (+20 tests);
-  `workers/core/test/brain.test.ts` (19); catalogue wiring; `http.ts` `private`.
+- **Files:** `0163`; `prove-brain.sql`; `brain.ts`, `ranking.ts`, `routes/brain.ts`;
+  `eta.ts` (+20 tests); `brain.test.ts` (19); `http.ts` `private`.
 - **The ranker was a facade, and this response is the fix.** `rankStores` had ten stages
   since R3 and `listStores` has called it since R6 — with eight of the ten inputs
-  hard-zeroed. It was distance and rating wearing a ten-stage name, and `prep_base_min`
-  stood in for *both* the measured prep and the category median, so stage 4 scored 0.5 for
-  every kitchen. `undal.brain_store_signals()` now supplies all ten in one round trip.
+  hard-zeroed. It was distance and rating wearing a ten-stage name. `brain_store_signals()`
+  now supplies all ten in one round trip.
 - **Affinity is real.** `undal_interactions` + `undal.record_interaction()` record the
   brief's eight events with its weights, decayed linearly to zero at 30 days. Two open
   definitions are stated rather than buried: saturation at **5 units** (a repeat order plus
@@ -439,20 +444,17 @@
 
 #### Two things I got wrong in this response and reverted
 
-1. **I changed the geo stage's decay from 10 km to 8 km** on the theory that the
-   fare engine's quoting horizon should win. The brief's table says 10 km, its
-   worked Example D says `geo(2) = 0.8` — which only holds with a 10 km horizon —
-   and the existing test asserted 10. Three independent statements against my
-   inference: reverted, unmodified. The 8 km is a *delivery* rule, not a ranking
-   rule, and the disagreement is real but not mine to resolve by editing a spec.
+1. **I changed the geo stage's decay from 10 km to 8 km** on the theory that the fare
+   horizon should win. The brief's table says 10 km and its Example D says `geo(2) = 0.8`,
+   which only holds at 10. Three statements against my inference: reverted. The 8 km is a
+   *delivery* rule, not a ranking rule.
 2. **I asserted `affinity = 0.68`** for 3 past orders and 0.5 interaction. The
    formula gives `min(1, 0.3) × 0.6 + 0.5 × 0.4 = 0.38`. The test was wrong, not
    the code.
 
-**Carried forward:** stage 3 reads `vendor_prep_stats()`'s definition from Response
-8, and stage 7's order-history half reads `undal_orders` directly. Response 10's
-watchdog will want `expire_unaccepted_orders()` on a schedule; Response 21 replaces
-the ETA's weather input with the real feed.
+**Carried forward:** stage 3 reads `vendor_prep_stats()` from R8, and stage 7's
+order-history half reads `undal_orders` directly. R21 replaces the ETA's weather input with
+the real feed.
 
 ### Response 8 — Vendor order ops
 
@@ -477,27 +479,22 @@ the ETA's weather input with the real feed.
   `undal.vendor_prep_stats()` measures on-time from `confirmed`, not `created_at`: a kitchen
   should not be charged for the two minutes it was allowed to think. It returns a **null**
   ratio under five preps, because a zero would bury a kitchen that has not cooked yet.
-- **The board** (`/vendor/orders/`, both languages) is the brief's V3 moment: a
-  warning-ink bar reading "1:47 left — accept this order", digits in tabular
-  numerals, no transition, one timer for the whole board, and an expired ticket
-  that stays on screen saying why it went. The request paths are `/accept`,
-  `/start` (with the promise), `/ready`, and `PATCH /prep` for a correction.
+- **The board** (`/vendor/orders/`, both languages) is the brief's V3 moment: a warning-ink
+  bar reading "1:47 left — accept this order", tabular digits, one timer for the whole
+  board, and an expired ticket that stays on screen saying why it went.
 
 #### Three defects this response found in its own work
 
-1. **`vendor_transition_order` set the prep time before moving the status.** The
-   latch correctly refuses a prep time on a `placed` order, so accepting *with* a
-   promise failed with `an order must be accepted before a prep time is set`. The
-   guard caught my own ordering — which is the argument for putting the rule in
-   the database rather than in the service. Fixed by moving first, promising second.
-2. **The board linked `/vendor.css`, which no build step writes.** A 404 and an
-   unstyled screen on the page a kitchen leaves open all day. It now links the
-   emitted `/vendor-board.css`, and the test asserts the filename rather than the
-   tag.
-3. **The countdown rebuilt its own label every second.** `time.remove()` then
-   re-append restarted layout on each tick, which on a cheap phone makes the line
-   reflow while it is being read. Two nodes are now created once and only
-   `textContent` changes; a test forbids the rebuild returning.
+1. **`vendor_transition_order` set the prep time before moving the status.** The latch
+   correctly refuses a prep time on a `placed` order, so accepting *with* a promise failed.
+   The guard caught my own ordering — the argument for putting the rule in the database.
+   Fixed by moving first, promising second.
+2. **The board linked `/vendor.css`, which no build step writes.** A 404 and an unstyled
+   screen on the page a kitchen leaves open all day. It now links `/vendor-board.css`, and
+   the test asserts the filename rather than the tag.
+3. **The countdown rebuilt its own label every second.** `remove()` then re-append
+   restarted layout on each tick, which on a cheap phone reflows the line while it is read.
+   Two nodes are created once; a test forbids the rebuild returning.
 
 **Deliberate:** `suggestPrepMinutes` takes `weather: 'clear'` until Response 21
 builds the weather feed. Passing rain now would inflate every ETA on the platform

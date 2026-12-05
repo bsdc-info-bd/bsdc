@@ -23,9 +23,9 @@ all deliberate:
 
 | Planned | Delivered | Why |
 |---|---|---|
-| `undal/apps/web` + `admin` skeletons | `undal/apps/site` (prerendered) | Both skeletons are React and need auth and routing to be more than empty shells; R4 delivers auth. The site needs neither, so it shipped as a real page — the zero-mock rule forbids a placeholder. |
+| `apps/web` + `admin` skeletons | `apps/site` (prerendered) | Both skeletons are React and need auth to be more than empty shells. The site needs neither, so it shipped as a real page — zero-mock forbids a placeholder. |
 | `undal/packages/auth` | folded into `shared-edge` (`auth`, `firebase`, `jwt`) | A package of three files only Workers import; it lives with the kernel that owns token verification. |
-| `undal/workers/*` skeletons | `undal/workers/core` only | Nine empty deployables is not a foundation. `core` is real — catalog routes on the shared kernel — and each later Worker lands with its response. |
+| `workers/*` skeletons | `workers/core` only | Nine empty deployables is not a foundation. `core` is real, and each later Worker lands with its response. |
 | first deploy (health only) | `/health` + `/v1/health` + four catalog routes, wired in `undal-deploy.yml` | Same first-deploy goal, with the deploy path actually exercised against a Worker that does something. |
 
 The D1 binding is deferred to Response 13 with the `tracking` Worker that owns
@@ -37,7 +37,7 @@ Status: **complete** (`8f5a39a`, `e612683`).
 
 | Planned | Delivered | Why |
 |---|---|---|
-| Firebase providers | Email/Password, Phone+Password, Google, GitHub, Yahoo | as specified. Phone is a *password* account with a phone identifier: an OTP needs paid SMS, which the brief forbids |
+| Firebase providers | Email/Password, Phone+Password, Google, GitHub, Yahoo | as specified. Phone is a *password* account: an OTP needs paid SMS, which the brief forbids |
 | Multi-step location | search text, GPS fix, saved-pin | the pin is the address row; Leaflet (150 KB) waits for the customer app, where it lazy-loads |
 | `undal_profiles` | extended: email, `last_seen_at`, `location_source`, `location_set_at` | plus the role guard, which was a live privilege-escalation hole |
 | empty states | `empty.vendors.*`, `empty.outsideArea`, `account.noAddresses` | every one renders a designed state, never a fake row |
@@ -62,8 +62,8 @@ Status: **complete**.
 | Delete a menu item, one upload route | archive (`available = false`); `POST /me/uploads/sign` | past orders name the item; a browser asks only for the credential it needs, so a 40 MB "KYC document" is refused before a signature exists |
 
 Deviations worth recording: the store draft returns a `scheduleVerdict` **on a 201**. A
-vendor who has typed an address, picked five categories and uploaded two photos should not
-lose it because Friday's hours are ten minutes short; the store is created `pending`.
+vendor who has typed an address and two photos should not lose it because Friday's hours
+are ten minutes short; the store is created `pending`.
 
 ## 1d. Response 6 — Menus & catalog, as delivered
 
@@ -80,23 +80,22 @@ Status: **complete**.
 
 Deviation worth recording: closed stores are now **listed**, after the open ones. The
 ranking stage that filters unavailable stores is right for ordering and wrong for
-membership, and the first version used it for both. The sitemap still omits store pages —
-a stale user-generated entry is a broken search result.
+membership, and the first version used it for both.
 
 ## 2. Responses 3–30 — build sequence (dependencies in order)
 
 | Resp | Module | Delivers (summary) | Depends on |
 |---|---|---|---|
-| 3 | Foundation | `undal/packages/*` (types/math/config/ui/auth), `undal/apps/web` + `admin` skeletons, `undal/workers/*` skeletons, D1 binding, first deploy (health only) | 1–2 |
-| 4 | Auth & onboarding | Firebase providers (Email/Pass, Phone+Pass, Google/GitHub/Yahoo), multi-step location (search/GPS/OSM pin), `undal_profiles`, empty states | 3 |
-| 5 | Categories & stores | 100+ categories/subcategories (admin CRUD), store onboarding (restaurant/home/cloud), KYC docs (Cloudinary), schedule ≥4 h/day ≥5 d/week | 4 |
-| 6 | Menus & catalog | Menu CRUD (imgbb images), store detail, geo search, `core.api` catalog endpoints | 5 |
+| 3 | Foundation | `packages/*`, `apps/site`, `workers/core`, first deploy (health only) | 1–2 |
+| 4 | Auth & onboarding | Firebase providers, multi-step location, `undal_profiles`, empty states | 3 |
+| 5 | Categories & stores | 146 categories (admin CRUD), store onboarding, KYC, schedule rule | 4 |
+| 6 | Menus & catalog | Menu CRUD, store detail, geo search, catalog routes | 5 |
 | 7 | Cart & checkout | Cart, checkout (COD-first), QR mint, small-fee math, order placement | 6 |
 | 8 | Vendor order ops | Vendor confirm/prep/ready, prep-time `+`/`−` (≤200 min), smart defaults | 7 |
 | 9 | Brain v1 | 10-stage ranking, recommendations, ETA, interaction analyzer (`brain.api`) | 6–7 |
 | 10 | Realtime & presence | 2 s detector, check-in prompt, 2 min auto-cancel (`realtime.api`) | 8 |
-| 11 | Notifications | FCM v1 signer, data-only dispatcher, looping sound (Vendor/Rider), token mgmt | 10 |
-| 12 | Dispatch | Assignment, batching, accept/reject guard, QR verify, Google Maps handoff | 9–11 |
+| 11 | Notifications | FCM v1 signer, data-only dispatcher, token management | 10 |
+| 12 | Dispatch | Assignment, batching, accept/reject, QR verify, Maps handoff | 9–11 |
 | 13 | Tracking ✅ | 100 m delta → D1, fan-out, instant purge, command-map feed (`tracking.api`) — §1k | 12 |
 | 14 | Hybrid-core ✅ | Supabase ↔ D1 ↔ Firebase bridge, sync/purge (`hybrid-core.api`) — §1l | 13 |
 | 15 | Rider app (Android) ✅ | Rider flavor: shift, offers, QR scan, tracking, Maps nav, COD lock screen — §1m | 12–14 |
@@ -104,20 +103,17 @@ a stale user-generated entry is a broken search result.
 | 17 | Customer app (Android) ✅ | Customer flavor: browse, cart, checkout, tracking, reviews, nudges | 7, 9, 13 |
 | 18 | Admin panel core ✅ | RBAC, overview, live order tower, slide-over inspection, audit log | 14 |
 | 19 | Admin command map ✅ | Full-screen OSM map, vehicle SVGs, polygon geofence + templates | 13, 18 |
-| 20 | Admin ops | Pricing rules, KYC/menu moderation, disputes, promos/flash deals | 18 |
-| 21 | Brain v2 | Fare optimizer, surge/weather/traffic, batch routing, nudges (`advanced-brain-ai`) | 9, 12 |
-| 22 | COD remittance | Shift-end lock, selfie (imgbb), bKash TxID/screenshots, Admin approval | 15, 20 |
-| 23 | Invoices | Friday rider + Saturday vendor PDFs (<1 MB, Cloudinary), PENDING/VERIFIED/PAID | 20, 22 |
-| 24 | Hybrid gateway | Edge routing, BSDC compat, fail-safe (`hybrid.api`) | 3, 14 |
+| 20 | Admin ops ✅ | Pricing, KYC/menu moderation, disputes, promos — §1p | 18 |
+| 21 | Brain v2 ✅ | Surge/weather, batch routing, nudges — §1q | 9, 12 |
+| 22 | COD remittance ✅ | Lock, selfie, bKash TxID, approval — §1r | 15, 20 |
+| 23 | Invoices ✅ | Friday rider, Saturday vendor PDFs, PENDING/VERIFIED/PAID — §1s | 20, 22 |
+| 24 | Hybrid gateway ✅ | Edge routing, BSDC compat, fail-safe — §1t | 3, 14 |
 | 25 | SEO & App Links ✅ | Prerender, dynamic head, sitemap/robots, assetlinks, domain switch — §1u | 3, 6 |
 | 26 | Hardening ✅ | Rate limits, abuse, RLS audit, licence, bundle weight, legal pages — §1v | 3–25 |
 | 27 | Release ✅ | Signed APK/AAB (tag), Play plan, prod Pages/Workers, runbook — §1w | 15–17, 26 |
 | 28 | Verification ✅ | Math/as-built agreement, empty states, executed pages, browser-level tests — §1x | 27 |
-| 29 | Launch | LOSDA check, cutover, monitoring, rollback plan | 28 |
+| 29 | Launch ✅ | LOSDA check, cutover, monitoring, rollback plan — §1y | 28 |
 | 30 | Handover | Final audit, docs, feature registry, launch report | 29 |
-
-Each response: max-depth code + tests, commit/push, CI green, `main` only when green. Any
-deviation from `01`–`05` needs a blueprint amendment first.
 
 ---
 
@@ -133,11 +129,11 @@ deviation from `01`–`05` needs a blueprint amendment first.
 | API | `GET/PUT/DELETE /cart*`, `POST /checkout/quote`, `POST/GET /orders`, `GET /orders/:id`, `POST /orders/:id/pickup` | |
 | Site | `/checkout/`, `/orders/` × 2 locales | `noindex`; no money arithmetic in the browser |
 
-Gate: `prove-cart.sql` asserts nine behaviours, including the two that would cost real
-money — a client-set price and a retried checkout.
+Gate: `prove-cart.sql` asserts nine behaviours, including the two that cost real money — a
+client-set price and a retried checkout.
 
-**Carried forward:** pricing rules and promo codes land in R8, where the small-order fee
-and commission stop being constants.
+**Carried forward:** pricing rules and promo codes land in R20, where the fee and commission
+stop being constants.
 
 ### 1f. Response 8 delivered — vendor order ops
 
@@ -150,9 +146,8 @@ and commission stop being constants.
 Gate: `prove-vendor-ops.sql` asserts fourteen behaviours; two caught defects in this
 migration.
 
-**Carried forward:** Response 9's ranker reads `vendor_prep_stats()` as stage 3
-(prep reliability, weight 0.15). The function is defined here, deliberately,
-because a ranker that back-fills it would get the definition wrong.
+**Carried forward:** R9's ranker reads `vendor_prep_stats()` as stage 3 (weight 0.15). The
+function is defined here deliberately: a ranker that back-fills it would get it wrong.
 
 ### 1g. Response 9 delivered — Brain v1
 
@@ -169,13 +164,11 @@ because a ranker that back-fills it would get the definition wrong.
 | API | `POST /brain/interactions`, `GET /brain/eta`, `GET /brain/explain/:id` | |
 | Catalogue | `listStores` now feeds real evidence | `rankScore` is no longer always 0 |
 
-Gate: `prove-brain.sql` asserts nineteen database behaviours. The ranker's
-formulas stay in `shared-math` (112 tests) so a weight change is a reviewed diff,
-not a SQL edit.
+Gate: `prove-brain.sql` asserts nineteen database behaviours. The formulas stay in
+`shared-math` so a weight change is a reviewed diff, not a SQL edit.
 
-**Deliberately unchanged:** the geo stage still decays over 10 km, because the brief and
-Example D both say so. The 8 km fare horizon is a delivery rule, not a ranking one; the
-disagreement is recorded in `README.md` §7 rather than resolved by editing the spec.
+**Deliberately unchanged:** the geo stage decays over 10 km, because the brief and Example D
+both say so. The 8 km fare horizon is a delivery rule, not a ranking one.
 
 ### 1h. Response 10 delivered — Realtime & presence
 
@@ -195,20 +188,16 @@ disagreement is recorded in `README.md` §7 rather than resolved by editing the 
 | Manual tick | `POST /watchdog/tick` | `X-Cron-Secret`, bounded `now`, optional `?explain=1` |
 | API | 4 presence routes + `/watchdog/tick` + `/health` | `03-api-contracts` §4.1 |
 
-Gate: `prove-realtime.sql` asserts twelve database behaviours, including the two
-that matter most — **119 s pings where 121 s cancels**, and a second tick is a
-no-op with no duplicate history row. `workers/realtime/test/realtime.test.ts` (42)
-asserts the seam: the sweep runs *before* the watchdog reads, so a vendor who
-reconnected this tick is `online` by the time the order is judged.
+Gate: `prove-realtime.sql` asserts twelve behaviours, including the two that matter most —
+**119 s pings where 121 s cancels**, and a second tick is a no-op with no duplicate history
+row. The Worker suite (42) asserts the seam: the sweep runs *before* the watchdog reads.
 
-**Two numbers, one source.** The deadlines live in `shared-math/lifecycle.ts` *and* in
-`0164`'s SQL, because the cron path must not need a TS deployment to enforce them.
-`crossCheck()` (via `?explain=1`) and `prove-realtime.sql` §5 make the two a contract.
+**Two numbers, one source.** The deadlines live in `lifecycle.ts` *and* in `0164`'s SQL,
+because the cron path must not need a TS deployment to enforce them. `?explain=1` returns
+both verdicts, so the two are a contract rather than a comment.
 
-**Carried forward:** `undal.expire_unaccepted_orders()` (R8) still has no caller — it
-belongs on this tick, but that would put R11's accept-window on a Worker that does not own
-it, so it landed with dispatch. R12 replaces the `NOTIFICATIONS` stub with the real FCM
-signer; this response only needs `POST /send`.
+**Carried forward:** `expire_unaccepted_orders()` (R8) still has no caller — it belongs on
+this tick, but the accept window is dispatch's to own.
 
 ### 1i. Response 11 delivered — Dispatch
 
@@ -241,11 +230,11 @@ defects in the schema while being written:
 delivery over a step nobody watched.
 
 **Deliberately unchanged:** `VEHICLE_RADIUS_KM` and `VEHICLE_BATCH_CAPACITY` stay in
-`fare.ts` (R2); a second copy of "motorbike carries 3" is how a platform gets two answers.
+`fare.ts`; a second copy of "motorbike carries 3" is how a platform gets two answers.
 
-**Carried forward:** `POST /assign` is called by `core` when a vendor marks an order
-`ready` — the wiring lands with the rider app in R15, because until a rider can see an offer
-there is nothing to accept. R13's tracking Worker writes the `rider_position` mirror.
+**Carried forward:** `POST /assign` is called by `core` when a vendor marks an order `ready`
+— the wiring lands with the rider app in R15, because until a rider can see an offer there
+is nothing to accept.
 
 ### 1j. Response 12 delivered — Notifications
 
@@ -261,7 +250,7 @@ there is nothing to accept. R13's tracking Worker writes the `rider_position` mi
 | Worker | `workers/notifications/` | 8 routes, `03-api-contracts` §5.1 |
 | Secret naming | `UNDAL_INTERNAL_SECRET` everywhere | the R11 rename indirection is gone |
 
-Three findings, all of them about the *delivery* half rather than the crypto:
+Three findings, all about the *delivery* half rather than the crypto:
 
 1. **`(uid, token)` was the wrong key.** A token belongs to the installation, not the
    account: the same phone signing in as A then B produced two rows, and every push for A
@@ -271,58 +260,52 @@ Three findings, all of them about the *delivery* half rather than the crypto:
    device per user; an account has a phone and a tablet, so the result is a tally with
    `ok = delivered > 0` and a wiped tablet cannot make a live phone look broken.
 3. **A route guarded only by a service binding is guarded by nothing.** `/send` now
-   requires `UNDAL_INTERNAL_SECRET`, and both existing callers (`dispatch`'s offer push,
-   `realtime`'s check-in prompt) had to start *sending* it — without the header they were
-   a silent 403 on every offer notification.
+   requires `UNDAL_INTERNAL_SECRET`, and both existing callers had to start *sending* it —
+   without the header they were a silent 403 on every offer notification.
 
-**Deliberately not done:** no idempotency key on `/send` — a duplicate push is a nuisance,
+**Deliberately not done:** no idempotency key on `/send`. A duplicate push is a nuisance;
 suppressing a genuine one is a lost order, and the delivery record makes a duplicate
-visible. No client-side dedupe either: that is R14's job, where the `orderId` is known.
+visible.
 
-**Carried forward:** `core` sends `order_placed`/`cancelled`, `dispatch` sends
-`dispatch_offer`/`rider_assigned` only where the plumbing exists; the Android FCM
-client that receives these lands in Response 14. `GET /tokens` exists for the
-settings screen in Response 13's web app.
+**Carried forward:** `core` sends `order_placed`/`cancelled`, `dispatch`
+`dispatch_offer`/`rider_assigned` only where the plumbing exists. The Android FCM client
+lands in R14.
 
 ### 1k. Response 13 delivered — Tracking
 
 | Item | Where | Note |
 |---|---|---|
-| Delta rule | `shared-edge/src/geo.ts` `shouldStore()` | five reasons; 100 m, 120 s heartbeat, assignment change, `force`, first fix |
-| Plausibility | `checkPlausibility()` | 45 m/s ceiling; a GPS→cell handover cannot move the dot 4 km |
-| Statements | `workers/tracking/src/d1.ts` | **SQL as a value**; the same strings run against D1 in production and `node:sqlite` in CI |
+| Delta rule, plausibility | `geo.ts` `shouldStore()`, `checkPlausibility()` | five reasons (100 m, 120 s, assignment, `force`, first fix); 45 m/s ceiling |
+| Statements | `workers/tracking/src/d1.ts` | **SQL as a value**; the same strings run against D1 and `node:sqlite` |
 | Worker | `workers/tracking/` | 8 routes + `scheduled()`, `03` §7.1, `10-as-built.md` §4 |
 | Shift lifecycle | `0167` `start_rider_shift()` / `end_rider_shift()` | three rows move together: shift, rider, presence |
 | The mirror | `0167` `mirror_rider_position()` / `clear_rider_position()` | ten-minute throttle; dispatch cannot query D1 |
 | Instant purge | `purge()` | D1 → Postgres mirror → session, in that order |
 | Hourly sweep | `sweep()` on `[triggers] crons = ["0 * * * *"]` | stale locations, ghost sessions, seven-day event prune |
 
-Three findings. The first is the reason the proof file exists in the shape it does.
+Three findings. The first is why the proof file has the shape it does.
 
 1. **A plpgsql body is not validated when it is created.** `end_rider_shift()` wrote
-   `undal_presence.updated_at`, which is not a column — the table has
-   `last_heartbeat_at`. The migration applied green, and would have failed on the
-   first real Offline tap, in production, at night. `prove-tracking.sql` now
-   *executes* every function rather than asserting it exists.
-2. **The sweep cleared the wrong mirror.** It cleared Postgres positions only for
-   *ghost* sessions — sessions with no location — which is precisely the set that
-   has no position to clear. A rider parked with the app open for an hour kept a
-   live-looking pin in `undal_dispatch_events` after their D1 row was deleted, so
-   dispatch would offer them an order against a position nothing was updating. The
-   stale-location set is now named before the delete and cleared too.
+   `undal_presence.updated_at`, which is not a column — the table has `last_heartbeat_at`.
+   The migration applied green and would have failed on the first real Offline tap, at
+   night. `prove-tracking.sql` now *executes* every function rather than asserting it
+   exists.
+2. **The sweep cleared the wrong mirror.** It cleared Postgres positions only for *ghost*
+   sessions — the set that has no position to clear. A rider parked for an hour kept a
+   live-looking pin after their D1 row was deleted, so dispatch would offer them an order
+   against a position nothing was updating.
 3. **A position is not availability.** `zone_dispatch_supply()` joins the mirror to
    `undal_riders.status`, so an offline rider with a fresh mirror fix is still
    invisible to dispatch. The proof asserts both halves, because the naive version
    of the mirror would have made the second half false.
 
-**Deliberately not done:** no WebSocket. The free tier has no Durable Object budget
-and the brief's contract is a 2 s poll (`04` §5.2), which R14 implements. No per-rider
-sharding either — one row per rider is why a fleet fits in 100,000 writes a day.
+**Deliberately not done:** no WebSocket. The free tier has no Durable Object budget and
+the brief's contract is a 2 s poll (`04` §5.2), which R14 implements. No per-rider sharding
+either — one row per rider is why a fleet fits in 100,000 writes a day.
 
-**Carried forward:** `hybrid-core` (Response 14) polls `GET /tracking/order/:id`
-every 2 s and fans out to Customer/Vendor/Admin. `dispatch`'s "order delivered"
-path should call `clear_rider_position()`; today it relies on the rider's next
-Offline tap, which is correct but leaves a pin for at most one shift.
+**Carried forward:** `hybrid-core` polls `GET /tracking/order/:id` every 2 s and fans out.
+`dispatch`'s "order delivered" path should call `clear_rider_position()` rather than rely on
+the rider's next Offline tap — open since here, still open at R30.
 
 ### 1l. Response 14 delivered — Hybrid-core
 
@@ -337,14 +320,12 @@ Offline tap, which is correct but leaves a pin for at most one shift.
 
 Five findings.
 
-1. **The payload addressed a column that did not exist.** `orderNumber` is in the
-   fan-out data because a locked phone cannot fetch one, and `undal_orders` had only
-   a uuid. Nobody says "the order ending f3a2" at a counter. 0168 adds the number,
-   the per-year counter, and a backfill that keeps old rows chronological.
+1. **The payload addressed a column that did not exist.** `orderNumber` is in the fan-out
+   data because a locked phone cannot fetch one, and `undal_orders` had only a uuid. 0168
+   adds the number, the per-year counter, and a backfill that keeps old rows chronological.
 2. **`shared-config` cannot import `shared-edge`.** The notification vocabulary was
-   re-exported from the Worker kernel, so the product-policy package would have had
-   to depend on the kernel to see it. It moved to `shared-types`, which both already
-   depend on — the dependency graph was the reviewer.
+   re-exported from the Worker kernel, so the policy package would have depended on the
+   kernel to see it. It moved to `shared-types`, which both already depend on.
 3. **`purgeRider` was written against a route that cannot be called.** The rider-facing
    `/tracking/offline` derives the uid from a verified token, so a Worker presenting
    a secret cannot use it. `tracking` gained `POST /tracking/purge` rather than the
@@ -684,6 +665,25 @@ migrations are forward-only, and a staged rollout *is* the APK's rollback.
 `?categoryId=<slug>`, and the route validated a uuid — twenty-four pages answering `400`,
 every build green. Source-reading tests cannot see that; the proof passed a uuid.
 
+### 1y. Response 29 delivered — launch
+
+| Item | Where | Note |
+|---|---|---|
+| Cutover | `12-launch.md` §2 | seven steps, each with its undo; DNS is the only one with a TTL |
+| Launch check | `scripts/launch-check.mjs`, `checks/launch-signals.sql` | read-only, eleven signals, `go`/`watch`/`stop` |
+| Thresholds | `shared-config/src/launch.ts` | one table, imported by the report, the alerts and the test |
+| Monitoring | `monitoring/alerts.yml` | six alerts; `audit-monitoring.mjs` fails on a pageable stop with none |
+| Gate | `undal-ci.yml` | the same script against an empty database: `go` there is a bug |
+
+**The launch check is a read, never a proof.** The proofs write fixtures and belong on a
+scratch instance; the launch runs against the database serving customers, so the signals
+are eleven selects.
+
+**Two files that must agree are two files that drift.** The thresholds live in TypeScript
+so the report, the gate and the alerts read one table — and `audit-monitoring` walks
+`page: true` signals against the YAML. It found the sixth alert missing from the first
+draft.
+
 ## 3. Acceptance gates (every build response)
 
 1. `undal-ci.yml` green: file-size, typecheck, lint, tests, 20 DB proofs, audits.
@@ -696,4 +696,4 @@ every build green. Source-reading tests cannot see that; the proof passed a uuid
 
 ---
 
-*Response 28 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*
+*Response 29 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*

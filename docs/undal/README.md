@@ -25,6 +25,7 @@ this blueprint, the blueprint wins — file an amendment here first, then code.
 | `05-cicd-secrets.md` | GitHub Actions matrix, signing, zero-CLI runbook, secrets checklist | Configuring CI, deploying, signing APK/AAB |
 | `06-execution-roadmap.md` | Responses 3–30 scope, dependencies, acceptance gates | Planning the next build response |
 | `11-release-runbook.md` | Tag → deploy → verify → rollback, per layer; the 02:00 page | Any release, any incident |
+| `12-launch.md` | Cutover steps with their undo, the read-only launch check, six alerts | Launch night, and every hour after it |
 | `release-notes.md` | The text Play and the release page publish | Cutting a version |
 
 Implementation artifacts that ship with this blueprint (not docs):

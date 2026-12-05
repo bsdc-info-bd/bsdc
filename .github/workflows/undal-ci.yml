@@ -330,6 +330,40 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-verification.sql
 
+      - name: Run the launch check against a database with nothing in it
+        # Response 29's gate, exercised where it can fail most cheaply. The launch
+        # check is read-only by design, so this is also the proof that it is: the same
+        # script runs against production on launch night (12-launch.md §3).
+        #
+        # On a database with no rows the answer must be `watch` or `stop` — never `go`.
+        # A check that calls an empty platform healthy is a check that will watch a
+        # launch fail and print a green line beside it. `stop` is expected (no approved
+        # store has a menu), so the step asserts the *verdict*, not the exit code.
+        run: |
+          set -uo pipefail
+          # 0 = go, 1 = watch, 2 = stop. Any of the three still wrote the JSON report,
+          # which is the thing this step actually reads; a crash that wrote nothing is
+          # caught by the parse below rather than by the exit code.
+          node undal/scripts/launch-check.mjs --dsn "$SUPABASE_DB_URL" --json > /tmp/launch.json || true
+          set -euo pipefail
+          node -e "
+            const report = JSON.parse(require('fs').readFileSync('/tmp/launch.json', 'utf8'));
+            if (report.missing.length > 0) {
+              console.error('::error title=Launch check::signals not answered: ' + report.missing.join(', '));
+              process.exit(1);
+            }
+            if (report.malformed.length > 0) {
+              console.error('::error title=Launch check::unparseable values: ' + report.malformed.join(', '));
+              process.exit(1);
+            }
+            if (report.verdict === 'go') {
+              console.error('::error title=Launch check::an empty database reported go');
+              process.exit(1);
+            }
+            console.log('launch check verdict on an empty database: ' + report.verdict +
+              ' (stopping: ' + report.stopping.join(', ') + ')');
+          "
+
       - name: Prove the Undal policies behave like PostgREST
         # Emulates a request per role with JWT claims, exactly as BSDC's
         # rls-proof.sql does, so a policy that "reads correctly" cannot pass.
