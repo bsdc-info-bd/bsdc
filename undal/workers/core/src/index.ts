@@ -14,6 +14,7 @@ import { identityRoutes } from './routes/identity.js';
 import { adminRoutes, vendorRoutes } from './routes/vendor.js';
 import { adminPanelRoutes } from './routes/admin.js';
 import { checkoutRoutes } from './routes/checkout.js';
+import { fleetRoutes } from './routes/fleet.js';
 import { lifecycleRoutes } from './routes/lifecycle.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
 import { brainRoutes } from './routes/brain.js';
@@ -31,6 +32,7 @@ function buildRouter(deps: Deps): Router {
   const panel = adminPanelRoutes(deps);
   const checkout = checkoutRoutes(deps);
   const lifecycle = lifecycleRoutes(deps);
+  const fleet = fleetRoutes(deps);
   const vendorOrders = vendorOrderRoutes(deps);
   const brain = brainRoutes(deps);
   const cash = codRoutes(deps);
@@ -214,6 +216,10 @@ function buildRouter(deps: Deps): Router {
     .post('/admin/orders/:id/refund', panel.refund, { roles: ['admin'] })
 
     /* A2 — the command map. The fleet read is one query; the zones are editable. */
+    // R38: the fleet super-map's reads and its one action.
+    .get('/admin/fleet/anomalies', fleet.anomalies, { roles: ['admin'] })
+    .get('/admin/fleet/zones', fleet.zones, { roles: ['admin'] })
+    .post('/admin/orders/:id/reassign', fleet.reassign, { roles: ['admin'] })
     .get('/admin/map', panel.map, { roles: ['admin'] })
     .get('/admin/zones/templates', panel.templates, { roles: ['admin'] })
     .put('/admin/zones/:id', panel.saveZone, { roles: ['admin'] })

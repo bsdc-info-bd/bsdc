@@ -78,6 +78,10 @@
     selected: null,
     // The fence being drawn. Survives every poll.
     draft: null, // { id, name, corners: [[lng, lat], …] }
+    // R38: the exception strip's last read. `null` means "not read", which the strip shows
+    // as `unknown` rather than as a clean board.
+    anomalies: null,
+    zoneSupply: null,
     timer: null,
   };
 
@@ -336,6 +340,10 @@
     return api('/admin/map')
       .then(function (map) {
         render(map);
+        var strip = window.UndalExceptionStrip;
+        return strip
+          ? strip.refreshExtras(api, state, render, selectRider, selectOrder, geo)
+          : Promise.resolve();
       })
       .catch(function (error) {
         say(error.message || text('error.network'), true);

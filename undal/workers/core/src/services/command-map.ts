@@ -481,3 +481,167 @@ export function overlapNames(
     .filter((zone) => ringsOverlap(ring, zone.polygon))
     .map((zone) => zone.name);
 }
+
+/* -------------------------------------------------------------------------- */
+/* R38: the exceptions, the per-fence supply, and the one action              */
+/* -------------------------------------------------------------------------- */
+
+export type AnomalyKind = 'rider_stationary' | 'vendor_closed' | 'order_late';
+export type AnomalySeverity = 'page' | 'warn' | 'info';
+
+export interface FleetAnomaly {
+  readonly kind: AnomalyKind;
+  readonly severity: AnomalySeverity;
+  readonly entityId: string;
+  readonly entityLabel: string;
+  readonly lat: number | null;
+  readonly lng: number | null;
+  readonly minutes: number;
+  readonly detail: string;
+}
+
+export interface ZoneSupply {
+  readonly zoneId: string;
+  readonly zoneName: string;
+  readonly ridersOnline: number;
+  readonly ridersBusy: number;
+  readonly ridersIdle: number;
+  readonly ordersWaiting: number;
+  readonly ordersLive: number;
+  /** Idle riders per waiting order; null when nothing is waiting, which is not infinity. */
+  readonly ratio: number | null;
+  readonly surgeBand: 'severe_shortage' | 'moderate_demand' | 'sufficient_supply';
+  readonly health: 'ok' | 'short' | 'stranded' | 'empty';
+}
+
+interface AnomalyRow {
+  kind: string;
+  severity: string;
+  entity_id: string;
+  entity_label: string | null;
+  lat: number | string | null;
+  lng: number | string | null;
+  minutes: number | string | null;
+  detail: string | null;
+}
+
+interface ZoneSupplyRow {
+  zone_id: string;
+  zone_name: string;
+  riders_online: number | string;
+  riders_busy: number | string;
+  riders_idle: number | string;
+  orders_waiting: number | string;
+  orders_live: number | string;
+  supply_demand_ratio: number | string | null;
+  surge_band: string;
+  health: string;
+}
+
+/**
+ * The exceptions on the board, worst first.
+ *
+ * The ordering is the platform's, not the array's: `page` before `warn` before `info`, then
+ * by how long the thing has been wrong. An operator opening the map after a phone call needs
+ * the top of the list to be the worst thing, and a sort in the page would be a second opinion
+ * about severity.
+ */
+export async function fleetAnomalies(
+  db: SupabaseClient,
+  options: { readonly now?: Date; readonly stationaryMinutes?: number; readonly lateMinutes?: number } = {},
+): Promise<readonly FleetAnomaly[]> {
+  const rows = await db.rpc<AnomalyRow[]>('fleet_anomalies', {
+    p_now: (options.now ?? new Date()).toISOString(),
+    ...(options.stationaryMinutes === undefined ? {} : { p_stationary_minutes: options.stationaryMinutes }),
+    ...(options.lateMinutes === undefined ? {} : { p_late_minutes: options.lateMinutes }),
+  });
+
+  const weight: Record<string, number> = { page: 0, warn: 1, info: 2 };
+  return (Array.isArray(rows) ? rows : [])
+    .map((row) => ({
+      kind: row.kind as AnomalyKind,
+      severity: (row.severity as AnomalySeverity) ?? 'warn',
+      entityId: row.entity_id,
+      entityLabel: row.entity_label ?? row.entity_id,
+      lat: nullableNumeric(row.lat),
+      lng: nullableNumeric(row.lng),
+      minutes: numeric(row.minutes),
+      detail: row.detail ?? '',
+    }))
+    .sort(
+      (a, b) =>
+        (weight[a.severity] ?? 3) - (weight[b.severity] ?? 3) || b.minutes - a.minutes,
+    );
+}
+
+/** One row per active fence, with the ratio the surge engine uses. */
+export async function fleetZoneSupply(
+  db: SupabaseClient,
+  now = new Date(),
+): Promise<readonly ZoneSupply[]> {
+  const rows = await db.rpc<ZoneSupplyRow[]>('fleet_zone_supply', { p_now: now.toISOString() });
+  return (Array.isArray(rows) ? rows : []).map((row) => ({
+    zoneId: row.zone_id,
+    zoneName: row.zone_name,
+    ridersOnline: numeric(row.riders_online),
+    ridersBusy: numeric(row.riders_busy),
+    ridersIdle: numeric(row.riders_idle),
+    ordersWaiting: numeric(row.orders_waiting),
+    ordersLive: numeric(row.orders_live),
+    // A zone with nothing waiting has no ratio. `null`, never `Infinity`: a fence coloured
+    // by an infinite ratio would be the calmest place on the map during a total outage.
+    ratio: row.supply_demand_ratio === null ? null : numeric(row.supply_demand_ratio),
+    surgeBand: (row.surge_band as ZoneSupply['surgeBand']) ?? 'sufficient_supply',
+    health: (row.health as ZoneSupply['health']) ?? 'ok',
+  }));
+}
+
+export interface ReassignResult {
+  readonly fromRider: string | null;
+  readonly toRider: string;
+  readonly orderStatus: string;
+  /** What the operator is told, in one sentence, including what happened to the old rider. */
+  readonly notice: string;
+}
+
+/**
+ * Move an order from one rider to another.
+ *
+ * The refusal is the product here. An operator reassigning an order the rider already picked
+ * up is trying to fix a problem that reassignment cannot fix — the food is in a bag — and the
+ * sentence has to say that rather than "P0001".
+ */
+export async function reassignOrder(
+  db: SupabaseClient,
+  input: {
+    readonly orderId: string;
+    readonly toRider: string;
+    readonly actorUid: string;
+    readonly reason: string;
+  },
+): Promise<ReassignResult> {
+  if (input.reason.trim().length < 10) {
+    throw badRequest('say why, in at least ten characters: this rider may already be at the kitchen');
+  }
+
+  const rows = await db.rpc<Array<{ from_rider: string | null; to_rider: string; order_status: string }>>(
+    'reassign_order',
+    {
+      p_order: input.orderId,
+      p_to_rider: input.toRider,
+      p_actor_uid: input.actorUid,
+      p_reason: input.reason.trim(),
+    },
+  );
+  const row = Array.isArray(rows) ? rows[0] : undefined;
+  if (!row) throw conflict('the reassignment was not recorded');
+
+  return {
+    fromRider: row.from_rider,
+    toRider: row.to_rider,
+    orderStatus: row.order_status,
+    notice: row.from_rider
+      ? `${row.from_rider === input.toRider ? 'kept with' : 'moved from ' + row.from_rider + ' to'} ${input.toRider}`
+      : `assigned to ${input.toRider}`,
+  };
+}

@@ -174,6 +174,13 @@ export const ADMIN_MESSAGES = {
     'map.legend.idle': 'Idle',
     'map.legend.busy': 'Carrying an order',
     'map.legend.stale': 'Stale position',
+    // R38: the strip above the map. `unknown` is a distinct sentence from `none`, because a
+    // monitoring screen that says "nothing is wrong" when its own read failed is the one
+    // wrong answer it can give.
+    'map.exceptions': 'Exceptions',
+    'map.exceptions.none': 'Nothing is wrong on the board right now.',
+    'map.exceptions.unknown': 'The exception list could not be read — the map below is still live.',
+    'map.exceptions.count': '{pages} to page, {total} flagged',
 
   },
   bn: {
@@ -341,6 +348,10 @@ export const ADMIN_MESSAGES = {
     'map.legend.idle': 'খালি',
     'map.legend.busy': 'অর্ডার হাতে',
     'map.legend.stale': 'পুরোনো অবস্থান',
+    'map.exceptions': 'ব্যতিক্রম',
+    'map.exceptions.none': 'এই মুহূর্তে বোর্ডে কিছুই ভুল নেই।',
+    'map.exceptions.unknown': 'ব্যতিক্রমের তালিকা পড়া যায়নি — নিচের ম্যাপ তবুও লাইভ।',
+    'map.exceptions.count': '{pages} টি পেজ, {total} টি চিহ্নিত',
 
   },
 } as const;

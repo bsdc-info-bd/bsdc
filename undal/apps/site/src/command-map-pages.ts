@@ -93,6 +93,10 @@ function strings(locale: Locale): Record<string, string> {
     'map.legend.idle',
     'map.legend.busy',
     'map.legend.stale',
+    'map.exceptions',
+    'map.exceptions.none',
+    'map.exceptions.unknown',
+    'map.exceptions.count',
   ] as const;
 
   const out: Record<string, string> = {};
@@ -152,6 +156,12 @@ export function commandMapPage(locale: Locale): string {
       </label>
     </div>
   </header>
+
+  <!-- R38: what is wrong, above what is where. An operator opening this page after a
+       phone call reads the top of this strip before they look at a single dot. -->
+  <section class="exceptions" id="exceptions" data-state="unknown" aria-live="polite">
+    <p class="exceptions-head">${escapeHtml(t(locale, 'map.exceptions.unknown'))}</p>
+  </section>
 
   <div class="map__layout">
     <!-- The stage. Tiles are decoration; the overlay is the product. -->
@@ -218,6 +228,7 @@ export function commandMapPage(locale: Locale): string {
   <script src="/command-map-fmt.js" defer></script>
   <script src="/command-map-draw.js" defer></script>
   <script src="/command-map-panel.js" defer></script>
+  <script src="/command-map-exceptions.js" defer></script>
   <script src="/command-map.js" defer></script>
 </body>
 </html>

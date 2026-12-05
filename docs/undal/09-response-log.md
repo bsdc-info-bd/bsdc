@@ -10,6 +10,35 @@
 
 ## Responses
 
+### Response 38 — The fleet map: what is wrong, not just where everybody is
+
+- **Files:** `0185` (`fleet_anomalies`, `fleet_zone_supply`, `reassign_order`, the widened
+  assignment vocabulary), `prove-fleet-map.sql`, `fleet.ts` routes, `command-map-exceptions.js`
+  (new page module) and the strip + panel wiring in the controller and the page. **180
+  routes**, **94 files / 1828 tests**, **27 proofs**.
+- **The map answered "where is everybody" and never "who is not working".** A2 shipped the
+  dots; `fleet_anomalies` adds the three exceptions an operator actually acts on: a rider
+  still for 20 minutes **while carrying food**, a vendor open by its hours with no orders, and
+  a customer waiting past prep + grace. Each escalates to `page` at twice its threshold.
+- **The rules live in SQL, not in the page.** They are the same thresholds the launch check
+  judges and the alert table pages on; a second copy in JavaScript drifts on the first quiet
+  refactor, and the map then rings a different set of dots than the pager does — which is how
+  an operator learns to ignore both.
+- **A failed read is not a clean board.** The strip has four states, and `unknown` is a
+  different sentence from `none`: a monitoring screen that says "nothing is wrong" when its
+  own request failed is the one wrong answer it can give. The map keeps polling when the
+  exception read fails, because the operator is still using it.
+- **A fence with nothing waiting has no ratio.** `null`, never `Infinity` — an infinite ratio
+  would paint the calmest fence on the map during a total outage. The health word
+  (`ok` / `short` / `stranded` / `empty`) is the server's, so the legend and the strip agree.
+- **The map can now do something.** `reassign_order` is the one write: it refuses an order
+  already in the bag, demands a sentence when the rider may be at the kitchen, closes the old
+  assignment as `reassigned` (a fifth outcome, which `0185` adds to the vocabulary), releases
+  the old rider **only if they are carrying nothing else**, and audits both riders. "Why did
+  my order change hands" arrives a day later, and the row answers it.
+- **`command-map-client.js` crossed 700 lines again and was split by concern**, not by count:
+  the strip is a unit that fetches, formats and focuses, and it is what crossed the line.
+
 ### Response 37 — The order a customer changes after placing it
 
 - **Files:** `0183` (columns, `reprice_order`, `modification_window`, `add_order_item`,

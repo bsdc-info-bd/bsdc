@@ -273,15 +273,16 @@ for (const [source, output] of [
   writeFileSync(join(dist, output), readFileSync(fileURLToPath(new URL(`./${source}`, import.meta.url)), 'utf8'));
 }
 
-// The command map, in five files: the two that are pure (geometry, formatting) are
-// loadable by a test with no DOM, and the three that touch it are split by what they
-// draw. Emitted in dependency order, because they are plain `<script>` tags and
+// The command map, in six files: the two that are pure (geometry, formatting) are
+// loadable by a test with no DOM, and the four that touch it are split by what they
+// draw or fetch. Emitted in dependency order, because they are plain `<script>` tags and
 // `draw` reads `window.UndalGeo` as it loads.
 for (const name of [
   'command-map-geo.js',
   'command-map-fmt.js',
   'command-map-draw.js',
   'command-map-panel.js',
+  'command-map-exceptions.js',
   'command-map-client.js',
 ]) {
   const output = name === 'command-map-client.js' ? 'command-map.js' : name;
