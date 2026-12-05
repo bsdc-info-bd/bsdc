@@ -18,6 +18,7 @@ import type { Env } from './env.js';
 import { courierRoutes } from './routes/courier.js';
 import { dispatchRoutes } from './routes/dispatch.js';
 import { supportRoutes } from './routes/support.js';
+import { queueRoutes } from './routes/queue.js';
 
 const STARTED_AT = Date.now();
 const VERSION = '0.1.0';
@@ -26,6 +27,7 @@ function buildRouter(deps: Deps): Router {
   const dispatch = dispatchRoutes(deps);
   const support = supportRoutes(deps);
   const courier = courierRoutes(deps);
+  const queue = queueRoutes(deps);
   const router = new Router();
 
   router
@@ -61,6 +63,13 @@ function buildRouter(deps: Deps): Router {
     .post('/batch/:id/accept', dispatch.batchAccept, { roles: ['rider'] })
     .post('/batch/:id/reject', dispatch.batchReject, { roles: ['rider'] })
     .post('/offers/sweep', dispatch.sweep, { authenticated: false })
+
+    /* R44 — what happens when nobody takes the batch. The two writes are the platform's
+     * (secret-guarded in the handler); `offers` and `route` are the rider's own reads. */
+    .get('/batch/:id/offers', queue.offers, { roles: ['rider', 'admin'] })
+    .post('/batch/:id/redispatch', queue.redispatch, { authenticated: false })
+    .post('/batch/:id/rewind', queue.rewind, { authenticated: false })
+    .get('/me/route', queue.route, { roles: ['rider', 'admin'] })
 
     /* Rider → dispatch. */
     .get('/offers/current', dispatch.current, { roles: ['rider', 'admin'] })

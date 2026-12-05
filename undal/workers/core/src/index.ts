@@ -20,6 +20,8 @@ import { customerRoutes } from './routes/customer.js';
 import { analyticsRoutes } from './routes/analytics.js';
 import { lifecycleRoutes } from './routes/lifecycle.js';
 import { substitutionRoutes } from './routes/substitutions.js';
+import { referralRoutes } from './routes/referrals.js';
+import { kitchenClockRoutes } from './routes/kitchen-clock.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
 import { vendorConsoleRoutes } from './routes/vendor-console.js';
 import { brainRoutes } from './routes/brain.js';
@@ -38,6 +40,8 @@ function buildRouter(deps: Deps): Router {
   const checkout = checkoutRoutes(deps);
   const lifecycle = lifecycleRoutes(deps);
   const subs = substitutionRoutes(deps);
+  const invites = referralRoutes(deps);
+  const clock = kitchenClockRoutes(deps);
   const fleet = fleetRoutes(deps);
   const gov = governanceRoutes(deps);
   const shopper = customerRoutes(deps);
@@ -78,8 +82,14 @@ function buildRouter(deps: Deps): Router {
     .post('/stores/:id/favourite', shopper.favourite)
     .get('/me/wallet', shopper.wallet)
     .get('/me/tier', shopper.tier)
-    .get('/me/referral', shopper.referralCode)
-    .post('/me/referral', shopper.redeem)
+    // R44 — the invitation card grew a campaign, a cap and a share line. `POST` keeps R40's
+    // path so an installed app still redeems.
+    .get('/me/referral', invites.card)
+    .post('/me/referral', invites.redeem)
+    .get('/me/referral/pending', invites.pendingInvitations)
+    .get('/me/streak', invites.streak)
+    .get('/admin/referrals/held', invites.held, { roles: ['admin'] })
+    .post('/admin/referrals/:id/decide', invites.decide, { roles: ['admin'] })
 
     .get('/categories', catalog.categories, { authenticated: false })
     .get('/stores', catalog.stores, { authenticated: false })
@@ -158,6 +168,13 @@ function buildRouter(deps: Deps): Router {
     .post('/substitutions/:id/decline', subs.decline, { roles: ['customer', 'admin'] })
     .post('/substitutions/expire', subs.expire, { authenticated: false })
     .get('/vendor/stores/:id/substitution-pressure', subs.pressure, { roles: ['vendor', 'admin'] })
+    // R44 — the kitchen's clock and the note to the rider (0194).
+    .get('/vendor/stores/:id/clock', clock.clock, { roles: ['vendor', 'admin'] })
+    .patch('/vendor/orders/:id/prep', clock.bump, { roles: ['vendor', 'admin'] })
+    .get('/orders/:id/rider-note', clock.getNote, {
+      roles: ['customer', 'rider', 'vendor', 'admin'],
+    })
+    .put('/orders/:id/rider-note', clock.putNote, { roles: ['customer', 'admin'] })
     .get('/disputes/:id/file', lifecycle.dispute)
     .post('/disputes/:id/evidence', lifecycle.evidence)
     .get('/orders/:id', checkout.get)

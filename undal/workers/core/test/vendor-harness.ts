@@ -13,6 +13,8 @@ import { depsFrom } from '../src/deps.js';
 import type { Env } from '../src/env.js';
 import { adminRoutes, vendorRoutes } from '../src/routes/vendor.js';
 import { substitutionRoutes } from '../src/routes/substitutions.js';
+import { referralRoutes } from '../src/routes/referrals.js';
+import { kitchenClockRoutes } from '../src/routes/kitchen-clock.js';
 
 /**
  * Store, menu, category and upload routes against a scripted PostgREST.
@@ -147,6 +149,8 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
   const vendor = vendorRoutes(deps);
   const admin = adminRoutes(deps);
   const subs = substitutionRoutes(deps);
+  const invites = referralRoutes(deps);
+  const clock = kitchenClockRoutes(deps);
 
   const router = new Router()
     .get('/vendor/stores', vendor.listStores, { roles: ['vendor', 'admin'] })
@@ -177,7 +181,21 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
     .post('/substitutions/expire', subs.expire, { authenticated: false })
     .get('/vendor/stores/:id/substitution-pressure', subs.pressure, {
       roles: ['vendor', 'admin'],
-    });
+    })
+    // R44 — the invitation programme (0193).
+    .get('/me/referral', invites.card)
+    .post('/me/referral', invites.redeem)
+    .get('/me/referral/pending', invites.pendingInvitations)
+    .get('/me/streak', invites.streak)
+    .get('/admin/referrals/held', invites.held, { roles: ['admin'] })
+    .post('/admin/referrals/:id/decide', invites.decide, { roles: ['admin'] })
+    // R44 — the kitchen's clock and the rider note (0194).
+    .get('/vendor/stores/:id/clock', clock.clock, { roles: ['vendor', 'admin'] })
+    .patch('/vendor/orders/:id/prep', clock.bump, { roles: ['vendor', 'admin'] })
+    .get('/orders/:id/rider-note', clock.getNote, {
+      roles: ['customer', 'rider', 'vendor', 'admin'],
+    })
+    .put('/orders/:id/rider-note', clock.putNote, { roles: ['customer', 'admin'] });
 
   return createWorker({ name: 'core', version: '0.1.0', router, auth: deps.auth });
 }

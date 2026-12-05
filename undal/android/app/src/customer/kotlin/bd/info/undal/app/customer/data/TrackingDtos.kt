@@ -111,6 +111,19 @@ interface CustomerApiContract {
         offerId: String,
         note: String? = null,
     ): ApiResult<bd.info.undal.app.customer.substitution.SubstitutionAnswerDto>
+
+    /* R44 — the invitation programme (`0193`). */
+
+    /** The card: code, campaign, counters and the server's own share sentence. */
+    suspend fun referralCard(): ApiResult<bd.info.undal.app.customer.invite.ReferralCardDto>
+    /** Invitations the customer is still waiting on. */
+    suspend fun pendingInvitations(): ApiResult<bd.info.undal.app.customer.invite.PendingInvitationsView>
+    /** Consecutive weeks with a delivered order, plus the lifetime totals. */
+    suspend fun streak(): ApiResult<bd.info.undal.app.customer.invite.StreakDto>
+    /** Somebody else's code, at sign-up. A held invitation is an answer, not an error. */
+    suspend fun redeemInvitation(
+        rawCode: String,
+    ): ApiResult<bd.info.undal.app.customer.invite.RedeemResult>
 }
 
 class CustomerApi(
@@ -126,7 +139,18 @@ class CustomerApi(
     /** R44's three substitution calls, over `core`: an offer is an order fact. */
     private val subs = CustomerSubstitutionApi(core)
 
+    /** R44's invitation programme, over `core`: a campaign is a platform fact. */
+    private val invites = CustomerInviteApi(core)
+
     override suspend fun thread(orderId: String) = thread.thread(orderId)
+
+    override suspend fun referralCard() = invites.card()
+
+    override suspend fun pendingInvitations() = invites.pending()
+
+    override suspend fun streak() = invites.streak()
+
+    override suspend fun redeemInvitation(rawCode: String) = invites.redeem(rawCode)
 
     override suspend fun say(
         orderId: String,

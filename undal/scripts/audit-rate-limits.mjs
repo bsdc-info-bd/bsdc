@@ -65,6 +65,11 @@ export const UNMETERED = [
   // R44: silence expires into a partial cancel, so the sweep changes order lines and
   // writes thread messages. It is a cron's job and the secret is its identity.
   { path: '/substitutions/expire', guard: 'X-Internal-Secret', reason: 'the cron that closes unanswered substitution offers' },
+  // R44: a batch nobody took is re-offered by dispatch itself, and given back to the board
+  // when the offer cap is reached. Both are the platform's acts; the secret is the identity and
+  // the handler compares it in constant time.
+  { path: '/batch/:id/redispatch', guard: 'X-Internal-Secret', reason: 'dispatch passes the same bags to the next rider' },
+  { path: '/batch/:id/rewind', guard: 'X-Internal-Secret', reason: 'dispatch gives an untaken batch back to the board' },
   { path: '/brain/record-weather', guard: "role !== 'admin'", reason: 'an operator records a reading; the handler re-checks the role' },
   { path: '/compat/verify', guard: 'UNDAL_PUBLIC_DIAGNOSTICS', reason: 'describes a route, forwards nothing, off unless enabled' },
 ];
