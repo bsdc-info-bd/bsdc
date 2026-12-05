@@ -2,6 +2,7 @@
 
 **Status:** architecture plan; no Undal runtime services have been implemented by this document.  
 **Scope:** standalone delivery product in the BSDC repository and shared Supabase/Firebase projects, with strict `undal` data isolation.  
+**Planning follow-up:** `05-response-02-repository-audit-and-ux-spec.md` records the deeper source audit, role-specific UX flows and the Response 3 entry gates.
 **Repository baseline inspected:** branch `arena/34be6c3f-bsdc`, base `ce3d5f2`; 153 ordered Supabase migrations currently reach `0153`, native Android is in `android-app/`, existing customer/community web is `main-site/`, the staff console is `admin-site/`, the existing FCM worker is `push-worker/`, and deploy/test workflows already exist under `.github/workflows/`. No Undal delivery worker suite or Undal applications were found in the inspected tree. This plan therefore treats Undal as a new product, not an extension of BSDC marketplace tables or screens.
 
 ## Decision record — constraints reconciled before implementation
@@ -59,9 +60,10 @@ docs/undal/
   02-data-and-contracts.md
   03-state-and-math.md
   04-delivery-security-and-release.md
+  05-response-02-repository-audit-and-ux-spec.md
 ```
 
-**File rule:** CI scans source, SQL, configuration, and workflow files for the 700-line hard ceiling; generated build output is excluded. Migrations are also kept below 700 lines and split by concern. Any generated contract/client has a reproducible generator and checked-in source schema; do not manually edit generated output. Secrets, keys, Firebase JSON, keystore, PII exports, invoices and production data are always excluded from Git.
+**File rule:** Undal CI must scan source, SQL, configuration, and workflow files for the 700-line hard ceiling; generated build output is excluded. Migrations are also kept below 700 lines and split by concern. Any generated contract/client has a reproducible generator and checked-in source schema; do not manually edit generated output. Secrets, keys, Firebase JSON, keystore, PII exports, invoices and production data are always excluded from Git.
 
 ## Delivery sequence (30-response cadence interpreted as review gates, not volume quotas)
 
