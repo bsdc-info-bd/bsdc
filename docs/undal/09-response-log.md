@@ -12,7 +12,9 @@
 
 ### Response 18 — Admin panel core (A1 overview, A3 tower, A7 audit)
 
-- **Commit:** pending. CI run ids recorded when green.
+- **Commit:** `cff2bfc`. **Undal CI** ✅ `47492581786` (170 migrations, 14/14 proofs,
+  980 tests) · **Android** ✅ `47492581726` · `CI` `47492581718` (20/20, main-site
+  deferred). Undal Android skipped — its filter is `undal/android/**`, untouched.
 - **Files:** `0170_undal_admin.sql`, `prove-admin.sql`, `services/admin-ops.ts` +
   `admin-actions.ts` + `routes/admin.ts` + 42 tests, `admin-{pages.ts,client.js}`.
 - **Four defects older than the panel, all found by building it.** The audit log granted
