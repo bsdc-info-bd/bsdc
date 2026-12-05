@@ -17,6 +17,7 @@ import { referralRoutes } from '../src/routes/referrals.js';
 import { kitchenClockRoutes } from '../src/routes/kitchen-clock.js';
 import { throughputRoutes } from '../src/routes/throughput.js';
 import { voucherRoutes } from '../src/routes/vouchers.js';
+import { onboardingRoutes } from '../src/routes/onboarding.js';
 
 /**
  * Store, menu, category and upload routes against a scripted PostgREST.
@@ -155,6 +156,7 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
   const clock = kitchenClockRoutes(deps);
   const flow = throughputRoutes(deps);
   const vouchers = voucherRoutes(deps);
+  const onboarding = onboardingRoutes(deps);
 
   const router = new Router()
     .get('/vendor/stores', vendor.listStores, { roles: ['vendor', 'admin'] })
@@ -212,7 +214,18 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
     .post('/orders/:id/voucher/settle', vouchers.settle)
     .post('/orders/:id/voucher/release', vouchers.release)
     .post('/vouchers/sweep', vouchers.sweep, { authenticated: false })
-    .get('/vendor/stores/:id/vouchers', vouchers.life, { roles: ['vendor', 'admin'] });
+    .get('/vendor/stores/:id/vouchers', vouchers.life, { roles: ['vendor', 'admin'] })
+    // R44f — onboarding (0198).
+    .get('/onboarding', onboarding.status)
+    .get('/onboarding/requirements', onboarding.requirements)
+    .get('/onboarding/kinds', onboarding.kinds)
+    .put('/onboarding/draft', onboarding.saveDraft)
+    .post('/onboarding/submit', onboarding.submit)
+    .put('/onboarding/rider', onboarding.saveRider)
+    .post('/onboarding/rider/submit', onboarding.submitRider)
+    .post('/onboarding/onboard', onboarding.onboard)
+    .post('/admin/applications/:id/decide', onboarding.decide, { roles: ['admin'] })
+    .get('/admin/kyc/queue', onboarding.queue, { roles: ['admin'] });
 
   return createWorker({ name: 'core', version: '0.1.0', router, auth: deps.auth });
 }

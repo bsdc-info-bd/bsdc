@@ -24,6 +24,7 @@ import { referralRoutes } from './routes/referrals.js';
 import { kitchenClockRoutes } from './routes/kitchen-clock.js';
 import { throughputRoutes } from './routes/throughput.js';
 import { voucherRoutes } from './routes/vouchers.js';
+import { onboardingRoutes } from './routes/onboarding.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
 import { vendorConsoleRoutes } from './routes/vendor-console.js';
 import { brainRoutes } from './routes/brain.js';
@@ -46,6 +47,7 @@ function buildRouter(deps: Deps): Router {
   const clock = kitchenClockRoutes(deps);
   const flow = throughputRoutes(deps);
   const vouchers = voucherRoutes(deps);
+  const onboarding = onboardingRoutes(deps);
   const fleet = fleetRoutes(deps);
   const gov = governanceRoutes(deps);
   const shopper = customerRoutes(deps);
@@ -194,6 +196,17 @@ function buildRouter(deps: Deps): Router {
     .post('/orders/:id/voucher/release', vouchers.release)
     .post('/vouchers/sweep', vouchers.sweep, { authenticated: false })
     .get('/vendor/stores/:id/vouchers', vouchers.life, { roles: ['vendor', 'admin'] })
+    // R44f — onboarding: the paperwork a rider and a shop actually have to send (0198).
+    .get('/onboarding', onboarding.status)
+    .get('/onboarding/requirements', onboarding.requirements)
+    .get('/onboarding/kinds', onboarding.kinds)
+    .put('/onboarding/draft', onboarding.saveDraft)
+    .post('/onboarding/submit', onboarding.submit)
+    .put('/onboarding/rider', onboarding.saveRider)
+    .post('/onboarding/rider/submit', onboarding.submitRider)
+    .post('/onboarding/onboard', onboarding.onboard)
+    .post('/admin/applications/:id/decide', onboarding.decide, { roles: ['admin'] })
+    .get('/admin/kyc/queue', onboarding.queue, { roles: ['admin'] })
     .put('/vendor/stores/:id/capacity', flow.setCapacity, { roles: ['vendor', 'admin'] })
     .get('/disputes/:id/file', lifecycle.dispute)
     .post('/disputes/:id/evidence', lifecycle.evidence)

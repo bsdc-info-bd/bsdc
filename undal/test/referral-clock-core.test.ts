@@ -304,3 +304,84 @@ describe('the voucher a customer types, in SQL and in Kotlin', () => {
     expect(KOTLIN_VOUCHER).toContain('already used');
   });
 });
+
+describe('onboarding, in SQL and in Kotlin', () => {
+  const ONBOARDING = read('../supabase/migrations/0198_undal_onboarding.sql');
+  const KOTLIN_ONBOARDING = read('android/core/src/main/kotlin/bd/info/undal/app/core/Onboarding.kt');
+
+  it('asks for the same documents for a motorbike in both places', () => {
+    const sql = ONBOARDING.slice(
+      ONBOARDING.indexOf("when 'rider_motorbike' then"),
+      ONBOARDING.indexOf("when 'rider_bicycle' then"),
+    );
+    expect(sql).toContain("'identityDocUrl'");
+    expect(sql).toContain("'drivingLicenseUrl'");
+    expect(sql).toContain("'vehicleRegistrationUrl'");
+    expect(sql).toContain("'taxTokenUrl'");
+    // The Kotlin enum names every field the SQL can ask for; a field the SQL adds and the app
+    // cannot name would be a form that silently skips a requirement.
+    for (const field of [
+      'identityDocUrl',
+      'tradeLicenseUrl',
+      'tinUrl',
+      'binUrl',
+      'utilityBillUrl',
+      'drivingLicenseUrl',
+      'vehicleRegistrationUrl',
+      'taxTokenUrl',
+      'bicyclePhotoUrl',
+    ]) {
+      expect(KOTLIN_ONBOARDING).toContain(`("${field}")`);
+    }
+  });
+
+  it('uses the same label for the tax token in the SQL and the app', () => {
+    expect(ONBOARDING).toContain("when 'taxTokenUrl' then 'the tax token'");
+    expect(KOTLIN_ONBOARDING).toContain('TAX_TOKEN -> "the tax token"');
+  });
+
+  it('refuses to onboard before approval, and says why', () => {
+    expect(ONBOARDING).toContain("raise exception 'this application has not been approved yet'");
+    // The button's refusal is the app's sentence, in the view model that owns the button.
+    expect(
+      read('android/app/src/rider/kotlin/bd/info/undal/app/rider/onboard/RiderOnboardingViewModel.kt'),
+    ).toContain('You can start once support approves you.');
+  });
+
+  it('asks a rejection for the same eight characters in both places', () => {
+    expect(ONBOARDING).toContain("if not p_approve and char_length(v_reason) < 8 then");
+    expect(
+      read('workers/core/src/services/onboarding.ts'),
+    ).toContain('reason.length < 8');
+  });
+
+  it('makes the radius ceiling one number', () => {
+    expect(ONBOARDING).toContain('p_radius_km > 60');
+    expect(KOTLIN_ONBOARDING).toContain('const val RADIUS_MAX = 60f');
+  });
+
+  it('never lets approval create a rider row', () => {
+    // The decision function updates the application only; `onboard_rider` is the sole insert
+    // into `undal_riders` in this migration.
+    const decide = ONBOARDING.slice(
+      ONBOARDING.indexOf('create or replace function undal.decide_rider_application'),
+      ONBOARDING.indexOf('create or replace function undal.onboard_rider'),
+    );
+    // The only mention in `decide` is the comment that says who *does* create the row.
+    expect(decide).not.toContain('insert into undal.undal_riders');
+    expect(ONBOARDING).toContain('insert into undal.undal_riders');
+  });
+
+  it('starts a new rider offline, in both places', () => {
+    expect(ONBOARDING).toContain("'offline'");
+    expect(
+      read('android/app/src/rider/kotlin/bd/info/undal/app/rider/onboard/RiderOnboardingScreen.kt'),
+    ).toContain('You will appear to dispatch when you go on shift.');
+  });
+
+  it('does not let the app compute a document percentage the SQL disagrees with', () => {
+    // Both floor, and both divide by the *required* count: optional documents are not progress.
+    expect(ONBOARDING).toContain("jsonb_array_elements_text(v_requirements->'required')");
+    expect(KOTLIN_ONBOARDING).toContain('kotlin.math.floor(done * 100.0 / required.size)');
+  });
+});
