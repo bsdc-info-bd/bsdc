@@ -284,6 +284,37 @@ export function scan(source, file = '<inline>') {
 }
 
 /**
+ * The index of the first line that is code, skipping line comments and block comments.
+ *
+ * Written as a two-state walk rather than a regex because the previous version was a regex
+ * and it was wrong in the way that matters: it skipped the line that OPENS a block header
+ * and then reported the header's second line as the file's first statement. Every file in
+ * this repository begins with a multi-line header, so the check meant to catch a missing
+ * package line caught nothing and flagged everybody. It only surfaced in R32, when the
+ * first Kotlin file written in a while arrived — a broken gate fails quietly until then.
+ *
+ * @param {string[]} lines
+ * @returns {number} the index, or -1 when the file is comments and whitespace only
+ */
+export function firstCodeOutsideComments(lines) {
+  let inBlock = false;
+  for (let index = 0; index < lines.length; index += 1) {
+    const trimmed = (lines[index] ?? '').trim();
+    if (inBlock) {
+      if (trimmed.includes('*/')) inBlock = false;
+      continue;
+    }
+    if (trimmed === '' || trimmed.startsWith('//')) continue;
+    if (trimmed.startsWith('/*')) {
+      inBlock = !trimmed.includes('*/');
+      continue;
+    }
+    return index;
+  }
+  return -1;
+}
+
+/**
  * Declarations the repository's conventions require, checked per file.
  *
  * Every Kotlin file in this tree is ours — there is no vendored Kotlin — so a file
@@ -297,10 +328,7 @@ export function scan(source, file = '<inline>') {
 export function conventions(source, file) {
   /** @type {Problem[]} */
   const problems = [];
-  const firstCodeLine = source.split('\n').findIndex((line) => {
-    const trimmed = line.trim();
-    return trimmed !== '' && !trimmed.startsWith('//') && !trimmed.startsWith('/*');
-  });
+  const firstCodeLine = firstCodeOutsideComments(source.split('\n'));
   const head = firstCodeLine === -1 ? '' : (source.split('\n')[firstCodeLine] ?? '');
   if (!head.startsWith('package ')) {
     problems.push({

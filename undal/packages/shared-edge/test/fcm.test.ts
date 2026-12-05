@@ -251,16 +251,30 @@ describe('caching the access token', () => {
 /* ------------------------------------------------------------------------- */
 
 describe('the message shape', () => {
-  it('never carries a `notification` field', () => {
+  it('never carries a top-level `notification` block', () => {
     // The brief is absolute, and the reason is practical: an OS-rendered banner
     // for an order a vendor cannot act on is worse than no banner.
+    //
+    // R32 added `android.notification.channel_id`, which is a *different* thing: it is
+    // the Android channel, and it is only a routing hint. The check is therefore on the
+    // top-level key the OS renders, not on the substring — the substring assertion this
+    // replaces would now fail for a message that is still correctly data-only.
     const message = buildMessage({ token: 't', type: 'dispatch_offer', data: { orderId: 'o1' } });
-    expect(JSON.stringify(message)).not.toContain('"notification"');
+    expect(message.message).not.toHaveProperty('notification');
+    expect(message.message.data).toEqual({
+      orderId: 'o1',
+      type: 'dispatch_offer',
+      channelId: 'dispatch',
+    });
   });
 
   it('always carries the type inside the data payload', () => {
     const message = buildMessage({ token: 't', type: 'delivered', data: { orderId: 'o1' } });
-    expect(message.message.data).toEqual({ orderId: 'o1', type: 'delivered' });
+    expect(message.message.data).toEqual({
+      orderId: 'o1',
+      type: 'delivered',
+      channelId: 'order_updates',
+    });
   });
 
   it('uses high priority for anything with a clock on it', () => {

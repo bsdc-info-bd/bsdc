@@ -19,7 +19,13 @@
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { audit, conventions, kotlinFiles, scan } from '../../../scripts/lint-kotlin.mjs';
+import {
+  audit,
+  conventions,
+  firstCodeOutsideComments,
+  kotlinFiles,
+  scan,
+} from '../../../scripts/lint-kotlin.mjs';
 
 const problems = (source: string) => scan(source).map((entry) => entry.problem);
 
@@ -126,6 +132,28 @@ describe('the Kotlin conventions', () => {
     expect(names.some((name) => name.includes('src/testRider/'))).toBe(true);
     expect(names.some((name) => name.includes('src/testVendor/'))).toBe(true);
     expect(names.some((name) => name.includes('src/testCustomer/'))).toBe(true);
+  });
+
+  it('finds the package line after a multi-line header, not inside it', () => {
+    // The bug this pins: the scanner skipped the line that opens a block comment and then
+    // treated the comment's second line as the file's first statement, so every file with
+    // a header longer than one line was reported as missing a `package` declaration. It
+    // went unnoticed because no Kotlin file had been added since the check was written.
+    const header = ['/**', ' * A header.', ' *', ' * Two paragraphs.', ' */'].join('\n');
+    const source = `${header}\npackage bd.info.undal.app.core\n\nobject X\n`;
+    expect(firstCodeOutsideComments(source.split('\n'))).toBe(5);
+    expect(conventions(source, 'X.kt')).toEqual([]);
+  });
+
+  it('still reports a file whose first statement is not a package', () => {
+    const source = '// a comment\n\nobject X\n';
+    expect(conventions(source, 'X.kt')).toEqual([
+      { file: 'X.kt', line: 3, problem: 'the first statement is not a `package` declaration' },
+    ]);
+  });
+
+  it('returns -1 for a file that is only comments, rather than pointing at line 0', () => {
+    expect(firstCodeOutsideComments(['// nothing', '', '/* still', '   nothing */'])).toBe(-1);
   });
 
   it('keeps every Kotlin file inside the 700-line budget', () => {

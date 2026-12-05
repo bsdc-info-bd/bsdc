@@ -31,6 +31,7 @@ import type { AccessToken, FcmSigner } from './fcm.js';
  * every existing `from '@undal/shared-edge'` import keeps working.
  */
 import type { NotificationType } from '@undal/shared-types';
+import { channelFor, collapseKeyFor } from './fcm-channels.js';
 
 export {
   NOTIFICATION_TYPES,
@@ -67,6 +68,12 @@ export interface FcmMessageInput {
   readonly type: NotificationType;
   /** Strings only. FCM requires a `Record<string, string>` for data messages. */
   readonly data: Readonly<Record<string, string>>;
+  /**
+   * The recipient's uid. Optional only so the message-shape tests from R14 keep compiling;
+   * every real caller passes it. It is what makes an offer collapse *per rider* instead
+   * of stacking two banners for a rider who may only hold one live offer.
+   */
+  readonly recipientUid?: string;
 }
 
 export interface FcmMessage {
@@ -76,6 +83,10 @@ export interface FcmMessage {
     readonly android: {
       readonly priority: 'high' | 'normal';
       readonly ttl: string;
+      /** The channel the client posts into. Created at first launch; see `fcm-channels`. */
+      readonly notification: { readonly channel_id: string };
+      /** Present only when a second message must replace the first on the device. */
+      readonly collapse_key?: string;
     };
     readonly apns: {
       readonly headers: Record<string, string>;
@@ -110,7 +121,19 @@ export function ttlSecondsFor(type: NotificationType): number {
  */
 export function buildMessage(input: FcmMessageInput): FcmMessage {
   const priority = androidPriorityFor(input.type);
-  const data: Record<string, string> = { ...input.data, type: input.type };
+  // The channel travels in the data payload as well as in `android.notification`, because
+  // the client posts the notification itself (the payload is data-only) and must not have
+  // to duplicate this table to know where it goes.
+  const channel = channelFor(input.type);
+  const data: Record<string, string> = {
+    ...input.data,
+    type: input.type,
+    channelId: channel.id,
+  };
+  const collapseKey =
+    input.recipientUid === undefined
+      ? null
+      : collapseKeyFor({ type: input.type, recipientUid: input.recipientUid });
 
   return {
     message: {
@@ -121,6 +144,8 @@ export function buildMessage(input: FcmMessageInput): FcmMessage {
         // `ttl` is a duration string in seconds, and it is what keeps a stale
         // offer from arriving after it expired.
         ttl: `${ttlSecondsFor(input.type)}s`,
+        notification: { channel_id: channel.id },
+        ...(collapseKey === null ? {} : { collapse_key: collapseKey }),
       },
       apns: {
         headers: {

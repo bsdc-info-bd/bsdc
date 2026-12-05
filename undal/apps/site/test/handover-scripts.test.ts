@@ -251,15 +251,16 @@ describe('the numbers this documentation set quotes', () => {
       scripts: Record<string, string>;
     };
     const gates = (pkg.scripts.lint ?? '').split('&&').map((part) => part.trim());
-    // Twelve as of R31. The number is asserted rather than derived on purpose: a gate
+    // Thirteen as of R32. The number is asserted rather than derived on purpose: a gate
     // quietly dropped from the chain is the failure this test exists for, and a derived
     // expectation would follow the chain down.
-    expect(gates).toHaveLength(12);
+    expect(gates).toHaveLength(13);
     for (const gate of [
       'lint-txn.mjs',
       'lint-docs.mjs',
       'lint-kotlin.mjs',
       'audit-android-modules.mjs',
+      'gen-android-channels.mjs',
       'audit-narrow.mjs',
     ]) {
       expect(gates.some((part) => part.includes(gate))).toBe(true);

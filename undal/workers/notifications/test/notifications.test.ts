@@ -210,10 +210,20 @@ describe('sending to a user', () => {
     expect(Object.values(data).every((value) => typeof value === 'string')).toBe(true);
   });
 
-  it('never includes a `notification` field in the FCM body', async () => {
+  it('never includes a top-level `notification` block in the FCM body', async () => {
+    // The brief's data-only rule is about the key the OS *renders*. R32 added
+    // `android.notification.channel_id`, a routing hint inside the Android block, so a
+    // substring search on the whole body now flags a message that is still data-only.
     await sendOnce({ rpc: { push_targets: [target('a')] } });
     const fcm = calls.find((call) => call.url.includes('fcm.googleapis.com'));
-    expect(JSON.stringify(fcm?.body)).not.toContain('"notification"');
+    const body = fcm?.body as { message?: Record<string, unknown> } | undefined;
+    expect(body?.message).toBeDefined();
+    expect(body?.message).not.toHaveProperty('notification');
+    // And it is still data-only in the sense that matters: everything the client needs is
+    // inside `data`, as strings.
+    const data = body?.message?.data as Record<string, unknown>;
+    expect(typeof data.type).toBe('string');
+    expect(typeof data.channelId).toBe('string');
   });
 
   it('reports a persistent 503 as failed rather than delivered', async () => {

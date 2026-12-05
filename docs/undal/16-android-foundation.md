@@ -125,7 +125,7 @@ code, and a quote-in-prose heuristic that flagged legal Kotlin and was deleted r
 tuned. That history is in the file, because the next person to extend the scanner will hit
 the same four shapes.
 
-**Twelve lint gates now run in `npm run lint`**, and `handover-scripts.test.ts` — the R30
+**The twelve lint gates R31 added to run in `npm run lint`**, and `handover-scripts.test.ts` — the R30
 test that keeps the documentation's numbers honest — failed on the change and was updated,
 which is the check doing its job.
 

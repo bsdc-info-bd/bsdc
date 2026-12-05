@@ -10,11 +10,33 @@
 
 ## Responses
 
-### Response 31 — Android foundation: four modules and an engine seam
+### Response 32 — Data-only FCM: the matrix, and a loop that stops itself
+
+- **Files:** `fcm-channels.ts` (channels, collapse keys, loop plans, the ten-state matrix),
+  `gen-android-channels.mjs` → `:core` `NotificationChannels.kt`, `LoopController.kt`, three
+  test files. **77 files / 1544 tests**; thirteen lint gates. Full account in
+  `17-fcm-doze-matrix.md`.
+- **Four of ten device states are proved here, six are named claims.** Force-stop cannot be
+  fixed by any payload — no push starts a stopped app — so the design answer is
+  reconciliation on resume, and the matrix says so in the row rather than omitting it.
+- **The loop ceiling is local, 45 s, and does not extend on re-send.** The dispatch loop
+  re-offers every 20 s; a ceiling that restarted would ring until the offer was withdrawn.
+  45 s sits inside the 60 s offer so the tone stops before the button dies.
+- **`rider_assigned` stops the tone** — the message another rider's acceptance triggers on
+  the losing phone. Without it the losers ring for an order that no longer exists.
+- **The channel table is generated, not written twice.** A notification sent to a channel the
+  phone never created is dropped by Android with no error on either side, so the Kotlin is
+  emitted from the Worker's table and `npm run lint` runs the generator in `--check` mode.
+- **`lint-kotlin.mjs`'s package check had never worked** — it read the second line of a block
+  comment as code, so every file with a header would have been flagged, except that no new
+  Kotlin file had been added since the check was written. Rewritten as a state machine with
+  three tests.
+
+: four modules and an engine seam
 
 - **Files:** `:core` `:data` `:ui` modules; `Transport`, `OkHttpTransport`, `Outbox`;
   `{lint-kotlin,audit-android-modules}.mjs` + 5 Kotlin test files. **75 files / 1512
-  tests**; twelve lint gates. Full account in `16-android-foundation.md`.
+  tests**; twelve lint gates (thirteen after R32). Full account in `16-android-foundation.md`.
 - **The shared code was in an Android source set**, so `Money`, `Countdown` and `Hours`
   could only be tested through AGP — which is why CI was the only thing that had ever
   parsed a Kotlin file. `:core` is pure Kotlin: its tests run in a second on a plain JVM.

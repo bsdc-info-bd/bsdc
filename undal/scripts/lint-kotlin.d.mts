@@ -8,3 +8,4 @@ export declare function scan(source: string, file?: string): KotlinProblem[];
 export declare function conventions(source: string, file: string): KotlinProblem[];
 export declare function kotlinFiles(dir?: string): string[];
 export declare function audit(files?: string[]): KotlinProblem[];
+export declare function firstCodeOutsideComments(lines: readonly string[]): number;

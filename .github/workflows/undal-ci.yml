@@ -91,6 +91,12 @@ jobs:
         # the wrong module's build file, and an import in a layer that may not have it.
         run: node undal/scripts/audit-android-modules.mjs
 
+      - name: The generated Android channels match the platform table
+        # A notification sent to a channel the phone never created is dropped by Android
+        # with no error on either side: FCM returns 200, the Worker logs "delivered", and
+        # the rider hears nothing. The Kotlin is generated; this proves it is not stale.
+        run: node undal/scripts/gen-android-channels.mjs --check
+
       - name: The feature registry matches the routers
         # Generated from `Router.describe()` — 159 routes across 7 Workers. A stale
         # registry is a handover document that describes a previous release.
