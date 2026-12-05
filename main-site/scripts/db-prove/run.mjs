@@ -259,6 +259,7 @@ const HARNESSES = [
   ],
   ['t112.mjs', '0152: account and network evidence tables are explicitly deny-all'],
   ['t113.mjs', '0153: all mutable updated_at records have a timestamp-maintenance trigger'],
+  ['t114.mjs', '0154: Undal catalog isolation, empty state, eligibility, privacy, and keyset paging'],
   ['rls-proof-run.mjs', "the repository's own scripts/rls-proof.sql, the CI gate"],
 ];
 

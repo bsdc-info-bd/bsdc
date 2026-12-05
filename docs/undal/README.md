@@ -1,9 +1,9 @@
 # Undal — Response 1: Master Architecture & Execution Blueprint
 
-**Status:** architecture plan; no Undal runtime services have been implemented by this document.  
+**Status:** architecture baseline; the first implementation slice is the read-only core catalog in `workers/undal-core/` with schema migration `0154`.
 **Scope:** standalone delivery product in the BSDC repository and shared Supabase/Firebase projects, with strict `undal` data isolation.  
 **Planning follow-up:** `05-response-02-repository-audit-and-ux-spec.md` records the deeper source audit, role-specific UX flows and the Response 3 entry gates.
-**Repository baseline inspected:** branch `arena/34be6c3f-bsdc`, base `ce3d5f2`; 153 ordered Supabase migrations currently reach `0153`, native Android is in `android-app/`, existing customer/community web is `main-site/`, the staff console is `admin-site/`, the existing FCM worker is `push-worker/`, and deploy/test workflows already exist under `.github/workflows/`. No Undal delivery worker suite or Undal applications were found in the inspected tree. This plan therefore treats Undal as a new product, not an extension of BSDC marketplace tables or screens.
+**Repository baseline inspected:** branch `arena/34be6c3f-bsdc`, base `ce3d5f2`; the pre-Undal baseline had 153 ordered Supabase migrations through `0153`; this implementation adds `0154`, native Android is in `android-app/`, existing customer/community web is `main-site/`, the staff console is `admin-site/`, the existing FCM worker is `push-worker/`, and deploy/test workflows already exist under `.github/workflows/`. No Undal delivery worker suite or Undal applications were found in the inspected tree. This plan therefore treats Undal as a new product, not an extension of BSDC marketplace tables or screens.
 
 ## Decision record — constraints reconciled before implementation
 
@@ -40,7 +40,7 @@ apps/
   undal-web/                 # Customer web + public SEO routes, Pages project
   undal-admin/               # RBAC console, Pages project
 workers/
-  core/ brain/ realtime/ notifications/ dispatch/
+  undal-core/ brain/ realtime/ notifications/ dispatch/
   tracking/ hybrid-core/ admin/ advanced-brain-ai/ hybrid/
 packages/
   contracts/ auth/ money/ geo/ ranking/ ui/ observability/ testkit/
@@ -61,6 +61,7 @@ docs/undal/
   03-state-and-math.md
   04-delivery-security-and-release.md
   05-response-02-repository-audit-and-ux-spec.md
+  06-response-03-core-catalog.md
 ```
 
 **File rule:** Undal CI must scan source, SQL, configuration, and workflow files for the 700-line hard ceiling; generated build output is excluded. Migrations are also kept below 700 lines and split by concern. Any generated contract/client has a reproducible generator and checked-in source schema; do not manually edit generated output. Secrets, keys, Firebase JSON, keystore, PII exports, invoices and production data are always excluded from Git.
