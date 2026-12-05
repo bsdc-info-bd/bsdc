@@ -11,6 +11,8 @@ import bd.info.undal.app.vendor.data.StepView
 import bd.info.undal.app.vendor.data.StatementDto
 import bd.info.undal.app.vendor.data.StoreDto
 import bd.info.undal.app.vendor.data.VendorApiContract
+import bd.info.undal.app.vendor.data.VariantGroupDto
+import bd.info.undal.app.vendor.data.VariantGroupsDraftDto
 import bd.info.undal.app.vendor.data.VendorOrderDto
 
 /**
@@ -48,7 +50,14 @@ class FakeVendorApi(
     },
     var scheduleSave: suspend (String, Map<String, bd.info.undal.app.core.Hours.Day>) -> ApiResult<StoreDto> =
         { _, _ -> notStubbed("updateSchedule") },
+    var variantsOf: suspend (String) -> ApiResult<List<VariantGroupDto>> = { notStubbed("variants") },
+    var saveVariantsOf: suspend (String, VariantGroupsDraftDto) -> ApiResult<List<VariantGroupDto>> =
+        { _, _ -> notStubbed("saveVariants") },
 ) : VendorApiContract {
+
+    /** The last body sent to `saveVariants`, so a test can assert what the editor produced. */
+    var lastVariantDraft: VariantGroupsDraftDto? = null
+        private set
 
     var acceptCalls: Int = 0
         private set
@@ -93,6 +102,16 @@ class FakeVendorApi(
 
     override suspend fun statement(storeId: String, saturday: String?): ApiResult<StatementDto> =
         statementOf(storeId, saturday)
+
+    override suspend fun variants(itemId: String): ApiResult<List<VariantGroupDto>> = variantsOf(itemId)
+
+    override suspend fun saveVariants(
+        itemId: String,
+        body: VariantGroupsDraftDto,
+    ): ApiResult<List<VariantGroupDto>> {
+        lastVariantDraft = body
+        return saveVariantsOf(itemId, body)
+    }
 
 }
 

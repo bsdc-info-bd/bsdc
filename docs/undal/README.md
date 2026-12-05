@@ -33,6 +33,7 @@ this blueprint, the blueprint wins — file an amendment here first, then code.
 | `09a-response-log-archive.md` | Responses 3–13, split out to keep the log inside the budget | Reading the early history |
 | `17-fcm-doze-matrix.md` | Data-only FCM across ten device states: four proved, six named as claims | Notification or push work |
 | `18-rider-app.md` | Earnings parity, the QR refusals, maps handoff, remittance | Rider-facing work |
+| `19-menu-variants.md` | Sizes and portions: the delta model, the guard rewrite, the replace path | Menu, cart or pricing work |
 | `release-notes.md` | The text Play and the release page publish | Cutting a version |
 
 Implementation artifacts that ship with this blueprint (not docs):

@@ -137,6 +137,8 @@ function buildRouter(deps: Deps): Router {
     .post('/vendor/stores/:id/menu', vendor.addMenuItem, { roles: ['vendor', 'admin'] })
     .patch('/vendor/menu/:itemId', vendor.updateMenuItem, { roles: ['vendor', 'admin'] })
     .delete('/vendor/menu/:itemId', vendor.removeMenuItem, { roles: ['vendor', 'admin'] })
+    .get('/vendor/menu/:itemId/variants', vendor.listVariants, { roles: ['vendor', 'admin'] })
+    .put('/vendor/menu/:itemId/variants', vendor.replaceVariants, { roles: ['vendor', 'admin'] })
 
     /* The order board. Only the three kitchen moves exist: dispatch owns
      * `rider_assigned` and a rider owns everything after it. */

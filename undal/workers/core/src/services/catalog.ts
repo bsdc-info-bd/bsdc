@@ -20,10 +20,13 @@ import {
   MOTORBIKE_RATE_POISHA_PER_KM,
 } from '@undal/shared-config';
 import { minutesUntilOpen, quoteFare, rankStores } from '@undal/shared-math';
+import { withVariants } from './menu-variants.js';
 import type {
   Category,
   MenuItem,
   MenuSection,
+  MenuVariant,
+  MenuVariantGroup,
   Schedule,
   StoreCard,
   StoreDetail,
@@ -493,6 +496,23 @@ export interface MenuOptions {
  *   * it silently dropped unavailable items even for the owner editing the menu;
  *   * it ordered by name, which is arbitrary — a menu is read in sections.
  */
+interface VariantGroupRow {
+  id: string;
+  item_id: string;
+  name: string;
+  required: boolean;
+  position: number;
+}
+
+interface VariantRow {
+  id: string;
+  group_id: string;
+  name: string;
+  price_delta_poisha: number;
+  available: boolean;
+  position: number;
+}
+
 export async function listMenu(
   db: SupabaseClient,
   storeId: string,
@@ -530,7 +550,7 @@ export async function listMenu(
     categoriesByItem.set(link.item_id, list);
   }
 
-  return data
+  const menu = data
     .filter((row) => !options.categoryId || categoriesByItem.get(row.id)?.includes(options.categoryId))
     .map((row) => ({
       id: row.id,
@@ -541,8 +561,15 @@ export async function listMenu(
       imageUrl: row.image_url,
       available: row.available,
       categoryIds: categoriesByItem.get(row.id) ?? [],
+      // Filled just below: the store page needs the groups so a customer can choose a
+      // portion without a second request per item.
+      variantGroups: [],
       updatedAt: row.updated_at,
     }));
+
+  // Two indexed reads for the whole page, not one per item. A 40-item menu would otherwise
+  // be 41 round trips, and the store page has a p95 budget of one.
+  return withVariants(db, menu);
 }
 
 /**

@@ -10,7 +10,30 @@
 
 ## Responses
 
-### Response 33 — The rider app: earnings, QR pickup, maps, remittance
+### Response 34 — Menu variants: one level deep, priced by the database
+
+- **Files:** `0177` (two tables, the guard rewritten, two functions, RLS), `prove-menu-variants.sql`,
+  `menu-variants.ts` service, two vendor routes, `VariantsViewModel` + `Screen`, 5 test
+  files. **161 routes**, **80 files / 1575 tests**, **21 proofs**. Full account in
+  `19-menu-variants.md`.
+- **A size is a delta from the base, never an absolute price.** Raising the base by ৳10
+  raises every size with one edit; a negative delta is a `CHECK`, because it is an option
+  cheaper than the item, which is a discount the pricing engine never sees.
+- **`guard_cart_item()` was replaced, not shadowed** — a second function with another
+  signature would leave 0161's version live and unused. The rewrite keeps all five of its
+  sentences and adds three: the option must exist, belong to *this* item, and be for sale.
+- **The completeness rule is a function, not a trigger**, because "the cart is complete" is
+  a property of the whole cart. The cart screen calls the same function, so it cannot show
+  `canCheckout: true` and then get a 422.
+- **A held option cannot be archived out from under a cart**, and the refusal counts the
+  carts: "3 open cart(s); take it off the menu instead" is actionable.
+- **The editor is a whole-set replace.** Merge semantics make "remove Full" inexpressible
+  and leave a dish with three sizes of which two saved.
+- **A stale price check compares base + delta.** Comparing to the base alone marked every
+  priced line stale on every read — a permanent banner that teaches customers to ignore it.
+  A test pins it.
+
+: earnings, QR pickup, maps, remittance
 
 - **Files:** `Earnings.kt` + `EarningsTest`, `EarningsParityTest`; `MapsHandoff.kt` +
   test; `EarningsViewModel`/`Screen`, `PickupViewModel`, `RemitViewModel`; `RiderApi`

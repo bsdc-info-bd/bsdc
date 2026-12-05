@@ -49,6 +49,9 @@ export const CartLineSchema = z.object({
   unitPricePoisha: PoishaSchema,
   lineTotalPoisha: PoishaSchema,
   available: z.boolean(),
+  /** The chosen option, when this line is one (R34). Absent for a single-price item. */
+  variantId: UuidSchema.optional(),
+  variantName: z.string().optional(),
 });
 export type CartLine = z.infer<typeof CartLineSchema>;
 
@@ -79,6 +82,15 @@ export type Cart = z.infer<typeof CartSchema>;
 export const CartItemInputSchema = z.object({
   itemId: UuidSchema,
   qty: z.number().int().min(1).max(99),
+  /**
+   * The chosen option for this line, when the item has groups (R34).
+   *
+   * Optional because most items are a single price. When it is present the database prices
+   * the line as the item plus the option's delta; when it is absent from an item that has a
+   * *required* group, checkout refuses until the cart is complete — see
+   * `undal.cart_missing_choices`.
+   */
+  variantId: UuidSchema.optional(),
 });
 export type CartItemInput = z.infer<typeof CartItemInputSchema>;
 

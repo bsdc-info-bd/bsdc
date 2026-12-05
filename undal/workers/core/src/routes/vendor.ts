@@ -20,6 +20,7 @@ import {
   CategoryInputSchema,
   KycSubmissionInputSchema,
   MenuItemDraftSchema,
+  MenuVariantGroupsDraftSchema,
   StoreDraftSchema,
   type Role,
 } from '@undal/shared-types';
@@ -34,6 +35,8 @@ import {
   listOwnMenu,
   requireEditableStore,
   updateMenuItem,
+  listVariants,
+  replaceVariants,
 } from '../services/menu.js';
 import {
   createStore,
@@ -180,6 +183,41 @@ export function vendorRoutes(deps: Deps) {
     removeMenuItem: async (context: RouteContext) => {
       const { uid, isAdmin } = caller(context);
       return json(await archiveMenuItem(deps.service, uid, param(context, 'itemId'), { isAdmin }));
+    },
+
+    /**
+     * The options of one item, as the editor loads them.
+     *
+     * A separate read from the menu list because the editor opens on one dish and the list
+     * is paginated: a shop with 200 items should not download 200 sets of options to edit
+     * one price.
+     */
+    listVariants: async (context: RouteContext) => {
+      const { uid, isAdmin } = caller(context);
+      return json({
+        data: await listVariants(deps.service, uid, param(context, 'itemId'), { isAdmin }),
+      });
+    },
+
+    /**
+     * Replace an item's options.
+     *
+     * A `PUT`, not a `PATCH`: the body is the complete set, and an option the body omits is
+     * deleted. That is the only semantics a shopkeeper can predict from an edit screen, and
+     * a merge would make "remove Full" impossible to express.
+     */
+    replaceVariants: async (context: RouteContext) => {
+      const { uid, isAdmin } = caller(context);
+      const parsed = MenuVariantGroupsDraftSchema.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest(
+          'the options are incomplete',
+          parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+        );
+      }
+      return json(
+        await replaceVariants(deps.service, uid, param(context, 'itemId'), parsed.data, { isAdmin }),
+      );
     },
 
     /* --------------------------------- KYC -------------------------------- */

@@ -102,6 +102,40 @@ export type StoreDetail = z.infer<typeof StoreDetailSchema>;
 
 /* ---------------------------------- menu ---------------------------------- */
 
+/**
+ * One option a customer may choose — "Half", "Full", "Large".
+ *
+ * `priceDeltaPoisha` is added to the item's base price. It is never negative: the vendor
+ * sets the base to the *smallest* size and the deltas are positive, which means raising
+ * the base by ৳10 raises every size with one edit. A negative delta would let an option be
+ * cheaper than the item, which is a discount the pricing engine never sees.
+ */
+export const MenuVariantSchema = z.object({
+  id: UuidSchema,
+  name: z.string(),
+  priceDeltaPoisha: PoishaSchema,
+  available: z.boolean(),
+  position: z.number().int().min(0),
+});
+export type MenuVariant = z.infer<typeof MenuVariantSchema>;
+
+/**
+ * A set of mutually exclusive choices for one item — "Portion", "Size".
+ *
+ * One level deep by design: a second level is a matrix, and the arithmetic of pricing one
+ * stops being explainable to a shopkeeper in a sentence. Every example the brief gives —
+ * a portion, a size, a set — is one level.
+ */
+export const MenuVariantGroupSchema = z.object({
+  id: UuidSchema,
+  name: z.string(),
+  /** A required group must be answered; the cart cannot be priced until it is. */
+  required: z.boolean(),
+  position: z.number().int().min(0),
+  variants: z.array(MenuVariantSchema),
+});
+export type MenuVariantGroup = z.infer<typeof MenuVariantGroupSchema>;
+
 export const MenuItemSchema = z.object({
   id: UuidSchema,
   storeId: UuidSchema,
@@ -111,6 +145,15 @@ export const MenuItemSchema = z.object({
   imageUrl: z.string().url().or(z.literal('')),
   available: z.boolean(),
   categoryIds: z.array(UuidSchema),
+  /**
+   * The item's groups, in display order.
+   *
+   * Defaulted to `[]` rather than required, because every existing consumer of
+   * `MenuItemSchema` — the cart, the store page, the admin menu screen — reads a menu item
+   * that may have no variants at all. Making it optional is what lets 0177 land without a
+   * second wire format for the 90% of items that are a single price.
+   */
+  variantGroups: z.array(MenuVariantGroupSchema).default([]),
   updatedAt: TimestampSchema,
 });
 export type MenuItem = z.infer<typeof MenuItemSchema>;
@@ -166,3 +209,61 @@ export const StoreDraftSchema = z.object({
   coverUrl: z.string().url().or(z.literal('')).default(''),
 });
 export type StoreDraft = z.infer<typeof StoreDraftSchema>;
+
+/* ----------------------------- variant drafts ----------------------------- */
+
+/**
+ * A vendor's edit of one group, with its options, in one shape.
+ *
+ * Written as a replace-the-whole-group draft rather than per-option CRUD because that is
+ * what the edit screen shows and what a shopkeeper thinks in: they open "Portion", change
+ * a price, add "Family", and save once. Two round trips and a partial failure leaves a
+ * group with three options of which two saved.
+ */
+export const MenuVariantDraftSchema = z.object({
+  /** Absent for a new option; present when editing one that already exists. */
+  id: UuidSchema.optional(),
+  name: z.string().trim().min(1).max(40),
+  priceDeltaPoisha: PoishaSchema,
+  available: z.boolean().default(true),
+  position: z.number().int().min(0).default(0),
+});
+export type MenuVariantDraft = z.infer<typeof MenuVariantDraftSchema>;
+
+export const MenuVariantGroupDraftSchema = z
+  .object({
+    id: UuidSchema.optional(),
+    name: z.string().trim().min(1).max(40),
+    required: z.boolean().default(true),
+    position: z.number().int().min(0).default(0),
+    variants: z.array(MenuVariantDraftSchema).max(12),
+  })
+  .superRefine((group, context) => {
+    // A required group with no options is a cart that can never be completed: the customer
+    // is asked to choose from nothing. Caught here rather than in the database because the
+    // message can name the group, and because it is a *draft* problem.
+    if (group.required && group.variants.length < 2) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['variants'],
+        message: 'a required group needs at least two options, or it is not a choice',
+      });
+    }
+    // Two options with the same name in one group is always a mistake, and the schema is
+    // the only place that can see both at once.
+    const names = group.variants.map((variant) => variant.name.trim().toLowerCase());
+    if (new Set(names).size !== names.length) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['variants'],
+        message: 'two options in one group cannot have the same name',
+      });
+    }
+  });
+export type MenuVariantGroupDraft = z.infer<typeof MenuVariantGroupDraftSchema>;
+
+/** The whole set of groups for one item: a replace, not a merge. */
+export const MenuVariantGroupsDraftSchema = z.object({
+  groups: z.array(MenuVariantGroupDraftSchema).max(6),
+});
+export type MenuVariantGroupsDraft = z.infer<typeof MenuVariantGroupsDraftSchema>;

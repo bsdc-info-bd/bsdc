@@ -302,6 +302,11 @@ interface VendorApiContract {
     suspend fun kyc(): ApiResult<KycView>
     suspend fun prepStats(storeId: String): ApiResult<PrepStatsDto>
     suspend fun statement(storeId: String, saturday: String? = null): ApiResult<StatementDto>
+
+    /** R34: the options of one dish, as the editor loads them. */
+    suspend fun variants(itemId: String): ApiResult<List<VariantGroupDto>>
+    /** R34: replace the whole set. An option the body omits is deleted. */
+    suspend fun saveVariants(itemId: String, body: VariantGroupsDraftDto): ApiResult<List<VariantGroupDto>>
 }
 
 /**
@@ -409,6 +414,27 @@ class VendorApi(private val core: ApiClient) : VendorApiContract {
      */
     override suspend fun statement(storeId: String, saturday: String?): ApiResult<StatementDto> =
         core.get("/v1/vendor/stores/$storeId/statement${saturday?.let { "?date=$it" } ?: ""}")
+
+    override suspend fun variants(itemId: String): ApiResult<List<VariantGroupDto>> =
+        when (val result = core.get<VariantsView>("/v1/vendor/menu/$itemId/variants")) {
+            is ApiResult.Ok -> ApiResult.Ok(result.value.groups)
+            is ApiResult.Err -> ApiResult.Err(result.error)
+        }
+
+    override suspend fun saveVariants(
+        itemId: String,
+        body: VariantGroupsDraftDto,
+    ): ApiResult<List<VariantGroupDto>> =
+        // `PUT`, not `PATCH`: the body is the complete set and an omitted option is deleted.
+        // The response is the bare item, which is why this decodes `ItemWithVariants` and
+        // not the `{ data }` envelope the read uses.
+        when (val result = core.put<VariantGroupsDraftDto, ItemWithVariants>(
+            "/v1/vendor/menu/$itemId/variants",
+            body,
+        )) {
+            is ApiResult.Ok -> ApiResult.Ok(result.value.variantGroups)
+            is ApiResult.Err -> ApiResult.Err(result.error)
+        }
 }
 
 @Serializable
@@ -420,4 +446,75 @@ data class SchedulePatch(
 data class StepRequest(
     @SerialName("from") val from: Int,
     @SerialName("delta") val delta: Int,
+)
+
+/* ------------------------------------------------------------------------- */
+/* R34 — menu variants                                                       */
+/* ------------------------------------------------------------------------- */
+
+@Serializable
+data class VariantDto(
+    @SerialName("id") val id: String,
+    @SerialName("name") val name: String = "",
+    @SerialName("priceDeltaPoisha") val priceDeltaPoisha: Long = 0,
+    @SerialName("available") val available: Boolean = true,
+    @SerialName("position") val position: Int = 0,
+)
+
+@Serializable
+data class VariantGroupDto(
+    @SerialName("id") val id: String,
+    @SerialName("name") val name: String = "",
+    @SerialName("required") val required: Boolean = true,
+    @SerialName("position") val position: Int = 0,
+    @SerialName("variants") val variants: List<VariantDto> = emptyList(),
+)
+
+/** `GET /vendor/menu/:itemId/variants` wraps the list in `data`, like the other reads. */
+@Serializable
+data class VariantsView(
+    @SerialName("data") val groups: List<VariantGroupDto> = emptyList(),
+)
+
+/**
+ * The editor's save body.
+ *
+ * `id` is nullable on both drafts: absent means "create this", present means "update it".
+ * An option the body omits is deleted, which is why the editor sends every group every
+ * time — a partial save is how a dish ends up with three sizes of which two survived.
+ */
+@Serializable
+data class VariantDraftDto(
+    @SerialName("id") val id: String? = null,
+    @SerialName("name") val name: String,
+    @SerialName("priceDeltaPoisha") val priceDeltaPoisha: Long,
+    @SerialName("available") val available: Boolean = true,
+    @SerialName("position") val position: Int = 0,
+)
+
+@Serializable
+data class VariantGroupDraftDto(
+    @SerialName("id") val id: String? = null,
+    @SerialName("name") val name: String,
+    @SerialName("required") val required: Boolean = true,
+    @SerialName("position") val position: Int = 0,
+    @SerialName("variants") val variants: List<VariantDraftDto> = emptyList(),
+)
+
+@Serializable
+data class VariantGroupsDraftDto(
+    @SerialName("groups") val groups: List<VariantGroupDraftDto> = emptyList(),
+)
+
+/**
+ * `PUT /vendor/menu/:itemId/variants` answers the item with its groups.
+ *
+ * It answers a bare item, not `{ data }` — the route returns the service's `MenuItem`
+ * directly, which is the same shape `PATCH /vendor/menu/:itemId` answers. Decoding it as
+ * `VariantsView` would work in a unit test against my own DTO and fail against the Worker.
+ */
+@Serializable
+data class ItemWithVariants(
+    @SerialName("id") val id: String,
+    @SerialName("variantGroups") val variantGroups: List<VariantGroupDto> = emptyList(),
 )

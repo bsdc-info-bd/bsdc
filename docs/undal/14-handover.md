@@ -44,8 +44,8 @@ node scripts/launch-check.mjs --dsn "$UNDAL_DB_URL"
 
 | Gate | Value | Fails when |
 |---|---|---|
-| Test suite | **78 files, 1550 tests** | any test fails |
-| Database proofs | **20**, on a pristine replay | any proof fails, or a migration does not replay |
+| Test suite | **80 files, 1575 tests** | any test fails |
+| Database proofs | **21**, on a pristine replay | any proof fails, or a migration does not replay |
 | Source + docs budget | 340 files, **≤700 lines each** | one file crosses 700 |
 | Lint scripts | **12** | see §1 |
 | Route registry | **159 routes, 7 Workers** | the doc and the routers disagree |

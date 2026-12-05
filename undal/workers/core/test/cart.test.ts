@@ -470,3 +470,100 @@ describe('priceCheckout — the money identity', () => {
     expect(allocationResidual(priced.economics)).toBe(0);
   });
 });
+
+/* ------------------------------------------------------------------------- */
+/* R34 — a cart line that is a chosen option                                 */
+/* ------------------------------------------------------------------------- */
+
+describe('cart lines with variants', () => {
+  const FULL = '77777777-7777-4777-8777-777777777777';
+
+  it('prices the line from the menu plus the option, and names the option', async () => {
+    stub([
+      { match: /undal_carts/, body: [{ id: CART, customer_uid: UID, store_id: STORE }] },
+      {
+        match: /undal_cart_items/,
+        body: [
+          {
+            id: 'a',
+            cart_id: CART,
+            item_id: TEHARI,
+            qty: 1,
+            unit_price_poisha: 22000,
+            variant_id: FULL,
+          },
+        ],
+      },
+      { match: /undal_menu_items\?/, body: [dish(TEHARI, 16000)] },
+      { match: /undal_menu_variants/, body: [{ id: FULL, name: 'Full', price_delta_poisha: 6000, available: true }] },
+      { match: /undal_menu_variant_groups/, body: [] },
+      { match: /undal_stores\?/, body: [storeRow()] },
+    ]);
+
+    const cart = await getCart(db(), UID);
+    // The line shows what the customer pays for what they chose: 16000 + 6000. The
+    // comparison that decides `stale` uses the same sum, so this line is *not* stale.
+    expect(cart.lines[0]!.unitPricePoisha).toBe(22000);
+    expect(cart.lines[0]!.variantName).toBe('Full');
+    expect(cart.lines[0]!.variantId).toBe(FULL);
+    expect(cart.stale).toBe(false);
+  });
+
+  it('marks a line unavailable when the option was taken off the menu', async () => {
+    stub([
+      { match: /undal_carts/, body: [{ id: CART, customer_uid: UID, store_id: STORE }] },
+      {
+        match: /undal_cart_items/,
+        body: [{ id: 'a', cart_id: CART, item_id: TEHARI, qty: 1, unit_price_poisha: 22000, variant_id: FULL }],
+      },
+      { match: /undal_menu_items\?/, body: [dish(TEHARI, 16000)] },
+      { match: /undal_menu_variants/, body: [{ id: FULL, name: 'Full', price_delta_poisha: 6000, available: false }] },
+      { match: /undal_menu_variant_groups/, body: [] },
+      { match: /undal_stores\?/, body: [storeRow()] },
+    ]);
+
+    const cart = await getCart(db(), UID);
+    // The dish is fine; the *size* is gone. The customer must see that before paying, and
+    // the line stays so they can choose again rather than losing it silently.
+    expect(cart.lines[0]!.available).toBe(false);
+    expect(cart.canCheckout).toBe(false);
+  });
+
+  it('blocks checkout, naming the group, when a required choice is unanswered', async () => {
+    stub([
+      { match: /undal_carts/, body: [{ id: CART, customer_uid: UID, store_id: STORE }] },
+      {
+        match: /undal_cart_items/,
+        body: [{ id: 'a', cart_id: CART, item_id: TEHARI, qty: 1, unit_price_poisha: 16000 }],
+      },
+      { match: /undal_menu_items\?/, body: [dish(TEHARI, 16000)] },
+      { match: /undal_menu_variant_groups/, body: [{ item_id: TEHARI }] },
+      { match: /cart_missing_choices/, body: [{ item_id: TEHARI, group_id: 'g', group_name: 'Portion' }] },
+      { match: /undal_stores\?/, body: [storeRow()] },
+    ]);
+
+    const cart = await getCart(db(), UID);
+    expect(cart.canCheckout).toBe(false);
+    // "Choose a portion before checking out" is actionable; "cart incomplete" is not.
+    expect(cart.blockedReason).toContain('portion');
+  });
+
+  it('does not ask the database about choices when no item has a group', async () => {
+    stub([
+      { match: /undal_carts/, body: [{ id: CART, customer_uid: UID, store_id: STORE }] },
+      {
+        match: /undal_cart_items/,
+        body: [{ id: 'a', cart_id: CART, item_id: TEHARI, qty: 1, unit_price_poisha: 16000 }],
+      },
+      { match: /undal_menu_items\?/, body: [dish(TEHARI, 16000)] },
+      { match: /undal_menu_variant_groups/, body: [] },
+      { match: /undal_stores\?/, body: [storeRow()] },
+    ]);
+
+    const cart = await getCart(db(), UID);
+    expect(cart.canCheckout).toBe(true);
+    // The most frequent authenticated request in the app must not pay a round trip for a
+    // feature the cart does not use.
+    expect(requests.some((request) => request.url.includes('cart_missing_choices'))).toBe(false);
+  });
+});
