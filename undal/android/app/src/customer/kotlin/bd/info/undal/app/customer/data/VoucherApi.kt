@@ -49,6 +49,10 @@ data class VoucherDto(
         endsAt = endsAt,
         usedByYou = usedByYou,
         perCustomerLimit = perCustomerLimit,
+        // `canUse` is the boolean and `whyNot` the sentence; they are two columns of one
+        // answer, so a row that has only one of them still lands correctly. The sentence is
+        // what the sheet shows, so it is the one carried when both are present.
+        whyNot = whyNot.ifBlank { if (canUse) "" else "this voucher cannot be used on this order" },
     )
 }
 
@@ -113,7 +117,11 @@ class VoucherApi(private val core: ApiClient) : VoucherApiContract {
         subtotalPoisha: Long,
     ): ApiResult<VoucherDto> {
         val problem = bd.info.undal.app.core.VoucherCode.problem(code)
-        if (problem != null) return ApiResult.Err(ApiError.Refused(problem))
+        if (problem != null) {
+            return ApiResult.Err(
+                ApiError.Refused(status = 422, code = "BUSINESS_RULE", message = problem),
+            )
+        }
         val normalised = bd.info.undal.app.core.VoucherCode.normalise(code)
         return core.post("/v1/vouchers/resolve", ResolveRequest(storeId, normalised, subtotalPoisha))
     }

@@ -113,7 +113,7 @@ data class VoucherUiState(
      * authoritative for caps, the recomputation is for the basket total, and merging them in
      * two places would make them disagree.
      */
-    private fun canUseOf(voucher: Voucher): Boolean = voucher.whyNot.isEmpty()
+    private fun canUseOf(voucher: Voucher): Boolean = voucher.serverCanUse
 
     data class RowState(val voucher: Voucher, val line: String, val selected: Boolean)
 }

@@ -30,7 +30,19 @@ data class Voucher(
     val endsAt: String?,
     val usedByYou: Boolean,
     val perCustomerLimit: Int,
+    /**
+     * Why the server says this voucher cannot be used on this basket, or empty.
+     *
+     * The server's verdict, kept verbatim rather than re-derived, because the caps it knows
+     * about — a total limit, a per-customer count above one — are not visible from here. A
+     * screen that recomputed "can use" from the basket alone would offer a button for a
+     * voucher the customer has already spent.
+     */
+    val whyNot: String = "",
 ) {
+    /** The server's own answer, as a boolean. */
+    val serverCanUse: Boolean get() = whyNot.isEmpty()
+
     /**
      * Whether this voucher applies to a basket of [subtotalPoisha] right now.
      *

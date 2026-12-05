@@ -132,7 +132,15 @@ class SearchViewModel(
             delay(SearchRules.DEBOUNCE_MS)
             when (val result = api.suggest(raw)) {
                 is ApiResult.Ok -> _state.value = _state.value.copy(
-                    suggestions = result.value.suggestions.take(SearchRules.SUGGESTIONS_MAX),
+                    // The DTO carries a `kind` the row does not show yet, and the state holds
+                    // the words alone: a suggestion is tapped as text, so `TextSuggestionDto`
+                    // would be a wrapper nothing reads. `distinct` because the server answers
+                    // per kind and the field lists words.
+                    suggestions = result.value.suggestions
+                        .map { it.text }
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .take(SearchRules.SUGGESTIONS_MAX),
                 )
                 // A suggestion that failed is not worth telling anybody about: the field still
                 // works, and the customer did not ask for suggestions.

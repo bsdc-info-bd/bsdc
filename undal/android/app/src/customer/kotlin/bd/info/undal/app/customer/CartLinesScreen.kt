@@ -1,11 +1,13 @@
 package bd.info.undal.app.customer
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -126,7 +128,13 @@ fun CartLineRow(
                     supportingText = { Text("${draft.length}/280") },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(Modifier.fillMaxWidth(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
+                // `Arrangement.End`, not `VerticalArrangement.End`: these buttons are laid out
+                // left to right, and the vertical arrangement belongs to a Column.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     OutlinedButton(
                         onClick = {
                             draft = line.note.orEmpty()
@@ -134,7 +142,9 @@ fun CartLineRow(
                         },
                         contentPadding = PaddingValues(horizontal = 12.dp),
                     ) { Text("Cancel", fontSize = 12.sp) }
-                    Spacer(Modifier.height(4.dp))
+                    // A width spacer between two side-by-side buttons. `Modifier.height` here
+                    // was a no-op at best and a column-shaped row at worst.
+                    Spacer(Modifier.width(8.dp))
                     OutlinedButton(
                         onClick = {
                             // Trimmed here as well as on the server: a note of spaces is no

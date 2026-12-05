@@ -43,7 +43,15 @@ class CustomerInviteApi(private val core: ApiClient) {
         val code = bd.info.undal.app.core.ReferralCard.normaliseCode(rawCode)
         if (code.isBlank()) {
             return ApiResult.Err(
-                bd.info.undal.app.net.ApiError.Refused("An invitation code is 12 letters and numbers."),
+                // A local refusal still carries the status and code a server refusal would:
+                // one shape of `Refused` means the screen has one thing to read, and the code
+                // is what the retry policy and the log look at. `422`/`BUSINESS_RULE` is the
+                // pair the Worker answers for the same input, so the two paths agree.
+                bd.info.undal.app.net.ApiError.Refused(
+                    status = 422,
+                    code = "BUSINESS_RULE",
+                    message = "An invitation code is 12 letters and numbers.",
+                ),
             )
         }
         return core.post("/v1/me/referral", RedeemRequest(code))

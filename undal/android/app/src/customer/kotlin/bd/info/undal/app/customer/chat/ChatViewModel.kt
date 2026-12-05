@@ -158,6 +158,10 @@ class ChatViewModel(
             quickKey = quickKey.orEmpty(),
             state = ChatThread.Row.Message.State.SENDING,
             tail = true,
+            // The same rule `ChatThread.rows` uses: a server id when there is one, the retry
+            // token while the message is still in flight. Two places build a row and they
+            // must agree, or the bubble re-keys itself the moment the server answers.
+            key = "local-$token",
         )
 
         _state.value = current.copy(
@@ -263,6 +267,7 @@ internal fun ThreadMessageDto.toRow(myUid: String): ChatThread.Row.Message = Cha
     quickKey = quickKey,
     state = ChatThread.Row.Message.State.SENT,
     tail = false,
+    key = if (id.isNotBlank()) id else "local-$token",
 )
 
 /** ISO-8601 to millis, or the fallback. A malformed timestamp must not crash a thread. */
