@@ -755,6 +755,10 @@ begin
     when v_app.vehicle = 'bicycle' then undal.kyc_requirements('rider_bicycle')
     else null end;
 
+  -- Built in pieces, each complete. `jsonb_build_object` reads its arguments as
+  -- key/value pairs, and a `case … end` written where a `jsonb_build_object` call was
+  -- meant closed one paren too late: the result parsed four keys further on, at the
+  -- next `':'`, which reads as a quoting problem and is not one.
   return jsonb_build_object(
     'role', v_profile.role,
     'application', case when v_app.uid is null then null else jsonb_build_object(
@@ -770,16 +774,18 @@ begin
       'next', undal.kyc_next_step(v_draft.kind, v_draft.documents),
       'have', undal.jsonb_object_keys_count(v_draft.documents),
       'updatedAt', v_draft.updated_at) end,
-    'requirements', v_requirements,
-    'submission', case when v_kyc.id is null then null else jsonb_build_object(
+    'requirements', v_requirements
+  ) || case when v_kyc.id is null then '{}'::jsonb else jsonb_build_object(
+    'submission', jsonb_build_object(
       'id', v_kyc.id,
       'kind', v_kyc.kind,
       'status', v_kyc.status,
       'reason', v_kyc.reason,
       'documents', coalesce(array_length(v_kyc.doc_urls, 1), 0),
-      'submittedAt', v_kyc.submitted_at) end,
-    'canStart': v_app.uid is null,
-    'canOnboard': coalesce(v_app.status, '') = 'approved',
+      'submittedAt', v_kyc.submitted_at)
+  ) end || jsonb_build_object(
+    'canStart', v_app.uid is null,
+    'canOnboard', coalesce(v_app.status, '') = 'approved',
     'line', case
       when v_app.status = 'approved' then 'You are approved. Open the rider app to finish setting up.'
       when v_app.status = 'submitted' then 'Your application is being reviewed.'

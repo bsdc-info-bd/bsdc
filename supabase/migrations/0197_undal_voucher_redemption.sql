@@ -72,9 +72,14 @@ comment on column undal.undal_promos.max_discount_poisha is
  * Cap first, then the minimum-subtotal gate: a voucher that does not apply is not
  * "discount zero", it is a refusal, and the caller checks the gate before calling this.
  */
+-- The parameter names are `0172`'s, not new ones. `create or replace function` cannot
+-- rename an input parameter — it raises `cannot change name of input parameter` — so a
+-- redeclaration has to keep the names the first definition used. A redeclaration that
+-- renamed them would only surface on a database being built from nothing, which is
+-- exactly the one nobody develops against.
 create or replace function undal.promo_discount(
-  p_promo uuid,
-  p_subtotal integer
+  p_promo_id uuid,
+  p_subtotal_poisha integer
 )
 returns integer
 language sql
@@ -83,12 +88,13 @@ security definer
 set search_path = undal, public, pg_temp
 as $$
   select least(
-    floor(p_subtotal * coalesce(p.discount_pct, 0) / 100.0)::integer,
+    floor(p_subtotal_poisha * coalesce(p.discount_pct, 0) / 100.0)::integer,
     case when coalesce(p.max_discount_poisha, 0) > 0 then p.max_discount_poisha
-         else floor(p_subtotal * coalesce(p.discount_pct, 0) / 100.0)::integer end
+         else floor(p_subtotal_poisha * coalesce(p.discount_pct, 0) / 100.0)::integer end,
+    p_subtotal_poisha
   )
   from undal.undal_promos p
-  where p.id = p_promo;
+  where p.id = p_promo_id;
 $$;
 
 comment on function undal.promo_discount is

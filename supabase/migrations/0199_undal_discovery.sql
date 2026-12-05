@@ -496,19 +496,24 @@ as $$
   )
   select coalesce(jsonb_agg(jsonb_build_object('text', t.text, 'kind', t.kind)), '[]'::jsonb)
   from (
-    select s.name as text, 'store' as kind, 0 as priority
-      from undal.undal_stores s, term
-     where s.status = 'approved' and s.name ilike term.q || '%'
-     limit 5
+    -- A `limit` may not sit directly on a `union all` arm in Postgres; each arm is its own
+    -- subquery so the cap applies to the arm, which is what "five shops, then five dishes"
+    -- means. Written flat, this parses as `syntax error at or near "union"`.
+    (select s.name as text, 'store' as kind, 0 as priority
+       from undal.undal_stores s, term
+      where s.status = 'approved' and s.name ilike term.q || '%'
+      order by s.name
+      limit 5)
     union all
-    select distinct mi.name as text, 'item' as kind, 1 as priority
-      from undal.undal_menu_items mi
-      join undal.undal_stores s on s.id = mi.store_id, term
-     where s.status = 'approved' and mi.available and mi.name ilike term.q || '%'
-     limit 5
-  ) t
-  order by t.priority
-  limit greatest(1, least(coalesce(p_limit, 8), 12));
+    (select mi.name as text, 'item' as kind, 1 as priority
+       from undal.undal_menu_items mi
+       join undal.undal_stores s on s.id = mi.store_id, term
+      where s.status = 'approved' and mi.available and mi.name ilike term.q || '%'
+      group by mi.name
+      limit 5)
+    order by 3
+    limit greatest(1, least(coalesce(p_limit, 8), 12))
+  ) t;
 $$;
 
 comment on function undal.search_suggest is

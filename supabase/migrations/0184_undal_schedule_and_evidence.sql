@@ -393,7 +393,7 @@ as $$
     'dispute', to_jsonb(d),
     'order', jsonb_build_object(
       'id', o.id,
-      'number', o.number,
+      'number', o.order_number,
       'status', o.status,
       'totalPoisha', o.total_poisha,
       'refundedPoisha', o.refunded_poisha,

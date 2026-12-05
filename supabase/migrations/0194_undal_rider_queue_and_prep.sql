@@ -207,31 +207,9 @@ create index if not exists undal_prep_changes_order_idx
 comment on table undal.undal_prep_changes is
   'Every change to an order''s promised preparation time: from, to, who, why. A promise changed is a promise explained.';
 
-alter table undal.undal_prep_changes enable row level security;
-
-drop policy if exists undal_prep_changes_read on undal.undal_prep_changes;
-create policy undal_prep_changes_read on undal.undal_prep_changes
-  for select
-  using (
-    exists (
-      select 1 from undal.undal_orders o
-       where o.id = order_id
-         and (o.customer_uid = undal.current_uid()
-              or undal.undal_store_owned_by(o.store_id, undal.current_uid()))
-    )
-  );
-
--- ---------------------------------------------------------------------------
--- 2a. Who may touch a given store
--- ---------------------------------------------------------------------------
-
-/**
- * Ownership, as a predicate the database can use in a policy.
- *
- * `0181` and the vendor-orders service each answered "does this person own this store"
- * inline. A policy needs it as a function, and a function means the answer is the same
- * on every path — including the ones added later, which is the point.
- */
+-- The predicate comes before the policy that uses it: `create policy` resolves
+-- `undal.undal_store_owned_by` when the policy is created, not when it is evaluated,
+-- so a definition later in the file is a migration that cannot replay.
 create or replace function undal.undal_store_owned_by(p_store uuid, p_uid text)
 returns boolean
 language sql
@@ -256,6 +234,20 @@ $$;
 
 comment on function undal.undal_store_owned_by is
   'True when the uid owns the store or is active staff at it. One answer for every policy and service that asks.';
+
+drop policy if exists undal_prep_changes_read on undal.undal_prep_changes;
+create policy undal_prep_changes_read on undal.undal_prep_changes
+  for select
+  using (
+    exists (
+      select 1 from undal.undal_orders o
+       where o.id = order_id
+         and (o.customer_uid = undal.current_uid()
+              or undal.undal_store_owned_by(o.store_id, undal.current_uid()))
+    )
+  );
+
+alter table undal.undal_prep_changes enable row level security;
 
 -- ---------------------------------------------------------------------------
 -- 2b. Changing the promise
@@ -312,7 +304,7 @@ begin
     raise exception 'only the kitchen may change the promised time' using errcode = '42501';
   end if;
 
-  if v_order.status not in ('accepted', 'preparing') then
+  if v_order.status not in ('confirmed', 'preparing') then
     raise exception 'this order is already %', v_order.status using errcode = 'P0001';
   end if;
 
@@ -530,16 +522,16 @@ begin
       o.prep_minutes,
       floor(extract(epoch from now() - coalesce(
         (select max(h.created_at) from undal.undal_order_status_history h
-          where h.order_id = o.id and h.to_status = 'accepted'),
+          where h.order_id = o.id and h.to_status = 'confirmed'),
         o.created_at)) / 60)::integer as minutes_elapsed,
       floor(extract(epoch from now() - coalesce(
         (select max(h.created_at) from undal.undal_order_status_history h
-          where h.order_id = o.id and h.to_status = 'accepted'),
+          where h.order_id = o.id and h.to_status = 'confirmed'),
         o.created_at)) / 60)::integer - coalesce(o.prep_minutes, 20) as minutes_late,
       (select count(*)::integer from undal.undal_prep_changes c where c.order_id = o.id) as bumps
     from undal.undal_orders o
     where o.store_id = p_store
-      and o.status in ('accepted', 'preparing', 'ready')
+      and o.status in ('confirmed', 'preparing', 'ready')
     order by o.created_at
     limit greatest(least(coalesce(p_limit, 30), 100), 1)
   ) x;

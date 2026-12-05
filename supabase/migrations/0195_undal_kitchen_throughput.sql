@@ -158,7 +158,7 @@ begin
     raise exception 'only the kitchen may change the promised time' using errcode = '42501';
   end if;
 
-  if v_order.status not in ('accepted', 'preparing') then
+  if v_order.status not in ('confirmed', 'preparing') then
     raise exception 'this order is already %', v_order.status using errcode = 'P0001';
   end if;
 
@@ -319,7 +319,7 @@ as $$
   select count(*)::integer
   from undal.undal_orders o
   where o.store_id = p_store
-    and o.status in ('accepted', 'preparing', 'ready');
+    and o.status in ('confirmed', 'preparing', 'ready');
 $$;
 
 comment on function undal.store_live_orders is
@@ -643,28 +643,28 @@ begin
       o.prep_minutes,
       floor(extract(epoch from now() - coalesce(
         (select max(h.created_at) from undal.undal_order_status_history h
-          where h.order_id = o.id and h.to_status = 'accepted'),
+          where h.order_id = o.id and h.to_status = 'confirmed'),
         o.created_at)) / 60)::integer as minutes_elapsed,
       coalesce(o.prep_minutes, 20) - floor(extract(epoch from now() - coalesce(
         (select max(h.created_at) from undal.undal_order_status_history h
-          where h.order_id = o.id and h.to_status = 'accepted'),
+          where h.order_id = o.id and h.to_status = 'confirmed'),
         o.created_at)) / 60)::integer as minutes_left
     from undal.undal_orders o
     where o.store_id = p_store
-      and o.status in ('accepted', 'preparing')
+      and o.status in ('confirmed', 'preparing')
       and coalesce(o.prep_minutes, 20) - floor(extract(epoch from now() - coalesce(
         (select max(h.created_at) from undal.undal_order_status_history h
-          where h.order_id = o.id and h.to_status = 'accepted'),
+          where h.order_id = o.id and h.to_status = 'confirmed'),
         o.created_at)) / 60)::integer <= 10
   ) x;
 
   select count(*)::integer into v_late
   from undal.undal_orders o
   where o.store_id = p_store
-    and o.status in ('accepted', 'preparing')
+    and o.status in ('confirmed', 'preparing')
     and coalesce(o.prep_minutes, 20) <= floor(extract(epoch from now() - coalesce(
       (select max(h.created_at) from undal.undal_order_status_history h
-        where h.order_id = o.id and h.to_status = 'accepted'),
+        where h.order_id = o.id and h.to_status = 'confirmed'),
       o.created_at)) / 60);
 
   select coalesce(jsonb_agg(row_to_json(e) order by e.created_at desc), '[]'::jsonb)
@@ -693,7 +693,7 @@ end
 $$;
 
 comment on function undal.store_throughput is
-  'Capacity, the forward risk list, and the pause history — the vendor's throughput board in one call.';
+  'Capacity, the forward risk list, and the pause history — the vendor''s throughput board in one call.';
 
 -- ---------------------------------------------------------------------------
 -- 7. Grants

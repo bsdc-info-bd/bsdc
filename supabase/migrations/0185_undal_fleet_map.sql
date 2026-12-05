@@ -63,8 +63,8 @@ as $$
     case when o.minutes >= p_stationary_minutes * 2 then 'page' else 'warn' end,
     o.rider_id,
     coalesce(nullif(p.display_name, ''), o.rider_id),
-    r.lat,
-    r.lng,
+    pos.lat,
+    pos.lng,
     o.minutes::integer,
     format('%s has been still for %s min with %s order(s)',
            coalesce(nullif(p.display_name, ''), o.rider_id), o.minutes, o.orders)
@@ -76,10 +76,21 @@ as $$
       and a.status in ('rider_assigned', 'picked_up', 'on_the_way')
     group by a.rider_id
   ) o
-  join undal.undal_riders r on r.uid = o.rider_id
+  -- Where the rider last said they were. `undal_riders` has no coordinate column: a
+  -- position is a `rider_position` event, mirrored by `mirror_rider_position()` and
+  -- cleared by `clear_rider_position()` (0167). Reading the mirror is the only read
+  -- that can tell "standing still" from "logged off two hours ago".
+  join lateral (
+    select (d.payload ->> 'lat')::double precision as lat,
+           (d.payload ->> 'lng')::double precision as lng
+    from undal.undal_dispatch_events d
+    where d.rider_uid = o.rider_id and d.event = 'rider_position'
+    order by d.created_at desc
+    limit 1
+  ) pos on true
   left join undal.undal_profiles p on p.uid = o.rider_id
   where o.minutes >= p_stationary_minutes
-    and r.lat is not null and r.lng is not null
+    and pos.lat is not null and pos.lng is not null
 
   union all
 
@@ -116,15 +127,15 @@ as $$
     'order_late'::text,
     case when o.minutes >= p_late_minutes * 2 then 'page' else 'warn' end,
     o.id::text,
-    o.number,
+    o.order_number,
     o.delivery_lat,
     o.delivery_lng,
     o.minutes::integer,
     format('%s has been %s for %s min (promised %s)',
-           o.number, replace(o.status::text, '_', ' '), o.minutes,
+           o.order_number, replace(o.status::text, '_', ' '), o.minutes,
            coalesce(o.prep_minutes, 20) + 20)
   from (
-    select b.id, b.number, b.status, b.delivery_lat, b.delivery_lng, b.prep_minutes,
+    select b.id, b.order_number, b.status, b.delivery_lat, b.delivery_lng, b.prep_minutes,
            extract(epoch from (p_now - b.updated_at)) / 60 as minutes
     from undal.undal_orders b
     where b.status in ('preparing', 'ready', 'rider_assigned', 'picked_up')
@@ -162,11 +173,19 @@ as $$
     select z.id, z.name, z.polygon from undal.undal_geofence_zones z where z.active
   ),
   rider_points as (
-    select r.uid, r.status, r.lat, r.lng,
+    select r.uid, r.status, pos.lat, pos.lng,
            (select count(*) from undal.undal_orders o
              where o.rider_id = r.uid and o.status in ('rider_assigned', 'picked_up', 'on_the_way')) as carried
     from undal.undal_riders r
-    where r.lat is not null and r.lng is not null
+    join lateral (
+      select (d.payload ->> 'lat')::double precision as lat,
+             (d.payload ->> 'lng')::double precision as lng
+      from undal.undal_dispatch_events d
+      where d.rider_uid = r.uid and d.event = 'rider_position'
+      order by d.created_at desc
+      limit 1
+    ) pos on true
+    where pos.lat is not null and pos.lng is not null
       and r.status in ('online', 'on_delivery')
   ),
   per_zone as (

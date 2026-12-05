@@ -166,7 +166,8 @@ as $$
         or similarity(lower(m.name), q.term) > 0.35
       )
   ),
-  both as (
+  -- `both` is a reserved word in a few dialects and a habit in others; `hits` is neither.
+  hits as (
     select * from store_hits
     union all
     select * from item_hits
@@ -175,7 +176,7 @@ as $$
     b.kind, b.store_id, b.store_name, b.store_type, b.logo_url, b.cover_url,
     b.avg_rating, b.rating_count, b.prep_base_min, b.distance_km,
     b.item_id, b.item_name, b.item_price_poisha, b.rank_score
-  from both b, q
+  from hits b, q
   order by
     -- `'item' < 'store'` lexically, so the sort is on an explicit rank rather than on the
     -- string: a kitchen is a destination and a dish is a choice, and the two sections must

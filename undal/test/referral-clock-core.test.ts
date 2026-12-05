@@ -109,7 +109,11 @@ describe('the kitchen clock', () => {
   });
 
   it('measures lateness from acceptance, not from placement', () => {
-    expect(CLOCK).toContain("h.to_status = 'accepted'");
+    // `confirmed` is the enum's word for "the shop took the order": `undal_order_status`
+    // (0154) has placed → confirmed → preparing → ready, and `accepted` is only a batch
+    // offer's word. A migration that compared the order status to `accepted` did not fail
+    // to compile — it failed to *replay*, with an enum cast error.
+    expect(CLOCK).toContain("h.to_status = 'confirmed'");
     expect(CLOCK).not.toMatch(/minutes_elapsed.*o\.created_at.*-- from placement/);
   });
 
@@ -178,8 +182,7 @@ describe('throughput, in SQL and in Kotlin', () => {
   );
 
   it('counts the same three states as occupying a kitchen', () => {
-    expect(CAPACITY).toContain("o.status in ('accepted', 'preparing', 'ready')");
-    expect(CAPACITY).toContain("'accepted', 'preparing', 'ready'");
+    expect(CAPACITY).toContain("o.status in ('confirmed', 'preparing', 'ready')");
   });
 
   it('agrees on the limit and pause windows', () => {
@@ -267,7 +270,7 @@ describe('the voucher a customer types, in SQL and in Kotlin', () => {
   it('states the cap the same way in the function and the preview', () => {
     // The cap is applied by `least(...)` in SQL and never re-implemented in Kotlin: the app
     // shows `discountPoisha` from the server, and this asserts the app has no `* pct / 100`.
-    expect(VOUCHERS).toContain('floor(p_subtotal * coalesce(p.discount_pct, 0) / 100.0)::integer');
+    expect(VOUCHERS).toContain('floor(p_subtotal_poisha * coalesce(p.discount_pct, 0) / 100.0)::integer');
     expect(VOUCHERS).toContain('when coalesce(p.max_discount_poisha, 0) > 0 then p.max_discount_poisha');
     expect(KOTLIN_VOUCHER).not.toMatch(/discountPct\s*\/\s*100/);
   });
