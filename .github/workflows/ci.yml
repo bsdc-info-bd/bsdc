@@ -68,7 +68,7 @@ jobs:
       - id: find
         shell: bash
         run: |
-          apps=$(find . -maxdepth 2 -name package.json -not -path '*/node_modules/*' \
+          apps=$(find . -maxdepth 3 -name package.json -not -path '*/node_modules/*' \
             | sed 's|^\./||; s|/package.json$||' | sort | jq -R -s -c 'split("\n") | map(select(length > 0))')
           echo "apps=$apps" >> "$GITHUB_OUTPUT"
           echo "Detected apps: $apps"
