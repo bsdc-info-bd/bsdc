@@ -109,7 +109,12 @@ export function createWorker(options: WorkerOptions): WorkerApp {
         // signed-in user is limited by uid rather than by shared IP (much of
         // Bangladesh is behind carrier NAT).
         let auth = null as Awaited<ReturnType<typeof authenticate>>;
-        if (route.authenticated) {
+        if (route.anonymous) {
+          // The gateway's routes. The `Authorization` header belongs to the caller
+          // and is forwarded verbatim; reading it here would verify a token twice
+          // and refuse a redirect for a reason the target would never give.
+          auth = null;
+        } else if (route.authenticated) {
           auth = await authenticate(request, options.auth, true);
         } else {
           // A public route may still carry a token (personalised catalog).

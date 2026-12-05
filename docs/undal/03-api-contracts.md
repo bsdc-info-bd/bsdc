@@ -302,9 +302,8 @@ Presence, 2 s offline/disconnect detector, 2 min vendor-unreachable coordinator.
 
 | Method | Path | Auth | Request → Response |
 |---|---|---|---|
-| POST | `/presence/heartbeat` | vendor/rider | `{ deviceId }` → `{ state, serverTime }` (1 s interval from client) |
-| POST | `/presence/checkin` | vendor/rider | `{ deviceId }` → `{ state: "online" }` (after reconnect prompt) |
-| POST | `/presence/offline` | vendor/rider | `{ reason }` → `{ state: "offline" }` (explicit offline) |
+| POST | `/presence/heartbeat` | vendor/rider | `{ deviceId }` → `{ state, serverTime }` (client sends every 1 s) |
+| POST | `/presence/checkin`, `/presence/offline` | vendor/rider | `{ deviceId }` / `{ reason }` → `{ state }` (after a prompt / explicitly) |
 | GET | `/presence/:uid` | participant/admin | → `{ state, lastHeartbeatAt }` |
 | POST | `/watchdog/tick` | cron (secret) | `{ now }` → `{ disconnected: uid[], cancelled: orderId[] }` (2 s + 2 min sweeps) |
 | GET | `/health` | — | `{ ok: true, worker: "realtime", version }` |
@@ -333,26 +332,19 @@ table cannot fit, plus the four claims the implementation adds.
 }
 ```
 
-`serverTime` is the Worker's clock, not the handset's, and the client must use it:
-a phone whose clock is two hours fast would otherwise believe it has been beating
-for two hours when the platform has been sweeping it `offline` since 5 minutes.
-`recovered` is true when this beat cleared a `disconnected` or `offline` state —
-it is what drops the "still there?" banner, so the client does not have to diff
-states itself.
+`serverTime` is the Worker's clock, not the handset's, and the client must use it: a
+phone two hours fast would believe it has been beating for two hours while the
+platform swept it `offline` five minutes ago. `recovered` drops the "still there?"
+banner, so the client never diffs states itself.
 
-**A heartbeat always writes `online`.** The state is not recomputed from the
-timestamp on the beat path. Recomputing would let a 2.1 s stall mark a *live*
-vendor disconnected on the very beat that proves otherwise; the sweep will find
-them `disconnected` a minute later if the stall was real, and the sweep is the
-only place that decision belongs.
+**A heartbeat always writes `online`.** Recomputing from the timestamp would let a
+2.1 s stall mark a *live* vendor disconnected on the beat that proves otherwise; the
+sweep finds them a minute later, and the sweep is where that decision belongs.
 
-**One prompt per disconnect.** `undal_presence` gained `prompted_at` and
-`disconnected_at` in `0164`. The prompt is raised when a sweep *first* sees
-`online → disconnected`, and `prompted_at` is stamped so the next tick does not
-repeat it. A heartbeat or a check-in clears it, so the next disconnect earns its
-own prompt. Rationale: a vendor prompted every minute for five minutes learns to
-mute the platform, and a muted vendor has effectively cancelled every future
-order.
+**One prompt per disconnect.** `0164` added `prompted_at` and `disconnected_at`: the
+prompt is raised on the sweep that *first* sees `online → disconnected`, and stamped so
+the next tick is silent. A vendor prompted every minute learns to mute the platform,
+and a muted vendor has cancelled every future order.
 
 **`POST /watchdog/tick` — request and response as built.**
 
@@ -378,16 +370,15 @@ ordering, because it is the difference between the 1:59 save and the 2:00 kill.
 
 **The watchdog recomputes; nothing is scheduled.** `undal.vendor_watchdog(now)`
 re-derives every decision from `undal_presence` and the order's last
-`confirmed`/`preparing` history entry. A store with **no presence row** is treated
-as `offline`, not `online`: the vendor board is a web app, and a vendor who has
-never opened it has certainly not seen this order.
+`confirmed`/`preparing` history entry. A store with **no presence row** is treated as
+`offline`: the board is a web app, and a vendor who never opened it has not seen the
+order.
 
-**Presence reads are derived, not stored.** `GET /presence/:uid` answers as of
-the caller's clock. A uid that has never checked in returns `offline` to itself
-and an admin, and `404` to anyone else — otherwise the endpoint is a way to
-enumerate which uids exist. A customer reading a *riders'* presence is a `403`:
-their screen asks "where is my rider", which `tracking` answers; whether a phone
-is reachable is not their business.
+**Presence reads are derived, not stored.** `GET /presence/:uid` answers as of the
+caller's clock. A uid that never checked in returns `offline` to itself and an admin,
+and `404` to anyone else — otherwise it enumerates which uids exist. A customer reading
+a *rider's* presence is a `403`: their screen asks "where is my rider", which
+`tracking` answers.
 
 ---
 
@@ -402,8 +393,7 @@ FCM v1 Service Account signer + data-only dispatcher (Customer/Vendor/Rider).
 
 | Method | Path | Auth | Request → Response |
 |---|---|---|---|
-| POST | `/tokens` | any authed | `{ token, platform }` → `{ ok: true }` (upsert `undal_push_tokens`) |
-| DELETE | `/tokens/:token` | any authed | → `{ ok: true }` |
+| POST/DELETE | `/tokens`, `/tokens/:token` | any authed | `{ token, platform }` → upsert `undal_push_tokens` / unregister |
 | POST | `/send` | service (binding) | `{ uid, type, data }` → `{ messageId }` (data-only, high-importance) |
 | POST | `/broadcast` | admin | `{ role, type, data }` → `{ sent, failed }` |
 | GET | `/health` | — | `{ ok: true, worker: "notifications", version }` |
@@ -652,16 +642,25 @@ API and works from the straight-line `haversineKm` every module already shares.
 
 ## 11. Worker 10 — `hybrid.api.undal.badc.info.bd` (`undal-hybrid`)
 
-Edge routing & BSDC cross-domain compatibility gateway. No DB. No business logic.
+Edge routing & BSDC compatibility gateway. No DB, no logic. **Every route is
+`anonymous`** (`shared-edge` §1.5): the gateway forwards `Authorization` verbatim and
+never verifies it — a redirector with an opinion is a second auth implementation.
 
-| Method | Path | Auth | Behaviour |
-|---|---|---|---|
-| GET | `/health` | — | `{ ok: true, worker: "hybrid", version }` |
-| * | `/route/*` | — | 307 → target Worker/Pages URL (domain transition, fail-safe routing) |
-| * | `/compat/*` | — | BSDC ↔ Undal header/body compat shim (versioned) |
+| Method | Path | Behaviour |
+|---|---|---|
+| GET | `/health`, `/version` | own answer, never redirected: a gateway that health-checks its targets reports every outage twice |
+| * | `/route/*` | 307 → the Worker that owns the path; **no request to it** |
+| * | `/compat/*` | same routing, proxied; a **bare** legacy token becomes `Bearer`, a modern error the legacy string |
+| POST | `/compat/verify` | `{ path }` → `{ routed, worker, target, versionAdded }`; describes, never forwards (`UNDAL_PUBLIC_DIAGNOSTICS=1`) |
 
-Fail-safe: if the target is down, `503 { error: { code: "UPSTREAM_DOWN" } }` with
-`Retry-After: 5`. Never proxy request bodies (no body buffering on free tier).
+Routing is a **table** (`GATEWAY_ROUTES`), matched on whole segments so `/v1/orders`
+cannot capture `/v1/orders-archive`; a legacy unversioned path gets the prefix **before**
+the lookup, so one table serves both dialects. **307, not 301:** a permanent redirect is
+cached by every intermediary, and a cached route is a domain move nobody can undo.
+Fail-safe lives only where an upstream response is held (`/compat/*`): `503
+UPSTREAM_DOWN` with `Retry-After: 5`. Compat is negotiated per request
+(`X-BSDC-Compat: 1`), never a mode — a success body passes through untouched, and only
+`.error` is rewritten, because that is the one key that changed shape.
 
 ---
 

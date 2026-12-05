@@ -26,21 +26,18 @@
 
 `03` §4 is the contract; these are the parts a table cannot hold.
 
-**The heartbeat response is the whole contract a client needs:** `{ state,
-lastHeartbeatAt, serverTime, graceMs, heartbeatIntervalMs, recovered }`. `serverTime` is
-the Worker's clock, not the handset's: a phone two hours fast would otherwise believe it
-has been beating for two hours while the sweep has had it `offline` for five. `recovered`
-drops the "still there?" banner without the client diffing states.
+**The heartbeat response is the whole contract:** `{ state, lastHeartbeatAt, serverTime,
+graceMs, heartbeatIntervalMs, recovered }`. `serverTime` is the Worker's clock, not the
+handset's: a phone two hours fast would believe it has been beating for two hours while the
+sweep has had it `offline` for five. `recovered` drops the "still there?" banner.
 
 **A heartbeat always writes `online`.** Recomputing from the timestamp would let a 2.1 s
 stall mark a *live* vendor disconnected on the beat that proves otherwise; the sweep finds
 them a minute later if it was real.
 
-**One prompt per disconnect.** `undal_presence` gained `prompted_at` and
-`disconnected_at` in `0164`; the prompt is raised when a sweep *first* sees
-`online → disconnected` and stamped so the next tick does not repeat it. A vendor
-prompted every minute for five minutes learns to mute the platform, and a muted vendor
-has effectively cancelled every future order.
+**One prompt per disconnect.** `0164` added `prompted_at` and `disconnected_at`: the
+prompt is raised when a sweep *first* sees `online → disconnected`, and stamped so the
+next tick is silent. A vendor prompted every minute learns to mute the platform.
 
 **`POST /watchdog/tick`.**
 
@@ -58,18 +55,16 @@ timing side channel. A Worker with no `CRON_SECRET` **refuses the route** rather
 falling open.
 
 **Order matters inside a tick.** Presence is swept *before* the watchdog reads, so a
-vendor who reconnected between ticks is `online` when asked. The proof and the unit test
-both assert the ordering: it is the difference between the 1:59 save and the 2:00 kill.
+vendor who reconnected between ticks is `online` when asked — the 1:59 save, not the 2:00
+kill.
 
 **The watchdog recomputes; nothing is scheduled.** `undal.vendor_watchdog(now)` re-derives
-every decision from `undal_presence` and the order's last history entry. A store with **no
-presence row** is `offline`, not `online`: a vendor who never opened the board has
-certainly not seen the order.
+every decision from `undal_presence` and the last history entry. A store with **no presence
+row** is `offline`: a vendor who never opened the board has not seen the order.
 
 **Presence reads are derived, not stored.** `GET /presence/:uid` answers as of the
-caller's clock; a uid that has never checked in is `offline` to itself and an admin, and
-`404` to anyone else — otherwise it enumerates which uids exist. A customer reading a
-*rider's* presence is a `403`: "where is my rider" is `tracking`'s question.
+caller's clock; an unknown uid is `offline` to itself and an admin, `404` to anyone else —
+otherwise it enumerates uids. A customer reading a *rider's* presence is a `403`.
 
 
 
@@ -194,52 +189,41 @@ they belonged inside a contract table's shadow.
 
 ## 5. `hybrid-core.api.undal.bsdc.info.bd` (Response 14)
 
-**A sync derives its fan-out from the record, never from the request.**
-`POST /sync/order` takes an `orderId` and nothing else. It re-reads the order from
-Postgres and fans out whatever status the database says *at that moment*. That is
-what makes the call safe to replay: a retry sends the same push twice rather than
-inventing a transition that never happened. `prove`-by-test: the test calls it twice
-and asserts the two plans are identical.
+**A sync derives its fan-out from the record, never the request.** `POST /sync/order`
+takes an `orderId` and nothing else; it re-reads the order and fans out the status the
+database reports *now*, which is what makes a replay safe — a retry sends the same push
+twice rather than inventing a transition. The test calls it twice and diffs the plans.
 
-**A duplicate push is a nuisance; a missing one is a ruined evening.** There is no
-"last notified" column and no suppression. Suppression needs state that can be wrong
-after a crash, and the failure it introduces — a cancelled order whose cancellation
-nobody heard — is the worst outcome the platform has.
+**A duplicate push is a nuisance; a missing one is a ruined evening.** No "last
+notified" column, no suppression: suppression needs state that can be wrong after a
+crash, and the failure it introduces is a cancellation nobody heard.
 
-**The policy lives in `shared-config/src/fanout.ts`.** It is a `Record<OrderStatus,
-FanOut[]>`, so adding a status to the state machine without deciding who hears about
-it is a **compile error**, not a silent no-op. Three rules shape it: nobody is told
-more than they need (a vendor does not need "rider 500 m away"); a push is for
-something you must do or must know now (`preparing` and `ready` produce **nothing**);
-and `cancelled` goes to everyone still holding a piece of it.
+**The policy lives in `shared-config/src/fanout.ts`** as a `Record<OrderStatus, FanOut[]>`,
+so adding a status without deciding who hears about it is a **compile error**. Nobody is
+told more than they need (a vendor does not need "rider 500 m away"); a push is for
+something you must do now (`preparing`/`ready` produce **nothing**); `cancelled` reaches
+everyone still holding a piece of it.
 
-**`planned` is in the response as well as `fanOut`.** `planned` is what the policy
-said before anybody was contacted — length zero is a legitimate answer — and
-`fanOut` is what actually reached a phone. When a vendor says "I never got a push",
-one of those two is empty and it says which.
+**`planned` is in the response as well as `fanOut`:** what the policy said before anyone
+was contacted, and what actually reached a phone. When a vendor says "I never got a
+push", one of the two is empty and it says which.
 
-**A push that nobody received is not a failed sync.** A vendor with no registered
-device gets `delivered: 0`, and the order's state is already true. Failing the sync
-would show an error to a customer because a vendor's phone was off.
+**A push nobody received is not a failed sync.** A vendor with no registered device gets
+`delivered: 0` and the state is already true; failing the sync would show an error to a
+customer because a vendor's phone was off.
 
-**Purge reports its two halves separately.** There is no transaction spanning D1 and
-Postgres, so "never partial success" has to mean the caller can tell *which half*
-failed. Each half converges on its own clock: `tracking`'s hourly sweep collects a
-D1 row this call could not delete, and presence is re-derived from heartbeats.
+**Purge reports its two halves separately.** No transaction spans D1 and Postgres, so
+"never partial success" means the caller can tell *which half* failed; each converges on
+its own clock — `tracking`'s hourly sweep, and presence re-derived from heartbeats.
 
-**`order_number` did not exist until 0168.** The payload that lands on a lock screen
-carried `orderNumber`, and `undal_orders` had only a uuid — a locked phone cannot
-fetch one, and nobody says "the order ending f3a2" out loud. 0168 adds
-`UND-YYYY-NNNNNN`, a per-year counter table (not a sequence: a sequence cannot
-restart on 1 January without a `setval` dance that fails exactly once a year), one
-statement that is atomic under concurrent placement, and a backfill that keeps
-old numbers chronological.
+**`order_number` did not exist until 0168.** The payload carried `orderNumber` and the
+table had only a uuid — nobody says "the order ending f3a2" out loud. 0168 adds
+`UND-YYYY-NNNNNN` via a per-year counter table (a sequence cannot restart on 1 January)
+and one statement atomic under concurrent placement.
 
-**The 2 s cadence is the client's, not the cron's.** Cloudflare's minimum cron on the
-free plan is one minute. The client polls `GET /tracking/order/:id` at 2 s directly
-(04 §5.2, and it costs this Worker nothing); `POST /sync/tick` is the minute-scale
-sweep that keeps maps warm and reports the poll's cost — `polled`, `withFix`,
-`stale` — so a heavy minute is visible in a log rather than on an invoice.
+**The 2 s cadence is the client's, not the cron's.** The free plan's minimum cron is one
+minute; the client polls `GET /tracking/order/:id` at 2 s (04 §5.2) and `POST /sync/tick`
+is the minute sweep that reports the poll's cost — `polled`, `withFix`, `stale`.
 
 ---
 
@@ -268,26 +252,21 @@ only the uuid. Support reading a vendor's screen and a rider's screen saw two na
 one order — so `decorate()` now emits `orderNumber` alongside `order_number`, and the
 type makes a fixture that forgets it a compile error (it caught one).
 
-**One module, three flavours, and the rider tree lives in `src/rider`.** A single
-module means the API client, the money formatter and the design system cannot drift
-between the three apps; the flavour source sets are what keeps the rider's `CAMERA`
-permission out of the customer's manifest. Declaring `kotlin.srcDir("src/main/kotlin")`
-is not cosmetic: AGP compiles `src/main/java`, so without it every file in the tree is
-silently outside the compilation and the tests pass against nothing.
+**One module, three flavours, the rider tree under `src/rider`.** One module means the API
+client, the money formatter and the design system cannot drift between apps; the flavour
+sets keep the rider's `CAMERA` permission out of the customer manifest. `kotlin.srcDir`
+is not cosmetic: AGP compiles `src/main/java`, so without it the tests pass against
+nothing.
 
-**Money is an integer, always.** `Money(poisha: Long)` and `MoneyFormat` reproduce §6.5
-exactly — `৳105`, `৳108.21`, never `৳105.00`, and **no thousands separator at all**,
-because `৳1,08,500` (lakh) and `৳108,500` (western) differ by two orders of magnitude
-to a reader who expects the other convention. `FareBreakdown.checkSums()` is asserted
-by a test and gates the card: lines that do not add up are never rendered.
+**Money is an integer, always.** `Money(poisha: Long)` reproduces §6.5 exactly — `৳105`,
+`৳108.21`, never `৳105.00`, and **no thousands separator**, because `৳1,08,500` (lakh)
+reads as a different number to someone expecting the western form.
+`FareBreakdown.checkSums()` gates the card: lines that do not add up are never shown.
 
-**The 60 s window is the server's, and the parser is hand-rolled.** `expires_at` comes
-from Postgres, so the countdown is two absolute times and the handset's clock is never
-consulted. It *rounds up* — 0.4 s reads `1s`, because a card saying zero is a card a
-rider closes while the offer is live — and the frame tightens to 250 ms in the last five
-seconds so no digit is shown twice. `java.time` is deliberately absent: `parseIsoMillis`
-runs under a plain JVM test, and `TimestampTest` covers leap days, the 1900 century rule,
-`.5` as 500 ms, nanosecond truncation and `+06:00`.
+**The 60 s window is the server's, the parser hand-rolled.** `expires_at` comes from
+Postgres, so the countdown is two absolute times. It *rounds up* — 0.4 s reads `1s` — and
+tightens to 250 ms in the last five seconds. `java.time` is deliberately absent:
+`parseIsoMillis` runs under a plain JVM test, and `TimestampTest` covers leap days.
 
 **A decline is a rule, not an error.** `422 BUSINESS_RULE` renders the full "Another
 rider must be available before you can decline" card (never a toast, never a disabled
@@ -669,31 +648,52 @@ broke replaying `0172`.
 
 ## 13. Invoices: the week was arithmetic, the document was missing (Response 23)
 
-`04` §5 has defined the Friday and Saturday invoices since Response 3, and `shared-math`
-implemented them then. `undal_invoices` had a status column since `0154` and **no writer**:
-the formulas were right, the app showed a live statement, and no invoice was ever issued.
+`04` §5 has defined both invoices since Response 3 and `shared-math` implemented them then.
+`undal_invoices` had a status column since `0154` and **no writer**: the formulas were
+right, the app showed a live statement, and no invoice was ever issued.
 
-**The total is summed in SQL, with no parameter for it.** `invoice_totals` reads
-`undal_ledger`; `issue_invoice` has no `p_totals`. A Worker posting its own number is a
-second implementation of what a vendor is owed, and the two agree until a rate changes.
+**The total is summed in SQL, with no parameter for it.** `issue_invoice` has no
+`p_totals` — a Worker posting its own number is a second implementation of what a vendor
+is owed.
 
-**A definition was settled, not duplicated.** The first draft required a rider week to end
-on a *Friday*; `invoicePeriodFor` — shipped in Response 3, already read by Response 16's
-statement — ends a week the day **before** issue. The migration enforces the shipped one,
-and the proof pins the 23:59:30 boundary.
+**A definition was settled, not duplicated.** The first draft ended a rider week on a
+*Friday*; `invoicePeriodFor` — shipped in R3, already read by R16's statement — ends it the
+day **before** issue. The migration enforces the shipped one; the proof pins 23:59:30.
 
 **`paid` needs a `verified` first.** A payout reachable in one step has no name on the
-check; one that can be un-done can be paid twice. Neither is a rule a screen can be trusted
-with, so both are refusals in SQL.
+check; one that can be un-done can be paid twice. Both are refusals in SQL.
 
 **A negative net cannot be paid.** Penalties can exceed payouts and the machine has no
-"the rider owes us": paying zero erases the debt, a negative transfer is not a thing. The
-options are reject-with-a-reason, or adjust and re-issue.
+"the rider owes us": paying zero erases the debt, a negative transfer is not a thing.
 
 **A vendor invoice belongs to one store.** A shopkeeper with two kitchens shares only an
-`owner_uid`; without `store_id` their two Saturdays collapse into one row. The unique index
-is partial on `status <> 'rejected'` — a rejection must leave its week re-issuable.
+`owner_uid`; without `store_id` their two Saturdays collapse into one row. The index is
+partial on `status <> 'rejected'`, so a rejection leaves its week re-issuable.
 
 **A re-run is a no-op.** `invoices_due` reports `already_issued`; the run answers `{ issued,
-skipped }` separately, because a Cron that fired twice must read as "nothing to do". Each
-owner is caught individually, so one bad week cannot abort a run of two hundred.
+skipped }`, because a Cron that fired twice must read as "nothing to do". Each owner is
+caught individually, so one bad week cannot abort a run of two hundred.
+
+## 14. Gateway: a redirector with no opinion (R24)
+
+Ten Workers, one domain each, and a client that had to know which — until `hybrid.api`,
+which knows a routing table and nothing else. No database, no session, no cron, and
+**every route `anonymous`**. That needed a kernel change: a public route
+still resolves a token when one is present, and a gateway that verified it would be a
+second authentication implementation, one whose `401` a client cannot tell from an
+expired session. `RouteOptions.anonymous` skips the lookup, refuses to be combined
+with `authenticated`, and is why the gateway can carry a token it never reads.
+
+**307, not 301** — a permanent redirect is cached by every proxy between, and a cached
+route is a domain move nobody can undo. **The fail-safe is only where it is
+observable:** `/route/*` answers without calling the target, so it never claims a `503`
+it would have to probe for; `/compat/*` holds the response, so `UPSTREAM_DOWN` with
+`Retry-After: 5` lives there. **A proxy forwards the body as a stream** and parses only
+an error, because only an error is rewritten — compat is negotiated per request, never
+a mode, and translating a success body would need a schema per endpoint.
+
+**Prefixes match on whole segments:** `startsWith` is how `/v1/orders` captures
+`/v1/orders-archive`. **Two bugs the tests found, both the same shape:** the domain
+switch counted labels off the host (`bsdc.info.bd` is three, `example.com` two) and the
+legacy-token strip list compared camel-case names against lower-cased iteration,
+forwarding the token twice.

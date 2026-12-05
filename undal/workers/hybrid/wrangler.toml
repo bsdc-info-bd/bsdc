@@ -1,0 +1,33 @@
+# hybrid.api.undal.badc.info.bd — the edge gateway. No DB, no session, no cron.
+#
+# The only Worker with no bindings at all: it knows a routing table and forwards.
+# That is why its `[vars]` are the whole configuration surface and why a deploy of
+# it cannot fail for a reason a database has.
+#
+# `UNDAL_HYBRID_DOMAIN` is the one-secret switch (05 §2): the same build serves
+# `badc.info.bd` and `bsdc.info.bd`, so a domain move is not a rebuild.
+name = "undal-hybrid"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+nodejs_compat = true
+workers_dev = false
+
+routes = [
+  { pattern = "hybrid.api.undal.badc.info.bd", custom_domain = true }
+]
+
+[observability]
+enabled = true
+
+[vars]
+UNDAL_WORKER = "hybrid"
+UNDAL_VERSION = "0.1.0"
+# The routing table's domain. Empty means "use the built-in origins", which is what
+# a preview deploy wants.
+UNDAL_HYBRID_DOMAIN = ""
+# JSON: {"core":"https://core.preview.example"}. Invalid JSON is reported on
+# `/health` as a missing dependency rather than crashing every request.
+UNDAL_ROUTE_OVERRIDES = ""
+# "1" enables POST /compat/verify. Off by default: a diagnostic that describes
+# routing is harmless, but every surface is off until somebody asks for it.
+UNDAL_PUBLIC_DIAGNOSTICS = ""

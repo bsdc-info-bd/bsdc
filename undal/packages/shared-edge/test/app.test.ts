@@ -96,6 +96,75 @@ describe('the happy path', () => {
   });
 });
 
+describe('anonymous routes', () => {
+  /**
+   * The gateway's routes. A redirector that verified a token would be a second
+   * authentication implementation, and its `401` would be indistinguishable from an
+   * expired session — so `anonymous` skips the lookup entirely rather than making it
+   * optional.
+   */
+  const gateway = () => {
+    let verifications = 0;
+    const router = new Router()
+      .get(
+        '/route/*',
+        ({ params }) => json({ rest: params['*'] ?? '', auth: null }),
+        { authenticated: false, anonymous: true },
+      )
+      .get(
+        '/maybe',
+        ({ auth }) => json({ uid: auth?.uid ?? null }),
+        { authenticated: false, anonymous: true },
+      );
+
+    const app = createWorker({
+      name: 'hybrid',
+      version: '0.1.0',
+      router,
+      auth: {
+        verify: async (token: string) => {
+          verifications += 1;
+          return verifyToken('uid-1')(token);
+        },
+      },
+    });
+    return { app, verifications: () => verifications };
+  };
+
+  it('never calls the verifier, even when a valid token is present', async () => {
+    const built = gateway();
+    const response = await built.app.fetch(
+      new Request('https://hybrid.api.undal.badc.info.bd/v1/route/v1/orders', {
+        headers: { Authorization: 'Bearer good' },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(built.verifications()).toBe(0);
+  });
+
+  it('hands the handler a null auth instead of a resolved one', async () => {
+    const response = await gateway().app.fetch(
+      new Request('https://hybrid.api.undal.badc.info.bd/maybe', {
+        headers: { Authorization: 'Bearer good' },
+      }),
+    );
+    expect(await bodyOf(response)).toEqual({ uid: null });
+  });
+
+  it('refuses to build a route that is both anonymous and authenticated', () => {
+    // The contradiction has no correct resolution: one says the token is never read,
+    // the other that one is required. Throwing at registration turns it into a test
+    // failure instead of an endpoint silently left open or silently unusable.
+    expect(
+      () =>
+        new Router().get('/both', () => json({}), {
+          authenticated: true,
+          anonymous: true,
+        }),
+    ).toThrow(/anonymous and authenticated/);
+  });
+});
+
 describe('authentication', () => {
   it('rejects a protected route with no token', async () => {
     const response = await app().fetch(get('/me'));

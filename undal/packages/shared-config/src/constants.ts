@@ -224,6 +224,17 @@ export const WORKER_DEPLOY_ORDER: readonly WorkerName[] = [
   'hybrid',
 ];
 
+/**
+ * The host suffix every built-in Worker origin ends with.
+ *
+ * `WORKER_ORIGINS` is `<worker>.api.undal.bsdc.info.bd`. `UNDAL_HYBRID_DOMAIN`
+ * carries the part that moves (`badc.info.bd` ↔ `bsdc.info.bd`, 05 §2), so the
+ * gateway replaces only the domain and keeps `api.undal` — deriving the split by
+ * counting labels would need the public suffix list, and `bsdc.info.bd` is three
+ * labels where `example.com` is two.
+ */
+export const UNDAL_WORKER_HOST_SUFFIX = 'api.undal.bsdc.info.bd';
+
 /** Public site origin (Pages). Overridden at build time by a secret. */
 export const PUBLIC_ORIGIN = 'https://undal.bsdc.info.bd';
 export const ADMIN_ORIGIN = 'https://admin.undal.bsdc.info.bd';
@@ -233,6 +244,43 @@ export const API_VERSION = 'v1';
 
 /** CORS: the only origins allowed to call the Workers from a browser. */
 export const ALLOWED_ORIGINS: readonly string[] = [PUBLIC_ORIGIN, ADMIN_ORIGIN];
+
+/**
+ * Which Worker answers which public path prefix, for `hybrid.api` (§03 §11).
+ *
+ * A table, not a switch: the gateway's whole job is to know this and nothing else,
+ * and a reviewer has to be able to read the routing off one screen. Order matters
+ * only for overlapping prefixes, and none overlap — `/stores` belongs to `core` and
+ * `/store` to the public site, which is the kind of near-miss this table makes
+ * obvious. Prefixes are matched on whole segments, so `/orders` never captures
+ * `/orders-archive`.
+ *
+ * `api` is a Worker name from `WORKER_ORIGINS`; `site` means the Pages app.
+ */
+export const GATEWAY_ROUTES: readonly { readonly prefix: string; readonly target: WorkerName }[] = [
+  { prefix: '/v1/stores', target: 'core' },
+  { prefix: '/v1/orders', target: 'core' },
+  { prefix: '/v1/cart', target: 'core' },
+  { prefix: '/v1/checkout', target: 'core' },
+  { prefix: '/v1/me', target: 'core' },
+  { prefix: '/v1/inbox', target: 'core' },
+  { prefix: '/v1/reviews', target: 'core' },
+  { prefix: '/v1/vendor', target: 'core' },
+  { prefix: '/v1/admin', target: 'admin' },
+  { prefix: '/v1/dispatch', target: 'dispatch' },
+  { prefix: '/v1/tracking', target: 'tracking' },
+  { prefix: '/v1/sync', target: 'hybridCore' },
+  { prefix: '/v1/notifications', target: 'notifications' },
+  { prefix: '/v1/realtime', target: 'realtime' },
+  { prefix: '/v1/brain', target: 'core' },
+];
+
+/**
+ * Prefixes that are never redirected: `/health` is this Worker's own answer, and a
+ * gateway that redirected its own health check to a service that might be down
+ * would report an outage it is meant to survive.
+ */
+export const GATEWAY_UNROUTED_PREFIXES: readonly string[] = ['/health', '/version', '/compat'];
 
 /** Rate limits, per uid (§03-api-contracts.md §1.4). */
 export const RATE_LIMIT_READS_PER_MINUTE = 120;

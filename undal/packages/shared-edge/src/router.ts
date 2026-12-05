@@ -80,6 +80,17 @@ export interface RouteOptions {
    * An empty array means "any signed-in role", which is rarely what you want.
    */
   readonly roles?: readonly Role[];
+  /**
+   * Never look at the `Authorization` header — not even to populate `auth` for a
+   * public route.
+   *
+   * This exists for exactly one Worker: the gateway, which forwards a request's
+   * token to a target Worker and must not consume it. Verifying a token here would
+   * make the gateway a second implementation of authentication, and a `401` from a
+   * redirector is indistinguishable to a client from an expired session. A route
+   * marked `anonymous` receives `auth: null` whatever the caller sends.
+   */
+  readonly anonymous?: boolean;
 }
 
 export interface RouteDefinition<P extends Record<string, string> = Record<string, string>>
@@ -96,12 +107,19 @@ interface CompiledRoute {
   readonly authenticated: boolean;
   readonly profile: boolean;
   readonly roles: readonly Role[] | null;
+  readonly anonymous: boolean;
 }
 
 export class Router {
   private readonly routes: CompiledRoute[] = [];
 
   add(definition: RouteDefinition): this {
+    // `anonymous` and `authenticated` contradict each other: one says the token is
+    // never read, the other that one is required. A route that silently picked a
+    // side would leave a protected endpoint open, so the contradiction is a throw.
+    if (definition.anonymous === true && definition.authenticated === true) {
+      throw new Error(`route ${definition.method} ${definition.path} cannot be anonymous and authenticated`);
+    }
     this.routes.push({
       method: definition.method,
       segments: splitPath(definition.path),
@@ -109,6 +127,7 @@ export class Router {
       authenticated: definition.authenticated ?? true,
       profile: definition.profile ?? true,
       roles: definition.roles ?? null,
+      anonymous: definition.anonymous ?? false,
     });
     return this;
   }

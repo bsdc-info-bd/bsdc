@@ -630,14 +630,11 @@ raised cap costing customers more would be lying to the operator who sets it.
 | Tests | 31 math · 19 service · 16 routes | units, coercion, degraded paths |
 | Proof | `prove-brain-v2.sql` | eight sections, in `undal-ci.yml` |
 
-**The defect this round existed for:** surge had a formula and no inputs. `quoteDelivery`
-accepted `activeOrdersInZone` and every real caller left it at zero, so no fare ever
-surged — and a client that *did* send counts could talk its own price down. The quote
-now reads the zone from the store's coordinates before pricing.
-
-**A second defect, found by the proof:** `weather_now()` never filtered on
-`expires_at`, so an afternoon storm was still being charged at midnight. The column
-existed and nothing read it.
+**The defect this round existed for:** surge had a formula and no inputs.
+`quoteDelivery` accepted `activeOrdersInZone` and every caller left it at zero, so no
+fare ever surged — and a client that *did* send counts could talk its own price down.
+**Found by the proof:** `weather_now()` never filtered on `expires_at`, so an afternoon
+storm was still being charged at midnight.
 
 ### 1r. Response 22 delivered — the rider's COD declaration
 
@@ -652,22 +649,16 @@ existed and nothing read it.
 | Proof | `prove-cod-remittance.sql` | eight sections, in `undal-ci.yml` |
 
 **The loop this round closed:** `0172` could approve a COD remittance and no rider could
-file one, so the lock screen had a button with nothing behind it. Filing is now the
-rider's own call — `submit_remittance` derives the rider from the shift and checks it
-against `current_uid()`.
-
-**Two defects the proof found.** A unique index on `shift_id` meant a rejected
-declaration held the slot forever: the shift stayed locked and the rider could neither
-send the cash nor report it, so the index is now partial (`status <> 'rejected'`). And
-`cod_outstanding` counted a *rejected* claim as cash still claimed; `cod_account`
-separates cash in hand from a shortfall a declaration admits.
+file one, so the lock screen had a button with nothing behind it. **Two defects the proof
+found:** a unique index on `shift_id` let a rejected declaration hold the slot forever
+(now partial), and `cod_outstanding` counted a *rejected* claim as cash still claimed.
 
 ### 1s. Response 23 delivered — invoices
 
 | Piece | Where | What it locks in |
 |---|---|---|
-| The week | `invoicePeriodFor` (R3), enforced by `0175` | a rider week ends Thursday, a vendor week Friday |
-| The totals | `invoice_totals` | summed from `undal_ledger`, signed once, never supplied |
+| The week | `invoicePeriodFor` (R3), enforced by `0175` | a rider week ends Thursday, a vendor Friday |
+| The totals | `invoice_totals` | summed from `undal_ledger`, never supplied by the Worker |
 | Issuing | `issue_invoice`, `invoices_due` | one live invoice per owner + kind + week + store |
 | The run | `POST /admin/invoices/issue` | everyone with activity; a repeat reports `skipped` |
 | The machine | `decide_invoice` | `paid` only from `verified`; a negative net cannot be paid |
@@ -675,13 +666,24 @@ separates cash in hand from a shortfall a declaration admits.
 | Proof | `prove-invoices.sql` | eight sections, in `undal-ci.yml` |
 
 **The defect this round exists for:** `undal_invoices` has had a status column since
-`0154` and no writer, so `04` §4.6 described a lifecycle the database could not express —
-and a vendor's statement (Response 16) was a live read with nothing behind it.
+`0154` and no writer. **A definition settled, not duplicated:** `invoicePeriodFor` ends a
+week the day *before* issue, and the first draft enforced the opposite.
 
-**A definition settled rather than duplicated.** `invoicePeriodFor` ends a week the day
-*before* issue, so a "Friday invoice" covers Saturday..Thursday. The migration enforces
-that shipped definition; the first draft enforced the opposite and the proof caught a week
-that would have been a day of pay nobody could find.
+
+### 1t. Response 24 delivered — the gateway
+
+| Piece | Where | What it locks in |
+|---|---|---|
+| The table | `GATEWAY_ROUTES` | prefix → Worker, whole segments only |
+| Redirect | `ANY /route/*` | 307, no call to the target, method and body kept |
+| Proxy | `ANY /compat/*` | streamed body, rewritten error, `UPSTREAM_DOWN` + `Retry-After: 5` |
+| Compat | `X-BSDC-Compat: 1` | bare token → `Bearer`; only errors translated |
+| Switch · kernel | `UNDAL_HYBRID_DOMAIN`, `RouteOptions.anonymous` | one secret moves every host; a token carried, never verified |
+
+**The defect this round exists for:** nine Workers, nine domains, and no path from a
+legacy BSDC client to any of them — `hybrid.api` was a row in `03` §11 with no Worker
+behind it. **The fail-safe is where it can be observed:** `/route/*` answers without
+calling the target, so a `503` there is a probe dressed as a redirect.
 
 ## 3. Acceptance gates (every build response)
 
@@ -694,4 +696,4 @@ that would have been a day of pay nobody could find.
 
 ---
 
-*Response 23 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*
+*Response 24 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*

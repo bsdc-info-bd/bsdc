@@ -10,6 +10,24 @@
 
 ## Responses
 
+### Response 24 — Gateway: a redirector with no opinion
+
+- **Files:** `undal/workers/hybrid/` (gateway + compat services, routes, 68 tests);
+  `RouteOptions.anonymous` in `shared-edge`; `GATEWAY_ROUTES` in `shared-config`.
+- **The gap:** `hybrid.api` was a row in `03` §11 with no Worker behind it — nine
+  Workers, nine domains, and no path from a legacy BSDC client to any of them.
+- **The kernel change:** a public route still resolves a token when present. A gateway
+  that did is a second auth implementation, and its `401` is indistinguishable from
+  expiry — `anonymous` skips the lookup.
+- **307, not 301:** a permanent redirect is cached by every proxy between, and a cached
+  route is a domain move nobody can undo.
+- **The fail-safe is only where it is observable:** `/route/*` never calls the target,
+  so it cannot claim a `503`; `/compat/*` holds the response and answers `UPSTREAM_DOWN`
+  with `Retry-After: 5`. The body is streamed, never buffered.
+- **Two bugs the tests found:** the domain switch counted host labels, and the legacy
+  token strip list compared camel-case names against lower-cased iteration — forwarding
+  the token twice.
+
 ### Response 23 — Invoices: the week was arithmetic, the document was missing
 
 - **Files:** `0175_undal_invoices.sql`, `prove-invoices.sql`, `invoice-documents.ts`,
@@ -28,77 +46,61 @@
 - **Files:** `0174_undal_cod_remittance.sql`, `prove-cod-remittance.sql`,
   `services/cod-rider.ts`, `routes/cod.ts`, + 39 tests, and the admin queue rewritten
   onto `admin_remittances`.
-- **The loop this round closed:** `0167` locks a shift holding cash, `0172` lets an
-  operator approve a remittance — and no rider could file one. The lock screen had a
-  button with no route behind it, and the only way back on the road was an operator
-  writing a row by hand.
+- **The loop this round closed:** `0167` locks a shift holding cash and `0172` lets an
+  operator approve a remittance — and no rider could file one, so the only way back on the
+  road was an operator writing a row by hand.
 - **A shortfall is accepted, not refused.** Refusing leaves the shift locked and the
-  money unreportable, so `submit_remittance` records the amount, the database computes
-  `max(0, collected − sent)`, and the route answers 200 with `shortfallPoisha`. A 4xx
-  would read as a broken form.
-- **A shortfall cannot be approved.** Approving ৳1,200 of ৳1,850 writes off a
-  customer's money inside a status change nobody can audit. Forgiving one goes through
-  `adjust_remittance`, which writes both sides and the reason.
-- **Two defects the proof found.** A unique index on `shift_id` made a rejection
-  terminal — the rejected row held the slot forever — so it is partial on
-  `status <> 'rejected'`. And `cod_outstanding` counted a rejected claim as cash still
-  claimed; `cod_account` separates cash in hand from a shortfall, and is a new name
-  because widening an OUT row in place breaks the replay of `0172`.
-- **Tests:** 27 service, 12 route. 1255 total, 60 files. **18/18 proofs** on a pristine
-  database, and `db-push --verify` clean.
+  money unreportable, so the database computes `max(0, collected − sent)` and the route
+  answers 200 with `shortfallPoisha`; a 4xx reads as a broken form.
+- **A shortfall cannot be approved.** Approving ৳1,200 of ৳1,850 writes off a customer's
+  money inside a status change nobody can audit; `adjust_remittance` writes both sides.
+- **Two defects the proof found:** a unique index on `shift_id` made a rejection terminal
+  (now partial on `status <> 'rejected'`), and `cod_outstanding` counted a rejected claim
+  as cash still claimed — `cod_account` separates them, under a new name because widening
+  an OUT row in place breaks the replay of `0172`.
+- **Tests:** 27 service, 12 route. **18/18 proofs** and `db-push --verify` clean.
 
 ### Response 21 — Brain v2 (surge with real inputs, weather with an age)
 
-- **Files:** `0173_undal_brain_v2.sql`, `prove-brain-v2.sql`,
-  `shared-math/{src,test}/brain-v2.ts`, `services/brain-v2.ts` + 4 routes + 66 tests,
-  and `services/checkout.ts` for the zone read the quote was missing.
-- **The defect the round exists for:** surge had a formula and no inputs. `quoteFare`
-  implemented `04` §2.2 correctly, `quoteDelivery` accepted `activeOrdersInZone`, and
-  every real caller left it at zero — so no fare ever surged, and a client that did send
-  counts could talk its own price down. Every formula test passed, because the formulas
-  were right.
-- **Supply is rider-equivalents.** A rider holding two of three orders is worth `1/3`.
-  The case that matters is every rider online and every rider full, where a headcount
-  says "plenty" and the weight says severe shortage. `quoteFare` now accepts a
-  fractional count; the integer assertion was right for v1 and wrong for v2, and
-  rounding either invents supply or refuses to surge.
-- **Weather is a reading with an age**, and the ETA now reads the same sky as the fare —
-  the item carried forward from Response 9. Classification (`classifySky`) has no clock
-  in it; staleness belongs to the read, because rewriting a late storm to `clear` on the
-  way in falsifies what happened.
-- **Two defects the proof found:** `weather_now()` never filtered on `expires_at` (the
-  column existed and nothing read it), and `nudge_candidates` joined reviews on
-  `comment` where the table says `text` — a call-time failure, because PL/pgSQL bodies
-  are not type-checked at `CREATE`.
-- **Tests:** 31 math (including `04` §7 Examples A and B through the new inputs), 19
-  service, 16 route. 1215 total, 57 files. **17/17 proofs** on a pristine database.
+- **Files:** `0173_undal_brain_v2.sql`, `prove-brain-v2.sql`, `shared-math/brain-v2.ts`,
+  `services/brain-v2.ts` + 4 routes + 66 tests, `services/checkout.ts` for the zone read.
+- **The defect the round exists for:** surge had a formula and no inputs. `quoteDelivery`
+  accepted `activeOrdersInZone` and every real caller left it at zero — so no fare ever
+  surged, and a client that did send counts could talk its own price down. Every formula
+  test passed, because the formulas were right.
+- **Supply is rider-equivalents.** A rider holding two of three orders is worth `1/3`;
+  headcount says "plenty" exactly when every rider is full. Rounding either invents
+  supply or refuses to surge, so `quoteFare` takes a fractional count.
+- **Weather is a reading with an age**, and the ETA reads the same sky as the fare.
+  `classifySky` has no clock in it: rewriting a late storm to `clear` on the way in
+  falsifies what happened.
+- **Two defects the proof found:** `weather_now()` never filtered on `expires_at`, and
+  `nudge_candidates` joined reviews on `comment` where the table says `text` — a
+  call-time failure, because PL/pgSQL is not type-checked at `CREATE`.
+- **Tests:** 31 math (incl. `04` §7 A and B), 19 service, 16 route. **17/17 proofs**.
 
 ### Response 20 — Operator desk (A4–A7: pricing, moderation, cash, cases)
 
-- **Commit:** `87265a7` + docs `b28f7f1`. **Undal CI** ✅ `47498325380` / `47499981727`
-  (172 migrations, **16/16** proofs, 1148 tests · 4/4 jobs) · **CI** ✅ `47499981719` —
-  all 21 · **Android** ✅ `47498325374` / `47499981680`.
-- **Files:** `0172_undal_admin_ops.sql`, `prove-admin-ops.sql`, `services/{admin-ops-desk,
-  admin-cash,admin-desk-shared,admin-desk-types}.ts` + 16 routes + 38 tests, the page in
-  three scripts + 15 tests, and `services/checkout.ts` for the fare read.
+- **Commit:** `87265a7` + docs `b28f7f1`. **Undal CI** ✅ (16/16 proofs, 1148 tests) ·
+  **CI** ✅ all 21 · **Android** ✅.
+- **Files:** `0172_undal_admin_ops.sql`, `prove-admin-ops.sql`, four `admin-*` services,
+  16 routes + 38 tests, the page in three scripts + 15 tests.
 - **A5's screen was decoration until the checkout read it.** `priceCheckout` had
   `baseFareBdt ?? 20` compiled in, so a rule saved from the panel changed nothing a
-  customer paid. It now asks `undal.setting_number` for both fare keys on every quote.
+  customer paid.
 - **The compiled surge cap never binds.** 2.2 is exactly `surgeMultiplierFor`'s maximum,
   so raising the cap is a no-op and only tightening it moves a fare. Found by writing the
   test for the read above; recorded in `10` §10 and pinned.
 - **`is_admin()` cannot answer "is this the Worker".** The Worker arrives as
-  `service_role` with no `sub` claim, so the obvious check refuses the Worker and passes
-  nothing. `undal.actor_role()` names the distinction; three finance functions exempt a
-  service caller and still refuse a customer — proven both ways.
-- **Two older proofs caught the change, which is the point of them.** `prove-admin`
-  wanted 23514 for a second refund (my first draft moved that guard and returned 23505);
-  `prove-tracking` wanted to restart a rider's shift, which R20 now refuses while cash is
-  unremitted. The second is the feature working, so the fixture settles the shift first.
-- **The client split had a load-order trap.** `admin-ops-cash.js` originally wrapped
-  `window.UndalAdminOps.load`; a reordered `<script>` list then dropped the pricing tab
-  silently. A registry in `admin-ops-common.js` means neither file can overwrite the
-  other, and a test loads all three in tag order against a bare `window`.
+  `service_role` with no `sub` claim, so the obvious check refuses it. `undal.actor_role()`
+  names the distinction; three finance functions exempt a service caller and still refuse
+  a customer — proven both ways.
+- **Two older proofs caught the change, which is the point of them:** `prove-admin`
+  wanted 23514 for a second refund (a moved guard returned 23505), and `prove-tracking`
+  wanted to restart a rider's shift, which R20 refuses while cash is unremitted.
+- **The client split had a load-order trap:** `admin-ops-cash.js` wrapped
+  `window.UndalAdminOps.load`, so a reordered `<script>` list dropped the pricing tab
+  silently. A registry in `admin-ops-common.js` makes that impossible.
 
 ### Response 19 — Admin command map (A2: fences, stale fleet, 60 s)
 
@@ -106,21 +108,19 @@
   **15/15** proofs, 1085 tests) · **CI** ✅ `47494384797` — all 20 jobs, so the
   `Quality (main-site)` item deferred since R18 is closed · **Android** ✅ `47494384768`.
 - **Files:** `0171_undal_command_map.sql`, `prove-map.sql`, `shared-math/geofence.ts`,
-  `services/command-map.ts` + `routes/admin.ts` (4 routes) + 21 tests, and the page in five
-  files so the pure ones — projection, money — load with no DOM (52 tests).
+  `services/command-map.ts`, `routes/admin.ts` (4 routes) + 21 tests, the page in five
+  files so projection and money load with no DOM (52 tests).
 - **One rule, two implementations.** The polygon rule lives in Postgres and in the browser
-  (no bundler, so no import). The test runs a square, a reversed winding, a concave "C" and
-  a cross through both: divergence is a red build, not a fence in the wrong place.
-- **The projection was wrong the first time.** It fitted a 10:7 box in *degrees* and
-  then projected `y` through Mercator, stretching x by `1/cos 24.9°` = 1.104. Caught as
-  a centre at 350.01 instead of 350; on screen it is a fence 10% wider than the stored
-  one. Both axes are fitted in Mercator now.
-- **The split found a real bug.** At 1237 lines the controller was over budget; splitting
-  it exposed that geometry exported its internals from the top of the IIFE, so `VIEW`,
-  `MIN_SPAN` and `PADDING` were `undefined` and every projection returned `NaN`.
+  (no bundler, so no import). A square, a reversed winding, a concave "C" and a cross go
+  through both: divergence is a red build, not a fence in the wrong place.
+- **The projection was wrong the first time.** It fitted a 10:7 box in *degrees* then
+  projected `y` through Mercator, stretching x by `1/cos 24.9°` — a fence 10% wider than
+  the stored one. Both axes are fitted in Mercator now.
+- **The split found a real bug.** Splitting a 1237-line controller exposed that geometry
+  exported its internals from the top of an IIFE, so every projection returned `NaN`.
 - **Nested fences are allowed, crossing ones are not** — tagging picks the *smallest*
-  containing polygon, so Sylhet → Zindabazar → Amberkhana is legitimate; a partial
-  overlap has no smallest container and would resolve by row order.
+  containing polygon; a partial overlap has no smallest container and would resolve by
+  row order.
 - **My proof loop was wrong before the code was.** Running them without
   `--single-transaction` (as CI does) committed a mid-proof failure's fixtures and turned
   the next thirteen red. Replayed properly: 15/15.
