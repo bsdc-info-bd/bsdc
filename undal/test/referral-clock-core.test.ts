@@ -613,3 +613,31 @@ describe('the cash hand-over and the cuisine catalogue', () => {
     }
   });
 });
+
+describe('the cuisine picker reads the catalogue, not a constant', () => {
+  const VM = read(
+    'android/app/src/vendor/kotlin/bd/info/undal/app/vendor/profile/VendorOnboardingFlowViewModel.kt',
+  );
+  const UI = read(
+    'android/app/src/vendor/kotlin/bd/info/undal/app/vendor/profile/VendorOnboardingFlowScreen.kt',
+  );
+
+  it('prefers the server catalogue and keeps the shipped list as the fallback', () => {
+    expect(VM).toContain('if (catalogue.isNotEmpty()) catalogue else CuisineChoice.CATALOGUE');
+    expect(VM).toContain('fun loadCuisines(search: String = "")');
+    expect(VM).toContain('api.cuisines(search)');
+  });
+
+  it('a failed read does not empty the list the screen already has', () => {
+    // The catch keeps `catalogue` untouched and only adds a sentence: an empty picker reads as
+    // "this platform has no cuisines", which is a worse lie than a stale list.
+    expect(VM).toContain('Undal could not load the cuisine list');
+    expect(VM).not.toMatch(/ApiResult\.Err ->[^}]{0,200}catalogue = emptyList\(\)/);
+  });
+
+  it('searches with the term on the server, and caps it', () => {
+    expect(VM).toContain('cuisineSearch = term.take(60)');
+    expect(UI).toContain('onCuisineSearch');
+    expect(UI).toContain('state.catalogueLineText');
+  });
+});

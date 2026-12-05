@@ -65,6 +65,7 @@ fun VendorOnboardingFlowScreen(
     onPhone: (String) -> Unit,
     onEmail: (String) -> Unit,
     onCuisine: (String) -> Unit,
+    onCuisineSearch: (String) -> Unit,
     onDay: (DayHours) -> Unit,
     onPayoutMethod: (String) -> Unit,
     onPayoutName: (String) -> Unit,
@@ -115,6 +116,7 @@ fun VendorOnboardingFlowScreen(
                 onPhone = onPhone,
                 onEmail = onEmail,
                 onCuisine = onCuisine,
+                onCuisineSearch = onCuisineSearch,
                 onPayoutMethod = onPayoutMethod,
                 onPayoutName = onPayoutName,
                 onPayoutNumber = onPayoutNumber,
@@ -260,6 +262,7 @@ private fun FormBody(
     onPayoutNumber: (String) -> Unit,
     onPayoutBank: (String) -> Unit,
     onPayoutRouting: (String) -> Unit,
+    onCuisineSearch: (String) -> Unit,
 ) {
     when (state.step?.key) {
         "name" -> {
@@ -281,6 +284,16 @@ private fun FormBody(
                 style = MaterialTheme.typography.labelLarge,
                 color = VendorPalette.inkSoft,
             )
+            // The search box is the reason the brief asked for "search and select": a hundred and
+            // ninety-six chips is a wall, and the term goes to the server so Bengali finds too.
+            Field("Search: burger, biryani, বার্গার…", state.cuisineSearch, onCuisineSearch)
+            if (state.catalogueLineText.isNotBlank()) {
+                Text(
+                    state.catalogueLineText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = VendorPalette.inkSoft,
+                )
+            }
             Spacer(Modifier.height(8.dp))
             state.cuisineGroups().forEach { (section, choices) ->
                 Text(section, style = MaterialTheme.typography.titleSmall, color = VendorPalette.ink)

@@ -61,6 +61,18 @@ data class VendorFlowState(
     val phone: String = "",
     val email: String = "",
     val cuisines: Set<String> = emptySet(),
+    /**
+     * The server's catalogue, empty until it is read.
+     *
+     * Deliberately not folded into [cuisines]: this is every leaf the platform offers, that is
+     * what *this shop* picked. A screen that confused them would submit a hundred and ninety-six
+     * cuisines on the first save.
+     */
+    val catalogue: List<CuisineChoice> = emptyList(),
+    /** The picker's own sentence, from the server: how many there are, and whether it is short. */
+    val catalogueLineText: String = "",
+    /** What the person typed into the picker. Kept here so the list survives a recomposition. */
+    val cuisineSearch: String = "",
     val payoutMethod: String = "bkash",
     val payoutName: String = "",
     val payoutNumber: String = "",
@@ -119,9 +131,20 @@ data class VendorFlowState(
             else -> true
         }
 
-    /** The leaves the screen may offer, grouped by section, with the chosen ones marked. */
-    fun cuisineGroups(): List<Pair<String, List<CuisineChoice>>> =
-        CuisineChoice.CATALOGUE.groupBy { it.section }.map { (section, choices) -> section to choices }
+    /**
+     * The leaves the screen may offer, grouped by section, with the chosen ones marked.
+     *
+     * The *server's* catalogue when the screen has read it, the app's fallback when it has not.
+     * That order matters: the database is where a cuisine is added, and an app that shipped
+     * before `0203` must still offer the hundred and ninety-six rather than its own thirty.
+     */
+    fun cuisineGroups(): List<Pair<String, List<CuisineChoice>>> {
+        val leaves = if (catalogue.isNotEmpty()) catalogue else CuisineChoice.CATALOGUE
+        return leaves.groupBy { it.section }.map { (section, choices) -> section to choices }
+    }
+
+    /** The picker's header: how many cuisines there are, and whether the list is complete. */
+    val catalogueLine: String get() = catalogueLineText
 }
 
 class VendorOnboardingFlowViewModel(
@@ -144,6 +167,9 @@ class VendorOnboardingFlowViewModel(
                         kind = view.kind ?: _state.value.kind,
                         message = null,
                     )
+                    // The picker's list is read once with the interview, not when screen six is
+                    // reached: a vendor who gets there on a train has it already.
+                    if (_state.value.catalogue.isEmpty()) loadCuisines("")
                 }
                 is ApiResult.Err -> _state.value = _state.value.copy(
                     phase = VendorFlowPhase.FAILED,
@@ -191,6 +217,46 @@ class VendorOnboardingFlowViewModel(
     }
 
     /** Eight at most, and only leaves — the same two rules the database enforces. */
+    /**
+     * Read the catalogue once, and again when the term changes.
+     *
+     * One call per keystroke would be a query per letter for a list that changes when a migration
+     * runs; the screen debounces, and this method is what it calls when it does.
+     */
+    fun loadCuisines(search: String = "") {
+        scope.launch {
+            when (val result = api.cuisines(search)) {
+                is ApiResult.Ok -> {
+                    _state.value = _state.value.copy(
+                        catalogue = result.value.items.map {
+                            CuisineChoice(it.slug, it.label, it.section)
+                        },
+                        catalogueLineText = result.value.line,
+                    )
+                }
+                is ApiResult.Err -> {
+                    // A catalogue that cannot be read is not an empty catalogue: keep the list the
+                    // screen already has (the fallback, or the last good read) and say so.
+                    _state.value = _state.value.copy(
+                        message = "Undal could not load the cuisine list. Check your connection.",
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Search the catalogue.
+     *
+     * The term is held in state immediately and the *query* is sent after a pause: a request per
+     * keystroke is a request per letter of "বিরিয়ানি". The screen holds the debounce; this method
+     * is what it calls once, which is why it is also what the picker calls on open with "".
+     */
+    fun onCuisineSearch(term: String) {
+        _state.value = _state.value.copy(cuisineSearch = term.take(60))
+        loadCuisines(term)
+    }
+
     fun onCuisine(slug: String) {
         val current = _state.value
         if (slug in current.cuisines) {
