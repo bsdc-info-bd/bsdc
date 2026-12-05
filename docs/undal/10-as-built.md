@@ -381,3 +381,65 @@ beside a stream of bytes, with separate roles and rate limits). And `testCustome
 be declared in `app/build.gradle.kts` — without it the source set compiles nothing and six
 test classes pass against an empty classpath, which is exactly the failure R15 recorded one
 layer up.
+## 8. The operations panel, and the four defects it found (Response 18)
+
+Response 18 was a reading feature and it turned up four write-path bugs, all of them
+older than the panel. That is the useful part of building a dashboard: a screen that
+shows what actually happened is also a test of whether the record can be trusted.
+
+**The audit log was not append-only.** `undal_audit_log` is the table a dispute is
+settled with, and 0155 granted `insert`, `update` and `delete` on it to
+`authenticated`. Nothing exploited that — there was no insert policy, so no client
+could use the grant — but a grant with no policy is a loaded gun waiting for the next
+migration, and "we never wrote a policy" is not a security model. 0170 revokes all
+three, adds a `before update or delete` trigger that raises `42501` for everyone, and
+routes fixture cleanup through `undal.purge_audit_log()` — the only function that may
+delete, gated on a GUC nothing but its own body sets. `prove-identity` and
+`prove-realtime` both deleted audit rows; both now purge. `prove-realtime` had a
+second, latent bug: it deleted the audit rows *after* the orders they named, so its
+subquery matched nothing and the cleanup had been silently doing nothing.
+
+**A refund could exist without a case.** `07` §4.4 A3 says "refund requires dispute
+record"; `undal_disputes` has had no writer since 0154, so the rule described a
+workflow the database could not express. `undal.refund_order()` now opens the dispute,
+writes the ledger row and moves the status in one transaction, and refuses a second
+refund — which the ledger index does **not** do on its own, because R11 widened it to
+`(order_id, kind, owner_uid)` for the small-fee split and a different `owner_uid`
+slips past it. The proof asserts that gap rather than assuming the index covers it.
+
+**`transition_order` was a second road to `refunded`.** Its `delivered → refunded`
+edge was gated on `is_admin()`, which reads correctly and is not enough: the API worker
+calls as the service role, which bypasses RLS and would have taken that path with no
+dispute and no ledger row. 0170 refuses `p_to = 'refunded'` unconditionally and names
+the function to use instead.
+
+**Postgres grants `EXECUTE` to `PUBLIC`.** `grant execute ... to authenticated` on
+`admin_exception_queue` therefore granted nothing and revoked nothing; `anon` could
+have read every stuck order on the platform. The proof caught it on its first run. All
+three new functions now `revoke ... from public` before granting.
+
+### The API
+
+Eight routes, all `/v1/admin/*`, all re-checked in the service rather than only in the
+router. `GET /admin/overview` returns KPIs **and** the window they were measured over
+(`windowStart` in `Asia/Dhaka`, not UTC: a dashboard that rolls over at 6 am is a
+dashboard nobody trusts). `GET /admin/tower` sorts by minutes-still, computed in the
+service because "how long has this been stuck" is not a column. `GET /admin/audit` is
+keyset-paginated on `(created_at, id)` — an offset page skips rows when the log grows
+while it is being read. `GET /admin/rbac` is the one route a non-admin may call, and it
+answers with an empty capability list rather than a 403, because a 403 there looks
+like a broken sign-in.
+
+### The page
+
+One document, three views, one `<dialog>` slide-over, and no inline handlers. The
+controller asks `/admin/rbac` **before** drawing anything, so a control whose
+capability is absent is never rendered — hiding a button is not authorization, but
+drawing one that will 403 is a lie told to whoever is on the phone. Every KPI is
+written from the response object with no truthiness test anywhere near a number,
+which is the code-level meaning of A1's "explicit zero, not blank".
+
+The intervention route is `/cancel` or `/advance` decided **by the path**: an earlier
+draft had both paths hit one handler that read `action` from the body, so
+`POST /cancel` with `{"action":"advance"}` would have advanced. Two URLs that differ
+only by a JSON field are two ways to hit the wrong one.

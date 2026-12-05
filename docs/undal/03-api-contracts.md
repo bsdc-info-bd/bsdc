@@ -98,9 +98,16 @@ Catalog, 100+ categories/subcategories, stores, menus, carts, orders, checkout.
 | DELETE | `/admin/categories/:id` | admin | → `{ deleted } \| { deactivated }` (a category with vendors or children is hidden, not removed) |
 | GET | `/admin/stores` | admin | → `{ data: PendingStore[] }` |
 | POST | `/admin/stores/:id/decision` | admin | `{ decision: 'approve' \| 'suspend', reason? }` → `Store` (approval re-checks hours + approved KYC + an image) |
-| GET | `/admin/stores/:id/menu` | admin | → `{ data: MenuItem[] }` (exactly what a customer sees) |
 | GET | `/admin/kyc` | admin | → `{ data: PendingKyc[] }` |
 | POST | `/admin/kyc/:id/decision` | admin | `{ decision: 'approved' \| 'rejected', reason }` → `KycRow` (a rejection needs a reason of 10+ characters) |
+| GET | `/admin/overview` | admin | → KPIs + exception queue + their window (`windowStart`, `Asia/Dhaka`); every key present, a quiet day is `0` |
+| GET | `/admin/tower` | admin | → `{ orders, counts }`, oldest-still first, 200 max; `secondsToAccept` is server-computed |
+| GET | `/admin/orders/:id` | admin | → `AdminOrderDetail` — status, history, operator actions, disputes, `refundable` |
+| GET | `/admin/audit` | admin | `?q&actor&entity&action&before&limit` → `{ entries, hasMore, nextBefore }`; keyset, `limit` 1–200 |
+| GET | `/admin/rbac` | signed in | → `{ uid, role, capabilities }`. A non-admin gets `[]`, not a 403 |
+| POST | `/admin/orders/:id/cancel` | admin | `{ reason(5+), expect? }` → `{ orderId, status, action }` (409-class refusals from 0170) |
+| POST | `/admin/orders/:id/advance` | admin | same body → one legal step only; `placed→confirmed→preparing→ready` |
+| POST | `/admin/orders/:id/refund` | admin | `{ amountPoisha, reason }` → `{ disputeId }`. Delivered only, once, ≤ total |
 | GET | `/cart` | customer | → `Cart`; empty → `canCheckout: false` + a `blockedReason`; never 404 |
 | PUT | `/cart/items` | customer | `{ itemId, qty }` → `Cart` (`qty: 0` removes; the price comes from the database, never the client) |
 | DELETE | `/cart/items/:itemId` | customer | → `Cart` |
@@ -163,10 +170,9 @@ POST /v1/vendor/orders/:id/ready      → ready
 PATCH /v1/vendor/orders/:id/prep      { minutes, reason? } → shorter, while preparing only
 ```
 
-- **`secondsToAccept` is the server's.** The client anchors it to `Date.now()`
-  once and counts down locally; it does not compare a phone's clock to an absolute
-  deadline each tick, which is what produces the 1:47 → 1:32 jump on a drifting
-  device. The number rounds *up*, so a fresh order's first frame reads `2:00`.
+- **`secondsToAccept` is the server's.** The client anchors it once and counts down
+  locally — comparing a phone's clock to the deadline each tick produces the
+  1:47 → 1:32 jump on a drifting device. It rounds *up*: a fresh order reads `2:00`.
 - **Expiry is reported, not enforced, by the screen.** At 0:00 the row stays and
   says the order was cancelled for silence; the database already refused the
   accept. A row that vanishes reads as a bug.
@@ -603,24 +609,18 @@ record, `planned`/`fanOut` reported separately, the 2 s cadence is the client's.
 Super Admin RBAC, audit, geofence, pricing, KYC/menu moderation, COD/payout
 invoice approval, disputes.
 
+**As built (R18):** the panel lives in `core.api` under `/admin/*` (§3, `10` §8);
+a ninth worker would have duplicated the client and the role check.
+
 | Method | Path | Auth | Request → Response |
 |---|---|---|---|
-| GET | `/overview` | admin | → `{ ordersToday, activeRiders, activeVendors, gmvPoisha }` |
-| GET | `/orders` | admin | `?status?&cursor` → `{ data: OrderCard[], nextCursor }` (live tower) |
-| GET | `/orders/:id` | admin | → `OrderDetail` + history + ledger + dispute |
-| POST | `/orders/:id/resolve` | admin | `{ resolution }` → `Order` (dispute resolution) |
-| GET/POST/PATCH | `/zones` | admin | Polygon CRUD (`{ name, polygon, active }`) |
-| GET/POST/PATCH | `/pricing-rules` | admin | `{ key, value }` (surge caps, fees) |
-| GET | `/kyc` | admin | `?status?&cursor` → `{ data: KycSubmission[], nextCursor }` |
-| POST | `/kyc/:id/decide` | admin | `{ decision, reason }` → `KycSubmission` (FCM data-only to user) |
-| GET | `/invoices` | admin | `?status?&kind?&cursor` → `{ data: Invoice[], nextCursor }` |
-| POST | `/invoices/:id/decide` | admin | `{ decision: "verified"\|"paid"\|"rejected" }` → `Invoice` |
-| GET | `/remittances` | admin | `?status?&cursor` → `{ data: CodRemittance[], nextCursor }` |
-| POST | `/remittances/:id/decide` | admin | `{ decision }` → `CodRemittance` (unlocks rider shift) |
-| GET | `/audit` | admin | `?actorUid?&cursor` → `{ data: AuditLog[], nextCursor }` (immutable) |
-| GET | `/health` | — | `{ ok: true, worker: "admin", version }` |
+| GET/POST/PATCH | `/zones` | admin | Polygon CRUD (`{ name, polygon, active }`) — R19 |
+| GET/POST/PATCH | `/pricing-rules` | admin | `{ key, value }` (R20) |
+| POST | `/kyc/:id/decide` | admin | `{ decision, reason }` → `KycSubmission` (FCM data-only) |
+| GET/POST | `/invoices[/:id/decide]` | admin | list / `{ decision: "verified"\|"paid"\|"rejected" }` → `Invoice` |
+| GET/POST | `/remittances[/:id/decide]` | admin | `{ decision }` → `CodRemittance` (unlocks shift) |
 
-All admin mutations write `undal_audit_log` (before/after JSONB) atomically.
+All admin mutations write `undal_audit_log` atomically; 0170 makes it append-only.
 
 ---
 

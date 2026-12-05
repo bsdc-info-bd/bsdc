@@ -10,6 +10,24 @@
 
 ## Responses
 
+### Response 18 — Admin panel core (A1 overview, A3 tower, A7 audit)
+
+- **Commit:** pending. CI run ids recorded when green.
+- **Files:** `0170_undal_admin.sql`, `prove-admin.sql`, `services/admin-ops.ts` +
+  `admin-actions.ts` + `routes/admin.ts` + 42 tests, `admin-{pages.ts,client.js}`.
+- **Four defects older than the panel, all found by building it.** The audit log granted
+  `insert/update/delete` to `authenticated` (no policy, so unexploited — a loaded gun);
+  `undal_disputes` had no writer since 0154, so "refund requires a dispute record" was
+  unenforceable; `transition_order` was a second road to `refunded`, gated on `is_admin()`
+  which the service-role worker bypasses; and `grant execute` to `authenticated` granted
+  nothing because Postgres already grants to `PUBLIC` — `anon` could read every stuck order.
+- **A zero is a measurement.** A1's rule is enforced in code (no truthiness test near a
+  number) and in the proof (queue asserted at 119/121 s and 2x prep + 10 min, pinned `now`).
+- **The path decides the verb:** one draft had `/cancel` read `action` from the body, so
+  `POST /cancel {"action":"advance"}` would have advanced an order.
+- **`prove-realtime`'s cleanup had never worked** — it deleted audit rows *after* the
+  orders they named. It and `prove-identity` now purge through the retention function.
+
 ### Response 17 — Customer app (Android) + order detail + reviews
 
 - **Commit:** `c162acf`. **Undal CI** ✅ `47490006917` · **Undal Android** ✅ `47490006961`
@@ -18,9 +36,8 @@
 - **Files:** `android/app/src/customer/` (six screens), `main/core/{Loyalty,Address}.kt`,
   `services/{order-detail,reviews,inbox}.ts` + 29 tests, `0169`, `prove-reviews.sql`.
 - **Two holes older than this response.** `GET /orders/:id` answered a raw `OrderRow`, so
-  `OrderDetailSchema` — written in R3 — was unreachable: no items, no timeline, no order
-  number, no ETA, no rider. And `undal_reviews` had no route, so `avg_rating` was 0.00 for
-  every shop and every ranked list sorted by a constant.
+  `OrderDetailSchema` — written in R3 — was unreachable. And `undal_reviews` had no route,
+  so `avg_rating` was 0.00 for every shop and every ranked list sorted by a constant.
 - **The rating is recomputed, never incremented.** `+1` on an average drifts permanently
   after one deletion; the trigger recounts, and `security definer` lets a customer's review
   move a rating 0158 forbids a vendor to write. A guard refuses an undelivered order and
@@ -38,29 +55,10 @@
 ### Response 16 — Vendor app (Android) + the statement
 
 - **Commit:** `bc7b68a`. **Undal CI** ✅ `47393228516` · **Undal Android** ✅
-  `47393228670` (both flavours built, tested, linted, proved) · **CI** ✅
-  `47393228806` — secret scan and all 19 quality jobs passed.
-- **Files:** `android/app/src/vendor/` (board, prep, menu, shop, statement),
-  `main/core/{Clock,Hours}.kt`, `main/net/Session.kt` (one "not signed in" for both
-  flavours), `services/invoices.ts` + 17 tests, `GET /vendor/stores/:id` categories,
-  `06` §1n.
-- **Four tabs, each a promise the platform must keep.** V3's countdown decrements from the
-  server's `secondsToAccept`, never the phone's clock (a device four minutes fast would
-  lose an order it could still take); V4's stepper asks the Worker for the next value, so
-  a tap that cannot succeed spends no request; V2's switch reverts on refusal; V6's
-  verdict is computed while typing, pinned to `validateSchedule()`.
-- **Two backend gaps the screens exposed.** `PATCH` *replaces* a store's categories, so
-  `GET /vendor/stores/:id` had to return them or the Shop screen would wipe the taxonomy on
-  first save. And `undal_invoices` had no route: the Money tab sums `undal_ledger` through
-  `buildVendorInvoice` and refuses a statement whose residual is non-zero.
-- **Four defects the Kotlin tests found on their first run**, all in `06` §1n: the
-  midnight-window arithmetic, a validity rule stricter than the server's, a ticker that
-  decremented before its first delay, and a zero-second order drawn as acceptable. Plus
-  two gate defects: `mostRecentSaturday()` applied +6 *after* truncating to the UTC date,
-  and `file-size.mjs` never scanned `android/`.
-- **CI was rider-hardcoded:** test, lint, debug, release, signing and upload loop the
-  shipped flavours, and each report must name its classes — a build that compiles nothing
-  must not go green.
+  `47393228670` · **Android** ✅ `47393228806`. **Files:** `android/app/src/vendor/`
+  (four screens), `services/invoices.ts`, `0166`, `prove-tracking.sql` (7th proof).
+- **The statement is Friday-to-Friday** and shows the same arithmetic the invoice run
+  will use: a statement a vendor cannot reconcile is a support ticket every Saturday.
 
 ### Response 15 — Rider app (Android) + the `/assign` wire
 

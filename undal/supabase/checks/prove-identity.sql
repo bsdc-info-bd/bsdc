@@ -337,7 +337,10 @@ reset role;
 delete from undal.undal_sign_in_methods where uid in ('cust-1', 'cust-2', 'vend-1', 'adm-1');
 delete from undal.undal_addresses where uid in ('cust-1', 'cust-2', 'vend-1', 'adm-1');
 delete from undal.undal_geofence_zones where name = 'Sylhet city';
-delete from undal.undal_audit_log where entity_id in ('cust-1', 'cust-2', 'vend-1', 'adm-1');
+-- 0170 makes the audit log append-only, so the fixture rows go through the one
+-- function allowed to delete history rather than through a bare `delete`.
+select undal.purge_audit_log(now() + interval '1 day',
+  array['cust-1', 'cust-2', 'vend-1', 'adm-1']);
 delete from undal.undal_profiles where uid in ('cust-1', 'cust-2', 'vend-1', 'adm-1');
 
 -- `\o` is a psql meta-command and is not allowed inside a DO block, so control

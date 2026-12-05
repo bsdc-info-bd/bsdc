@@ -87,13 +87,19 @@ delete from undal.undal_presence where uid like 'rt-%';
 -- rows another proof left behind (or failed to clean up).
 create or replace function pg_temp.reset_world()
 returns void language plpgsql as $$
+declare
+  v_ids text[];
 begin
   delete from undal.undal_presence where uid like 'rt-%';
+  -- The ids are captured **before** the orders are deleted: the audit rows carry
+  -- `entity_id`, not a foreign key, so once the orders are gone the subquery below
+  -- matches nothing and the cleanup silently does nothing at all. 0170 also makes
+  -- the table append-only, so this has to go through `purge_audit_log`.
+  select coalesce(array_agg(id::text), '{}') into v_ids
+    from undal.undal_orders
+   where store_id = 'f0b00000-0000-4000-8000-000000000001';
   delete from undal.undal_orders where store_id = 'f0b00000-0000-4000-8000-000000000001';
-  delete from undal.undal_audit_log where entity_id in (
-    select id::text from undal.undal_orders
-     where store_id = 'f0b00000-0000-4000-8000-000000000001'
-  );
+  perform undal.purge_audit_log(now() + interval '1 day', v_ids);
 end
 $$;
 
@@ -515,10 +521,9 @@ $$;
 select pg_temp.reset_world();
 reset role;
 reset request.jwt.claims;
-delete from undal.undal_audit_log where entity_id in (
-  select id::text from undal.undal_orders
-   where store_id = 'f0b00000-0000-4000-8000-000000000001'
-);
+select undal.purge_audit_log(now() + interval '1 day',
+  array(select id::text from undal.undal_orders
+         where store_id = 'f0b00000-0000-4000-8000-000000000001'));
 delete from undal.undal_order_status_history where order_id in (
   select id from undal.undal_orders
    where store_id = 'f0b00000-0000-4000-8000-000000000001'

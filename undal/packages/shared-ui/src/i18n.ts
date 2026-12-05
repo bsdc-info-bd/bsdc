@@ -13,6 +13,8 @@ export const DEFAULT_LOCALE: Locale = 'bn';
 
 export type MessageKey = keyof typeof messages.en;
 
+import { ADMIN_MESSAGES } from './admin-strings.js';
+
 const messages = {
   en: {
     'app.name': 'Undal',
@@ -297,6 +299,7 @@ const messages = {
     'a11y.skipToContent': 'Skip to content',
     'a11y.cartCount': '{count} items in the cart',
     'a11y.legalNav': 'Legal',
+    ...ADMIN_MESSAGES.en,
   },
 
   bn: {
@@ -577,6 +580,7 @@ const messages = {
     'a11y.skipToContent': 'মূল অংশে যান',
     'a11y.cartCount': 'কার্টে {count}টি আইটেম',
     'a11y.legalNav': 'আইনি তথ্য',
+    ...ADMIN_MESSAGES.bn,
   },
 } as const;
 

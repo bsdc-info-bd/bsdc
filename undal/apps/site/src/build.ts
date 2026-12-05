@@ -15,6 +15,7 @@ import { vendorKycPage, vendorStorePage } from './vendor-pages.js';
 import { BROWSE_CATEGORIES, BROWSE_CSS, categoryPage, storePage } from './browse-pages.js';
 import { CHECKOUT_CSS, checkoutPage, ordersPage } from './checkout-pages.js';
 import { VENDOR_BOARD_CSS, vendorOrdersPage } from './vendor-board-pages.js';
+import { ADMIN_CSS, adminPage } from './admin-pages.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const dist = join(here, '..', 'dist');
@@ -70,6 +71,7 @@ for (const locale of ['bn', 'en'] as const) {
     'vendor/orders',
     'checkout',
     'orders',
+    'admin',
   ]) {
     mkdirSync(join(prefix, directory), { recursive: true });
   }
@@ -82,6 +84,7 @@ for (const locale of ['bn', 'en'] as const) {
   writeFileSync(join(prefix, 'vendor', 'orders', 'index.html'), configure(vendorOrdersPage(locale)));
   writeFileSync(join(prefix, 'checkout', 'index.html'), configure(checkoutPage(locale)));
   writeFileSync(join(prefix, 'orders', 'index.html'), configure(ordersPage(locale)));
+  writeFileSync(join(prefix, 'admin', 'index.html'), configure(adminPage(locale)));
 }
 
 /**
@@ -104,6 +107,7 @@ writeFileSync(join(dist, 'auth.css'), AUTH_CSS);
 writeFileSync(join(dist, 'browse.css'), BROWSE_CSS);
 writeFileSync(join(dist, 'checkout.css'), CHECKOUT_CSS);
 writeFileSync(join(dist, 'vendor-board.css'), VENDOR_BOARD_CSS);
+writeFileSync(join(dist, 'admin.css'), ADMIN_CSS);
 
 /**
  * Browse pages.
@@ -174,6 +178,14 @@ writeFileSync(
 writeFileSync(
   join(dist, 'vendor-orders.js'),
   readFileSync(fileURLToPath(new URL('./vendor-orders-client.js', import.meta.url)), 'utf8'),
+);
+
+// The operations panel. One file for three views for the same reason the page is
+// one document: an operator moves between them constantly and a reload between
+// tabs would lose the slide-over they were reading.
+writeFileSync(
+  join(dist, 'admin.js'),
+  readFileSync(fileURLToPath(new URL('./admin-client.js', import.meta.url)), 'utf8'),
 );
 
 // The checkout and order-history controller. One file, because the cart, the

@@ -11,6 +11,7 @@ import type { Env } from './env.js';
 import { catalogRoutes } from './routes/catalog.js';
 import { identityRoutes } from './routes/identity.js';
 import { adminRoutes, vendorRoutes } from './routes/vendor.js';
+import { adminPanelRoutes } from './routes/admin.js';
 import { checkoutRoutes } from './routes/checkout.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
 import { brainRoutes } from './routes/brain.js';
@@ -23,6 +24,7 @@ function buildRouter(deps: Deps): Router {
   const identity = identityRoutes(deps);
   const vendor = vendorRoutes(deps);
   const admin = adminRoutes(deps);
+  const panel = adminPanelRoutes(deps);
   const checkout = checkoutRoutes(deps);
   const vendorOrders = vendorOrderRoutes(deps);
   const brain = brainRoutes(deps);
@@ -152,7 +154,25 @@ function buildRouter(deps: Deps): Router {
     .post('/admin/stores/:id/decision', admin.decideStore, { roles: ['admin'] })
     .get('/admin/stores/:id/menu', admin.storeMenu, { roles: ['admin'] })
     .get('/admin/kyc', admin.pendingKyc, { roles: ['admin'] })
-    .post('/admin/kyc/:id/decision', admin.decideKyc, { roles: ['admin'] });
+    .post('/admin/kyc/:id/decision', admin.decideKyc, { roles: ['admin'] })
+
+    /* ---------------------------------------------------------------------
+     * Response 18 — the operator's own surface. Read paths are cacheable by
+     * nothing (they are live and per-caller); the writes are idempotency-keyed
+     * like every other state change on this API.
+     * ------------------------------------------------------------------- */
+    .get('/admin/overview', panel.overview, { roles: ['admin'] })
+    .get('/admin/tower', panel.tower, { roles: ['admin'] })
+    .get('/admin/tower/:id', panel.orderDetail, { roles: ['admin'] })
+    .get('/admin/orders/:id', panel.orderDetail, { roles: ['admin'] })
+    .get('/admin/audit', panel.audit, { roles: ['admin'] })
+    // Callable by every signed-in account: the page asks who it is, and a customer
+    // hitting it must get an empty capability list rather than a 403 that looks
+    // like a broken login.
+    .get('/admin/rbac', panel.rbac)
+    .post('/admin/orders/:id/cancel', panel.cancel, { roles: ['admin'] })
+    .post('/admin/orders/:id/advance', panel.advance, { roles: ['admin'] })
+    .post('/admin/orders/:id/refund', panel.refund, { roles: ['admin'] });
 
   return router;
 }
