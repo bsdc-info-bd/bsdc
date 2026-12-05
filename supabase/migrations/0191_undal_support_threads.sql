@@ -123,6 +123,11 @@ create index if not exists undal_support_quick_replies_live_idx
   on undal.undal_support_quick_replies (role, sort_order)
   where active;
 
+-- Deny-all at the table, because the lines are read through `quick_replies()` below,
+-- which is `security definer` and filters by role. A table policy here would be a second
+-- place that decides who may see a canned line, and the two would drift.
+alter table undal.undal_support_quick_replies enable row level security;
+
 comment on table undal.undal_support_quick_replies is
   'Canned lines per role. `key` is what analytics counts; `body` is what may be rewritten.';
 

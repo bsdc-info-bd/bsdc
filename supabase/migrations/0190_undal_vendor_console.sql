@@ -645,6 +645,16 @@ update undal.undal_promos
    set code = 'PROMO-' || upper(left(replace(id::text, '-', ''), 6))
  where code = '';
 
+-- A promotion made before this migration keeps its generated code. A promotion made
+-- *after* it goes through `save_promo()` below or the vendor console, both of which write
+-- a code; the column's default is the one that was missing. `save_promo` (0172) inserts
+-- without a code, so on a database built from nothing every promotion it made failed this
+-- constraint — a check that reads as validation and behaved as an outage. The default is
+-- the fix: a row that names no code gets one, in the shape the constraint requires, and
+-- `PROMO-xxxxxx` is what an operator can read aloud.
+alter table undal.undal_promos
+  alter column code set default ('PROMO-' || upper(left(replace(gen_random_uuid()::text, '-', ''), 6)));
+
 alter table undal.undal_promos
   drop constraint if exists undal_promos_code_shape;
 alter table undal.undal_promos

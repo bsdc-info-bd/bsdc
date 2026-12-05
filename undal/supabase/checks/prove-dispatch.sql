@@ -97,6 +97,11 @@ begin
   delete from undal.undal_rider_assignments where order_id in (
     select id from undal.undal_orders where store_id = 'f0c00000-0000-4000-8000-000000000001'
   );
+  -- Proofs first: `undal_delivery_proofs` references the order, and a reset that leaves a
+  -- proof behind would make the next exercise's delivery look already evidenced.
+  delete from undal.undal_delivery_proofs where order_id in (
+    select id from undal.undal_orders where store_id = 'f0c00000-0000-4000-8000-000000000001'
+  );
   delete from undal.undal_dispatch_events where order_id in (
     select id from undal.undal_orders where store_id = 'f0c00000-0000-4000-8000-000000000001'
   );
@@ -446,6 +451,12 @@ begin
   select qr_token_hash into v_qr from undal.undal_orders where id = v_order;
   perform undal.verify_pickup(v_order, 'dp-rider-a', v_qr);
 
+  -- R42's guard: a delivery is completed with evidence, and this proof predated it. The
+  -- order under test is a handover, so the evidence is the customer's PIN — recorded
+  -- through the function that records it, not by inserting the row directly, so this
+  -- exercise and the app take the same path.
+  perform undal.record_delivery_proof(v_order, 'dp-rider-a', 'pin', null, null, true, '');
+
   v_result := undal.complete_delivery(v_order, 'dp-rider-a');
   perform pg_temp.expect((v_result ->> 'status') = 'delivered', 'the delivery did not complete');
   perform pg_temp.expect((v_result ->> 'codCollectedPoisha')::integer = 18500,
@@ -506,6 +517,8 @@ begin
   perform undal.accept_offer(v_offer.id, 'dp-rider-a');
   select qr_token_hash into v_hash from undal.undal_orders where id = v_order;
   perform undal.verify_pickup(v_order, 'dp-rider-a', v_hash);
+  -- The evidence the guard asks for, recorded the way the app records it.
+  perform undal.record_delivery_proof(v_order, 'dp-rider-a', 'pin', null, null, true, '');
   perform undal.complete_delivery(v_order, 'dp-rider-a');
 
   perform pg_temp.expect_error(

@@ -128,23 +128,25 @@ insert into undal.undal_promos (
   'f7b00000-0000-4000-8000-000000000002',
   'f7a00000-0000-4000-8000-000000000002',
   'EID25', 10, now() - interval '1 day', now() + interval '30 days', true,
-  0, 0, 0, 0, false
+  0, 0, 0, null, false
 );
 
--- An expired one, a paused one, and one with a minimum spend.
+-- An expired one, a paused one, and one with a minimum spend. `max_discount_poisha` is
+-- null where there is no cap: the column's own check is `≥ 100`, because a cap below one
+-- taka is not a cap — so a literal `0` there is a row the schema is right to refuse.
 insert into undal.undal_promos (
   id, store_id, code, discount_pct, starts_at, ends_at, active,
   per_customer_limit, total_limit, min_subtotal_poisha, max_discount_poisha, paused
 ) values
   ('f7b00000-0000-4000-8000-000000000003',
    'f7a00000-0000-4000-8000-000000000001', 'OLD25', 25,
-   now() - interval '60 days', now() - interval '1 day', true, 1, 0, 0, 0, false),
+   now() - interval '60 days', now() - interval '1 day', true, 1, 0, 0, null, false),
   ('f7b00000-0000-4000-8000-000000000004',
    'f7a00000-0000-4000-8000-000000000001', 'PAUSED', 25,
-   now() - interval '1 day', now() + interval '30 days', true, 1, 0, 0, 0, true),
+   now() - interval '1 day', now() + interval '30 days', true, 1, 0, 0, null, true),
   ('f7b00000-0000-4000-8000-000000000005',
    'f7a00000-0000-4000-8000-000000000001', 'BIG', 25,
-   now() - interval '1 day', now() + interval '30 days', true, 1, 0, 50000, 0, false);
+   now() - interval '1 day', now() + interval '30 days', true, 1, 0, 50000, null, false);
 
 -- ---------------------------------------------------------------------------
 -- 1. A code is looked up at a shop
@@ -295,7 +297,7 @@ begin
   ) values (
     'f7b00000-0000-4000-8000-000000000006',
     'f7a00000-0000-4000-8000-000000000001', 'ONCE', 20,
-    now() - interval '1 day', now() + interval '30 days', true, 1, 1, 0, 0, false
+    now() - interval '1 day', now() + interval '30 days', true, 1, 1, 0, null, false
   ) on conflict (id) do nothing;
 
   v_first := undal.reserve_promo(
@@ -309,10 +311,33 @@ begin
        'f7a00000-0000-4000-8000-000000000001', 'vc-customer', 10000)->>'redemptionId') is not null,
     'a reservation counted against the total limit');
 
-  -- Released: the voucher is available again for the same customer.
+  -- Spend it on an order of its own, so the release below is a statement about this order
+  -- and not a side effect on the one section 3 settled.
+  insert into undal.undal_orders (
+    id, customer_uid, store_id, status, subtotal_poisha, total_poisha,
+    delivery_fee_poisha, commission_poisha, tax_poisha, promo_id
+  ) values (
+    'f7c00000-0000-4000-8000-000000000002', 'vc-customer',
+    'f7a00000-0000-4000-8000-000000000001', 'placed', 10000, 10000, 0, 0, 0,
+    'f7b00000-0000-4000-8000-000000000006'
+  );
   perform pg_temp.expect(
-    undal.release_promo('f7c00000-0000-4000-8000-000000000001') >= 0,
+    undal.settle_promo('vc-customer', 'f7c00000-0000-4000-8000-000000000002') = 1,
+    'a reservation on a fresh voucher did not settle');
+  perform pg_temp.expect_says(
+    $sql$ select undal.resolve_promo_code(
+           'f7a00000-0000-4000-8000-000000000001', 'ONCE', 'vc-customer', 10000) $sql$,
+    'fully claimed',
+    'a settled voucher was still offered to the same customer');
+
+  -- Released — a cancelled order gives the one use back, so the customer may use it again.
+  perform pg_temp.expect(
+    undal.release_promo('f7c00000-0000-4000-8000-000000000002') = 1,
     'release raised');
+  perform pg_temp.expect(
+    (undal.resolve_promo_code(
+       'f7a00000-0000-4000-8000-000000000001', 'ONCE', 'vc-customer', 10000)->>'promoId') is not null,
+    'a released voucher stayed spent');
 
   -- The sweep releases a reservation older than an hour, and only that one.
   update undal.undal_promo_redemptions

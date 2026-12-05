@@ -156,6 +156,11 @@ create table if not exists undal.undal_delivery_areas (
   created_at  timestamptz not null default now()
 );
 
+-- Deny-all. The areas are public data but they are read through `discover()` and
+-- `search_suggest()`, which run as the definer; a policy here would only add a second
+-- answer to "may an anonymous caller read this".
+alter table undal.undal_delivery_areas enable row level security;
+
 comment on table undal.undal_delivery_areas is
   'The neighbourhoods a customer can name in a search. Data, not an enum: a new area is an insert.';
 
@@ -414,6 +419,11 @@ create index if not exists undal_search_log_empty_idx
   where results = 0;
 create index if not exists undal_search_log_term_idx
   on undal.undal_search_log (lower(term), searched_at desc);
+
+-- Deny-all: written by `log_search()` and read by `search_gaps()`, both `security
+-- definer`. RLS-on with no policy is the strongest statement available, and it is what
+-- the platform's own proof (`prove.sql`, check 1) requires of every `undal_` table.
+alter table undal.undal_search_log enable row level security;
 
 comment on table undal.undal_search_log is
   'Searches and whether they found anything. No uid and no coordinates: this is an onboarding signal, not a behavioural profile.';
