@@ -85,7 +85,7 @@ returns integer
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select least(
     floor(p_subtotal_poisha * coalesce(p.discount_pct, 0) / 100.0)::integer,
@@ -171,7 +171,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_code text := upper(btrim(coalesce(p_code, '')));
@@ -268,7 +268,7 @@ create or replace function undal.reserve_promo(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_promo undal.undal_promos;
@@ -323,7 +323,7 @@ create or replace function undal.settle_promo(
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_rows integer;
@@ -353,7 +353,7 @@ create or replace function undal.release_promo(p_order uuid)
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_rows integer;
@@ -380,7 +380,7 @@ create or replace function undal.sweep_promo_reservations(p_now timestamptz defa
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_rows integer;
@@ -427,7 +427,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select
     p.id,

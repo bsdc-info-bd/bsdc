@@ -138,7 +138,7 @@ returns table (key text, body text)
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select r.key, r.body
   from undal.undal_support_quick_replies r
@@ -172,7 +172,7 @@ returns text
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_customer text;
@@ -243,7 +243,7 @@ create or replace function undal.support_send(
 returns table (message_id uuid, created boolean, from_role text)
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_role text;
@@ -333,7 +333,7 @@ returns table (
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_role text;
@@ -393,7 +393,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   with mine as (
     select
@@ -451,7 +451,7 @@ create or replace function undal.support_mark_read(p_order_id uuid, p_uid text)
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_role text;
@@ -491,7 +491,7 @@ returns integer
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select coalesce(count(*), 0)::integer
   from undal.undal_support_messages m
@@ -527,7 +527,7 @@ create or replace function undal.support_edit_message(
 returns uuid
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_old text;
@@ -571,7 +571,7 @@ returns table (old_body text, new_body text, reason text, created_at timestamptz
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 begin
   if not exists (select 1 from undal.undal_staff s where s.uid = p_actor_uid and s.active) then

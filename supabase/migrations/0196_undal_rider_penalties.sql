@@ -243,7 +243,7 @@ returns integer
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select coalesce(sum(l.amount_poisha), 0)::integer
   from undal.undal_ledger l
@@ -269,7 +269,7 @@ returns integer
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select coalesce(sum(l.amount_poisha), 0)::integer
   from undal.undal_ledger l
@@ -292,7 +292,7 @@ returns integer
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select (undal.rider_week_earned(p_uid, p_week) / 3)::integer;
 $$;
@@ -336,7 +336,7 @@ create or replace function undal.raise_penalty(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_rule undal.undal_penalty_rules;
@@ -449,7 +449,7 @@ create or replace function undal.dispute_penalty(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_pen undal.undal_rider_penalties;
@@ -520,7 +520,7 @@ create or replace function undal.decide_penalty_dispute(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_d undal.undal_penalty_disputes;
@@ -589,7 +589,7 @@ create or replace function undal.penalise_failed_delivery(p_order uuid)
 returns uuid
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_order undal.undal_orders;
@@ -648,7 +648,7 @@ create or replace function undal.penalise_outcome(
 returns uuid
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_order undal.undal_orders;
@@ -722,7 +722,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_week date := undal.pay_week_start(now());

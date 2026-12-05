@@ -95,7 +95,7 @@ returns text
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select coalesce(
     nullif(btrim(coalesce(
@@ -258,7 +258,7 @@ create or replace function undal.save_onboarding_profile(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');
@@ -393,7 +393,7 @@ create or replace function undal.save_onboarding_device(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');
@@ -476,7 +476,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_days integer := 0;
@@ -552,7 +552,7 @@ create or replace function undal.save_onboarding_hours(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');
@@ -721,7 +721,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_zone undal.undal_geofence_zones;
@@ -787,7 +787,7 @@ create or replace function undal.set_onboarding_pin(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');
@@ -837,7 +837,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');
@@ -936,7 +936,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');
@@ -1060,7 +1060,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');
@@ -1113,7 +1113,7 @@ create or replace function undal.accept_onboarding_agreement(p_version text)
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');
@@ -1152,7 +1152,7 @@ create or replace function undal.submit_onboarding()
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');
@@ -1233,7 +1233,7 @@ create or replace function undal.open_store_from_onboarding()
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');
@@ -1339,7 +1339,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');

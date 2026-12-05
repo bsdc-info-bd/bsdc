@@ -75,7 +75,7 @@ create or replace function undal.set_store_state(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_status undal.undal_store_status;
@@ -153,7 +153,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_row undal.undal_store_state;
@@ -203,7 +203,7 @@ returns integer
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_base integer;
@@ -276,7 +276,7 @@ create or replace function undal.blackout_menu_item(
 returns uuid
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_store uuid;
@@ -320,7 +320,7 @@ create or replace function undal.clear_menu_blackout(p_item_id uuid, p_actor tex
 returns boolean
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_count integer;
@@ -360,7 +360,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select
     i.id,
@@ -423,7 +423,7 @@ create or replace function undal.reply_to_review(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_review undal.undal_reviews;
@@ -487,7 +487,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select
     r.id,
@@ -537,7 +537,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   with window_days as (
     select greatest(least(coalesce(p_days, 30), 180), 1) as days
@@ -599,7 +599,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   with window_days as (
     select greatest(least(coalesce(p_days, 30), 180), 1) as days
@@ -667,7 +667,7 @@ create or replace function undal.set_promo_code(p_promo_id uuid, p_code text)
 returns text
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_code text := upper(btrim(coalesce(p_code, '')));

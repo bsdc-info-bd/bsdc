@@ -197,7 +197,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_parsed jsonb := undal.parse_search(p_query);
@@ -423,7 +423,7 @@ create or replace function undal.log_search(p_term text, p_results integer, p_ar
 returns void
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 begin
   if char_length(btrim(coalesce(p_term, ''))) = 0 then
@@ -458,7 +458,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select
     lower(l.term) as term,
@@ -489,7 +489,7 @@ returns jsonb
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   with term as (
     select btrim(lower(coalesce(p_prefix, ''))) as q

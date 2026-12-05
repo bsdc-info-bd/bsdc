@@ -133,7 +133,7 @@ create or replace function undal.bump_prep_time(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_order undal.undal_orders;
@@ -314,7 +314,7 @@ returns integer
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select count(*)::integer
   from undal.undal_orders o
@@ -337,7 +337,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_cap undal.undal_store_capacity;
@@ -410,7 +410,7 @@ create or replace function undal.guard_store_capacity()
 returns trigger
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_state jsonb;
@@ -464,7 +464,7 @@ create or replace function undal.sweep_store_capacity(p_now timestamptz default 
 returns table (store_id uuid, action text, live_orders integer, limit_orders integer)
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_row undal.undal_stores;
@@ -547,7 +547,7 @@ create or replace function undal.set_store_capacity(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_existing undal.undal_store_capacity;
@@ -624,7 +624,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_state jsonb;

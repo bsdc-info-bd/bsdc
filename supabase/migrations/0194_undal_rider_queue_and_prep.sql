@@ -53,7 +53,7 @@ create or replace function undal.redispatch_batch(
 returns uuid
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_old undal.undal_batch_offers;
@@ -159,7 +159,7 @@ create or replace function undal.rewind_batch(p_batch_id uuid, p_reason text)
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_rows integer;
@@ -215,7 +215,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select exists (
     select 1
@@ -279,7 +279,7 @@ create or replace function undal.bump_prep_time(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_order undal.undal_orders;
@@ -411,7 +411,7 @@ create or replace function undal.set_rider_note(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_order undal.undal_orders;
@@ -456,7 +456,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_orders jsonb;
@@ -506,7 +506,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_rows jsonb;

@@ -154,12 +154,44 @@ jobs:
             [ "$status" -ne 0 ] && lint_status=$status
           done
 
+          # Every log is written to the step summary *and* annotated, because the two have
+          # different ceilings. GitHub caps annotations at ten per step, so a run with
+          # thirty compile errors showed the first ten and looked like a ten-error
+          # problem; the summary has no such cap. `::group::` keeps the console readable.
+          {
+            echo '## Gradle logs'
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
           for log in "$RUNNER_TEMP"/gradle/*.log; do
-            echo "===== $(basename "$log") (last 80 lines) ====="
-            tail -80 "$log" || true
-            # Kotlin diagnostics are `e: file:///...`, lint errors are `path:line: Error:`
-            grep -hE '^(e: |.*: Error: )' "$log" | head -30 | while IFS= read -r line; do
-              echo "::error title=$(basename "$log")::$(printf '%s' "$line" | head -c 900)"
+            name=$(basename "$log")
+            echo "::group::${name}"
+            echo "===== ${name} (last 120 lines) ====="
+            tail -120 "$log" || true
+            echo "===== ${name}: every diagnostic ====="
+            grep -hE '^(e: |w: |.*: Error: |.*: error: )' "$log" || true
+            echo "::endgroup::"
+
+            {
+              echo "### \`${name}\`"
+              echo
+              echo '```'
+              grep -hE '^(e: |.*: Error: |.*: error: )' "$log" | head -80 || true
+              echo '```'
+              echo
+              echo '<details><summary>last 120 lines</summary>'
+              echo
+              echo '```'
+              tail -120 "$log" || true
+              echo '```'
+              echo '</details>'
+              echo
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            # Annotations are still worth emitting: they are what a reviewer sees on the
+            # pull request without opening anything. Ten per step is the cap, so this is
+            # the headline, not the record.
+            grep -hE '^(e: |.*: Error: |.*: error: )' "$log" | head -10 | while IFS= read -r line; do
+              echo "::error title=${name}::$(printf '%s' "$line" | head -c 900)"
             done
           done
 

@@ -101,7 +101,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_row undal.undal_referral_campaigns;
@@ -147,7 +147,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_terms jsonb := undal.referral_terms();
@@ -242,7 +242,7 @@ create or replace function undal.redeem_referral_v2(p_code text)
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_invitee text := undal.current_uid();
@@ -370,7 +370,7 @@ create or replace function undal.qualify_referral_v2(p_order uuid)
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_order undal.undal_orders;
@@ -449,7 +449,7 @@ create or replace function undal.decide_referral(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_row undal.undal_referrals;
@@ -495,7 +495,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select
     r.id,
@@ -544,7 +544,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_weeks integer := 0;
@@ -645,7 +645,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select
     coalesce(nullif(split_part(p.display_name, ' ', 1), ''), 'your friend'),

@@ -100,7 +100,7 @@ create or replace function undal.record_delivery_proof(
 returns uuid
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_existing uuid;
@@ -181,7 +181,7 @@ create or replace function undal.guard_delivery_proof()
 returns trigger
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_proof undal.undal_delivery_proofs;
@@ -269,7 +269,7 @@ returns text
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_order undal.undal_orders;
@@ -318,7 +318,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_order undal.undal_orders;
@@ -368,7 +368,7 @@ create or replace function undal.check_delivery_pin(
 returns boolean
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_order undal.undal_orders;
@@ -469,7 +469,7 @@ create or replace function undal.book_shift_slot(p_slot_id uuid, p_rider_uid tex
 returns uuid
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_slot undal.undal_shift_slots;
@@ -534,7 +534,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select
     s.id,
@@ -575,7 +575,7 @@ returns jsonb
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   with window_days as (
     select greatest(least(coalesce(p_days, 28), 180), 1) as days
@@ -664,7 +664,7 @@ create or replace function undal.post_support_message(
 returns uuid
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_customer text;
@@ -726,7 +726,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select m.id, m.sender_uid, m.from_role, m.body, m.quick_key, m.created_at
   from undal.undal_support_messages m

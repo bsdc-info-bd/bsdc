@@ -131,15 +131,21 @@ class AddressViewModel(
                     _addresses.value = _addresses.value + result.value
                     _form.value = null
                 }
-                is ApiResult.Err -> _form.value = form.copy(
-                    saving = false,
-                    error = when (result.error) {
-                        is bd.info.undal.app.net.ApiError.Offline ->
-                            "You are offline. The address was not saved."
-                        is bd.info.undal.app.net.ApiError.Refused -> result.error.message
-                        else -> "We could not save that address. Try again."
-                    },
-                )
+                is ApiResult.Err -> {
+                    // Bound to a local first. `result.error` is a property of a type declared in
+                    // another module, so Kotlin refuses to smart-cast it: the compiler cannot
+                    // prove the property will not return something else on a second read.
+                    val failure = result.error
+                    _form.value = form.copy(
+                        saving = false,
+                        error = when (failure) {
+                            is bd.info.undal.app.net.ApiError.Offline ->
+                                "You are offline. The address was not saved."
+                            is bd.info.undal.app.net.ApiError.Refused -> failure.message
+                            else -> "We could not save that address. Try again."
+                        },
+                    )
+                }
             }
         }
     }

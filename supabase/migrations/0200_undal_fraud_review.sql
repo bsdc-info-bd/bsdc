@@ -112,7 +112,7 @@ create or replace function undal.raise_finding(
 returns uuid
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_id uuid;
@@ -157,7 +157,7 @@ create or replace function undal.detect_shared_device()
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_count integer := 0;
@@ -209,7 +209,7 @@ create or replace function undal.detect_shared_address()
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_count integer := 0;
@@ -264,7 +264,7 @@ create or replace function undal.detect_voucher_farming()
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_count integer := 0;
@@ -327,7 +327,7 @@ create or replace function undal.detect_cod_shortfall()
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_count integer := 0;
@@ -387,7 +387,7 @@ create or replace function undal.detect_penalty_cluster()
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_count integer := 0;
@@ -440,7 +440,7 @@ create or replace function undal.detect_search_scraping()
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_count integer := 0;
@@ -477,7 +477,7 @@ create or replace function undal.run_fraud_sweep()
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_device integer;
@@ -533,7 +533,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select
     f.id,
@@ -570,7 +570,7 @@ create or replace function undal.decide_finding(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_actor text := coalesce(undal.current_uid(), '');
@@ -624,7 +624,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_findings jsonb;

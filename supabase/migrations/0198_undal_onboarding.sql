@@ -172,7 +172,7 @@ create or replace function undal.save_kyc_draft(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');
@@ -303,7 +303,7 @@ create or replace function undal.submit_kyc_application()
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');
@@ -433,7 +433,7 @@ create or replace function undal.save_rider_application(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');
@@ -511,7 +511,7 @@ create or replace function undal.submit_rider_application()
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');
@@ -615,7 +615,7 @@ create or replace function undal.decide_rider_application(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_row undal.undal_rider_applications;
@@ -672,7 +672,7 @@ create or replace function undal.onboard_rider(p_application uuid)
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_row undal.undal_rider_applications;
@@ -724,7 +724,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(undal.current_uid(), '');
@@ -829,7 +829,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select
     s.id,

@@ -100,7 +100,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_row undal.undal_invoices;
@@ -151,7 +151,7 @@ create or replace function undal.snapshot_invoice_lines(p_invoice uuid)
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_row undal.undal_invoices;
@@ -267,7 +267,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_row undal.undal_invoices;
@@ -330,7 +330,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_row undal.undal_invoices;
@@ -419,7 +419,7 @@ returns table (invoice_id uuid)
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select i.id
     from undal.undal_invoices i
@@ -456,7 +456,7 @@ create or replace function undal.close_invoice_week(
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_role text := undal.jwt_role();

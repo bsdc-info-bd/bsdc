@@ -397,7 +397,7 @@ returns jsonb
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select coalesce(jsonb_agg(jsonb_build_object(
            'slug', c.slug,
@@ -428,7 +428,7 @@ returns integer
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select count(*)::integer
     from undal.undal_categories c

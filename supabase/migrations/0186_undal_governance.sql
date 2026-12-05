@@ -80,7 +80,7 @@ returns text
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select s.role::text from undal.undal_staff s where s.uid = p_uid and s.active;
 $$;
@@ -98,7 +98,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select exists (
     select 1 from undal.undal_staff s
@@ -123,7 +123,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   with me as (
     select s.role::text as role
@@ -168,7 +168,7 @@ create or replace function undal.confirm_totp(p_uid text, p_verified boolean)
 returns boolean
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_staff undal.undal_staff;
@@ -218,7 +218,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select
     s.role::text,
@@ -243,7 +243,7 @@ create or replace function undal.touch_staff_session(p_uid text, p_now timestamp
 returns timestamptz
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_staff undal.undal_staff;
@@ -276,7 +276,7 @@ returns table (totp_secret text)
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select s.totp_secret
   from undal.undal_staff s
@@ -327,7 +327,7 @@ create or replace function undal.log_read(
 returns uuid
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := undal.current_uid();
@@ -437,7 +437,7 @@ create or replace function undal.raise_payout(
 returns uuid
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_amount integer;
@@ -521,7 +521,7 @@ create or replace function undal.move_payout(
 returns undal.undal_payout_status
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_payout undal.undal_payouts;

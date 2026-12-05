@@ -97,7 +97,7 @@ returns uuid
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select o.id
   from undal.undal_substitution_offers o
@@ -140,7 +140,7 @@ create or replace function undal.offer_substitution(
 returns uuid
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_order undal.undal_orders;
@@ -269,7 +269,7 @@ create or replace function undal.respond_substitution(
 returns table (status text, new_line uuid, price_delta_poisha integer, new_total integer)
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_offer undal.undal_substitution_offers;
@@ -344,7 +344,7 @@ create or replace function undal.expire_substitution_offers(p_now timestamptz de
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_offer record;
@@ -428,7 +428,7 @@ returns table (
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_role text;
@@ -476,7 +476,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   with window_days as (
     select greatest(least(coalesce(p_days, 30), 180), 1) as days

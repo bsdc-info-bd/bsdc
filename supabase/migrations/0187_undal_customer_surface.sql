@@ -37,6 +37,12 @@
 --
 -- No `begin;`/`commit;`: the runner applies each migration inside one transaction.
 
+-- The session search path names `extensions` because the trigram index below is DDL, not a
+-- function body: `gin_trgm_ops` resolves where the operator class lives, and `0075` moved
+-- `pg_trgm` into `extensions`. A function pins its own path; a `create index` uses the
+-- session's, and on a database built from nothing that session had no `extensions` in it.
+set search_path = undal, public, extensions, pg_temp;
+
 -- ---------------------------------------------------------------------------
 -- 1. Search
 -- ---------------------------------------------------------------------------
@@ -244,7 +250,7 @@ create or replace function undal.toggle_favourite(p_store uuid)
 returns boolean
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := undal.current_uid();
@@ -336,7 +342,7 @@ returns integer
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select coalesce(sum(e.amount_poisha), 0)::integer
   from undal.undal_credit_entries e
@@ -415,7 +421,7 @@ create or replace function undal.redeem_referral(p_code text)
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_invitee text := undal.current_uid();
@@ -480,7 +486,7 @@ create or replace function undal.qualify_referral(p_order uuid)
 returns boolean
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_order undal.undal_orders;
@@ -535,7 +541,7 @@ create or replace function undal.spend_credit(p_uid text, p_order uuid, p_amount
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_balance integer;
@@ -578,7 +584,7 @@ create or replace function undal.tip_rider(p_order uuid, p_amount integer)
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := undal.current_uid();
@@ -664,7 +670,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   with me as (
     select
@@ -727,7 +733,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_promo undal.undal_promos;
@@ -800,7 +806,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := coalesce(p_uid, undal.current_uid());
@@ -916,7 +922,7 @@ create or replace function undal.reorder(p_order uuid)
 returns jsonb
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_uid text := undal.current_uid();

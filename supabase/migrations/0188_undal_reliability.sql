@@ -106,7 +106,7 @@ create or replace function undal.enqueue(
 returns uuid
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_id uuid;
@@ -151,7 +151,7 @@ create or replace function undal.claim_outbox(p_limit integer, p_instance text)
 returns setof undal.undal_outbox
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 begin
   return query
@@ -195,7 +195,7 @@ create or replace function undal.settle_outbox(
 returns text
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_row undal.undal_outbox;
@@ -265,7 +265,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select
     count(*) filter (where status = 'pending')::integer,
@@ -292,7 +292,7 @@ create or replace function undal.reap_stale_outbox()
 returns integer
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_count integer := 0;
@@ -354,7 +354,7 @@ create or replace function undal.claim_job_lease(p_name text, p_holder text, p_s
 returns boolean
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_taken boolean := false;
@@ -381,7 +381,7 @@ create or replace function undal.finish_job_lease(p_name text, p_holder text, p_
 returns void
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 begin
   update undal.undal_job_leases
@@ -410,7 +410,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
   select l.name, l.holder, l.expires_at, l.expires_at > now(), l.last_run_at, l.last_result, l.runs
   from undal.undal_job_leases l
@@ -486,7 +486,7 @@ create or replace function undal.settle(
 returns uuid
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_id uuid;
@@ -549,7 +549,7 @@ create or replace function undal.settle_yesterday(p_trigger text default 'daily'
 returns uuid
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_to timestamptz := date_trunc('day', now() at time zone 'Asia/Dhaka') at time zone 'Asia/Dhaka';
@@ -803,7 +803,7 @@ create or replace function undal.enqueue_order_placed()
 returns trigger
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 declare
   v_owner text;
@@ -845,7 +845,7 @@ create or replace function undal.enqueue_on_delivery()
 returns trigger
 language plpgsql
 security definer
-set search_path = undal, public, pg_temp
+set search_path = undal, public, extensions, pg_temp
 as $$
 begin
   if new.to_status = 'delivered' then
