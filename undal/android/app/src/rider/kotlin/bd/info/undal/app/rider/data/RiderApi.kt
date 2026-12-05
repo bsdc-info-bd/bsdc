@@ -147,6 +147,16 @@ interface RiderApiContract {
     suspend fun verifyPickup(orderId: String, qrToken: String): ApiResult<PickupResponse>
     /** R33: a remittance, against the shift's expected cash. */
     suspend fun remit(shiftId: String, amountPoisha: Long, note: String): ApiResult<RemitResponse>
+    /**
+     * R45: the same claim with its five pieces of evidence.
+     *
+     * Separate from [remit] because they are different answers to the same question. `remit` is a
+     * declaration with a note — an amount and a reason — and it is what R33's screen filed.
+     * `remitWithProof` is the brief's end-of-shift hand-over: selfie, transaction id,
+     * screenshots, sender number, sender name. Keeping one method with four optional strings
+     * would let a call site send a claim with no selfie and compile.
+     */
+    suspend fun remitWithProof(claim: RemitClaim): ApiResult<RemitResponse>
 
     /* R42 — proof of delivery and the bookable week. */
 
@@ -249,6 +259,18 @@ class RiderApi(
         core.post<RemitRequest, RemitResponse>(
             "/v1/me/cod/shifts/$shiftId/remit",
             RemitRequest(amountPoisha = amountPoisha, note = note),
+        )
+
+    /**
+     * R45: the claim with its evidence, against the same shift.
+     *
+     * The route is `0174`'s — a reminder that the brief's screen needed no new endpoint, only a
+     * client that sends the five facts the function already demanded.
+     */
+    override suspend fun remitWithProof(claim: RemitClaim): ApiResult<RemitResponse> =
+        core.post<RemitClaim, RemitResponse>(
+            "/v1/me/cod/shifts/${claim.shiftId}/remit",
+            claim,
         )
 
     /* R42 — all five live on dispatch, beside `/pickup/verify` and `/dropoff/verify`. */
@@ -356,6 +378,28 @@ data class RemitResponse(
     @SerialName("ok") val ok: Boolean = false,
     @SerialName("id") val id: String = "",
     @SerialName("duePoisha") val duePoisha: Long = 0,
+    /** The sentence the sheet's footer shows after a refusal or an acceptance. */
+    @SerialName("line") val line: String = "",
+)
+
+/**
+ * R45's end-of-shift claim: an amount and the five facts that make it evidence.
+ *
+ * Every field is non-nullable on purpose. The server refuses a claim with no selfie or no
+ * transaction id (`0174`'s `submit_remittance` says so in its own words), so a DTO with four
+ * optional strings would only move the refusal from the type checker to a Friday evening.
+ * `screenshotUrls` is the one exception: the brief makes the screenshots optional, and the claim
+ * is still evidence without them — one photo of a face and a transaction id bKash confirms.
+ */
+@Serializable
+data class RemitClaim(
+    @SerialName("shiftId") val shiftId: String,
+    @SerialName("amountPoisha") val amountPoisha: Long,
+    @SerialName("bkashTxid") val txid: String,
+    @SerialName("selfieUrl") val selfieUrl: String,
+    @SerialName("screenshotUrls") val screenshotUrls: List<String> = emptyList(),
+    @SerialName("senderNumber") val senderNumber: String,
+    @SerialName("senderName") val senderName: String,
 )
 
 /* ------------------------------------------------------------------------- */

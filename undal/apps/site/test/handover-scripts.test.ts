@@ -219,7 +219,7 @@ describe('the numbers this documentation set quotes', () => {
     // Thirty-one as of R42 (the courier spine: proof of delivery, the PIN, shift slots and
     // the support thread). The number is asserted rather than bounded because a proof that is
     // written but never run is exactly the failure this counts.
-    expect(count('undal/supabase/checks', /^prove.*\.sql$/)).toBe(41);
+    expect(count('undal/supabase/checks', /^prove.*\.sql$/)).toBe(42);
     expect(count('undal/supabase/checks', /\.sql$/)).toBeGreaterThanOrEqual(30);
     expect(count('undal/supabase/checks', /^zz-nonexistent/)).toBe(0);
   });

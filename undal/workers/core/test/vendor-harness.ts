@@ -20,6 +20,8 @@ import { voucherRoutes } from '../src/routes/vouchers.js';
 import { onboardingRoutes } from '../src/routes/onboarding.js';
 import { discoveryRoutes } from '../src/routes/discovery.js';
 import { fraudRoutes } from '../src/routes/fraud.js';
+import { onboardingFlowRoutes } from '../src/routes/onboarding-flow.js';
+import { invoicePdfRoutes } from '../src/routes/invoice-pdf.js';
 
 /**
  * Store, menu, category and upload routes against a scripted PostgREST.
@@ -38,6 +40,8 @@ export const env: Env = {
   CLOUDINARY_CLOUD_NAME: 'undal',
   CLOUDINARY_API_KEY: 'cloud-key',
   CLOUDINARY_API_SECRET: 'cloud-secret',
+  // R45: the unsigned preset the statement PDFs are uploaded with.
+  CLOUDINARY_UPLOAD_PRESET: 'undal_unsigned',
   // The service-token routes (the substitution sweep) present it; the harness's
   // `call` attaches it only when a test asks, so a missing header still fails.
   UNDAL_INTERNAL_SECRET: 'secret',
@@ -161,6 +165,8 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
   const onboarding = onboardingRoutes(deps);
   const discover_ = discoveryRoutes(deps);
   const fraud = fraudRoutes(deps);
+  const flowOnboard = onboardingFlowRoutes(deps);
+  const statements = invoicePdfRoutes(deps);
 
   const router = new Router()
     .get('/vendor/stores', vendor.listStores, { roles: ['vendor', 'admin'] })
@@ -238,7 +244,26 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
     .get('/admin/fraud', fraud.queue, { roles: ['admin'] })
     .post('/admin/fraud/sweep', fraud.sweep, { authenticated: false })
     .post('/admin/fraud/:id/decide', fraud.decide, { roles: ['admin'] })
-    .get('/admin/fraud/history', fraud.history, { roles: ['admin'] });
+    .get('/admin/fraud/history', fraud.history, { roles: ['admin'] })
+    // R45 — the onboarding interview (0201).
+    .get('/onboarding/state', flowOnboard.state)
+    .get('/onboarding/check', flowOnboard.check)
+    .put('/onboarding/profile', flowOnboard.saveProfile)
+    .put('/onboarding/device', flowOnboard.saveDevice)
+    .put('/onboarding/hours', flowOnboard.saveHours)
+    .get('/onboarding/pin', flowOnboard.previewPin)
+    .put('/onboarding/pin', flowOnboard.savePin)
+    .put('/onboarding/agreement', flowOnboard.acceptAgreement)
+    .post('/onboarding/flow/submit', flowOnboard.submit)
+    .post('/onboarding/store', flowOnboard.openStore, { roles: ['vendor', 'admin'] })
+    .get('/me/cash/gate', flowOnboard.cashGate, { roles: ['rider', 'admin'] })
+    .get('/onboarding/cuisines', flowOnboard.cuisines)
+    // R45 — the statement document (0202).
+    .post('/admin/invoices/close-week', statements.closeWeek, { authenticated: false })
+    .post('/admin/invoices/render-pending', statements.renderPending, { authenticated: false })
+    .get('/admin/invoices/:id/check', statements.check, { roles: ['admin'] })
+    .post('/admin/invoices/:id/render', statements.render, { roles: ['admin'] })
+    .get('/admin/invoices/:id/document', statements.document, { roles: ['admin'] });
 
   return createWorker({ name: 'core', version: '0.1.0', router, auth: deps.auth });
 }

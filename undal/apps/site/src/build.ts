@@ -289,6 +289,7 @@ for (const [source, output] of [
   ['admin-ops-client.js', 'admin-ops.js'],
   ['admin-ops-cash.js', 'admin-ops-cash.js'],
   ['admin-ops-payouts.js', 'admin-ops-payouts.js'],
+  ['admin-ops-statements.js', 'admin-ops-statements.js'],
   // R41: the reporting page's two files. `insight.js` owns the window and the money;
   // `insight-health.js` owns the queue, which is read on a different cadence.
   ['insight-client.js', 'insight.js'],

@@ -102,6 +102,11 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   vehicleRegistrationUrl: 'the vehicle registration',
   taxTokenUrl: 'the tax token',
   bicyclePhotoUrl: 'a photo of the bicycle',
+  payoutProofUrl: 'a bank or bKash proof for your pay',
+  storefrontPhotoUrl: 'a photo of your shopfront',
+  kitchenPhotoUrl: 'a photo of your kitchen',
+  menuDocumentUrl: 'a copy of your menu',
+  selfieUrl: 'a selfie holding your ID',
 };
 
 /**

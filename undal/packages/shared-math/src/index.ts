@@ -10,6 +10,8 @@ export * from './fare.js';
 export * from './order.js';
 export * from './ranking.js';
 export * from './invoice.js';
+export * from './pdf.js';
+export * from './invoice-document.js';
 export * from './lifecycle.js';
 export * from './schedule.js';
 export * from './eta.js';

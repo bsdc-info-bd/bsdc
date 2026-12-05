@@ -27,6 +27,8 @@ import { voucherRoutes } from './routes/vouchers.js';
 import { onboardingRoutes } from './routes/onboarding.js';
 import { discoveryRoutes } from './routes/discovery.js';
 import { fraudRoutes } from './routes/fraud.js';
+import { onboardingFlowRoutes } from './routes/onboarding-flow.js';
+import { invoicePdfRoutes } from './routes/invoice-pdf.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
 import { vendorConsoleRoutes } from './routes/vendor-console.js';
 import { brainRoutes } from './routes/brain.js';
@@ -52,6 +54,8 @@ function buildRouter(deps: Deps): Router {
   const onboarding = onboardingRoutes(deps);
   const discover_ = discoveryRoutes(deps);
   const fraud = fraudRoutes(deps);
+  const flowOnboard = onboardingFlowRoutes(deps);
+  const statements = invoicePdfRoutes(deps);
   const fleet = fleetRoutes(deps);
   const gov = governanceRoutes(deps);
   const shopper = customerRoutes(deps);
@@ -220,6 +224,28 @@ function buildRouter(deps: Deps): Router {
     .post('/admin/fraud/sweep', fraud.sweep, { authenticated: false })
     .post('/admin/fraud/:id/decide', fraud.decide, { roles: ['admin'] })
     .get('/admin/fraud/history', fraud.history, { roles: ['admin'] })
+    // R45 — the onboarding interview (0201): the profile, the pin, the week, the agreement and
+    // the one act that closes the form. Every one is the caller's own record.
+    .get('/onboarding/state', flowOnboard.state)
+    .get('/onboarding/check', flowOnboard.check)
+    .put('/onboarding/profile', flowOnboard.saveProfile)
+    .put('/onboarding/device', flowOnboard.saveDevice)
+    .put('/onboarding/hours', flowOnboard.saveHours)
+    .get('/onboarding/pin', flowOnboard.previewPin)
+    .put('/onboarding/pin', flowOnboard.savePin)
+    .put('/onboarding/agreement', flowOnboard.acceptAgreement)
+    .post('/onboarding/flow/submit', flowOnboard.submit)
+    .post('/onboarding/store', flowOnboard.openStore, { roles: ['vendor', 'admin'] })
+    // The rider's lock screen. A read, so it costs the read budget and nothing else.
+    .get('/me/cash/gate', flowOnboard.cashGate, { roles: ['rider', 'admin'] })
+    .get('/onboarding/cuisines', flowOnboard.cuisines)
+    // R45 — the statement document (0202). Closing a week and rendering its files are two
+    // acts: the numbers are the contract and the PDF is a copy of it.
+    .post('/admin/invoices/close-week', statements.closeWeek, { authenticated: false })
+    .post('/admin/invoices/render-pending', statements.renderPending, { authenticated: false })
+    .get('/admin/invoices/:id/check', statements.check, { roles: ['admin'] })
+    .post('/admin/invoices/:id/render', statements.render, { roles: ['admin'] })
+    .get('/admin/invoices/:id/document', statements.document, { roles: ['admin'] })
     .put('/vendor/stores/:id/capacity', flow.setCapacity, { roles: ['vendor', 'admin'] })
     .get('/disputes/:id/file', lifecycle.dispute)
     .post('/disputes/:id/evidence', lifecycle.evidence)

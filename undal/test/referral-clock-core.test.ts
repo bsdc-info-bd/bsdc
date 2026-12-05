@@ -487,3 +487,129 @@ describe('the fraud queue, in SQL and in Kotlin', () => {
     expect(FRAUD).toContain('every one dismissed. The detector may be wrong here.');
   });
 });
+
+describe('the onboarding journey, in SQL and in Kotlin', () => {
+  const FLOW_SQL = read('../supabase/migrations/0201_undal_onboarding_flow.sql');
+  const CLOSE_SQL = read('../supabase/migrations/0202_undal_invoice_close.sql');
+  const FLOW_KT = read('android/core/src/main/kotlin/bd/info/undal/app/core/OnboardingFlow.kt');
+  const PDF_TS = read('packages/shared-math/src/pdf.ts');
+
+  it('states the hours floor in one place in each language, with the same numbers', () => {
+    expect(FLOW_SQL).toContain('select 4::numeric');
+    expect(FLOW_SQL).toContain('select 5');
+    expect(FLOW_KT).toContain('const val MIN_HOURS_PER_DAY: Double = 4.0');
+    expect(FLOW_KT).toContain('const val MIN_DAYS: Int = 5');
+  });
+
+  it('keeps twenty rider screens and fifteen vendor screens, as the brief requires', () => {
+    const rider = FLOW_KT.slice(
+      FLOW_KT.indexOf('object RiderJourney'),
+      FLOW_KT.indexOf('object VendorJourney'),
+    );
+    const vendor = FLOW_KT.slice(FLOW_KT.indexOf('object VendorJourney'));
+    expect(rider.match(/FlowStep\(/g)).toHaveLength(20);
+    expect(vendor.match(/FlowStep\(/g)).toHaveLength(15);
+    expect(FLOW_KT).toContain('const val RIDER_SCREENS: Int = 20');
+    expect(FLOW_KT).toContain('const val VENDOR_SCREENS: Int = 15');
+  });
+
+  it('pays riders on Friday and vendors on Saturday, in one constant each', () => {
+    // The statement is addressed by address for a shop and by phone for a rider, and the
+    // invoice document read lives in 0202 (0201 owns the onboarding, not the statement).
+    expect(CLOSE_SQL).toContain("when v_row.kind = 'vendor_saturday' then coalesce(s.address, '')");
+    expect(FLOW_KT).toContain('const val RIDER_DAY: String = "Friday"');
+    expect(FLOW_KT).toContain('const val VENDOR_DAY: String = "Saturday"');
+    // And the cash-out charge is Undal's, which the brief states twice and the app states once.
+    expect(FLOW_KT).toContain('the cash-out charge on Undal');
+    expect(FLOW_SQL).toContain("'cashOutChargeOnUsPoisha', 0");
+  });
+
+  it('lets a store be created only after a human approved the documents', () => {
+    expect(FLOW_SQL).toContain("if not found or v_kyc.status <> 'approved' then");
+    expect(FLOW_SQL).toContain("'status', 'pending'");
+  });
+
+  it('freezes the lines of an invoice once and never rewrites them', () => {
+    expect(CLOSE_SQL).toContain('if exists (select 1 from undal.undal_invoice_lines where invoice_id = p_invoice)');
+    expect(CLOSE_SQL).toContain('then\n    return 0;');
+    expect(CLOSE_SQL).toContain("'agrees', v_sum = v_expected");
+  });
+
+  it('keeps the statement PDF under a megabyte by construction', () => {
+    expect(PDF_TS).toContain('export const INVOICE_PDF_MAX_BYTES = 1024 * 1024');
+    // No compression and no images: the file is text, which is why it is kilobytes. The
+    // assertions are on the *stream*, not the prose — the comments name both to explain why.
+    expect(PDF_TS).not.toContain('/Filter /FlateDecode');
+    expect(PDF_TS).not.toContain('/Subtype /Image');
+  });
+
+  it('refuses an iOS partner and an Android older than the apps ship for', () => {
+    expect(FLOW_SQL).toContain('Undal for partners is Android only');
+    expect(FLOW_SQL).toContain('select 26');
+    expect(FLOW_KT).toContain('val minApi: Int = 26');
+  });
+});
+
+describe('the cash hand-over and the cuisine catalogue', () => {
+  const SHEET_KT = read('android/app/src/rider/kotlin/bd/info/undal/app/rider/remit/RemitSheet.kt');
+  const SHEET_VM = read(
+    'android/app/src/rider/kotlin/bd/info/undal/app/rider/remit/RemitSheetViewModel.kt',
+  );
+  const SHEET_UI = read(
+    'android/app/src/rider/kotlin/bd/info/undal/app/rider/remit/RemitSheetScreen.kt',
+  );
+  const CATALOGUE_SQL = read('../supabase/migrations/0203_undal_cuisine_catalogue.sql');
+
+  it('closes only once Undal has approved the money', () => {
+    expect(SHEET_KT).toContain('val dismissable: Boolean get() = stage == RemitStage.SUBMITTED');
+    expect(SHEET_KT).toContain('AWAITING_APPROVAL');
+    // A submitted claim is not an approved one: the sheet says "with Undal" and stays.
+    expect(SHEET_VM).toContain('stage = RemitStage.AWAITING_APPROVAL');
+    expect(SHEET_VM).toContain('markApproved');
+  });
+
+  it('swallows the back gesture while the sheet is due', () => {
+    expect(SHEET_UI).toContain('BackHandler(enabled = !state.dismissable)');
+    expect(SHEET_UI).toContain('state.shouldChime');
+  });
+
+  it('asks for the five facts, and treats the screenshots as optional', () => {
+    expect(SHEET_KT).toContain('val complete: Boolean get() = hasSelfie && hasTxid && hasSenderNumber && hasSenderName');
+    expect(SHEET_KT).toContain('const val MAX_SCREENSHOTS: Int = 3');
+    expect(read('android/app/src/rider/kotlin/bd/info/undal/app/rider/remit/RemitSheet.kt')).toContain(
+      'const val CXID_MIN: Int = 8',
+    );
+  });
+
+  it('never invents the collection number or the charge', () => {
+    // The number is a secret in production, so the sheet reads it from the gate.
+    expect(SHEET_KT).toContain('depositNumber.isBlank()');
+    expect(SHEET_KT).toContain('cashOutChargeOnUsPoisha == 0');
+    // The only digits in the file are an example in a hint and the charge, which is a rule.
+    expect(SHEET_KT).toContain('like 01712345678');
+  });
+
+  it('normalises a phone the same way the database does', () => {
+    expect(SHEET_KT).toContain('if (digits.startsWith("880")) digits = digits.substring(3)');
+    expect(SHEET_KT).toContain('if (digits.length != 10 || digits.first() != \'1\') return null');
+  });
+
+  it('offers more than a hundred cuisines, and refuses a section', () => {
+    const rows = CATALOGUE_SQL.match(/^    \('/gm) ?? [];
+    expect(rows.length).toBeGreaterThanOrEqual(100);
+    expect(CATALOGUE_SQL).toContain('on conflict (slug) do nothing');
+    expect(CATALOGUE_SQL).toContain('join undal.undal_categories parent on parent.slug');
+    // The public read is the picker's list; the count is what "100+" is checked against.
+    expect(CATALOGUE_SQL).toContain('create or replace function undal.cuisine_catalogue');
+    expect(CATALOGUE_SQL).toContain('undal.cuisine_count()');
+  });
+
+  it('does not hard-code a slug the seed does not have', () => {
+    // Every leaf this migration adds is a child of a section `0157` created.
+    for (const section of CATALOGUE_SQL.matchAll(/parent on parent\.slug = '([a-z0-9-]+)'/g)) {
+      expect(read('../supabase/migrations/0157_undal_categories_seed.sql')).toContain(
+        `('${section[1]}',`,
+      );
+    }
+  });
+});

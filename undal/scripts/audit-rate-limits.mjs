@@ -67,6 +67,10 @@ export const UNMETERED = [
   { path: '/substitutions/expire', guard: 'X-Internal-Secret', reason: 'the cron that closes unanswered substitution offers' },
   // R44h: the fraud sweep is a cron's job every fifteen minutes; the secret is its identity.
   { path: '/admin/fraud/sweep', guard: 'X-Internal-Secret', reason: 'the cron that runs every fraud detector' },
+  // R45: closing a week touches every partner at once, and rendering the files is a second,
+  // resumable act. Both are the scheduler's, and both compare the secret in constant time.
+  { path: '/admin/invoices/close-week', guard: 'X-Internal-Secret', reason: 'the scheduler that closes Friday and Saturday' },
+  { path: '/admin/invoices/render-pending', guard: 'X-Internal-Secret', reason: 'the scheduler that renders the statements it closed' },
   // R44e: an abandoned quote keeps a voucher reserved for an hour. The sweep gives it back,
   // and only the scheduler knows the secret.
   { path: '/vouchers/sweep', guard: 'X-Internal-Secret', reason: 'the cron that releases abandoned voucher reservations' },

@@ -229,6 +229,9 @@ export function adminPage(locale: Locale): string {
     <button type="button" class="ops__tab" data-view="payouts">${escapeHtml(
       t(locale, 'admin.nav.payouts'),
     )}</button>
+    <button type="button" class="ops__tab" data-view="statements">${escapeHtml(
+      t(locale, 'admin.nav.statements'),
+    )}</button>
     <button type="button" class="ops__tab" data-view="audit">${escapeHtml(
       t(locale, 'admin.nav.audit'),
     )}</button>
@@ -423,6 +426,36 @@ export function adminPage(locale: Locale): string {
     <p class="ops__zero" id="payout-empty" hidden></p>
   </section>
 
+  <!-- A9 — the weekly statements --------------------------------------- -->
+  <section id="view-statements" class="ops__view" aria-labelledby="statements-title" hidden>
+    <div class="ops__viewhead">
+      <div>
+        <h2 id="statements-title">${escapeHtml(t(locale, 'admin.statements.title'))}</h2>
+        <p class="ops__sub">${escapeHtml(t(locale, 'admin.statements.sub'))}</p>
+      </div>
+      <div class="ops__actions">
+        <button type="button" class="button" id="statements-render-all">${escapeHtml(
+          t(locale, 'admin.statements.render.all'),
+        )}</button>
+      </div>
+    </div>
+
+    <div class="payout__lookup">
+      <label class="filter">
+        <span class="field__label">${escapeHtml(t(locale, 'admin.payouts.kind.label'))}</span>
+        <select class="field__input" id="statements-kind">
+          <option value="pending">${escapeHtml(t(locale, 'admin.payouts.status.pending'))}</option>
+          <option value="verified">${escapeHtml(t(locale, 'admin.payouts.status.verified'))}</option>
+          <option value="paid">${escapeHtml(t(locale, 'admin.payouts.status.paid'))}</option>
+          <option value="rejected">${escapeHtml(t(locale, 'admin.payouts.status.rejected'))}</option>
+        </select>
+      </label>
+    </div>
+
+    <ul class="queue" id="statements-list" aria-live="polite"></ul>
+    <p class="ops__zero" id="statements-empty" hidden></p>
+  </section>
+
   <p id="status" class="status" role="status" aria-live="polite" hidden></p>
 </main>
 
@@ -442,6 +475,9 @@ export function adminPage(locale: Locale): string {
 <!-- A8. Money out is its own file: cash-in and cash-out have different evidence, and this
      one is only loaded when the payouts tab is opened. -->
 <script src="/admin-ops-payouts.js" defer></script>
+<!-- Statement documents: the file a partner downloads. Its own file because rendering is a
+     write with a retry, and a retry belongs beside the list it retries, not in the panel. -->
+<script src="/admin-ops-statements.js" defer></script>
 </body>
 </html>
 `;
