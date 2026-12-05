@@ -12,8 +12,9 @@
 
 ### Response 20 — Operator desk (A4–A7: pricing, moderation, cash, cases)
 
-- **Commit:** `87265a7`. **Undal CI** ✅ `47498325380` (172 migrations, **16/16** proofs,
-  1148 tests) · **CI** ✅ `47498325449` — all 21 jobs · **Android** ✅ `47498325374`.
+- **Commit:** `87265a7` + docs `b28f7f1`. **Undal CI** ✅ `47498325380` / `47499981727`
+  (172 migrations, **16/16** proofs, 1148 tests · 4/4 jobs) · **CI** ✅ `47499981719` —
+  all 21 · **Android** ✅ `47498325374` / `47499981680`.
 - **Files:** `0172_undal_admin_ops.sql`, `prove-admin-ops.sql`, `services/{admin-ops-desk,
   admin-cash,admin-desk-shared,admin-desk-types}.ts` + 16 routes + 38 tests, the page in
   three scripts + 15 tests, and `services/checkout.ts` for the fare read.
