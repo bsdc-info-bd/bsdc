@@ -70,6 +70,9 @@ export const UNMETERED = [
   // the handler compares it in constant time.
   { path: '/batch/:id/redispatch', guard: 'X-Internal-Secret', reason: 'dispatch passes the same bags to the next rider' },
   { path: '/batch/:id/rewind', guard: 'X-Internal-Secret', reason: 'dispatch gives an untaken batch back to the board' },
+  // R44: the sweep pauses a shop over its limit and resumes one whose window lapsed. It is a
+  // cron's job; the secret is its identity and the handler compares it in constant time.
+  { path: '/capacity/sweep', guard: 'X-Internal-Secret', reason: 'the cron that pauses and resumes a busy shop' },
   { path: '/brain/record-weather', guard: "role !== 'admin'", reason: 'an operator records a reading; the handler re-checks the role' },
   { path: '/compat/verify', guard: 'UNDAL_PUBLIC_DIAGNOSTICS', reason: 'describes a route, forwards nothing, off unless enabled' },
 ];

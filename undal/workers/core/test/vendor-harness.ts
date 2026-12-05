@@ -15,6 +15,7 @@ import { adminRoutes, vendorRoutes } from '../src/routes/vendor.js';
 import { substitutionRoutes } from '../src/routes/substitutions.js';
 import { referralRoutes } from '../src/routes/referrals.js';
 import { kitchenClockRoutes } from '../src/routes/kitchen-clock.js';
+import { throughputRoutes } from '../src/routes/throughput.js';
 
 /**
  * Store, menu, category and upload routes against a scripted PostgREST.
@@ -151,6 +152,7 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
   const subs = substitutionRoutes(deps);
   const invites = referralRoutes(deps);
   const clock = kitchenClockRoutes(deps);
+  const flow = throughputRoutes(deps);
 
   const router = new Router()
     .get('/vendor/stores', vendor.listStores, { roles: ['vendor', 'admin'] })
@@ -195,7 +197,12 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
     .get('/orders/:id/rider-note', clock.getNote, {
       roles: ['customer', 'rider', 'vendor', 'admin'],
     })
-    .put('/orders/:id/rider-note', clock.putNote, { roles: ['customer', 'admin'] });
+    .put('/orders/:id/rider-note', clock.putNote, { roles: ['customer', 'admin'] })
+    // R44 — throughput (0195).
+    .get('/stores/:id/capacity', flow.capacity, { authenticated: false })
+    .post('/capacity/sweep', flow.sweep, { authenticated: false })
+    .get('/vendor/stores/:id/throughput', flow.throughput, { roles: ['vendor', 'admin'] })
+    .put('/vendor/stores/:id/capacity', flow.setCapacity, { roles: ['vendor', 'admin'] });
 
   return createWorker({ name: 'core', version: '0.1.0', router, auth: deps.auth });
 }

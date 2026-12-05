@@ -22,6 +22,7 @@ import { lifecycleRoutes } from './routes/lifecycle.js';
 import { substitutionRoutes } from './routes/substitutions.js';
 import { referralRoutes } from './routes/referrals.js';
 import { kitchenClockRoutes } from './routes/kitchen-clock.js';
+import { throughputRoutes } from './routes/throughput.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
 import { vendorConsoleRoutes } from './routes/vendor-console.js';
 import { brainRoutes } from './routes/brain.js';
@@ -42,6 +43,7 @@ function buildRouter(deps: Deps): Router {
   const subs = substitutionRoutes(deps);
   const invites = referralRoutes(deps);
   const clock = kitchenClockRoutes(deps);
+  const flow = throughputRoutes(deps);
   const fleet = fleetRoutes(deps);
   const gov = governanceRoutes(deps);
   const shopper = customerRoutes(deps);
@@ -96,6 +98,10 @@ function buildRouter(deps: Deps): Router {
     .get('/stores/:id', catalog.store, { authenticated: false })
     .get('/stores/:id/page', catalog.storePage, { authenticated: false })
     .get('/stores/:id/menu', catalog.menu, { authenticated: false })
+    // R44 — the sign on the door: whether a shop is paused or full (0195). Public, because a
+    // store card that cannot say so makes a customer build a basket it will refuse.
+    .get('/stores/:id/capacity', flow.capacity, { authenticated: false })
+    .post('/capacity/sweep', flow.sweep, { authenticated: false })
     .get('/version', () => json({ worker: 'core', version: VERSION }), { authenticated: false })
 
     /* ---------------------------------------------------------------------
@@ -175,6 +181,9 @@ function buildRouter(deps: Deps): Router {
       roles: ['customer', 'rider', 'vendor', 'admin'],
     })
     .put('/orders/:id/rider-note', clock.putNote, { roles: ['customer', 'admin'] })
+    // R44 — the kitchen's throughput: capacity, pause, and the orders about to be late.
+    .get('/vendor/stores/:id/throughput', flow.throughput, { roles: ['vendor', 'admin'] })
+    .put('/vendor/stores/:id/capacity', flow.setCapacity, { roles: ['vendor', 'admin'] })
     .get('/disputes/:id/file', lifecycle.dispute)
     .post('/disputes/:id/evidence', lifecycle.evidence)
     .get('/orders/:id', checkout.get)

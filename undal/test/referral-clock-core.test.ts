@@ -170,3 +170,44 @@ describe('the re-offer cap', () => {
     expect(QUEUE).toContain('say why the batch is being passed on');
   });
 });
+
+describe('throughput, in SQL and in Kotlin', () => {
+  const CAPACITY = read('../supabase/migrations/0195_undal_kitchen_throughput.sql');
+  const KOTLIN_CAPACITY = read(
+    'android/core/src/main/kotlin/bd/info/undal/app/core/Throughput.kt',
+  );
+
+  it('counts the same three states as occupying a kitchen', () => {
+    expect(CAPACITY).toContain("o.status in ('accepted', 'preparing', 'ready')");
+    expect(CAPACITY).toContain("'accepted', 'preparing', 'ready'");
+  });
+
+  it('agrees on the limit and pause windows', () => {
+    expect(CAPACITY).toContain('if v_limit < 1 or v_limit > 200 then');
+    expect(KOTLIN_CAPACITY).toContain('val LIMIT_RANGE = 1..200');
+    // The pause window is a check constraint in SQL and a range in Kotlin.
+    expect(CAPACITY).toContain('pause_minutes  integer not null default 30 check (pause_minutes between 5 and 240)');
+    expect(KOTLIN_CAPACITY).toContain('val PAUSE_MINUTES = 5..240');
+  });
+
+  it('treats a pause and a full shop as both closed, and says them differently', () => {
+    expect(KOTLIN_CAPACITY).toContain('fun canOrderNow(state: State): Boolean = state == State.OPEN || state == State.BUSY');
+    expect(CAPACITY).toContain("'this shop is not taking orders until %'");
+    expect(CAPACITY).toContain("'this shop is cooking % orders and takes % at a time'");
+  });
+
+  it('exempts a scheduled order from the load check only', () => {
+    expect(CAPACITY).toContain("new.scheduled_for > now() + interval '30 minutes'");
+  });
+
+  it('lets the recorded bump through the trigger that refused it before', () => {
+    expect(CAPACITY).toContain("if coalesce(current_setting('undal.prep_change', true), '') = 'recorded' then");
+    expect(CAPACITY).toContain("perform set_config('undal.prep_change', 'recorded', true)");
+    expect(CAPACITY).toContain("perform set_config('undal.prep_change', '', true)");
+  });
+
+  it('reports risk with a switch at zero, never "0 minutes left"', () => {
+    expect(KOTLIN_CAPACITY).toContain('minutesLeft == 0 -> "due now"');
+    expect(KOTLIN_CAPACITY).toContain('minutesLeft < 0 -> "${-minutesLeft}m late"');
+  });
+});
