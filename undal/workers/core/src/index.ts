@@ -19,6 +19,7 @@ import { governanceRoutes } from './routes/governance.js';
 import { customerRoutes } from './routes/customer.js';
 import { analyticsRoutes } from './routes/analytics.js';
 import { lifecycleRoutes } from './routes/lifecycle.js';
+import { substitutionRoutes } from './routes/substitutions.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
 import { vendorConsoleRoutes } from './routes/vendor-console.js';
 import { brainRoutes } from './routes/brain.js';
@@ -36,6 +37,7 @@ function buildRouter(deps: Deps): Router {
   const panel = adminPanelRoutes(deps);
   const checkout = checkoutRoutes(deps);
   const lifecycle = lifecycleRoutes(deps);
+  const subs = substitutionRoutes(deps);
   const fleet = fleetRoutes(deps);
   const gov = governanceRoutes(deps);
   const shopper = customerRoutes(deps);
@@ -149,6 +151,13 @@ function buildRouter(deps: Deps): Router {
     .post('/orders/:id/cancel-line', lifecycle.cancelLine)
     .post('/orders/:id/schedule', lifecycle.schedule)
     .post('/vendor/orders/:id/substitute', lifecycle.substitute, { roles: ['vendor', 'admin'] })
+    // R44 — substitution offers: the half of 0184 that let the customer refuse.
+    .get('/orders/:id/substitutions', subs.list, { roles: ['customer', 'rider', 'vendor', 'admin'] })
+    .post('/vendor/orders/:id/substitutions', subs.offer, { roles: ['vendor', 'admin'] })
+    .post('/substitutions/:id/accept', subs.accept, { roles: ['customer', 'admin'] })
+    .post('/substitutions/:id/decline', subs.decline, { roles: ['customer', 'admin'] })
+    .post('/substitutions/expire', subs.expire, { authenticated: false })
+    .get('/vendor/stores/:id/substitution-pressure', subs.pressure, { roles: ['vendor', 'admin'] })
     .get('/disputes/:id/file', lifecycle.dispute)
     .post('/disputes/:id/evidence', lifecycle.evidence)
     .get('/orders/:id', checkout.get)

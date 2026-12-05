@@ -117,4 +117,12 @@ object MoneyFormat {
 
     /** `Money.ZERO` renders as `৳0`, not `৳0.00` — zero is a real and common value. */
     val zero: String get() = format(Money.ZERO)
+
+    /**
+     * An absolute amount, without a minus sign.
+     *
+     * For a sentence that already says "less" or "more": "৳260 less" reads, "৳-260 less"
+     * does not. The caller passes the magnitude and the words carry the direction.
+     */
+    fun plain(poisha: Long): String = format(Money(kotlin.math.abs(poisha)))
 }

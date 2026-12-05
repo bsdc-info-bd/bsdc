@@ -62,6 +62,9 @@ export const UNMETERED = [
   { path: '/watchdog/tick', guard: 'X-Internal-Secret', reason: 'the cron that closes a dead shift' },
   { path: '/tracking/sweep', guard: 'X-Internal-Secret', reason: 'the cron that clears stale positions' },
   { path: '/tracking/purge', guard: 'X-Internal-Secret', reason: 'the cron that applies the retention window' },
+  // R44: silence expires into a partial cancel, so the sweep changes order lines and
+  // writes thread messages. It is a cron's job and the secret is its identity.
+  { path: '/substitutions/expire', guard: 'X-Internal-Secret', reason: 'the cron that closes unanswered substitution offers' },
   { path: '/brain/record-weather', guard: "role !== 'admin'", reason: 'an operator records a reading; the handler re-checks the role' },
   { path: '/compat/verify', guard: 'UNDAL_PUBLIC_DIAGNOSTICS', reason: 'describes a route, forwards nothing, off unless enabled' },
 ];

@@ -17,12 +17,14 @@ import { createDeps, type Deps } from './deps.js';
 import type { Env } from './env.js';
 import { courierRoutes } from './routes/courier.js';
 import { dispatchRoutes } from './routes/dispatch.js';
+import { supportRoutes } from './routes/support.js';
 
 const STARTED_AT = Date.now();
 const VERSION = '0.1.0';
 
 function buildRouter(deps: Deps): Router {
   const dispatch = dispatchRoutes(deps);
+  const support = supportRoutes(deps);
   const courier = courierRoutes(deps);
   const router = new Router();
 
@@ -78,7 +80,26 @@ function buildRouter(deps: Deps): Router {
     .post('/delivery/:orderId/pin', courier.checkPin, { roles: ['rider', 'admin'] })
     .post('/delivery/:orderId/proof', courier.recordProof, { roles: ['rider', 'admin'] })
     .get('/shifts', courier.shifts, { roles: ['rider', 'admin'] })
-    .post('/shifts/:id/book', courier.bookShift, { roles: ['rider', 'admin'] });
+    .post('/shifts/:id/book', courier.bookShift, { roles: ['rider', 'admin'] })
+    // R44 — the order thread. Every role shares these URLs; the token decides.
+    .get('/orders/:id/messages', support.thread, {
+      roles: ['customer', 'rider', 'vendor', 'admin'],
+    })
+    .get('/messages', support.inbox, { roles: ['customer', 'rider', 'vendor', 'admin'] })
+    .get('/messages/unread', support.unread, {
+      roles: ['customer', 'rider', 'vendor', 'admin'],
+    })
+    .get('/messages/quick-replies', support.quickReplies, {
+      roles: ['customer', 'rider', 'vendor', 'admin'],
+    })
+    .post('/orders/:id/messages', support.send, {
+      roles: ['customer', 'rider', 'vendor', 'admin'],
+    })
+    .post('/orders/:id/messages/read', support.read, {
+      roles: ['customer', 'rider', 'vendor', 'admin'],
+    })
+    .put('/messages/:id', support.edit, { roles: ['admin'] })
+    .get('/messages/:id/history', support.history, { roles: ['admin'] });
 
   return router;
 }

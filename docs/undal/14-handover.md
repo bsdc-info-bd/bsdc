@@ -44,11 +44,11 @@ node scripts/launch-check.mjs --dsn "$UNDAL_DB_URL"
 
 | Gate | Value | Fails when |
 |---|---|---|
-| Test suite | **111 files, 2158 tests** | any test fails |
-| Database proofs | **32**, on a pristine replay | any proof fails, or a migration does not replay |
+| Test suite | **115 files, 2255 tests** | any test fails |
+| Database proofs | **34**, on a pristine replay | any proof fails, or a migration does not replay |
 | Source + docs budget | 340 files, **≤700 lines each** | one file crosses 700 |
 | Lint scripts | **12** | see §1 |
-| Route registry | **222 routes, 7 Workers** | the doc and the routers disagree |
+| Route registry | **236 routes, 7 Workers** | the doc and the routers disagree |
 
 The number that matters most is the one that is not in this table: **how many of those
 tests would fail if the feature were removed.** §4 is the honest accounting of the ones

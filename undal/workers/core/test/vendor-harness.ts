@@ -12,6 +12,7 @@ import type { Role } from '@undal/shared-types';
 import { depsFrom } from '../src/deps.js';
 import type { Env } from '../src/env.js';
 import { adminRoutes, vendorRoutes } from '../src/routes/vendor.js';
+import { substitutionRoutes } from '../src/routes/substitutions.js';
 
 /**
  * Store, menu, category and upload routes against a scripted PostgREST.
@@ -30,6 +31,9 @@ export const env: Env = {
   CLOUDINARY_CLOUD_NAME: 'undal',
   CLOUDINARY_API_KEY: 'cloud-key',
   CLOUDINARY_API_SECRET: 'cloud-secret',
+  // The service-token routes (the substitution sweep) present it; the harness's
+  // `call` attaches it only when a test asks, so a missing header still fails.
+  UNDAL_INTERNAL_SECRET: 'secret',
 };
 
 export interface Scripted {
@@ -142,6 +146,7 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
 
   const vendor = vendorRoutes(deps);
   const admin = adminRoutes(deps);
+  const subs = substitutionRoutes(deps);
 
   const router = new Router()
     .get('/vendor/stores', vendor.listStores, { roles: ['vendor', 'admin'] })
@@ -161,7 +166,18 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
     .post('/admin/categories', admin.createCategory, { roles: ['admin'] })
     .patch('/admin/categories/:id', admin.updateCategory, { roles: ['admin'] })
     .delete('/admin/categories/:id', admin.deleteCategory, { roles: ['admin'] })
-    .post('/admin/stores/:id/decision', admin.decideStore, { roles: ['admin'] });
+    .post('/admin/stores/:id/decision', admin.decideStore, { roles: ['admin'] })
+    // R44 — substitution offers.
+    .get('/orders/:id/substitutions', subs.list, {
+      roles: ['customer', 'rider', 'vendor', 'admin'],
+    })
+    .post('/vendor/orders/:id/substitutions', subs.offer, { roles: ['vendor', 'admin'] })
+    .post('/substitutions/:id/accept', subs.accept, { roles: ['customer', 'admin'] })
+    .post('/substitutions/:id/decline', subs.decline, { roles: ['customer', 'admin'] })
+    .post('/substitutions/expire', subs.expire, { authenticated: false })
+    .get('/vendor/stores/:id/substitution-pressure', subs.pressure, {
+      roles: ['vendor', 'admin'],
+    });
 
   return createWorker({ name: 'core', version: '0.1.0', router, auth: deps.auth });
 }
@@ -169,7 +185,13 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
 export const call = (
   app: { fetch: (request: Request) => Promise<Response> },
   path: string,
-  init: { method?: string; body?: unknown; token?: string } = {},
+  init: {
+    method?: string;
+    body?: unknown;
+    token?: string;
+    /** Extra headers, for the service-token routes (`X-Internal-Secret`). */
+    headers?: Record<string, string>;
+  } = {},
 ) =>
   app.fetch(
     new Request(`https://core.api.undal.bsdc.info.bd/v1${path}`, {
@@ -177,6 +199,7 @@ export const call = (
       headers: {
         Authorization: `Bearer ${init.token ?? 'good'}`,
         'Content-Type': 'application/json',
+        ...(init.headers ?? {}),
       },
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
     }),

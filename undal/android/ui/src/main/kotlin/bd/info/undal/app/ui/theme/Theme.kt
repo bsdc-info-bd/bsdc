@@ -44,6 +44,13 @@ object CustomerPalette {
     val lineStrong = Color(0xFFCFCEC6)
     val ok = Color(0xFF1F6B4F)
     val danger = Color(0xFFA32035)
+
+    /**
+     * A failed chat bubble's paper. The same pair `warningBg` uses, at the danger hue's
+     * tint: the bubble has to read as "this did not send" from across a room, and a red
+     * *outline* on white does not. Ink on it stays `danger` (8.9:1).
+     */
+    val dangerBg = Color(0xFFFBE9EC)
     val warningInk = Color(0xFF6B4A00)
     val warningBg = Color(0xFFFFF4D6)
 }

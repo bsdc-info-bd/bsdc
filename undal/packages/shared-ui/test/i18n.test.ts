@@ -100,7 +100,7 @@ describe('tokens.css', () => {
       '--u-ink', '--u-ink-soft', '--u-ink-faint', '--u-paper', '--u-surface',
       '--u-surface-2', '--u-line', '--u-line-strong', '--u-customer', '--u-partner',
       '--u-rider', '--u-accent', '--u-success', '--u-danger', '--u-warning-bg',
-      '--u-warning-ink', '--u-amber',
+      '--u-warning-ink', '--u-danger-bg', '--u-amber',
     ];
     const light = css.slice(css.indexOf(':root'), css.indexOf("[data-theme='dark']"));
     const dark = css.slice(css.indexOf("[data-theme='dark']"));

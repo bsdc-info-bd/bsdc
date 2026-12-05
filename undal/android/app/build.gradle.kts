@@ -35,6 +35,19 @@ val apiBase: String = run {
     "https://core.api.undal.bsdc.info.bd"
 }
 
+val dispatchBase: String = run {
+    val fromEnv = System.getenv("UNDAL_DISPATCH_API_BASE")
+    if (!fromEnv.isNullOrBlank()) return@run fromEnv
+    val local = rootProject.file("local.properties")
+    if (local.exists()) {
+        val props = Properties()
+        local.inputStream().use { props.load(it) }
+        val value = props.getProperty("undal.dispatch.api.base")
+        if (!value.isNullOrBlank()) return@run value
+    }
+    "https://dispatch.api.undal.bsdc.info.bd"
+}
+
 val trackingBase: String = run {
     val fromEnv = System.getenv("UNDAL_TRACKING_API_BASE")
     if (!fromEnv.isNullOrBlank()) return@run fromEnv
@@ -64,6 +77,9 @@ android {
         // deployment with its own database role and rate limit. Declared for every
         // flavour because it is a build fact, not a screen's concern.
         buildConfigField("String", "TRACKING_API_BASE", "\"$trackingBase\"")
+        // The order thread lives on the dispatch worker (R44): the rider is the person
+        // most often mid-thread, and it is the worker the rider app already talks to.
+        buildConfigField("String", "DISPATCH_API_BASE", "\"$dispatchBase\"")
     }
 
     flavorDimensions += "role"
