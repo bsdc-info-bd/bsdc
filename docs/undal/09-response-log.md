@@ -10,6 +10,55 @@
 
 ## Responses
 
+### Response 43 — The kitchen console: a switch that tells the truth
+
+- **Files:** `0190` (`undal_store_state` with its pause-has-an-end constraint,
+  `undal_menu_blackouts` with one-live-episode enforcement, reply columns on `undal_reviews`,
+  `undal_promos.code` with a backfill and a per-store unique index, `set_store_state`,
+  `store_state_of`, `prep_promise`, `blackout_menu_item`, `clear_menu_blackout`,
+  `store_menu_status`, `reply_to_review`, `vendor_reviews`, `vendor_ledger`, `vendor_item_sales`,
+  `set_promo_code`), `prove-vendor-console.sql` (8 sections), `core/services/vendor-console.ts`
+  (11 functions), `core/routes/vendor-console.ts` (11 routes), `:core` `VendorConsole.kt`,
+  vendor `ConsoleViewModel` + `ConsoleScreen` + `ConsoleSheets` + `VendorConsoleDtos`,
+  `vendor-console.test.ts` (23 cases) and `vendor-console-core.test.ts` (35 cases).
+  **222 routes**, **111 files / 2158 tests**, **32 proofs**.
+- **A pause lifts without a cron.** The whole console rests on one property: a shop that pauses
+  for twenty minutes must be taking orders again in twenty minutes even if nobody touches the
+  app. `store_state_of` resolves an expired pause on read, so the truth is a function of the row
+  and the clock; the row keeps the *intent*. This is also why the function is `stable` and does
+  not write back — a read inside a customer's checkout must not serialise every other reader.
+  The proof asserts the asymmetry in both directions: read twice, same answer; row unchanged.
+- **A rush with no minutes is refused, and the number is shared.** `set_store_state` refuses
+  `busy` under five extra minutes and `paused` with no return time, with sentences the phone
+  shows verbatim. `prep_promise` is the one arithmetic — base, plus two minutes a dish capped at
+  90, plus rush, capped at 180 — and `VendorConsole.promiseMinutes` mirrors it with its constants
+  *read out of the Kotlin*. A board that promised 31 while the store card promised 25 was the
+  defect this pair exists to make impossible.
+- **Sold out is an episode, not a flag.** `undal_menu_blackouts` records when a dish went and
+  when it comes back, because "how often does the hilsa run out on a Friday" is a question a flag
+  cannot answer. Re-86ing updates the live episode instead of stacking a second one (proved), and
+  `sellable` is computed in `store_menu_status` from three facts at once — available, not blacked
+  out, store accepting — so the vendor menu and the customer menu cannot disagree.
+- **The ledger bug that this response had to fix to exist.** `undal_ledger` is keyed by
+  `owner_uid`, and `order_id` is `set null` on delete. A ledger screen filtered by owner would
+  show a two-branch owner both branches' money under one shop's heading. `vendor_ledger` scopes
+  by the *order's* store where the row still names one, and deliberately keeps orderless rows
+  (payouts) visible to every branch of that owner — the proof inserts a ৳1,200 payout and asserts
+  it survives in both, and a ৳2,500 sale that must not.
+- **A review is answered once.** `reply_to_review` refuses a body under four characters, a review
+  belonging to another shop, and a second answer — a shop may not rewrite history; a correction
+  is a moderation act. The queue sorts unanswered first, which the proof checks by making the
+  answered review *newer* and asserting it still sorts below.
+- **A voucher gained the code R42's receipt could not name.** `undal_promos` had no code column
+  and R42 shipped a receipt that could report a discount but not its cause. `0190` adds the
+  column, backfills deterministically (`PROMO-<6 hex>`), constrains the shape, makes it unique
+  per store, and gives it a writer that says *"this shop already has a promotion called X"*
+  rather than surfacing a `23505`.
+- **No mocks, one gap named.** The Android screens are built and mirrored, not run: no JDK or
+  Gradle in this environment, so `ConsoleViewModel`'s behaviour is pinned by a Kotlin test that
+  has never executed and by 35 mirrored cases in `vendor-console-core.test.ts` that read the
+  Kotlin's own constants. That remains the documented gap of `14-handover.md` §5.
+
 ### Response 42 — Courier: the delivery is provable, the shift is booked
 
 - **Files:** `0189` (`undal_delivery_proofs`, `undal_delivery_secrets` with RLS and no policy,
@@ -22,7 +71,7 @@
   (`discount_poisha`, `kitchen_note`, `delivery_pin_hash`), `:core` `DeliveryProof`/`ShiftSlots`/
   `WallClock`, rider `DropoffViewModel` + `DropoffScreen`, `ShiftsViewModel` + `ShiftsScreen`,
   customer `TrackState.pinToReadOut`/`discountLabel`.
-  **211 routes**, **109 files / 2100 tests**, **31 proofs**.
+  **211 routes**, **109 files / 2100 tests**, **31 proofs** (at R42).
 - **A delivery cannot be completed without evidence, and the rule is a trigger.** `delivered` is
   reachable from `complete_delivery`, from an admin intervention and from a manual update; a
   check inside any one of them is a check the other two bypass. `guard_delivery_proof` refuses the
@@ -394,262 +443,8 @@ snapshot. **162 routes**, **83 files / 1616 tests**, **22 proofs**.
 - **Seven cutover steps, the undo beside each.** The irreversible one is Play's rollout, and
   it goes last — after an evening of real orders through the web.
 
-### Response 28 — Verification: the pages nobody had ever loaded
-
-- **Files:** `browse-behaviour` (8), `empty-states` (9), `spec-agreement` (10) tests;
-  `empty-states.ts`; `0176`; `prove-verification.sql`; `billing-{pages,client}`; `04` §7.
-- **The defect:** every category page is prerendered per **slug**, sent
-  `?categoryId=<slug>`, and the route validated a **uuid** — all twenty-four answered `400`.
-  Every gate was green: the tests read the source, and `prove-store.sql` passed a uuid.
-- **So the page is executed, not read.** `linkedom` parses the real HTML and the real
-  controller runs against it with one scripted `fetch`; assertions are on the DOM.
-- **Empty states are data now.** Two invoice sentences were written in R3 and rendered
-  by nothing — which is why R28 also built `/earnings/`: a route, a PDF, no screen.
-- **§7 Example D was wrong by 1.8 points.** Its ten stages weigh to `0.8049` under §1.2's
-  own weights — 80.49, not the 82.29 it printed. Every test restated the number; now one
-  parses the document and computes it.
-- **The proof left fixtures behind** and `prove-rls.sql` caught it (expected 1 visible
-  store, got 2). Proofs commit, so one that writes rows must delete them.
-
-### Response 27 — Release: every step has its undo on the same page
-
-- **Files:** `scripts/{release-check,publish-play,preflight}.mjs` + 3 `.d.mts`;
-  `release-scripts.test.ts` (22); `11-release-runbook.md`; `release-notes.md`; both
-  workflows.
-- **The gap:** `03` §13 described a release and nothing checked one. Three numbers can
-  disagree — `package.json`, Gradle's `versionName`, the tag — and only Play notices, after
-  the upload.
-- **`release-check` is the cheapest gate here:** version = tag = Gradle, `versionCode` a
-  positive integer that only rises. It runs in the `code` job, so a mistyped tag fails in
-  ninety seconds rather than at the upload.
-- **The Play plan refuses three real accidents:** a first production push above 10% (no
-  rollback exists for an APK, so the staged rollout *is* the rollback), empty notes, a
-  zero-byte AAB (a cancelled Gradle task).
-- **Preflight counts names, never prints values**, treats `undefined`/`changeme` as unset,
-  and splits seven fatal from four degraded — a missing tile URL is a grey map, not a
-  failed launch. Here it reports 7 fatal / 5 degraded with nothing set, which is correct.
-- **`--upload` exits 2 on purpose.** No JDK here and no OAuth dance to test; the runbook
-  hands that step to `fastlane supply` rather than shipping a signer I could not run.
-
-### Response 26 — Hardening: six gates for rules nobody should have to remember
-
-- **Files:** `audit-{grants,licence,rate-limits,bundle}.mjs` + 3 `.d.mts`; `app-check.ts`;
-  `legal-pages.ts`; `assets/brand/*.jpg`; `app.ts`, `http.ts`, `router.ts`.
-- **The gap:** every rule here was a review-checklist paragraph, and a checklist cannot fail
-  a build. `audit-bundle` immediately found three brand images 404 on the home page since R6
-  and a footer linking to four documents the build never wrote.
-- **`readJson` threw a plain `Error`**, so `text/plain` was a `500` quoting a character of a
-  body that can hold a token. Now a `400` with `fields`.
-- **The body ceiling is counted, not just declared:** a chunked request has no
-  `Content-Length`, so the body is wrapped and counted as it streams — 256 KB by default,
-  `2 MB` for KYC, per route.
-- **App Check is a divisor, not a refusal:** `VERIFIED` ×1, `UNKNOWN` ×3, absent ×2, on one
-  bucket — a first launch is `UNKNOWN` for an hour, and a stolen token gets a third.
-- **The inventory is the point.** Thirteen unauthenticated writes, each with its guard; the
-  gate asserts the guard still exists, so deleting the secret check fails CI.
-
-### Response 25 — SEO and App Links: a promise in two formats
-
-- **Files:** `app-links.ts`, `seo.ts` + 18 tests; `APP_LINK_PATHS`; the customer
-  `AndroidManifest.xml`; `build.ts`; `undal-deploy.yml`.
-- **The gap:** `03` §12 promised both App Link files and the build wrote neither, so a
-  shared link opened the browser on a phone with the app installed — silently.
-- **One table, three consumers:** Android gets a statement per package, Apple a
-  `pathPrefix` per app, and a test reads all three manifests to prove the XML agrees.
-  **Both signing keys, or none** — Play App Signing re-signs an upload, so an upload-only
-  file verifies on a debug build and fails on every store install.
-- **`sitemap.xml` carries `hreflang` alternates** — a crawler that has not fetched the page
-  cannot see the head — and store pages stay out, because they close.
-- **Two defects found by reading the output:** the customer launcher lived in the *vendor*
-  manifest every build merges, and `.well-known` split the CSP in `_headers`.
-
-### Response 24 — Gateway: a redirector with no opinion
-
-- **Files:** `workers/hybrid/` (gateway and compat services, 68 tests);
-  `RouteOptions.anonymous`; `GATEWAY_ROUTES`.
-- **The gap:** `hybrid.api` was a row in `03` §11 with no Worker behind it — nine
-  Workers, nine domains, and no path from a legacy BSDC client to any of them.
-- **The kernel change:** a public route still resolves a token when present. A gateway
-  that did is a second auth implementation, and its `401` is indistinguishable from
-  expiry — `anonymous` skips the lookup.
-- **307, not 301:** a permanent redirect is cached by every proxy between, and a cached
-  route is a domain move nobody can undo.
-- **The fail-safe is only where it is observable:** `/route/*` never calls the target,
-  so it cannot claim a `503`; `/compat/*` holds the response and answers `UPSTREAM_DOWN`
-  with `Retry-After: 5`. The body is streamed, never buffered.
-- **Two bugs the tests found:** the domain switch counted host labels, and the legacy token
-  strip list compared camel-case names against lower-cased iteration, forwarding it twice.
-
-### Response 23 — Invoices: the week was arithmetic, the document was missing
-
-- **Files:** `0175_undal_invoices.sql`, `prove-invoices.sql`, `invoice-documents.ts`,
-  `routes/invoices.ts`, 41 tests. **The gap:** `04` §5 defined both invoices in R3 and
-  `shared-math` implemented them, but `undal_invoices` had no writer.
-- **The total is summed in SQL with no parameter** — a Worker posting its own number is a
-  second implementation of what a vendor is owed. **A definition settled:** the first draft
-  ended a rider week on a Friday; `invoicePeriodFor` ends it the day before issue.
-- **Refusals, not conventions:** seven days; one store per vendor invoice; `paid` only from
-  `verified`; no negative net; a rejection leaves its week re-issuable.
-- **A re-run is a no-op.** `invoices_due` reports `already_issued`; the run answers
-  `{ issued, skipped }`. **Tests:** 26 service, 15 route. **19/19 proofs**.
-
-### Response 22 — COD: a lock with no key
-
-- **Files:** `0174`, `prove-cod-remittance.sql`, `cod-rider.ts`, `routes/cod.ts` + 39 tests,
-  and the admin queue rewritten onto `admin_remittances`.
-- **The loop this round closed:** `0167` locks a shift holding cash and `0172` approves a
-  remittance, but no rider could file one — the only way back on the road was an operator
-  writing a row by hand.
-- **A shortfall is accepted, not refused.** Refusing leaves the shift locked and the money
-  unreportable, so the database computes `max(0, collected − sent)` and the route answers 200
-  with `shortfallPoisha`; a 4xx reads as a broken form.
-- **A shortfall cannot be approved.** Approving ৳1,200 of ৳1,850 writes off a customer's
-  money inside a status change nobody can audit; `adjust_remittance` writes both.
-- **Two defects the proof found:** a unique index on `shift_id` made a rejection terminal
-  (now partial), and `cod_outstanding` counted a rejected claim as cash — `cod_account`
-  separates them, because widening an OUT row in place breaks `0172`'s replay.
-- **Tests:** 27 service, 12 route. **18/18 proofs** and `db-push --verify` clean.
-
-### Response 21 — Brain v2 (surge with real inputs, weather with an age)
-
-- **Files:** `0173`, `prove-brain-v2.sql`, `brain-v2.ts` (math and service), 4 routes + 66
-  tests, `checkout.ts` for the zone read.
-- **The defect the round exists for:** surge had a formula and no inputs. Every caller left
-  `activeOrdersInZone` at zero, so no fare ever surged — and a client that did send counts
-  could talk its own price down. Every formula test passed.
-- **Supply is rider-equivalents.** A rider holding two of three orders is worth `1/3`, and a
-  headcount says "plenty" exactly when everyone is full. `quoteFare` takes a fraction.
-- **Weather is a reading with an age**, and the ETA reads the same sky as the fare.
-  `classifySky` has no clock in it: rewriting a late storm to `clear` on the way in falsifies
-  what happened.
-- **Two defects the proof found:** `weather_now()` never filtered on `expires_at`, and
-  `nudge_candidates` joined reviews on `comment` where the table says `text` — a call-time
-  failure, because PL/pgSQL is not type-checked at `CREATE`.
-- **Tests:** 31 math (incl. `04` §7 A and B), 19 service, 16 route. **17/17 proofs**.
-
-### Response 20 — Operator desk (A4–A7: pricing, moderation, cash, cases)
-
-- **Commit:** `87265a7` + docs `b28f7f1`. **Undal CI** ✅ (16/16 proofs, 1148 tests) ·
-  **CI** ✅ all 21 · **Android** ✅.
-- **Files:** `0172`, `prove-admin-ops.sql`, four `admin-*` services, 16 routes + 38 tests,
-  the page in three scripts + 15 tests.
-- **A5's screen was decoration until the checkout read it.** `priceCheckout` had
-  `baseFareBdt ?? 20` compiled in, so a rule saved from the panel changed nothing a customer
-  paid.
-- **The compiled surge cap never binds.** 2.2 is exactly `surgeMultiplierFor`'s maximum, so
-  raising it is a no-op and only tightening moves a fare. Recorded and pinned.
-- **`is_admin()` cannot answer "is this the Worker".** The Worker arrives as `service_role`
-  with no `sub` claim, so the obvious check refuses it. `actor_role()` names the distinction;
-  three finance functions exempt a service caller and still refuse a customer.
-- **Two older proofs caught the change, which is the point of them:** `prove-admin` wanted
-  23514 for a second refund (a moved guard returned 23505), and `prove-tracking` wanted to
-  restart a shift R20 refuses while cash is unremitted.
-- **A load-order trap in the split:** `admin-ops-cash.js` wrapped `UndalAdminOps.load`, so a
-  reordered `<script>` list dropped a tab silently. A registry in `admin-ops-common.js`
-  makes that impossible.
-
-### Response 19 — Admin command map (A2: fences, stale fleet, 60 s)
-
-- **Commit:** `4b8f03a`. **Undal CI** ✅ `47494384873` (171 migrations including 0171,
-  **15/15** proofs, 1085 tests) · **CI** ✅ `47494384797` — all 20 jobs, so the
-  `Quality (main-site)` item deferred since R18 is closed · **Android** ✅ `47494384768`.
-- **Files:** `0171`, `prove-map.sql`, `shared-math/geofence.ts`, `services/command-map.ts`,
-  `routes/admin.ts` + 21 tests, the page in five files so projection and money load with no
-  DOM (52 tests).
-- **One rule, two implementations.** The polygon rule lives in Postgres and in the browser
-  (no bundler, so no import). A square, a reversed winding, a concave "C" and a cross go
-  through both, so divergence is a red build.
-- **The projection was wrong first time.** It fitted a 10:7 box in *degrees* then projected
-  `y` through Mercator, stretching x by `1/cos 24.9°` — a fence 10% too wide. Both axes are
-  fitted in Mercator.
-- **The split found a real bug.** Splitting a 1237-line controller exposed that geometry
-  exported its internals from the top of an IIFE, so every projection returned `NaN`.
-- **Nested fences are allowed, crossing ones are not:** tagging picks the *smallest*
-  containing polygon, and a partial overlap would resolve by row order.
-- **My proof loop was wrong before the code was.** Running them without
-  `--single-transaction` committed a failure's fixtures and turned the next thirteen red.
-
-### Response 18 — Admin panel core (A1 overview, A3 tower, A7 audit)
-
-- **Commit:** `cff2bfc`. **Undal CI** ✅ (14/14 proofs, 980 tests) · **Android** ✅ ·
-  `CI` 20/20 with main-site deferred; Undal Android skipped, its filter untouched.
-- **Files:** `0170`, `prove-admin.sql`, `admin-ops.ts` + `admin-actions.ts` + 42 tests,
-  `admin-{pages,client}`.
-- **Four defects older than the panel, found by building it:** the audit log granted
-  `insert/update/delete` to `authenticated` (no policy — a loaded gun); `undal_disputes` had
-  no writer since 0154; `transition_order` was a second road to `refunded`; `grant execute`
-  to `authenticated` granted nothing, because Postgres grants to `PUBLIC` — `anon` could read
-  every stuck order.
-- **A zero is a measurement.** A1's rule is enforced in code (no truthiness test near a
-  number) and in the proof (queue asserted at 119/121 s and 2× prep + 10 min, pinned `now`).
-- **The path decides the verb:** one draft had `/cancel` read `action` from the body, so
-  `POST /cancel {"action":"advance"}` would have advanced an order.
-- **`prove-realtime`'s cleanup had never worked** — it deleted audit rows *after* the
-  orders they named. It and `prove-identity` now purge through the retention function.
-
-### Response 17 — Customer app (Android) + order detail + reviews
-
-- **Commit:** `c162acf`. **Undal CI** ✅, **Undal Android** ✅ (three flavours built,
-  tested, linted) and the repo **CI** ✅; `Quality (main-site)` still deferred to R30.
-- **Files:** `android/app/src/customer/` (six screens), `core/{Loyalty,Address}.kt`, three
-  services + 29 tests, `0169`, `prove-reviews.sql`. **Two older holes:** `GET /orders/:id`
-  answered a raw `OrderRow`, so `OrderDetailSchema` was unreachable; `undal_reviews` had no
-  route, so every ranked list sorted by a constant.
-- **The rating is recomputed, never incremented.** `+1` drifts after one deletion; the
-  trigger recounts, and `security definer` lets a customer move a rating 0158 forbids a
-  vendor to write. A guard rewrites `store_id` from the order.
-- **The rider's number is not read until pickup**; the ETA answers `null` from `ready` on.
-- **The inbox is not the notification log.** `undal_notifications` has no title or body;
-  `GET /inbox` reads the history, so read state is derived, not stored.
-- **Six defects, four found only by CI:** two wrong expectations, a `search_path` leak in
-  0169, fixtures that broke the next proof, "opens in 11 h" at 9 pm, and "Mirpur" saved as a
-  delivery address.
-
-### Response 16 — Vendor app (Android) + the statement
-
-- **Commit:** `bc7b68a`. **Undal CI** ✅ · **Undal Android** ✅ · **Android** ✅. **Files:**
-  `android/app/src/vendor/` (four screens), `invoices.ts`, `0166`.
-- **The statement is Friday-to-Friday** with the same arithmetic the invoice run uses: one
-  a vendor cannot reconcile is a support ticket every Saturday.
-
-### Response 15 — Rider app (Android) + the `/assign` wire
-
-- **Commit:** `ef59896`…`baeffa8`. **Undal CI** ✅, **Undal Android** ✅, repo **CI** ✅.
-  No JDK in the sandbox, so CI was Kotlin's only compiler — six commits followed.
-- **Files:** `undal/android/`; `dispatch.ts` + 13 tests; `orderNumber` on the board.
-- **Closed the gap Response 7 left:** `POST /assign` had no caller, so a `ready` order
-  waited for the sweep. `ready` answers `{ order, dispatched }` and commits the transition
-  *before* dispatch, so a failure cannot turn a cook's tap into a no-op.
-- **The vendor board lacked R14's order number:** two names for one order.
-- **Its push turned two other gates red, both really:** gitleaks flagged three
-  credential-shaped *fixtures*, and two catalog suites assumed a store open at 23:06 —
-  fixed with a sentinel, a scoped allowlist, an all-hours schedule.
-- **Five build-critical lines** (`06` §1m), `kotlin.srcDir` among them: AGP does not
-  compile `src/main/kotlin`, so tests were green against nothing. **No `java.time`**.
-
-### Response 14 — Hybrid-core
-
-- **Commit:** `7d6dccd`. **Undal CI:** watched once; BSDC suites deferred to R30.
-- **Files:** `workers/hybrid-core/` (`bridge.ts`, `sync.ts`, 34 tests); `fanout.ts`;
-  `shared-types/src/notification.ts`; `0168`; `prove-bridge.sql`; `POST /tracking/purge`.
-- **The payload addressed a column that did not exist.** `orderNumber` is in the fan-out
-  because a locked phone cannot fetch anything. 0168 adds `UND-YYYY-NNNNNN` via a per-year
-  counter **table** — a sequence cannot restart on 1 January without a `setval` dance that
-  fails once a year — with an atomic `insert … on conflict … returning`, plus a backfill.
-- **`shared-config` cannot import `shared-edge`** — the vocabulary moved to
-  `shared-types`, which both depend on.
-- **`purgeRider` was written against a route that cannot be called:** `/tracking/offline`
-  derives the uid from a token, so `tracking` gained `POST /tracking/purge`. **A 2 s cron is
-  not expressible**; 2 s is the client's poll.
-- **A status with no audience is a real answer** (`preparing`/`ready` fan out to nobody),
-  and `Record<OrderStatus, …>` makes an undecided status a compile error.
-- **CI found what three green local proofs did not.** `prove-rls.sql` failed: **four
-  existing proofs insert orders with no number**, and 0168's first draft defaulted the column
-  to `''`, so all collided at once. The column was the bug — a schema where "give this order
-  a number" is *optional* produces exactly that. A `before insert` trigger numbers every order
-  arriving without one. **The lesson is the smaller one:** run *all* the proofs.
 ### Earlier responses
 
-Responses 3–13 are in `09a-response-log-archive.md`. They were split out when this file
-reached 700 lines for the fourth time — the rule is absolute, and it applies to the
-document that states it.
+Responses 3–13 are in `09a-response-log-archive.md`, and Responses 14–28 in
+`09b-response-log-archive.md`. They were split out when this file reached 700 lines — the rule
+is absolute, and it applies to the document that states it.

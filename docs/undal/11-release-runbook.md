@@ -187,11 +187,11 @@ not "is it up" but "who was never told".
 - [ ] App Links verified: `assetlinks.json` lists two fingerprints, and a link on a real
       phone opens the app rather than the browser.
 - [ ] `/help/`, `/terms/`, `/privacy/`, `/licence/` reachable in both languages.
-- [ ] The **31** proofs green on a database built from nothing this morning, and
+- [ ] The **32** proofs green on a database built from nothing this morning, and
       `node scripts/launch-check.mjs` says `go` against the live database.
 - [ ] `npm run lint` green — fourteen gates, including `lint-docs`, `lint-txn` and the
       generated-file checks (`gen-android-channels`, `gen-earnings-parity`).
-- [ ] The suite at **109 files / 2100 tests**, and `feature-registry.mjs --check` (**211 routes**).
+- [ ] The suite at **111 files / 2158 tests**, and `feature-registry.mjs --check` (**222 routes**).
 - [ ] LOSDA signed. Without it there is no commercial operation to release (`14-handover.md` §3.3).
 - [ ] This page printed and in the same drawer as the phone.
 

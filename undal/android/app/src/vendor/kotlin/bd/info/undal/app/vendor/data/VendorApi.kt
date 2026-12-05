@@ -307,6 +307,31 @@ interface VendorApiContract {
     suspend fun variants(itemId: String): ApiResult<List<VariantGroupDto>>
     /** R34: replace the whole set. An option the body omits is deleted. */
     suspend fun saveVariants(itemId: String, body: VariantGroupsDraftDto): ApiResult<List<VariantGroupDto>>
+
+    /* R43 — the kitchen console. */
+
+    /** Open, rush, paused or closed, with the reason it will not open when it will not. */
+    suspend fun storeState(storeId: String): ApiResult<StoreStateDto>
+    /** `PUT`: the mode is a whole value, not a patch. */
+    suspend fun setStoreState(storeId: String, body: StoreStateRequest): ApiResult<StoreStateDto>
+    /** Every dish, with `sellable` as checkout sees it. */
+    suspend fun menuStatus(storeId: String): ApiResult<MenuStatusPage>
+    /** 86 a dish. */
+    suspend fun blackout(itemId: String, storeId: String, body: BlackoutRequest): ApiResult<BlackoutResult>
+    /** The delivery arrived. */
+    suspend fun unblackout(itemId: String, storeId: String): ApiResult<UnblackoutResult>
+    /** The review queue, unanswered first. */
+    suspend fun reviews(storeId: String, limit: Int = 50): ApiResult<ReviewsPage>
+    /** One answer, once. */
+    suspend fun replyToReview(reviewId: String, storeId: String, body: String): ApiResult<ReplyResult>
+    /** Day-by-day money from the ledger, with a total. */
+    suspend fun ledger(storeId: String, days: Int = 30): ApiResult<LedgerPage>
+    /** What sold. */
+    suspend fun itemSales(storeId: String, days: Int = 30): ApiResult<List<ItemSaleDto>>
+    /** The vouchers, with codes and whether each is live. */
+    suspend fun promos(storeId: String): ApiResult<List<PromoDto>>
+    /** Name a voucher. */
+    suspend fun setPromoCode(promoId: String, storeId: String, code: String): ApiResult<PromoCodeResult>
 }
 
 /**
@@ -347,6 +372,63 @@ data class DispatchOutcomeDto(
 }
 
 class VendorApi(private val core: ApiClient) : VendorApiContract {
+
+    /* ------------------------------------------------------------------ */
+    /* R43 — the console. Every path carries `?storeId=` because a vendor   */
+    /* may own several branches and a default would silently pick one.      */
+    /* ------------------------------------------------------------------ */
+
+    override suspend fun storeState(storeId: String): ApiResult<StoreStateDto> =
+        core.get("/v1/vendor/console/state?storeId=$storeId")
+
+    override suspend fun setStoreState(storeId: String, body: StoreStateRequest): ApiResult<StoreStateDto> =
+        core.put("/v1/vendor/console/state?storeId=$storeId", body)
+
+    override suspend fun menuStatus(storeId: String): ApiResult<MenuStatusPage> =
+        core.get("/v1/vendor/console/menu?storeId=$storeId")
+
+    override suspend fun blackout(
+        itemId: String,
+        storeId: String,
+        body: BlackoutRequest,
+    ): ApiResult<BlackoutResult> =
+        core.post("/v1/vendor/console/menu/$itemId/86?storeId=$storeId", body)
+
+    override suspend fun unblackout(itemId: String, storeId: String): ApiResult<UnblackoutResult> =
+        // `postEmpty`: the route takes no body, and minting one would be a lie about its shape.
+        core.postEmpty("/v1/vendor/console/menu/$itemId/back?storeId=$storeId")
+
+    override suspend fun reviews(storeId: String, limit: Int): ApiResult<ReviewsPage> =
+        core.get("/v1/vendor/console/reviews?storeId=$storeId&limit=$limit")
+
+    override suspend fun replyToReview(reviewId: String, storeId: String, body: String): ApiResult<ReplyResult> =
+        core.post(
+            "/v1/vendor/console/reviews/$reviewId/reply?storeId=$storeId",
+            ReplyRequest(body = body),
+        )
+
+    override suspend fun ledger(storeId: String, days: Int): ApiResult<LedgerPage> =
+        core.get("/v1/vendor/console/ledger?storeId=$storeId&days=$days")
+
+    override suspend fun itemSales(storeId: String, days: Int): ApiResult<List<ItemSaleDto>> =
+        when (val result = core.get<ItemSalesPage>("/v1/vendor/console/items?storeId=$storeId&days=$days")) {
+            is ApiResult.Ok -> ApiResult.Ok(result.value.data)
+            is ApiResult.Err -> ApiResult.Err(result.error)
+        }
+
+    override suspend fun promos(storeId: String): ApiResult<List<PromoDto>> =
+        when (val result = core.get<PromosPage>("/v1/vendor/console/promos?storeId=$storeId")) {
+            is ApiResult.Ok -> ApiResult.Ok(result.value.data)
+            is ApiResult.Err -> ApiResult.Err(result.error)
+        }
+
+    override suspend fun setPromoCode(
+        promoId: String,
+        storeId: String,
+        code: String,
+    ): ApiResult<PromoCodeResult> =
+        core.put("/v1/vendor/console/promos/$promoId/code?storeId=$storeId", PromoCodeRequest(code = code))
+
 
     override suspend fun stores(): ApiResult<List<StoreDto>> =
         when (val result = core.get<StoreView>("/v1/vendor/stores")) {

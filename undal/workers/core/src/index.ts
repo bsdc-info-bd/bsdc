@@ -20,6 +20,7 @@ import { customerRoutes } from './routes/customer.js';
 import { analyticsRoutes } from './routes/analytics.js';
 import { lifecycleRoutes } from './routes/lifecycle.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
+import { vendorConsoleRoutes } from './routes/vendor-console.js';
 import { brainRoutes } from './routes/brain.js';
 import { codRoutes } from './routes/cod.js';
 import { invoiceRoutes } from './routes/invoices.js';
@@ -40,6 +41,7 @@ function buildRouter(deps: Deps): Router {
   const shopper = customerRoutes(deps);
   const stats = analyticsRoutes(deps);
   const vendorOrders = vendorOrderRoutes(deps);
+  const console_ = vendorConsoleRoutes(deps);
   const brain = brainRoutes(deps);
   const cash = codRoutes(deps);
   const billing = invoiceRoutes(deps);
@@ -191,6 +193,20 @@ function buildRouter(deps: Deps): Router {
     .post('/vendor/orders/prep/step', vendorOrders.step, { roles: ['vendor', 'admin'] })
 
     .get('/vendor/stores/:id/prep-stats', vendorOrders.prepStats, { roles: ['vendor', 'admin'] })
+
+    /* R43: the kitchen console. The store is `?storeId=` on every route, because a vendor may
+     * own several branches and defaulting to "the first" silently 86s the wrong kitchen. */
+    .get('/vendor/console/state', console_.state, { roles: ['vendor', 'admin'] })
+    .put('/vendor/console/state', console_.setState, { roles: ['vendor', 'admin'] })
+    .get('/vendor/console/menu', console_.menu, { roles: ['vendor', 'admin'] })
+    .post('/vendor/console/menu/:itemId/86', console_.blackout, { roles: ['vendor', 'admin'] })
+    .post('/vendor/console/menu/:itemId/back', console_.unblackout, { roles: ['vendor', 'admin'] })
+    .get('/vendor/console/reviews', console_.reviews, { roles: ['vendor', 'admin'] })
+    .post('/vendor/console/reviews/:id/reply', console_.reply, { roles: ['vendor', 'admin'] })
+    .get('/vendor/console/ledger', console_.ledger, { roles: ['vendor', 'admin'] })
+    .get('/vendor/console/items', console_.items, { roles: ['vendor', 'admin'] })
+    .get('/vendor/console/promos', console_.promos, { roles: ['vendor', 'admin'] })
+    .put('/vendor/console/promos/:id/code', console_.setCode, { roles: ['vendor', 'admin'] })
     // Response 16: the weekly statement the vendor app's fourth tab reads. A GET with
     // no side effect, so it needs no idempotency key.
     .get('/vendor/stores/:id/statement', vendor.statement, { roles: ['vendor', 'admin'] })

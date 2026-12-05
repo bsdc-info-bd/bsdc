@@ -13,6 +13,18 @@ import bd.info.undal.app.vendor.data.StoreDto
 import bd.info.undal.app.vendor.data.VendorApiContract
 import bd.info.undal.app.vendor.data.VariantGroupDto
 import bd.info.undal.app.vendor.data.VariantGroupsDraftDto
+import bd.info.undal.app.vendor.data.BlackoutRequest
+import bd.info.undal.app.vendor.data.BlackoutResult
+import bd.info.undal.app.vendor.data.ItemSaleDto
+import bd.info.undal.app.vendor.data.LedgerPage
+import bd.info.undal.app.vendor.data.MenuStatusPage
+import bd.info.undal.app.vendor.data.PromoCodeResult
+import bd.info.undal.app.vendor.data.PromoDto
+import bd.info.undal.app.vendor.data.ReplyResult
+import bd.info.undal.app.vendor.data.ReviewsPage
+import bd.info.undal.app.vendor.data.StoreStateDto
+import bd.info.undal.app.vendor.data.StoreStateRequest
+import bd.info.undal.app.vendor.data.UnblackoutResult
 import bd.info.undal.app.vendor.data.VendorOrderDto
 
 /**
@@ -53,7 +65,92 @@ class FakeVendorApi(
     var variantsOf: suspend (String) -> ApiResult<List<VariantGroupDto>> = { notStubbed("variants") },
     var saveVariantsOf: suspend (String, VariantGroupsDraftDto) -> ApiResult<List<VariantGroupDto>> =
         { _, _ -> notStubbed("saveVariants") },
+
+    /* R43 — the console. */
+    var consoleState: suspend (String) -> ApiResult<StoreStateDto> = { notStubbed("storeState") },
+    var setConsoleState: suspend (String, StoreStateRequest) -> ApiResult<StoreStateDto> =
+        { _, _ -> notStubbed("setStoreState") },
+    var consoleMenu: suspend (String) -> ApiResult<MenuStatusPage> = { notStubbed("menuStatus") },
+    var consoleBlackout: suspend (String, String, BlackoutRequest) -> ApiResult<BlackoutResult> =
+        { _, _, _ -> notStubbed("blackout") },
+    var consoleUnblackout: suspend (String, String) -> ApiResult<UnblackoutResult> =
+        { _, _ -> notStubbed("unblackout") },
+    var consoleReviews: suspend (String, Int) -> ApiResult<ReviewsPage> = { _, _ -> notStubbed("reviews") },
+    var consoleReply: suspend (String, String, String) -> ApiResult<ReplyResult> =
+        { _, _, _ -> notStubbed("replyToReview") },
+    var consoleLedger: suspend (String, Int) -> ApiResult<LedgerPage> = { _, _ -> notStubbed("ledger") },
+    var consoleItems: suspend (String, Int) -> ApiResult<List<ItemSaleDto>> = { _, _ -> notStubbed("itemSales") },
+    var consolePromos: suspend (String) -> ApiResult<List<PromoDto>> = { notStubbed("promos") },
+    var consolePromoCode: suspend (String, String, String) -> ApiResult<PromoCodeResult> =
+        { _, _, _ -> notStubbed("setPromoCode") },
 ) : VendorApiContract {
+
+    /** Every state body sent, so a test can assert the wire shape and not just the outcome. */
+    var stateBodies: MutableList<StoreStateRequest> = mutableListOf()
+        private set
+
+    /** Every `(itemId, storeId, body)` blackout, kept because the store id is the risk. */
+    var blackouts: MutableList<Triple<String, String, BlackoutRequest>> = mutableListOf()
+        private set
+
+    var replies: MutableList<Pair<String, String>> = mutableListOf()
+        private set
+
+    var promoCodeCalls: MutableList<Pair<String, String>> = mutableListOf()
+        private set
+
+    override suspend fun storeState(storeId: String): ApiResult<StoreStateDto> = consoleState(storeId)
+
+    override suspend fun setStoreState(
+        storeId: String,
+        body: StoreStateRequest,
+    ): ApiResult<StoreStateDto> {
+        stateBodies += body
+        return setConsoleState(storeId, body)
+    }
+
+    override suspend fun menuStatus(storeId: String): ApiResult<MenuStatusPage> = consoleMenu(storeId)
+
+    override suspend fun blackout(
+        itemId: String,
+        storeId: String,
+        body: BlackoutRequest,
+    ): ApiResult<BlackoutResult> {
+        blackouts += Triple(itemId, storeId, body)
+        return consoleBlackout(itemId, storeId, body)
+    }
+
+    override suspend fun unblackout(itemId: String, storeId: String): ApiResult<UnblackoutResult> =
+        consoleUnblackout(itemId, storeId)
+
+    override suspend fun reviews(storeId: String, limit: Int): ApiResult<ReviewsPage> =
+        consoleReviews(storeId, limit)
+
+    override suspend fun replyToReview(
+        reviewId: String,
+        storeId: String,
+        body: String,
+    ): ApiResult<ReplyResult> {
+        replies += reviewId to body
+        return consoleReply(reviewId, storeId, body)
+    }
+
+    override suspend fun ledger(storeId: String, days: Int): ApiResult<LedgerPage> =
+        consoleLedger(storeId, days)
+
+    override suspend fun itemSales(storeId: String, days: Int): ApiResult<List<ItemSaleDto>> =
+        consoleItems(storeId, days)
+
+    override suspend fun promos(storeId: String): ApiResult<List<PromoDto>> = consolePromos(storeId)
+
+    override suspend fun setPromoCode(
+        promoId: String,
+        storeId: String,
+        code: String,
+    ): ApiResult<PromoCodeResult> {
+        promoCodeCalls += promoId to code
+        return consolePromoCode(promoId, storeId, code)
+    }
 
     /** The last body sent to `saveVariants`, so a test can assert what the editor produced. */
     var lastVariantDraft: VariantGroupsDraftDto? = null
