@@ -639,6 +639,29 @@ now reads the zone from the store's coordinates before pricing.
 `expires_at`, so an afternoon storm was still being charged at midnight. The column
 existed and nothing read it.
 
+### 1r. Response 22 delivered — the rider's COD declaration
+
+| Piece | Where | What it locks in |
+|---|---|---|
+| Declaration | `submit_remittance` | amount, proof, sender; one per shift, open ones only |
+| Shortfall | `remittance_shortfall`, `cod_account` | owed − sent, computed never written |
+| Correction | `adjust_remittance` | pending only; both sides in the audit log |
+| Decision | `decide_remittance` | a short claim cannot be approved |
+| Queue | `admin_remittances` | oldest first, `shortfallPoisha` and `waitedSeconds` on every row |
+| Routes | `/me/cod*` | the session's own uid, never a body field |
+| Proof | `prove-cod-remittance.sql` | eight sections, in `undal-ci.yml` |
+
+**The loop this round closed:** `0172` could approve a COD remittance and no rider could
+file one, so the lock screen had a button with nothing behind it. Filing is now the
+rider's own call — `submit_remittance` derives the rider from the shift and checks it
+against `current_uid()`.
+
+**Two defects the proof found.** A unique index on `shift_id` meant a rejected
+declaration held the slot forever: the shift stayed locked and the rider could neither
+send the cash nor report it, so the index is now partial (`status <> 'rejected'`). And
+`cod_outstanding` counted a *rejected* claim as cash still claimed; `cod_account`
+separates cash in hand from a shortfall a declaration admits.
+
 ## 3. Acceptance gates (every build response)
 
 1. `undal-ci.yml` green (file-size, typecheck, lint, tests, DB prove, licence).
@@ -650,4 +673,4 @@ existed and nothing read it.
 
 ---
 
-*Response 21 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*
+*Response 22 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*

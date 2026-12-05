@@ -98,12 +98,14 @@ export async function advanceDispute(
  */
 export async function riderCash(db: SupabaseClient, uid: string): Promise<CodOutstanding> {
   const result = firstRow<Record<string, unknown>>(
-    await db.rpc<unknown>('cod_outstanding', { p_rider_uid: uid }),
+    await db.rpc<unknown>('cod_account', { p_rider_uid: uid }),
   );
   return {
     lockedShifts: num(result?.locked_shifts),
     cashPoisha: num(result?.cash_poisha),
     pendingRemittances: num(result?.pending_remittances),
+    shortfallPoisha: num(result?.shortfall_poisha),
+    owedPoisha: num(result?.owed_poisha),
     blocked: result?.blocked === true,
   };
 }
@@ -134,64 +136,65 @@ export async function decideRemittance(
   };
 }
 
-/** The remittances waiting on an operator, newest first, with the cash each carries. */
+/**
+ * The remittances waiting on an operator, oldest first, with the cash each carries.
+ *
+ * **Rewritten for Response 22.** The previous version selected from the table and
+ * joined the shift, which meant the queue could show a declaration but not the
+ * number that decides whether it can be approved: the shortfall. `admin_remittances`
+ * (0174) computes it, clamps the limit and orders oldest-first — the rider who has
+ * been waiting longest cannot start a shift, and a newest-first queue buries them.
+ *
+ * The shortfall is on the row because an operator must be able to see "this is ৳650
+ * short" *before* deciding, not as an error after pressing approve.
+ */
 export async function pendingRemittances(
   db: SupabaseClient,
   role: Role,
+  status: 'pending' | 'approved' | 'rejected' = 'pending',
 ): Promise<
   Array<{
     id: string;
     riderUid: string;
     shiftId: string;
-    cashPoisha: number;
+    amountPoisha: number;
+    owedPoisha: number;
+    shortfallPoisha: number;
     bkashTxid: string;
     senderNumber: string;
     senderName: string;
     selfieUrl: string;
     screenshots: string[];
+    status: string;
+    reason: string;
     createdAt: string;
+    waitedSeconds: number;
   }>
 > {
   if (role !== 'admin') throw forbidden('only an admin may read remittances');
 
-  const { data } = await db.select<
-    Array<{
-      id: string;
-      rider_uid: string;
-      shift_id: string;
-      bkash_txid: string;
-      sender_number: string;
-      sender_name: string;
-      selfie_url: string;
-      screenshot_urls: string[] | null;
-      created_at: string;
-      undal_rider_shifts: { cod_collected_poisha: number | string } | Array<{ cod_collected_poisha: number | string }> | null;
-    }>
-  >('undal_cod_remittances', {
-    columns:
-      'id,rider_uid,shift_id,bkash_txid,sender_number,sender_name,selfie_url,screenshot_urls,created_at,undal_rider_shifts(cod_collected_poisha)',
-    filter: { status: 'eq.pending' },
-    order: 'created_at.asc',
-    limit: 100,
+  const rows = await db.rpc<Array<Record<string, unknown>> | null>('admin_remittances', {
+    p_limit: 100,
+    p_status: status,
   });
 
-  return (data ?? []).map((row) => {
-    const shift = Array.isArray(row.undal_rider_shifts)
-      ? row.undal_rider_shifts[0]
-      : row.undal_rider_shifts;
-    return {
-      id: row.id,
-      riderUid: row.rider_uid,
-      shiftId: row.shift_id,
-      cashPoisha: num(shift?.cod_collected_poisha),
-      bkashTxid: row.bkash_txid,
-      senderNumber: row.sender_number,
-      senderName: row.sender_name,
-      selfieUrl: row.selfie_url,
-      screenshots: Array.isArray(row.screenshot_urls) ? row.screenshot_urls : [],
-      createdAt: row.created_at,
-    };
-  });
+  return (rows ?? []).map((row) => ({
+    id: String(row.id),
+    riderUid: String(row.rider_uid ?? ''),
+    shiftId: String(row.shift_id ?? ''),
+    amountPoisha: num(row.amount_poisha),
+    owedPoisha: num(row.owed_poisha),
+    shortfallPoisha: num(row.shortfall_poisha),
+    bkashTxid: String(row.bkash_txid ?? ''),
+    senderNumber: String(row.sender_number ?? ''),
+    senderName: String(row.sender_name ?? ''),
+    selfieUrl: String(row.selfie_url ?? ''),
+    screenshots: Array.isArray(row.screenshot_urls) ? (row.screenshot_urls as string[]) : [],
+    status: String(row.status ?? ''),
+    reason: String(row.reason ?? ''),
+    createdAt: String(row.created_at ?? ''),
+    waitedSeconds: num(row.waited_seconds),
+  }));
 }
 
 /* -------------------------------------------------------------------------- */

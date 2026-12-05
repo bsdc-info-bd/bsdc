@@ -80,8 +80,7 @@ Catalog, 100+ categories/subcategories, stores, menus, carts, orders, checkout.
 | POST | `/brain/interactions` | customer | `{ storeId, kind }` → `202 { recorded: true }` (`kind` ∈ view, cart_add, cart_remove, search, favorite, order_again, try_new, abandon) |
 | GET | `/brain/eta` | — | `?storeId&lat&lng&items&weather` → the range + `basis` (`private`); weather defaults to the zone's reading (R21) |
 | GET | `/brain/zone` | — | `?storeId=` or `?lat&lng` → `{ zoneId, zoneName, ordersWaiting, weather, band, degraded }` — the **band**, never the fleet (R21) |
-| GET | `/brain/weather` | — | `?zoneId=` → `{ condition, stale, source, observedAt }` (R21) |
-| POST | `/brain/record-weather` | admin, service | mm/h + °C + `observedAt` → `201 { id }`; a customer is 403 (R21) |
+| GET/POST | `/brain/weather`, `/brain/record-weather` | — / admin | a reading with its age; a customer is 403 (R21) |
 | GET | `/brain/nudges` | signed in | ≤3 cards, one per kind, never bought (`private`) (R21) |
 | GET | `/brain/explain/:id` | — | → `{ storeId, score, distanceKm, reasons[] }` — the stages that moved this store's position, scored by the same function as the list |
 | GET | `/vendor/orders` | vendor(owner) | `?storeId&status=a,b&all=1` → `{ data: VendorOrderCard[], count }` (oldest first; each card carries `secondsToAccept`, `acceptExpired`, `nextAction`) |
@@ -617,15 +616,15 @@ Super Admin RBAC, audit, geofence, pricing, KYC/menu moderation, COD/payout, dis
 | Method | Path | Auth | Request → Response |
 |---|---|---|---|
 | GET/POST/PATCH | `/zones` | admin | Polygon CRUD — R19 |
-| GET/PUT | `/pricing[/:key]` | admin | 11 keys with `value`, `effect`, `source`; PUT `{ value, active }` — R20 |
-| POST | `/pricing/:key/preview` | admin | `{ value, km?, subtotal? }` → current/proposed/delta |
+| GET/PUT | `/pricing[/:key]`, `POST /pricing/:key/preview` | admin | 11 keys; PUT `{ value, active }`; preview → current/proposed/delta — R20 |
 | GET | `/kyc/queue` | admin | `?status=` → oldest first, with `waitingSeconds` |
 | POST | `/kyc/:id/decide`, `/kyc/bulk` | admin | `{ stillPending }`; bulk: `{ approved, failed }`, max 100 |
 | GET/POST | `/menu/flags`, `/menu/:id/unlist` | admin | `zero_price` \| `big_change`; reason required |
-| GET | `/disputes` | admin | `?status=&before=&limit=`, newest first |
-| POST | `/disputes/:id/move` | admin | forward-only, note required |
-| GET/POST | `/remittances[/:id/decide]` | admin | pending COD; unlocks the shift |
-| GET | `/riders/:uid/cash` | rider | `cod_outstanding()`: cash, blocked |
+| GET/POST | `/disputes[/:id/move]` | admin | newest first; forward-only, note required |
+| GET/POST | `/remittances[/:id/decide]` | admin | pending COD, oldest first; a shortfall cannot be approved — R22 |
+| GET | `/riders/:uid/cash` | rider | `cod_account()`: cash, owed, shortfall, blocked |
+| GET | `/me/cod[/remittances]` | rider | cash in hand + shortfall; own declarations |
+| POST/PATCH | `/me/cod/shifts/:id/remit`, `/me/cod/remittances/:id` | rider | proof + amount → 200 with `shortfallPoisha`; a correction is pending-only and audited |
 | PUT | `/promos` | admin | 1–60%, a ceiling; a closed window is refused |
 | POST | `/invoices/:id/decide` | admin | `verified` \| `paid` \| `rejected` → `Invoice` |
 
@@ -636,7 +635,7 @@ Super Admin RBAC, audit, geofence, pricing, KYC/menu moderation, COD/payout, dis
 ## 10. Worker 9 — `advanced-brain-ai.api.undal.bsdc.info.bd` (`undal-advanced-brain`)
 
 **As built (R21):** v2 ships in `core.api` (§2) beside v1 — one `rpc` on the connection
-the quote already uses, against a hop per checkout for a ninth Worker. The mapping:
+the quote already uses, rather than a hop per checkout. The mapping:
 
 | Planned | Shipped | Where |
 |---|---|---|
@@ -683,9 +682,10 @@ Fail-safe: if the target is down, `503 { error: { code: "UPSTREAM_DOWN" } }` wit
 - **Routes:** `/` (overview), `/map`, `/orders`, `/pricing`, `/kyc`, `/invoices`,
   `/remittances`, `/disputes`, `/audit`, `/analytics`. **R20** adds `pricing`,
   `moderation`, `disputes`, `cash` in three scripts sharing one dispatcher.
-- **Command map:** `/admin/map/` (R19), **without** a map library — CSS-background tiles,
-  SVG marks on a Web Mercator projection, so fleet, cluster, fence and inspector all
-  work with tiles unavailable. Click entity → slide-over. Nine zone templates.
+- **Command map:** `/admin/map/` (R19), **without** a map library — CSS-background tiles
+  and an SVG Web Mercator projection, so it works with tiles unavailable.
+- **Cash desk (R22):** `/remittances` lists oldest first with `shortfallPoisha` on
+  every row; a short claim cannot be approved until its amount is adjusted.
 - **Functions:** `/api/health`, `/api/admin/proxy` (forwards to `admin.api`), `/robots.txt`.
 
 ---
@@ -695,4 +695,4 @@ Fail-safe: if the target is down, `503 { error: { code: "UPSTREAM_DOWN" } }` wit
 Every endpoint above has a test in its Worker's `test/`: schema match plus the status
 codes the table implies, in `undal-ci.yml`.
 
-*Response 21 of 30 · Commit / CI-CD status: `README.md` §7.*
+*Response 22 of 30 · Commit / CI-CD status: `README.md` §7.*

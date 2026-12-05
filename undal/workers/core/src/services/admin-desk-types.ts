@@ -24,6 +24,37 @@ export interface CodOutstanding {
   cashPoisha: number;
   pendingRemittances: number;
   blocked: boolean;
+  /** Cash a filed declaration admits it did not send (Response 22). */
+  shortfallPoisha: number;
+  /** Everything collected on locked shifts, filed or not. */
+  owedPoisha: number;
+}
+
+/** The same read, named for the rider who is looking at it. */
+export type RiderCash = CodOutstanding;
+
+/** What a rider types into the remittance form, before any check. */
+export interface RemittanceDraft {
+  amountPoisha: number;
+  bkashTxid: string;
+  selfieUrl: string;
+  screenshotUrls: string[];
+  senderNumber: string;
+  senderName: string;
+  note: string;
+}
+
+/** What the database said after a declaration was accepted. */
+export interface RemittanceDeclaration {
+  id: string;
+  shiftId: string;
+  status: string;
+  amountPoisha: number;
+  owedPoisha: number;
+  /** Always ≥ 0: `max(0, owed − sent)`. A shortfall is recorded, never refused. */
+  shortfallPoisha: number;
+  exact: boolean;
+  filedBy: string;
 }
 
 export interface RemittanceDecision {

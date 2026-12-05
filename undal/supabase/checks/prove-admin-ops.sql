@@ -463,11 +463,19 @@ begin
     '42501', 'unremitted cash keeps the rider off the road');
 
   -- The rider files a remittance; still blocked until someone verifies it.
-  insert into undal.undal_cod_remittances
-    (shift_id, rider_uid, selfie_url, bkash_txid, screenshot_urls, sender_number, sender_name)
-  values (v_shift, 'ao-rider', 'https://res.cloudinary.com/x/selfie.jpg', 'BKX8H2LQ9',
-          array['https://res.cloudinary.com/x/tx.png'], '01712345678', 'Ao Rider')
-  returning id into v_remit;
+  --
+  -- Since Response 22 this goes through `submit_remittance`, which records the
+  -- amount — and `decide_remittance` now refuses to approve a declaration that is
+  -- short of what the shift collected. The direct insert that used to be here left
+  -- `amount_poisha` at zero, and approving it would have written off ৳1,240 of a
+  -- customer's money inside a status change.
+  perform pg_temp.become('ao-rider');
+  v_remit := (undal.submit_remittance(
+    v_shift, v_state.cash_poisha, 'BKX8H2LQ9',
+    'https://res.cloudinary.com/x/selfie.jpg',
+    array['https://res.cloudinary.com/x/tx.png'],
+    '01712345678', 'Ao Rider') ->> 'id')::uuid;
+  perform pg_temp.unbecome();
   insert into ao_ids values ('remittance', v_remit) on conflict (name) do update set id = excluded.id;
   insert into ao_ids values ('shift', v_shift) on conflict (name) do update set id = excluded.id;
 

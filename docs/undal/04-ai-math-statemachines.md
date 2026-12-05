@@ -240,6 +240,39 @@ At shift end with `cod_collected > 0`: status → `locked_pending_remittance`
 Admin approves → `approved` → rider may go `online` again. No submission →
 rider stays locked (cannot accept offers).
 
+### 4.2a As built (Response 22) — the declaration and the shortfall
+
+`submit_remittance` records what the rider says they sent, and the amount is a
+separate fact from `cod_collected_poisha`: storing only a difference makes a ৳650
+shortfall indistinguishable from a ৳650 overpayment.
+
+| Rule | Why it is a rule |
+|---|---|
+| A shortfall is **accepted**, never refused | A rider who lost money still has to be able to say so; refusing leaves the shift locked with no route out |
+| `amount > collected` is refused | A typo that would record cash which does not exist |
+| A declaration needs a TxID **or** a screenshot | Neither is an assertion with nothing to check |
+| A TxID must contain a letter | `01710000009` is a phone number, and it is what people paste |
+| Proof URLs must sit under `undal/cod_proof/` | A bKash receipt that did not come through our signed upload is any image on the internet |
+| Correcting the amount is its own call, audited both ways | It is the only path that moves a shortfall to zero without money moving |
+| A shortfall **cannot be approved** | Approving ৳1,200 of ৳1,850 records a customer's money as settled inside a status change nobody can audit |
+
+```
+offline → locked_pending_remittance → submit → pending → approved → offline
+                          ↑                       ↓
+                          └────── rejected ───────┘   (cash is in hand again)
+```
+
+`cod_account(uid)` answers in the units the app needs to speak: `cash_poisha` is
+money in hand with nothing filed, `shortfall_poisha` is money a filed declaration
+admits it did not send. `0172`'s `cod_outstanding` counted a *rejected* declaration
+as claimed cash, which is the opposite of what a rejection means.
+
+One declaration per shift, and the partial unique index is the other way round
+from the obvious one: `where status <> 'rejected'`. A plain unique index on
+`shift_id` meant a rider whose declaration was rejected could never declare again —
+the rejected row still held the slot, the shift stayed locked, and there was no way
+out of it. `prove-cod-remittance.sql` found that, not review.
+
 ### 4.3 Vendor/rider presence (2 s detector)
 
 ```

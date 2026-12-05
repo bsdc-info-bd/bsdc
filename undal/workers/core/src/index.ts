@@ -15,6 +15,7 @@ import { adminPanelRoutes } from './routes/admin.js';
 import { checkoutRoutes } from './routes/checkout.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
 import { brainRoutes } from './routes/brain.js';
+import { codRoutes } from './routes/cod.js';
 
 const STARTED_AT = Date.now();
 const VERSION = '0.1.0';
@@ -28,6 +29,7 @@ function buildRouter(deps: Deps): Router {
   const checkout = checkoutRoutes(deps);
   const vendorOrders = vendorOrderRoutes(deps);
   const brain = brainRoutes(deps);
+  const cash = codRoutes(deps);
   const router = new Router();
 
   router
@@ -213,6 +215,12 @@ function buildRouter(deps: Deps): Router {
     // A rider's own outstanding cash, so the app can explain the lock before the
     // shift button is drawn. The service checks the uid; the router admits both.
     .get('/riders/:uid/cash', panel.riderCash, { roles: ['rider', 'admin'] })
+    // A6's rider half: declare the cash back, correct a pending declaration, and
+    // read the history. Every route here is scoped to the session's own uid.
+    .get('/me/cod', cash.cash, { roles: ['rider'] })
+    .get('/me/cod/remittances', cash.declarations, { roles: ['rider'] })
+    .post('/me/cod/shifts/:id/remit', cash.remit, { roles: ['rider'] })
+    .patch('/me/cod/remittances/:id', cash.correct, { roles: ['rider'] })
     .put('/admin/promos', panel.savePromo, { roles: ['admin'] });
 
   return router;

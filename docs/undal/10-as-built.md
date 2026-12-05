@@ -1,11 +1,8 @@
 # 10 — As built: the four Workers that carry the platform's moving parts
 
-> Appendix to `03-api-contracts.md`. The contract tables there say what each route
-> *promises*; these are the parts a client or a reviewer needs that a table cannot
-> hold — the retry policy, the shape that changed while being built, the refusal
-> that exists because a test caught it. They lived under the tables until §6's
-> 700-line budget (docs count too) made the split necessary; the contract itself
-> never moved.
+> Appendix to `03-api-contracts.md`. The tables there say what each route *promises*;
+> these are the parts a table cannot hold — the retry policy, the shape that changed
+> while being built, the refusal that exists because a test caught it.
 
 | Section | Worker | Response |
 |---|---|---|
@@ -15,6 +12,12 @@
 | 4 | `tracking.api` — D1, the 100 m delta, purge | 13 |
 | 5 | `hybrid-core.api` — the bridge and the fan-out table | 14 |
 | 6 | `undal/android` — the rider app, and the `/assign` wire | 15 |
+| 7 | `customer` — order detail, reviews, the inbox | 17 |
+| 8 | The operations panel and the four defects it found | 18 |
+| 9 | The command map: one polygon rule, two implementations | 19 |
+| 10 | The operator's desk: pricing, KYC, disputes, cash | 20 |
+| 11 | Brain v2: surge had a formula and no inputs | 21 |
+| 12 | COD: a lock with no key | 22 |
 
 ---
 
@@ -36,12 +39,10 @@ fit, plus the four claims the implementation adds.
 }
 ```
 
-`serverTime` is the Worker's clock, not the handset's, and the client must use it:
-a phone whose clock is two hours fast would otherwise believe it has been beating
-for two hours when the platform has been sweeping it `offline` since 5 minutes.
-`recovered` is true when this beat cleared a `disconnected` or `offline` state —
-it is what drops the "still there?" banner, so the client does not have to diff
-states itself.
+`serverTime` is the Worker's clock, not the handset's: a phone two hours fast would
+otherwise believe it has been beating for two hours while the sweep has had it `offline`
+for five minutes. `recovered` is true when this beat cleared a `disconnected` or
+`offline` state — it drops the "still there?" banner without the client diffing states.
 
 **A heartbeat always writes `online`.** The state is not recomputed from the
 timestamp on the beat path. Recomputing would let a 2.1 s stall mark a *live*
@@ -50,12 +51,10 @@ them `disconnected` a minute later if the stall was real, and the sweep is the
 only place that decision belongs.
 
 **One prompt per disconnect.** `undal_presence` gained `prompted_at` and
-`disconnected_at` in `0164`. The prompt is raised when a sweep *first* sees
-`online → disconnected`, and `prompted_at` is stamped so the next tick does not
-repeat it. A heartbeat or a check-in clears it, so the next disconnect earns its
-own prompt. Rationale: a vendor prompted every minute for five minutes learns to
-mute the platform, and a muted vendor has effectively cancelled every future
-order.
+`disconnected_at` in `0164`; the prompt is raised when a sweep *first* sees
+`online → disconnected` and stamped so the next tick does not repeat it. A vendor
+prompted every minute for five minutes learns to mute the platform, and a muted vendor
+has effectively cancelled every future order.
 
 **`POST /watchdog/tick` — request and response as built.**
 
@@ -311,12 +310,11 @@ by a test and gates the card: lines that do not add up are never rendered.
 
 **The 60 s window is the server's, and the parser is hand-rolled.** `expires_at` comes
 from Postgres, so the countdown is two absolute times and the handset's clock is never
-consulted. The countdown *rounds up* — 0.4 s left reads `1s`, because a card that says
-zero is a card a rider closes while the offer is still live — and the frame interval
-tightens to 250 ms in the last five seconds so no digit is shown twice. `java.time` is
-deliberately absent: the parser (`parseIsoMillis`) runs under a plain JVM test, and
-`TimestampTest` covers the cases that break naive implementations (leap days, the 1900
-century rule, `.5` as 500 ms, nanosecond truncation, and `+06:00`).
+consulted. It *rounds up* — 0.4 s reads `1s`, because a card saying zero is a card a
+rider closes while the offer is live — and the frame tightens to 250 ms in the last five
+seconds so no digit is shown twice. `java.time` is deliberately absent: `parseIsoMillis`
+runs under a plain JVM test, and `TimestampTest` covers leap days, the 1900 century rule,
+`.5` as 500 ms, nanosecond truncation and `+06:00`.
 
 **A decline is a rule, not an error.** `422 BUSINESS_RULE` renders the full "Another
 rider must be available before you can decline" card (never a toast, never a disabled
@@ -356,10 +354,10 @@ Three decisions, each of which would otherwise be wrong on a phone:
 **Reviews: the rating is recomputed, never incremented.** `undal_reviews` existed since
 0154 with no route, so `undal_stores.avg_rating` was `0.00` for every shop and the Brain
 had been ranking by a constant — which looks fine, because a constant sorts consistently.
-`+1` on an average drifts permanently the first time a review is deleted and nobody can
-say afterwards which review is missing; the trigger recounts instead, so deletion is
-self-healing. `security definer` is not a shortcut: 0158 forbids a vendor writing their own
-rating, and a customer reviewing a shop must still move it.
+`+1` on an average drifts permanently the first time a review is deleted, and nobody can
+say afterwards which one is missing; the trigger recounts, so deletion is self-healing.
+`security definer` is not a shortcut: 0158 forbids a vendor writing their own rating, and
+a customer reviewing a shop must still move it.
 
 The guard trigger refuses a review for an order that is not `delivered` or `refunded`
 (`23514`), for an order that is not yours (`42501`), and **rewrites** `store_id`,
@@ -368,12 +366,11 @@ review at a rival. `GET /reviews/reviewable` makes "have I reviewed this yet" an
 before the form is shown, and `POST /reviews` turns the guard's SQLSTATE into a `409` with
 a sentence rather than a unique violation the client has to decode.
 
-**The inbox is not the notification log.** `undal_notifications` is an FCM delivery record:
-message id, attempt count, a 300-character error body. It has no title and no body, because
-it was built to answer "is this phone reachable". A screen rendered from it would have had
-to invent its words. `GET /inbox` reads `undal_order_status_history` — the same events,
-with a timestamp and a cause — and **derives** read state from the order's own liveness
-rather than storing a flag, so there is no write on open and no flag to drift.
+**The inbox is not the notification log.** `undal_notifications` is an FCM delivery
+record — message id, attempt count, an error body — with no title and no body, because it
+answers "is this phone reachable". `GET /inbox` reads `undal_order_status_history`, the
+same events with a timestamp and a cause, and **derives** read state from the order's
+liveness rather than storing a flag: no write on open, and no flag to drift.
 
 **Two Android consequences worth recording.** The customer flavour is the first with two
 origins (`core` for the shop, `tracking` for the rider's position: a stream of megabytes
@@ -381,54 +378,47 @@ beside a stream of bytes, with separate roles and rate limits). And `testCustome
 be declared in `app/build.gradle.kts` — without it the source set compiles nothing and six
 test classes pass against an empty classpath, which is exactly the failure R15 recorded one
 layer up.
+
 ## 8. The operations panel, and the four defects it found (Response 18)
 
-Response 18 was a reading feature and it turned up four write-path bugs, all of them
-older than the panel. That is the useful part of building a dashboard: a screen that
-shows what actually happened is also a test of whether the record can be trusted.
+Response 18 was a reading feature and it turned up four write-path bugs, all older than
+the panel — which is the useful part of building a dashboard: a screen that shows what
+actually happened is also a test of whether the record can be trusted.
 
 **The audit log was not append-only.** `undal_audit_log` is the table a dispute is
-settled with, and 0155 granted `insert`, `update` and `delete` on it to
-`authenticated`. Nothing exploited that — there was no insert policy, so no client
-could use the grant — but a grant with no policy is a loaded gun waiting for the next
-migration, and "we never wrote a policy" is not a security model. 0170 revokes all
-three, adds a `before update or delete` trigger that raises `42501` for everyone, and
-routes fixture cleanup through `undal.purge_audit_log()` — the only function that may
-delete, gated on a GUC nothing but its own body sets. `prove-identity` and
-`prove-realtime` both deleted audit rows; both now purge. `prove-realtime` had a
-second, latent bug: it deleted the audit rows *after* the orders they named, so its
-subquery matched nothing and the cleanup had been silently doing nothing.
+settled with, and 0155 granted `insert`, `update` and `delete` to `authenticated` — no
+policy existed to use the grant, but a grant with no policy is a loaded gun waiting for
+the next migration. 0170 revokes all three, adds a trigger that raises `42501` for
+everyone, and routes fixture cleanup through `undal.purge_audit_log()`, gated on a GUC
+only its own body sets. Two proofs were deleting audit rows; `prove-realtime` also did
+it *after* deleting the orders they named, so its cleanup had been matching nothing.
 
-**A refund could exist without a case.** `07` §4.4 A3 says "refund requires dispute
-record"; `undal_disputes` has had no writer since 0154, so the rule described a
-workflow the database could not express. `undal.refund_order()` now opens the dispute,
-writes the ledger row and moves the status in one transaction, and refuses a second
-refund — which the ledger index does **not** do on its own, because R11 widened it to
-`(order_id, kind, owner_uid)` for the small-fee split and a different `owner_uid`
-slips past it. The proof asserts that gap rather than assuming the index covers it.
+**A refund could exist without a case.** `07` §4.4 A3 requires a dispute record, and
+`undal_disputes` had no writer since 0154 — the rule described a workflow the database
+could not express. `undal.refund_order()` now opens the dispute, writes the ledger row
+and moves the status in one transaction, and refuses a second refund, which the ledger
+index does **not** do alone: R11 widened it to `(order_id, kind, owner_uid)` and a
+different `owner_uid` slips past. The proof asserts that gap.
 
-**`transition_order` was a second road to `refunded`.** Its `delivered → refunded`
-edge was gated on `is_admin()`, which reads correctly and is not enough: the API worker
-calls as the service role, which bypasses RLS and would have taken that path with no
-dispute and no ledger row. 0170 refuses `p_to = 'refunded'` unconditionally and names
-the function to use instead.
+**`transition_order` was a second road to `refunded`.** Its `delivered → refunded` edge
+was gated on `is_admin()`, which reads correctly and is not enough: the Worker calls as
+the service role, bypasses RLS, and would have taken that path with no dispute and no
+ledger row. 0170 refuses `p_to = 'refunded'` unconditionally and names the right call.
 
 **Postgres grants `EXECUTE` to `PUBLIC`.** `grant execute ... to authenticated` on
-`admin_exception_queue` therefore granted nothing and revoked nothing; `anon` could
-have read every stuck order on the platform. The proof caught it on its first run. All
-three new functions now `revoke ... from public` before granting.
+`admin_exception_queue` granted nothing and revoked nothing, so `anon` could read every
+stuck order on the platform. All three new functions `revoke ... from public` first.
 
 ### The API
 
 Eight routes, all `/v1/admin/*`, all re-checked in the service rather than only in the
-router. `GET /admin/overview` returns KPIs **and** the window they were measured over
+router. `/admin/overview` returns KPIs **and** the window they were measured over
 (`windowStart` in `Asia/Dhaka`, not UTC: a dashboard that rolls over at 6 am is a
-dashboard nobody trusts). `GET /admin/tower` sorts by minutes-still, computed in the
-service because "how long has this been stuck" is not a column. `GET /admin/audit` is
-keyset-paginated on `(created_at, id)` — an offset page skips rows when the log grows
-while it is being read. `GET /admin/rbac` is the one route a non-admin may call, and it
-answers with an empty capability list rather than a 403, because a 403 there looks
-like a broken sign-in.
+dashboard nobody trusts). `/admin/tower` sorts by minutes-still, computed in the service
+because "how long has this been stuck" is not a column. `/admin/audit` is keyset-paginated
+on `(created_at, id)`, since an offset page skips rows when the log grows while being
+read. `/admin/rbac` is the one route a non-admin may call, and answers an empty capability
+list rather than a 403 that looks like a broken sign-in.
 
 ### The page
 
@@ -440,42 +430,36 @@ written from the response object with no truthiness test anywhere near a number,
 which is the code-level meaning of A1's "explicit zero, not blank".
 
 The intervention route is `/cancel` or `/advance` decided **by the path**: an earlier
-draft had both paths hit one handler that read `action` from the body, so
-`POST /cancel` with `{"action":"advance"}` would have advanced. Two URLs that differ
-only by a JSON field are two ways to hit the wrong one.
+draft had one handler reading `action` from the body, so `POST /cancel` with
+`{"action":"advance"}` would have advanced.
 
 ---
 
 ## 9. The command map: one polygon rule, two implementations (Response 19)
 
-`07` §4.4 A2 asks for a full-screen map with vehicle SVGs, polygon geofencing and
-zone templates. The hard part is not the map. It is that **the same polygon rule now
-exists twice** — once in Postgres (`0171`) and once in the browser
-(`command-map-geo.js`, because the site has no bundler) — and two implementations of
-one rule diverge silently and in the direction that loses money: a fence drawn on
-screen that the database accepts but stores differently, or a rider tagged into a
-zone the operator did not draw.
+`07` §4.4 A2 asks for a full-screen map with vehicle SVGs, polygon geofencing and zone
+templates. The hard part is not the map: **the same polygon rule exists twice** — in
+Postgres (`0171`) and in the browser (`command-map-geo.js`, because the site has no
+bundler) — and two implementations diverge silently in the direction that loses money,
+with a fence drawn on screen that the database stores differently.
 
-The answer is not to hope. `0171`'s helpers and the browser module are pinned to the
-same fixtures by `apps/site/test/command-map.test.ts`, which runs a square, a
-reversed winding, a concave "C" and a cross with no vertex inside through both. A
-divergence is a red build instead of a fence in the wrong place.
+`apps/site/test/command-map.test.ts` pins both to the same fixtures: a square, a reversed
+winding, a concave "C" and a cross with no vertex inside. A divergence is a red build
+instead of a fence in the wrong place.
 
 ### What `0171` adds, and why each piece exists
 
-**`undal.orientation` must be defined before `undal.segments_cross`.** The first
-version defined it after, and the migration failed at line 554 with `function
-undal.orientation(double precision ×6) does not exist` — Postgres resolves function
-bodies at `CREATE` for SQL functions, not lazily. Same class of failure as R13's
-plpgsql bodies that compile green and fail on first call, opposite mechanism.
+**`undal.orientation` must be defined before `undal.segments_cross`.** Defined after,
+the migration failed with `function undal.orientation(double precision ×6) does not
+exist` — Postgres resolves SQL function bodies at `CREATE`, not lazily. Same class as
+R13's plpgsql bodies that compile green and fail on first call, opposite mechanism.
 
-**Overlap is a deliberate definition, not a by-product.** `undal.rings_overlap` is
-true if any vertex of one ring is inside the other, or any two edges *strictly* cross.
-Containment counts — and that is asymmetric with `save_zone`, which **allows** a new
-fence inside an existing one and refuses one that crosses it. The reason is tagging:
-`admin_map_fleet` assigns a rider to the *smallest* containing polygon, so nested
-fences are a legitimate hierarchy (Sylhet → Zindabazar → Amberkhana). Two fences that
-overlap partially have no smallest-container, and the answer would depend on row
+**Overlap is a deliberate definition.** `undal.rings_overlap` is true if any vertex of
+one ring is inside the other or any two edges *strictly* cross — containment counts, and
+`save_zone` is asymmetric with it: a new fence inside an existing one is **allowed**, one
+that crosses is refused. `admin_map_fleet` assigns a rider to the *smallest* containing
+polygon, so nested fences are a legitimate hierarchy (Sylhet → Zindabazar → Amberkhana);
+two that overlap partially have no smallest container and the answer would depend on row
 order.
 
 **A shared edge collides.** Two fences meeting exactly on a line are refused, because
@@ -484,33 +468,27 @@ would be in zero zones or two depending on floating-point noise in a stored
 coordinate.
 
 **`save_zone` refuses zero-area with a shoelace test.** Three collinear taps produce a
-polygon that contains nothing and would silently take a name in the zone list. The
-threshold is `1e-9` on the shoelace sum — a fence with an area under about 1 m² in
-Sylhet is a mis-tap, not a delivery area.
+polygon that contains nothing and would silently take a name in the zone list; the
+threshold is `1e-9`, about 1 m² in Sylhet, which is a mis-tap.
 
-**The shoelace loop's `generate_series` cannot be aliased `i`.** The first version did,
-and it shadowed the plpgsql variable `i`: `column reference "i" is ambiguous` at
-runtime — not at create time, because plpgsql bodies are not validated against the
-schema. Renamed to `n`.
+**The shoelace loop's `generate_series` cannot be aliased `i`** — it shadows the plpgsql
+variable, and `column reference "i" is ambiguous` arrives at runtime, not at `CREATE`.
 
 ### The 60-second boundary
 
-`STALE_POSITION_MS = 60_000` in `shared-math/geofence.ts` and
-`STALE_AFTER_SECONDS = 60` in the core Worker are the same promise stated twice, and
-`admin_map_fleet(p_now, p_stale_seconds := 60)` takes `now` as a parameter so the
-proof can pin it: **59 s is live, 61 s is stale**, asserted at both sides. A boundary
-that drifts with the wall clock is a map that flickers.
+`STALE_POSITION_MS = 60_000` in `shared-math/geofence.ts` and `STALE_AFTER_SECONDS = 60`
+in the Worker are one promise stated twice, and `admin_map_fleet` takes `now` as a
+parameter so the proof pins it: **59 s is live, 61 s is stale**, asserted at both sides.
+A boundary that drifts with the wall clock is a map that flickers.
 
-A rider who has **never** reported is not absent. `admin_map_fleet` returns them with
-`stale = true`, `observed_at = null`, `lat/lng = null` and a row in the inspector
-saying "never". They are the state an operator rings about, and dropping them from the
-fleet list would make the count wrong in the direction that looks fine.
+A rider who has **never** reported is not absent: `admin_map_fleet` returns them with
+`stale = true` and `observed_at = null`, and the inspector says "never". They are the
+state an operator rings about, and dropping them would make the count wrong in the
+direction that looks fine.
 
-**`admin_map_orders` deliberately withholds the drop address.** It returns the store
-and drop *coordinates* and the store name, and no street address. The command map is
-an operations surface, not a customer database, and the coordinates are enough to
-place a pin — the exact "House 12, Road 3, Block C" is not something an admin needs to
-read off a screen in an office.
+**`admin_map_orders` withholds the drop address.** It returns the store, the
+coordinates and the store name, and no street address: the command map is an operations
+surface, not a customer database, and coordinates place a pin.
 
 ### Templates create nothing
 
@@ -528,13 +506,11 @@ CSS `background-image`s, riders are SVG positioned by a Web Mercator projection,
 **every feature works with no tiles at all** — the inspector, the clusters, the fence
 editor. The notice when tiles fail says what is still true, not what is missing.
 
-**The projection fits in Mercator space, not degrees.** The first version fitted a
-10:7 box in degrees and then projected `y` through `ln(tan(π/4+φ/2))`, which stretches
-x by `1/cos φ` = **1.104 at Sylhet's 24.9°**. The tests caught it as a centre at
-x = 350.01 instead of 350, and the same error on screen is a fence about 10% wider
-than the one stored in Postgres — invisible on a square window, obvious on a 21:9
-one. Fitting both axes in Mercator units is the fix, and
-`keeps the viewBox aspect ratio` is the assertion that holds it.
+**The projection fits in Mercator space, not degrees.** Fitting a 10:7 box in degrees
+and then projecting `y` through `ln(tan(π/4+φ/2))` stretches x by `1/cos φ` = **1.104 at
+Sylhet's 24.9°** — a fence about 10% wider on screen than the one stored, invisible on a
+square window and obvious on a 21:9 one. The tests caught a centre at 350.01 instead of
+350; fitting both axes in Mercator units is the fix.
 
 **Client coordinates undo the slice crop, not a division.** The overlay is
 `preserveAspectRatio="xMidYMid slice"`, so it is scaled to *cover* the stage and
@@ -546,9 +522,9 @@ placing eight corners; a 15 s poll that grew the frame when a new rider appeared
 slide those corners under the cursor and the ninth tap would land somewhere else.
 
 **The list is half the product, not a fallback.** The inspector is a sibling of the
-stage, sorts riders carrying an order first then stale then freshest, and renders from
-the same payload. `setInterval` is not used anywhere: a slow response must not stack a
-second request, so the poll is a chained `setTimeout`.
+stage and renders from the same payload, sorting riders carrying an order first, then
+stale, then freshest. No `setInterval` anywhere: a slow response must not stack a second
+request, so the poll is a chained `setTimeout`.
 
 **Deactivate before delete, and the database enforces the order.** `delete_zone` refuses
 while riders reference the fence (`23503`) — a rider whose only zone vanished becomes
@@ -562,14 +538,12 @@ are `NOT NULL` — a `null` on creation is rejected, and that was the first vers
 
 ### The split, and the defect it exposed
 
-`command-map-client.js` reached 1237 lines on the first pass — over the 700 budget —
-and splitting it by concern (`geo`, `fmt`, `draw`, `panel`, controller) exposed a real
-bug rather than only a style one: the geometry exported its internals from the top of
-the IIFE, so `VIEW`, `MIN_SPAN` and `PADDING` were `undefined` (hoisted `var`, no
-value yet) and every projection returned `NaN`. The test caught it because the export
-sits at the bottom now. The formatter's own tests pin the BD-specific parts: Bengali
-digits, **integer poisha to lakh-grouped taka** (`১,২৪,০৫০`), a signed refund, and a
-missing total shown as `—` rather than `৳০`.
+`command-map-client.js` reached 1237 lines, and splitting it by concern (`geo`, `fmt`,
+`draw`, `panel`, controller) exposed a real bug rather than a style one: the geometry
+exported its internals from the top of the IIFE, so `VIEW`, `MIN_SPAN` and `PADDING`
+were still `undefined` and every projection returned `NaN`. The formatter's tests pin the
+BD-specific parts: Bengali digits, **integer poisha to lakh-grouped taka** (`১,২৪,০৫০`),
+a signed refund, and a missing total shown as `—` rather than `৳০`.
 
 ## 10. The operator's desk: what the platform allows next, and money already moved (Response 20)
 
@@ -579,10 +553,10 @@ to show it back honestly.
 
 ### One migration, five surfaces
 
-`0172` is one file because the surfaces share a shape. Readers first —
+`0172` is one file because the surfaces share a shape. In the readers first —
 `setting_json` / `setting_poisha` / `setting_number` honour `active` and fall back to the
-**compiled default**, not to zero, because `paused` and `default` are the same fare and
-different states. That is why `pricing_view()` returns `source` beside `value`.
+**compiled default**, not zero, because `paused` and `default` are the same fare and
+different states. Hence `pricing_view()` returning `source` beside `value`.
 
 The unit split is the defect this round was written to prevent. `fare.base_bdt` is
 **BDT** (the engine's input); every other money key is **poisha**. The fare key carries
@@ -612,57 +586,51 @@ balance while the rider keeps collecting is a report, not a control.
 
 ### The split, and a load order that would have broken silently
 
-`admin-ops-desk.ts` (728) and `admin-ops-client.js` (747) crossed the budget. The
-TypeScript split is by concern — pricing/KYC/menu is *what the platform allows next*,
-`admin-cash` is *money already moved*. The browser split had the worse failure mode:
-three files, no bundler, and `admin-ops-cash.js` originally wrapped
-`window.UndalAdminOps.load`. That works until the `<script>` order changes, and then the
-pricing tab silently never loads. The fix is a registry in `admin-ops-common.js`; a test
-loads all three in tag order against a bare `window` and asserts the registry has every
-view.
+`admin-ops-desk.ts` (728) and `admin-ops-client.js` (747) crossed the budget, so both
+split by the same seam: *what the platform allows next* (pricing, KYC, menu) against
+*money already moved* (`admin-cash`). The browser split had the worse failure mode — no
+bundler, and `admin-ops-cash.js` wrapped `window.UndalAdminOps.load`, so a change in
+`<script>` order made the pricing tab silently never load. It is a registry in
+`admin-ops-common.js` now, and a test loads all three in tag order against a bare
+`window`.
 
 ## 11. Brain v2: surge had a formula and no inputs (Response 21)
 
-`04` §2.2 has defined surge as a function of the Supply-Demand Ratio in a zone since
-Response 1. `quoteFare` implemented it. Nothing produced the SDR — `quoteDelivery`
-accepted `activeOrdersInZone` and every real caller left it at `0`, so **no fare ever
-surged**, and the one client that did send counts could talk its own price down. That
-is the defect this round exists for, and it is the kind that survives a test suite:
-every formula test passed, because the formulas were right.
-
-`0173` and `shared-math/brain-v2.ts` supply the missing half.
+`04` §2.2 has defined surge as the zone's Supply-Demand Ratio since Response 1, and
+`quoteFare` implemented it. Nothing produced the SDR: `quoteDelivery` accepted
+`activeOrdersInZone` and every real caller left it at `0`, so **no fare ever surged** —
+and the one client that did send counts could talk its own price down. The kind of defect
+that survives a test suite, because every formula test passed. `0173` and
+`shared-math/brain-v2.ts` supply the missing half.
 
 ### Supply is rider-equivalents, not a headcount
 
 An idle rider is `1.0` whatever they ride; a motorbike holding one of three orders is
-`2/3`, a bicycle holding one of two is `1/2`. The case that matters is Friday evening:
-every rider online, every rider carrying two orders, twelve customers waiting. A
-headcount says "fifteen riders, plenty of supply"; the weighted figure says `5.0` over
-`12`, which is a severe shortage and the reason a fare exists at all.
+`2/3`, a bicycle holding one of two is `1/2`. Friday evening: every rider online, every
+rider carrying two orders, twelve customers waiting. A headcount says "fifteen riders,
+plenty"; the weighted figure says `5.0` over `12`, which is a severe shortage.
 
-`quoteFare` therefore accepts a **fractional** `activeRidersInZone`. The assertion that
-rejected it (`must be a non-negative integer`) was right for Brain v1 and wrong for v2,
-and the fix is not to round: rounding invents supply upward or refuses to surge
-downward, and both are invisible in a test that only ever passed whole numbers.
+`quoteFare` therefore accepts a **fractional** `activeRidersInZone`. Rejecting it (`must
+be a non-negative integer`) was right for Brain v1 and wrong for v2, and the fix is not
+to round: rounding invents supply upward or refuses to surge downward, invisibly.
 
-`zone_supply()` returns the weighted figure *and* `riders_present` / `riders_busy`,
-because "nine online, all full" is a staffing problem and "nobody online" is an outage,
-and one number cannot tell an operator which they have. The admin pricing screen shows
-the band per fence, including a row for orders outside every fence — a store whose pin
-drifted out of its own polygon is a bug worth seeing, not a rounding error.
+`zone_supply()` returns the weighted figure *and* `riders_present` / `riders_busy`:
+"nine online, all full" is a staffing problem, "nobody online" is an outage, and one
+number cannot say which. The pricing screen shows the band per fence, including a row for
+orders outside every fence — a store whose pin drifted out of its own polygon.
 
 ### The quote reads the zone; the client does not supply it
 
-`priceCheckout` now resolves the fence from the **store's** coordinates before pricing.
-Surge belongs to the kitchen's neighbourhood — the rider has to reach the shop first —
-so pricing on the customer's location would surge a quiet area because a busy one is
-across the river. Because the read happens first, a client sending `activeOrdersInZone:
-0` to dodge surge gets the live zone anyway; the overrides survive only for a re-price
-from stored evidence (`skipLiveZone`).
+`priceCheckout` resolves the fence from the **store's** coordinates before pricing.
+Surge belongs to the kitchen's neighbourhood — the rider must reach the shop first — so
+pricing on the customer's location would surge a quiet area because a busy one is across
+the river. Because the read happens first, a client sending `activeOrdersInZone: 0` to
+dodge surge gets the live zone anyway; the overrides survive only for a re-price from
+stored evidence (`skipLiveZone`).
 
-The zone is carried on the price, not returned beside it: every screen that shows a
-delivery fee can then say *why*, and an operator reading a complaint has the zone, the
-queue length and the sky in front of them.
+The zone is carried on the price, not returned beside it, so a screen showing a delivery
+fee can say *why* — and an operator reading a complaint has the zone, the queue and the
+sky in front of them.
 
 ### Weather is a reading with an age
 
@@ -673,27 +641,59 @@ zone → citywide → `clear`. Three decisions:
   (≥0.1 mm/h rain, ≥15 mm/h storm, ≥38 °C heat, storm outranking heat because rain is
   what makes the road dangerous). The provider's own label is not trusted: a "storm" at
   2 mm/h prices as rain, because rain-versus-storm is 20% against 40%.
-* **Staleness is a property of the read.** An expired reading is excluded, and a
-  reading more than a minute in the future is excluded too — a device clock an hour
-  fast would otherwise hold a premium until it caught up. An earlier version rewrote a
-  late reading to `clear` on the way *in*; that falsifies what happened, and the read
-  already handles the age.
+* **Staleness is a property of the read.** An expired reading is excluded, and so is one
+  more than a minute in the future — a fast device clock would otherwise hold a premium
+  until it caught up. An earlier version rewrote a late reading to `clear` on the way
+  *in*; that falsifies what happened, and the read already handles the age.
 * **The ETA reads the same sky.** This closes the item carried forward from Response 9:
   prep inflated for rain while the delivery fee was priced clear, so the two screens
   described different weather.
 
 ### Two defects the proof found
 
-`weather_now()` never filtered on `expires_at` — the column was written and nothing
-read it, so an afternoon storm was still being charged at midnight. And
-`nudge_candidates` joined reviews on `comment`, a column the reviews table calls `text`;
-the join would have failed on first call, in production, because PL/pgSQL bodies are not
-type-checked at `CREATE`.
+`weather_now()` never filtered on `expires_at` — the column was written and nothing read
+it, so an afternoon storm was still charged at midnight. And `nudge_candidates` joined
+reviews on `comment`, a column the table calls `text`; that join would have failed on its
+first call in production, because PL/pgSQL bodies are not type-checked at `CREATE`.
 
 ### Nudges are facts, or they do not exist
 
-Five kinds, at most three cards, one per kind. Every branch is the customer's own
-history or an active vendor promotion; there is no `promoted` kind and no column a paid
-placement could live in, which is the cheapest way to keep the brief's no-CPC promise.
-Ties break on kind order rather than insertion, so a refresh does not reshuffle a list
-someone is reading.
+Five kinds, at most three cards, one per kind. Every branch is the customer's own history
+or an active vendor promotion: no `promoted` kind and no column a paid placement could
+live in, which is the cheapest way to keep the brief's no-CPC promise. Ties break on kind
+order, so a refresh does not reshuffle a list someone is reading.
+
+## 12. COD: a lock with no key (Response 22)
+
+`0167` locks a shift when a rider ends it holding cash; `0172` lets an operator approve a
+remittance to release it. Between them sat nothing — **no rider could file a
+declaration**, so the lock screen had a button with no route behind it. `0174` is that
+half.
+
+**A shortfall is accepted, not refused.** A rider who sent ৳1,200 of ৳1,850 has to be
+able to say so: refusing leaves the shift locked and the money unreportable. The database
+computes `max(0, collected − sent)` and the route answers **200** with `shortfallPoisha`,
+because a 4xx renders as "something went wrong" — a broken form, and a retry that files
+nothing. What *is* refused is sending more than you collected: cash that does not exist.
+
+**A shortfall cannot be approved.** Approving ৳1,200 of ৳1,850 marks a customer's money as
+settled inside a status change nobody can audit. An operator who means to forgive the
+difference adjusts the amount first, and `adjust_remittance` writes the old figure, the new
+one and the reason. A rejection requires a sentence a rider can act on, and leaves the
+shift locked, because the money did not arrive.
+
+**Proof is checked against our own uploads.** A screenshot outside `undal/cod_proof/` is
+refused, including a KYC document pasted in as a receipt. The TxID check requires a
+letter: `01710000009` is a phone number, and it is what people paste most.
+
+A unique index on `shift_id` reads as obviously correct — one declaration per shift, so
+nobody approves the same cash twice — and made a rejection **terminal**: the rejected row
+held the slot, the shift stayed locked, and the rider could neither file again nor start a
+shift. It is partial now (`status <> 'rejected'`).
+
+`cod_outstanding` counted every unapproved declaration as claimed cash. A rejected one
+means the money never arrived — the rider still holds it — and a pending one has been
+claimed and is not. `cod_account` answers in the three states the machine has. It is a new
+name because `create or replace` cannot widen an OUT row, and doing it in place made
+replaying `0172` fail, which is what `db-push --verify` catches.
+
