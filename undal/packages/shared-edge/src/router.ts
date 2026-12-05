@@ -10,6 +10,7 @@
  * segment; `*` captures the rest. Nothing else, because a router that silently
  * accepts a regex is a router that silently mis-routes.
  */
+import { MAX_REQUEST_BODY_BYTES } from '@undal/shared-config';
 import type { Role } from '@undal/shared-types';
 
 
@@ -91,6 +92,16 @@ export interface RouteOptions {
    * marked `anonymous` receives `auth: null` whatever the caller sends.
    */
   readonly anonymous?: boolean;
+  /**
+   * The largest body this route will read, in bytes. Default
+   * `MAX_REQUEST_BODY_BYTES`, which is what every form is expected to fit inside.
+   *
+   * This is a transport decision and belongs with the route rather than in the
+   * handler: a handler that reads `request.json()` before checking the size has
+   * already buffered the body, so the only place the limit can be enforced without
+   * paying for it is here.
+   */
+  readonly maxBodyBytes?: number;
 }
 
 export interface RouteDefinition<P extends Record<string, string> = Record<string, string>>
@@ -108,6 +119,7 @@ interface CompiledRoute {
   readonly profile: boolean;
   readonly roles: readonly Role[] | null;
   readonly anonymous: boolean;
+  readonly maxBodyBytes: number;
 }
 
 export class Router {
@@ -128,6 +140,7 @@ export class Router {
       profile: definition.profile ?? true,
       roles: definition.roles ?? null,
       anonymous: definition.anonymous ?? false,
+      maxBodyBytes: definition.maxBodyBytes ?? MAX_REQUEST_BODY_BYTES,
     });
     return this;
   }

@@ -66,6 +66,20 @@ export const conflict = (message: string): HttpError => new HttpError('STATE_CON
 
 export const businessRule = (message: string): HttpError => new HttpError('BUSINESS_RULE', message);
 
+/**
+ * The body was bigger than the route accepts.
+ *
+ * `VALIDATION_FAILED` and 400, deliberately: `PAYLOAD_TOO_LARGE` would be a new
+ * `ErrorCode`, which is a legacy-compat mapping, an API-contracts row and a client
+ * branch — for a status a well-behaved client never sees. What a caller needs is the
+ * reason *and* the number, so the message carries the ceiling and `fields` names the
+ * top-level key that blew it.
+ */
+export const payloadTooLarge = (limit: number, field = 'body'): HttpError =>
+  new HttpError('VALIDATION_FAILED', `request body must be at most ${limit} bytes`, {
+    fields: [{ path: field, message: `larger than ${limit} bytes` }],
+  });
+
 export const rateLimited = (retryAfterSeconds: number): HttpError =>
   new HttpError('RATE_LIMITED', 'too many requests; slow down for a moment', {
     headers: { 'Retry-After': String(retryAfterSeconds) },

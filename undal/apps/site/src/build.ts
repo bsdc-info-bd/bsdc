@@ -4,7 +4,7 @@
  * Kept separate from `pages.ts` so the page builders are importable by tests
  * without touching the filesystem.
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { PUBLIC_ORIGIN, WORKER_ORIGINS } from '@undal/shared-config';
@@ -25,6 +25,7 @@ import {
   normalizeFingerprints,
 } from './app-links.js';
 import { robotsTxt, sitemap } from './seo.js';
+import { legalDocuments, legalPage } from './legal-pages.js';
 
 /**
  * The CSP after `default-src`, kept as a value so the line stays readable and so a
@@ -114,6 +115,13 @@ for (const locale of ['bn', 'en'] as const) {
   writeFileSync(join(prefix, 'orders', 'index.html'), configure(ordersPage(locale)));
   writeFileSync(join(prefix, 'admin', 'index.html'), configure(adminPage(locale)));
   writeFileSync(join(prefix, 'admin', 'map', 'index.html'), configure(commandMapPage(locale)));
+
+  // The four linked documents. They are the same builder for both locales, and they
+  // exist because every one of them was a 404 from the home page's footer until R26.
+  for (const document of legalDocuments(locale)) {
+    mkdirSync(join(prefix, document.slug), { recursive: true });
+    writeFileSync(join(prefix, document.slug, 'index.html'), configure(legalPage(document, locale)));
+  }
 }
 
 /**
@@ -131,6 +139,30 @@ if (!configured && process.env['UNDAL_REQUIRE_FIREBASE'] === '1') {
   );
   process.exit(1);
 }
+/**
+ * The brand marks, copied rather than generated.
+ *
+ * Every page references `/brand/undal/customer.jpg` and the build used to write none of
+ * them: a self-hosted build shipped three broken images on its most important screen,
+ * and a deploy that only checks HTML would not have noticed. They are real files in
+ * `assets/brand/`, cropped from the brand references at 128 px (see
+ * `01-monorepo-layout.md`), and a missing one is a build failure rather than a 404.
+ */
+const BRAND_DIR = join(here, '..', 'assets', 'brand');
+const brandFiles = readdirSync(BRAND_DIR).filter((name) => name.endsWith('.jpg'));
+if (brandFiles.length === 0) {
+  throw new Error(`site: ${BRAND_DIR} has no brand images; every page references three`);
+}
+mkdirSync(join(dist, 'brand', 'undal'), { recursive: true });
+for (const name of brandFiles) {
+  copyFileSync(join(BRAND_DIR, name), join(dist, 'brand', 'undal', name));
+}
+for (const required of ['customer.jpg', 'partner.jpg', 'rider.jpg']) {
+  if (!brandFiles.includes(required)) {
+    throw new Error(`site: assets/brand/${required} is missing; the home page references it`);
+  }
+}
+
 writeFileSync(join(dist, 'site.css'), SITE_CSS);
 writeFileSync(join(dist, 'auth.css'), AUTH_CSS);
 writeFileSync(join(dist, 'browse.css'), BROWSE_CSS);
@@ -280,6 +312,11 @@ writeFileSync(
       priority: 0.8,
     })),
     { path: '/orders/', locales: ['bn', 'en'], priority: 0.5 },
+    // The two documents a customer searches for. `privacy` and `licence` are `noindex`
+    // in their own head, and a sitemap entry for a `noindex` page is a contradiction a
+    // crawler resolves by ignoring the sitemap.
+    { path: '/help/', locales: ['bn', 'en'], priority: 0.4 },
+    { path: '/terms/', locales: ['bn', 'en'], priority: 0.3 },
   ]),
 );
 

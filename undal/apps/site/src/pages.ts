@@ -120,7 +120,7 @@ export function page({ locale }: { locale: Locale }): string {
   <nav aria-label="Main">
     <a href="/">${escapeHtml(text.nav.home)}</a>
     <a href="/help/">${escapeHtml(text.nav.help)}</a>
-    <a href="/${other}/" hreflang="${other}" lang="${other}">${other === 'bn' ? 'বাংলা' : 'English'}</a>
+    <a href="${other === 'bn' ? '/' : '/en/'}" hreflang="${other}" lang="${other}">${other === 'bn' ? 'বাংলা' : 'English'}</a>
   </nav>
   <a class="btn btn--ghost" href="https://app.undal.bsdc.info.bd/">${escapeHtml(text.signIn)}</a>
 </header>

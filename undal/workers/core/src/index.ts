@@ -5,6 +5,7 @@
  * `src/services/*`, so a route file stays readable in one screen and a service
  * is testable without an HTTP request.
  */
+import { MAX_KYC_BODY_BYTES } from '@undal/shared-config';
 import { createWorker, healthResponse, json, Router, type RouteContext } from '@undal/shared-edge';
 import { createDeps, type Deps } from './deps.js';
 import type { Env } from './env.js';
@@ -154,7 +155,13 @@ function buildRouter(deps: Deps): Router {
     .get('/vendor/stores/:id/statement', vendor.statement, { roles: ['vendor', 'admin'] })
 
     .get('/vendor/kyc', vendor.myKyc, { roles: ['vendor', 'rider'] })
-    .post('/vendor/kyc', vendor.submitKyc, { roles: ['vendor', 'rider'] })
+    .post('/vendor/kyc', vendor.submitKyc, {
+      roles: ['vendor', 'rider'],
+      // A KYC submission is up to three document URLs and a note; the default 256 KB
+      // is already generous, but a rejection reason written in Bengali is 3 bytes a
+      // character and this is the one form a person fills in under stress.
+      maxBodyBytes: MAX_KYC_BODY_BYTES,
+    })
 
     /* Uploads are for anyone who can own an image: avatars, logos, documents. */
     .post('/me/uploads/sign', vendor.signUpload)

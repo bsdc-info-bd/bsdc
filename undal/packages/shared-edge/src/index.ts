@@ -11,6 +11,7 @@ export * from './router.js';
 export * from './http.js';
 export * from './auth.js';
 export * from './rate-limit.js';
+export * from './app-check.js';
 export * from './health.js';
 export * from './supabase.js';
 export * from './firebase.js';

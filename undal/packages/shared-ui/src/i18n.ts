@@ -279,6 +279,7 @@ const messages = {
 
     'legal.terms': 'Terms',
     'legal.privacy': 'Privacy',
+    'legal.licence': 'Licence',
     'action.getStarted': 'Get started',
     'site.why': 'Why Undal',
     'site.doors': 'Three ways in',
@@ -560,6 +561,7 @@ const messages = {
 
     'legal.terms': 'শর্তাবলী',
     'legal.privacy': 'গোপনীয়তা',
+    'legal.licence': 'লাইসেন্স',
     'action.getStarted': 'শুরু করুন',
     'site.why': 'কেন আন্ডাল',
     'site.doors': 'তিনটি পথ',

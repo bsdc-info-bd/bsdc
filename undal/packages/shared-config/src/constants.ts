@@ -335,12 +335,36 @@ export const APP_LINK_PATHS: readonly {
  */
 export const APPLE_TEAM_ID_PLACEHOLDER = '__APPLE_TEAM_ID__';
 
+/**
+ * How much a request's App Check score is worth.
+ *
+ * Firebase App Check answers "did this come from *our* app?" with a verdict on a header
+ * a client attaches: `UNVERIFIED` means an attestation was present and failed,
+ * `UNKNOWN` means a valid token was there but the verdict is not trusted yet (a new
+ * device, a first install), and `NONE` means there was no header at all, which is what a
+ * script holding a stolen token looks like. The three are charged differently rather than
+ * refused, because a legitimate first launch is `UNKNOWN` for an hour and a lockout on
+ * day one is a worse product than a slow day one.
+ */
+export const APP_CHECK_UNKNOWN_FACTOR = 3;
+export const APP_CHECK_NONE_FACTOR = 2;
+
 /** Rate limits, per uid (§03-api-contracts.md §1.4). */
 export const RATE_LIMIT_READS_PER_MINUTE = 120;
 export const RATE_LIMIT_WRITES_PER_MINUTE = 30;
 
-/** Body and response ceilings. */
+/**
+ * Inputs a caller can choose the size of.
+ *
+ * `MAX_REQUEST_BODY_BYTES` is the ceiling on any request body; the two exceptions are
+ * deliberate and are the only routes that carry a payload a phone cannot make smaller —
+ * a KYC bundle can be three photographs of a trade licence, and a signed upload request
+ * lists the files it is about to send. Everything else is a form, and 256 KB of form is
+ * already a bug.
+ */
 export const MAX_REQUEST_BODY_BYTES = 256 * 1024;
+export const MAX_UPLOAD_BODY_BYTES = 1024 * 1024;
+export const MAX_KYC_BODY_BYTES = 2 * 1024 * 1024;
 export const MAX_RESPONSE_BODY_BYTES = 1024 * 1024;
 
 /** Pagination. */

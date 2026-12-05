@@ -15,46 +15,50 @@
 
 | Header | Value |
 |---|---|
-| `Authorization` | `Bearer <Firebase ID token>` (verified via cached JWKS, `jose`) |
-| `X-Request-Id` | Client-generated UUID (echoed in errors/logs) |
-| `X-Undal-Role` | **Never trusted** — role comes from the verified token + `undal_profiles` |
+| `Authorization` | `Bearer <Firebase ID token>` (cached JWKS, `jose`) |
+| `X-Request-Id` | Client UUID, echoed in logs |
+| `X-Firebase-AppCheck` | Read, not written: the attestation verdict (§1.4) |
+| `X-Undal-Role` | **Never trusted** — role is the token plus `undal_profiles` |
 
-Roles: `customer`, `vendor`, `rider`, `admin`. A token with no `undal_profiles` row gets
-`403 PROFILE_REQUIRED`; admin routes also require `undal.is_admin()`.
+Roles: `customer`, `vendor`, `rider`, `admin`. No `undal_profiles` row → `403
+PROFILE_REQUIRED`; admin routes also require `undal.is_admin()`.
 
 ### 1.2 Pagination, filtering, sorting
 
-- `GET` lists: `?limit=20&cursor=<opaque>` → `{ data: [], nextCursor: string|null }`.
-  Cursor = base64(`{createdAt, id}`). Default limit 20, max 100.
-- Filters: explicit query params only (no free-form JSON). Unknown params → `400`.
-- Sorting: `?sort=createdAt:desc` (allowlisted fields per endpoint).
+- Lists: `?limit=20&cursor=<opaque>` → `{ data, nextCursor }`; cursor = base64 of
+  `{createdAt, id}`, default 20, max 100. Unknown params → `400`; sort fields allowlisted.
 
 ### 1.3 Errors (exact codes)
 
 | HTTP | `code` | When |
 |---|---|---|
-| 400 | `VALIDATION_FAILED` | Zod/schema failure (includes field errors) |
+| 400 | `VALIDATION_FAILED` | Zod failure with fields; also an oversized body |
 | 401 | `UNAUTHENTICATED` | Missing/invalid/expired token |
-| 403 | `PROFILE_REQUIRED` / `FORBIDDEN` | No Undal profile / role mismatch |
-| 404 | `NOT_FOUND` | Resource missing or not visible to caller (no existence leak) |
-| 409 | `STATE_CONFLICT` | Illegal state-machine move (see `04` §5) |
-| 422 | `BUSINESS_RULE` | Legal state, illegal business rule (e.g. reject without reason) |
-| 429 | `RATE_LIMITED` | Per-uid/per-IP limit (see §4) |
-| 500 | `INTERNAL` | Unexpected (logged with `requestId`, never leaks internals) |
+| 403 | `PROFILE_REQUIRED` / `FORBIDDEN` | No profile / wrong role |
+| 404 | `NOT_FOUND` | Missing, or invisible to this caller (no existence leak) |
+| 409 | `STATE_CONFLICT` | Illegal move (`04` §5) |
+| 422 | `BUSINESS_RULE` | Legal state, illegal rule |
+| 429 | `RATE_LIMITED` | Per-uid/per-IP limit (see §1.4) |
+| 500 | `INTERNAL` | Unexpected; `requestId` only, never internals |
 
 ### 1.4 Edge budgets (free-tier, <10 ms CPU)
 
 | Budget | Limit | Enforced by |
 |---|---|---|
-| CPU time per request | **<10 ms** (target), 50 ms hard cap | Worker code (no heavy loops; math in `shared-math`) |
-| Subrequests per request | **≤20** (Supabase REST + D1 + service bindings) | Code review + contract tests |
-| Request body | **≤256 KB** (JSON); media via proxy, never direct to Worker | Middleware |
-| Response body | **≤1 MB** (PDFs are URLs, never inline) | Middleware |
-| Cache | `GET` catalog: `Cache-Control: public, max-age=60` (edge); orders/tracking: `no-store` | Route handlers |
-| Rate limit | 120 req/min/uid (reads), 30/min/uid (writes), 10/min/IP (auth-adjacent) | Middleware (KV-free: in-memory per isolate + Supabase counter for abuse) |
+| CPU per request | **<10 ms** target, 50 ms cap | Worker code (math in `shared-math`) |
+| Subrequests | **≤20** (REST + D1 + bindings) | Contract tests |
+| Request body | **256 KB**, declared *and* counted mid-stream; KYC `2 MB`, upload-sign `1 MB` | Middleware, per-route `maxBodyBytes` |
+| Response body | **≤1 MB**; PDFs are URLs | Middleware |
+| Cache | catalog `max-age=60`; orders `no-store` | Route handlers |
+| Rate limit | 120/min/uid reads, 30 writes, 10/min/IP auth-adjacent | Middleware (KV-free, per isolate) |
+| App Check | `VERIFIED` ×1, `UNKNOWN` ×3, absent ×2 — divisor on the window, not a refusal | Middleware; `X-App-Check` on every response |
 
-Service bindings (Worker→Worker) count as 1 subrequest, ~0 ms, against ~30–80 ms for a
-public `fetch()`. All inter-Worker calls use bindings.
+Service bindings cost 1 subrequest, ~0 ms, against ~30–80 ms for a public `fetch()`.
+
+**Unattested, not refused.** A token proves *who*, not *what*: one lifted off a rooted
+phone works from `curl` too. App Check charges a third of the window rather than
+refusing: a first launch is `UNKNOWN` for an hour, and a day-one lockout is worse than a
+slow day one. The ceiling is a per-key override on the same bucket.
 
 ---
 
@@ -176,20 +180,19 @@ PATCH /v1/vendor/orders/:id/prep      { minutes, reason? } → shorter, while pr
 ```
 
 - **`secondsToAccept` is the server's.** The client anchors it once and counts down
-  locally — comparing a phone's clock to the deadline each tick produces the
-  1:47 → 1:32 jump on a drifting device. It rounds *up*: a fresh order reads `2:00`.
-- **Expiry is reported, not enforced, by the screen.** At 0:00 the row stays and
-  says the order was cancelled for silence; the database already refused the
-  accept. A row that vanishes reads as a bug.
-- **The promise is made at "start", not at "accept".** Accepting is "yes";
-  starting is "yes, 25 minutes". `prepMinutes` is therefore required on `/start`
-  and rejected everywhere else.
-- **Only three moves are exposed.** `rider_assigned` and every status after it
-  belong to dispatch and the rider app. A vendor route that accepted `to:
-  'delivered'` would be a way to close an order without handing it over.
-- **Shorter only.** `PATCH …/prep` refuses anything not strictly below the current
-  promise; the message tells the kitchen to ring the customer. The database
-  enforces the same rule, so the friendly 422 is not the only line of defence.
+  locally; comparing a phone's clock to the deadline each tick produces the 1:47 → 1:32
+  jump on a drifting device. It rounds *up*: a fresh order reads `2:00`.
+- **Expiry is reported, not enforced, by the screen.** At 0:00 the row stays and says
+  the order was cancelled for silence; the database already refused the accept — a row
+  that vanishes reads as a bug.
+- **The promise is made at "start", not "accept".** Accepting is "yes"; starting is
+  "yes, 25 minutes" — so `prepMinutes` is required on `/start` and rejected elsewhere.
+- **Only three moves are exposed.** `rider_assigned` and everything after it belong to
+  dispatch and the rider app; a vendor route accepting `to: 'delivered'` would close an
+  order without handing it over.
+- **Shorter only.** `PATCH …/prep` refuses anything not strictly below the promise and
+  tells the kitchen to ring the customer; the database enforces the same rule, so the
+  friendly 422 is not the only line of defence.
 
 ### 2.3 The ranker: ten stages, and where the numbers come from
 
@@ -240,19 +243,15 @@ same statement. `undal/supabase/checks/prove-store.sql` asserts all of it.
 Three properties a customer-facing list must have, each of which was missing
 before and is now asserted by a test:
 
-1. **A category filter filters.** It used to be
-   `id=in.(select store_id from undal_store_categories where …)` — a subquery in a
-   filter, which PostgREST parses as a one-element literal list and then fails to
-   cast to `uuid`. Every category page was a 400. `undal.store_ids_in_category`
-   (0159) does the join in SQL and the filter receives a literal list, which is
-   the only shape the grammar has.
-2. **A closed store still exists.** `rankStores` filters out stores that are not
-   open *and* not opening within 30 minutes; the list passed that output straight
-   through, so a customer browsing at 23:00 saw an empty home screen. Closed
-   stores are now appended after the ranked ones with `isOpenNow: false` and
-   `opensInMinutes`, so a card can say "opens in 45 min" and a customer planning
-   tomorrow's lunch can still find the kitchen. Ranking decides the order; it
-   does not decide who exists.
+1. **A category filter filters.** It used to be a subquery inside the filter —
+   `id=in.(select store_id from …)`, which PostgREST parses as a one-element list and
+   fails to cast to `uuid`, so every category page was a 400. `undal.store_ids_in_category`
+   (0159) joins in SQL and the filter receives a literal list, the only shape there is.
+2. **A closed store still exists.** `rankStores` drops stores that are shut and not
+   opening within 30 minutes; the list passed that output through, so a customer at
+   23:00 saw an empty home screen. Closed stores are appended after the ranked ones with
+   `isOpenNow: false` and `opensInMinutes`, so a card reads "opens in 45 min". Ranking
+   decides the order, not who exists.
 3. **The page 2 exists.** `offset` is accepted and `total` comes back from the
    `Content-Range` header, so the client knows there is more.
 

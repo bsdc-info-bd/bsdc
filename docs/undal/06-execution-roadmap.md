@@ -39,16 +39,15 @@ Status: **complete** (`8f5a39a`, `e612683`).
 | Planned | Delivered | Why |
 |---|---|---|
 | Firebase providers | Email/Password, Phone+Password, Google, GitHub, Yahoo | as specified. Phone is a *password* account with a phone identifier: an OTP would need paid SMS, which the brief forbids |
-| Multi-step location | search text, GPS fix, saved-pin | the third path is the address row itself; an interactive map (Leaflet, 150 KB) is deferred to the customer app where it can be lazy-loaded |
+| Multi-step location | search text, GPS fix, saved-pin | the pin is the address row; Leaflet (150 KB) waits for the customer app, where it lazy-loads |
 | `undal_profiles` | extended: email, `last_seen_at`, `location_source`, `location_set_at` | plus the role guard, which was a live privilege-escalation hole |
 | empty states | `empty.vendors.*`, `empty.outsideArea`, `account.noAddresses` | every one renders a designed state, never a fake row |
 
-**Added beyond the plan, because the schema demanded it:** `undal_addresses` (a
-single lat/lng on the profile is a data-loss bug for anyone with two addresses),
-`undal_sign_in_methods` (support needs to know which method to suggest),
-`undal.jwt_role()` (the individual claim GUC is shadowed by `SET ROLE`), and the
-geofence select widened to signed-in customers so checkout can refuse an
-unserved address *before* payment.
+**Added beyond the plan, because the schema demanded it:** `undal_addresses` (one lat/lng
+on the profile is data loss for anyone with two), `undal_sign_in_methods` (support needs to
+know which method to suggest), `undal.jwt_role()` (the claim GUC is shadowed by `SET ROLE`),
+and the geofence select widened to signed-in customers so checkout can refuse an unserved
+address *before* payment.
 
 ## 1c. Response 5 — Categories & stores, as delivered
 
@@ -67,11 +66,10 @@ Status: **complete**.
 | `DELETE` a menu item | archive (`available = false`) | past orders name the item; a delete would break an invoice or cascade a business record |
 | One uploads endpoint | `POST /me/uploads/sign`, purpose-scoped | a browser asks for exactly the credential it needs, and a 40 MB "KYC document" is refused before a signature exists |
 
-Deviations from the plan worth recording: the store draft returns a
-`scheduleVerdict` **on a 201** rather than failing. A vendor who has typed an
-address, picked five categories and uploaded two photos should not lose all of
-it because Friday's hours are ten minutes short; the store is created as
-`pending`, and the verdict tells the same screen what to fix.
+Deviations worth recording: the store draft returns a `scheduleVerdict` **on a 201** rather
+than failing. A vendor who has typed an address, picked five categories and uploaded two
+photos should not lose all of it because Friday's hours are ten minutes short; the store is
+created `pending` and the verdict tells the same screen what to fix.
 
 ## 1d. Response 6 — Menus & catalog, as delivered
 
@@ -118,16 +116,16 @@ result.
 | 22 | COD remittance | Shift-end lock, selfie (imgbb), bKash TxID/screenshots, Admin approval | 15, 20 |
 | 23 | Invoices | Friday rider + Saturday vendor PDFs (<1 MB, Cloudinary), PENDING/VERIFIED/PAID | 20, 22 |
 | 24 | Hybrid gateway | Edge routing, BSDC compat, fail-safe (`hybrid.api`) | 3, 14 |
-| 25 | SEO & App Links | Prerender, dynamic head, sitemap/robots/rss, assetlinks, domain switch | 3, 6 |
-| 26 | Hardening | Rate limits, abuse, RLS audit, gitleaks, licence, perf (50px→ultrawide) | 3–25 |
-| 27 | Release | Signed APK/AAB (tag), Play tracks, Pages/Workers prod, runbooks | 15–17, 26 |
-| 28 | Verification | Full acceptance: math tests, state-machine tests, empty-state tests, browser tests | 27 |
-| 29 | Launch | LOSDA check, production cutover, monitoring, rollback plan | 28 |
+| 25 | SEO & App Links ✅ | Prerender, dynamic head, sitemap/robots, assetlinks, domain switch — §1u | 3, 6 |
+| 26 | Hardening ✅ | Rate limits, abuse, RLS audit, licence, bundle weight, legal pages — §1v | 3–25 |
+| 27 | Release | Signed APK/AAB (tag), Play tracks, prod Pages/Workers, runbooks | 15–17, 26 |
+| 28 | Verification | Acceptance: math, state machine, empty states, browser tests | 27 |
+| 29 | Launch | LOSDA check, cutover, monitoring, rollback plan | 28 |
 | 30 | Handover | Final audit, docs, feature registry, launch report | 29 |
 
-Each response: max-depth code + tests, commit/push to `arena/df599c3e-bsdc`
-(or successor branch), CI green, merge to `main` only when green. Any
-deviation from `01`–`05` requires a blueprint amendment first.
+Each response: max-depth code + tests, commit/push to `arena/df599c3e-bsdc`, CI green,
+merge to `main` only when green. Any deviation from `01`–`05` needs a blueprint amendment
+first.
 
 ---
 
@@ -221,17 +219,15 @@ no-op with no duplicate history row. `workers/realtime/test/realtime.test.ts` (4
 asserts the seam: the sweep runs *before* the watchdog reads, so a vendor who
 reconnected this tick is `online` by the time the order is judged.
 
-**Two numbers, one source.** The deadlines live in `shared-math/lifecycle.ts`
-*and* are transcribed into `0164`'s SQL, because the cron path must not need a
-TypeScript deployment to enforce them. Two implementations of one rule is a
-smell; `crossCheck()` (exposed via `?explain=1`) and `prove-realtime.sql` §5 make
-them a contract, and the tick names any disagreement instead of hiding it.
+**Two numbers, one source.** The deadlines live in `shared-math/lifecycle.ts` *and* are
+transcribed into `0164`'s SQL, because the cron path must not need a TypeScript deployment
+to enforce them. `crossCheck()` (via `?explain=1`) and `prove-realtime.sql` §5 make the two a
+contract, and the tick names any disagreement instead of hiding it.
 
-**Carried forward:** `undal.expire_unaccepted_orders()` (Response 8) still has no
-caller. It belongs on this tick, but adding it here would put Response 11's
-dispatch accept-window on a Worker that does not own the accept window. It lands
-with dispatch in Response 11. Response 12 replaces the `NOTIFICATIONS` stub
-contract with the real FCM signer; this response only requires `POST /send`.
+**Carried forward:** `undal.expire_unaccepted_orders()` (R8) still has no caller — it
+belongs on this tick, but that would put R11's accept-window on a Worker that does not own
+it, so it landed with dispatch. R12 replaces the `NOTIFICATIONS` stub with the real FCM
+signer; this response only needs `POST /send`.
 
 ### 1i. Response 11 delivered — Dispatch
 
@@ -252,29 +248,24 @@ contract with the real FCM signer; this response only requires `POST /send`.
 Gate: `prove-dispatch.sql` asserts 9 groups of behaviours. Two of them found real
 defects in the schema while being written:
 
-1. **`undal_ledger_sale_once` was one column too strict.** It was
-   `(order_id, kind)`, which rejects the second `small_fee_share` row that §2.4
-   *requires* — the 25 BDT fee is split vendor/rider/platform. Widened to
-   `(order_id, kind, owner_uid)`: the double-tap guard survives, the split is
-   admitted.
-2. **`undal_dispatch_events` had no `rider_uid`.** It was named for orders and
-   indexed on `order_id`; the coarse position mirror has no order. Added, with a
-   partial index, because dispatch needs one query for forty riders and D1 is not
-   reachable from Postgres.
+1. **`undal_ledger_sale_once` was one column too strict.** `(order_id, kind)` rejects the
+   second `small_fee_share` row §2.4 *requires* — the 25 BDT fee splits vendor/rider/
+   platform. Widened to `(order_id, kind, owner_uid)`: the guard survives, the split fits.
+2. **`undal_dispatch_events` had no `rider_uid`.** Named for orders and indexed on
+   `order_id`, but the coarse position mirror has no order. Added with a partial index:
+   dispatch needs one query for forty riders, and D1 is not reachable from Postgres.
 
-**A third finding was mine, not the schema's:** `picked_up → delivered` is not an
-edge in §4.1's machine. `complete_delivery()` walks the rider through `on_the_way`
-first, through `transition_order()`, rather than refusing a legitimate delivery
-over a step nobody watched.
+**A third finding was mine, not the schema's:** `picked_up → delivered` is not an edge in
+§4.1's machine. `complete_delivery()` walks the rider through `on_the_way` via
+`transition_order()`, rather than refusing a delivery over a step nobody watched.
 
-**Deliberately unchanged:** `VEHICLE_RADIUS_KM` and `VEHICLE_BATCH_CAPACITY` come
-from `fare.ts` (Response 2) and were not re-declared here; a second copy of
-"motorbike carries 3" is how a platform ends up with two answers.
+**Deliberately unchanged:** `VEHICLE_RADIUS_KM` and `VEHICLE_BATCH_CAPACITY` come from
+`fare.ts` (R2) and were not re-declared; a second copy of "motorbike carries 3" is how a
+platform ends up with two answers.
 
-**Carried forward:** `POST /assign` is called by `core` when a vendor marks an
-order `ready` — that wiring lands with the rider app in Response 14, because until
-a rider can see an offer there is nothing to accept. Response 13's tracking Worker
-starts writing the `rider_position` mirror this response reads.
+**Carried forward:** `POST /assign` is called by `core` when a vendor marks an order
+`ready` — the wiring lands with the rider app in R15, because until a rider can see an offer
+there is nothing to accept. R13's tracking Worker writes the `rider_position` mirror.
 
 ### 1j. Response 12 delivered — Notifications
 
@@ -292,25 +283,21 @@ starts writing the `rider_position` mirror this response reads.
 
 Three findings, all of them about the *delivery* half rather than the crypto:
 
-1. **`(uid, token)` was the wrong key.** A device token belongs to the installation,
-   not the account. The same phone signing in as A then B produced two rows, and
-   every push for A still landed on B's pocket. 0166 adds a partial unique index on
-   `token` alone and `register_push_token()` moves it. The proof's first group is
-   this exact sequence, because it is the kind of bug that reads fine in review.
-2. **`{ messageId }` cannot answer the question it appears to answer.** §5's
-   contract implied one device per user. An account has a phone and a tablet; the
-   result is a tally with `ok = delivered > 0`, so a wiped tablet cannot make a live
-   phone look broken. `delivered: 0` stays a **200**.
+1. **`(uid, token)` was the wrong key.** A token belongs to the installation, not the
+   account: the same phone signing in as A then B produced two rows, and every push for A
+   landed on B. 0166 adds a partial unique index on `token` and `register_push_token()`
+   moves it. The proof's first group is that sequence — it reads fine in review.
+2. **`{ messageId }` cannot answer the question it appears to answer.** §5 implied one
+   device per user; an account has a phone and a tablet, so the result is a tally with
+   `ok = delivered > 0` and a wiped tablet cannot make a live phone look broken.
 3. **A route guarded only by a service binding is guarded by nothing.** `/send` now
-   requires `UNDAL_INTERNAL_SECRET`, and — the part that would have shipped broken —
-   both existing callers (`dispatch`'s offer push, `realtime`'s check-in prompt) had
-   to start *sending* it. They were calling `/send` without a header, which would
-   have been a silent 403 on every offer notification.
+   requires `UNDAL_INTERNAL_SECRET`, and both existing callers (`dispatch`'s offer push,
+   `realtime`'s check-in prompt) had to start *sending* it — without the header they were
+   a silent 403 on every offer notification.
 
-**Deliberately not done:** no idempotency key on `/send`. A duplicate push is a
-nuisance; suppressing a genuine one is a lost order, and the delivery record makes a
-duplicate visible afterwards. No client-side dedupe either — that is the app's job
-in Response 14, where it can see the `orderId` it already rendered.
+**Deliberately not done:** no idempotency key on `/send` — a duplicate push is a nuisance,
+suppressing a genuine one is a lost order, and the delivery record makes a duplicate
+visible. No client-side dedupe either: that is R14's job, where the `orderId` is known.
 
 **Carried forward:** `core` sends `order_placed`/`cancelled` and `dispatch` sends
 `dispatch_offer`/`rider_assigned` only where the plumbing exists; the Android FCM
@@ -568,42 +555,41 @@ PDF (`pdf_url`, `pdf_public_id`) is Response 12's admin tooling, not this screen
 | Proof | `prove-reviews.sql` | guard, ownership, roll-up, rounding, rider, vendor guard |
 
 **`OrderDetailSchema` was unreachable for fourteen responses.** `GET /orders/:id` answered
-the raw `OrderRow` — a vendor's column list, which withholds commission and also omits the
-order number, the rider and the promise. `ORDER_DETAIL_COLUMNS` carries all three. The
-rider's phone is `null` until `picked_up` and is not even **read** before then; the ETA
-answers `null` from `ready` on, because the road belongs to `tracking`.
+the raw `OrderRow` — a vendor's column list, which withholds commission and omits the order
+number, the rider and the promise. `ORDER_DETAIL_COLUMNS` carries all three. The rider's
+phone is `null` until `picked_up`; the ETA answers `null` from `ready` on, because the road
+belongs to `tracking`.
 
 **The rating is recomputed, never incremented.** `avg_rating` had been 0.00 for every shop
-since 0154 — no route wrote to it, and every ranking sorted by a constant nobody noticed
+since 0154 — no route wrote it, and every ranking sorted by a constant nobody noticed,
 because a constant sorts *consistently*. `+1` drifts permanently the first time a review is
-deleted; the trigger recounts, so deletion is self-healing. `security definer` is not a
-shortcut: 0158 forbids a vendor writing their own rating, and the guard rewrites `store_id`
-from the order so a customer cannot aim a review at a rival.
+deleted; the trigger recounts. `security definer` is not a shortcut: 0158 forbids a vendor
+writing its own rating, and the guard rewrites `store_id` from the order so a customer cannot
+aim a review at a rival.
 
 **The inbox is not the notification log.** `undal_notifications` is an FCM delivery record —
-a message id, an attempt count, an error body — with no title and no body, because it
-answers "is this phone reachable". `GET /inbox` reads the status history and composes the
-sentence server-side, so the inbox and the tracking screen cannot describe one event two
-ways.
+message id, attempts, error body — with no title or body, because it answers "is this phone
+reachable". `GET /inbox` reads the status history and composes the sentence server-side, so
+the inbox and the tracking screen cannot describe one event two ways.
 
 ### 1p. Response 20 delivered — the operator's desk (A4–A7)
 
 | Piece | Where | What it locks in |
 |---|---|---|
 | Pricing | `0172`, `services/admin-ops-desk.ts` | eleven keys, `source` = rule/paused/default, preview writes nothing |
-| Fares | `services/checkout.ts` | the quote reads `fare.base_bdt` and `fare.surge_cap` every time |
-| Moderation | `admin_kyc_queue`, `admin_menu_flags` | oldest-first KYC, zero-price and big-change items |
+| Fares | `services/checkout.ts` | the quote reads `fare.base_bdt` and `fare.surge_cap` |
+| Moderation | `admin_kyc_queue`, `admin_menu_flags` | oldest-first KYC, zero-price, big change |
 | Cash | `cod_outstanding`, `decide_remittance` | a rider holding cash cannot start a shift |
-| Cases | `open_dispute`, `resolve_dispute` | forward-only, note required, refund settles the open case |
+| Cases | `open_dispute`, `resolve_dispute` | forward-only, note required, refund settles the case |
 | Promos | `save_promo`, `promo_discount` | 1–60%, a ceiling, `least(pct, cap, subtotal)` |
 | Tests | 38 desk + 10 fare + 15 page | units, load order, PostgREST coercion |
-| Proof | `prove-admin-ops.sql` | eight sections, run in `undal-ci.yml` |
+| Proof | `prove-admin-ops.sql` | eight sections, in `undal-ci.yml` |
 
-**A5's screen is decoration unless the checkout reads it**, and that was the defect this
-response found: `priceCheckout` had `baseFareBdt ?? 20` compiled in, so a rule saved from
-the panel changed nothing a customer paid. **The compiled surge cap never binds:** 2.2 is
-exactly `surgeMultiplierFor`'s maximum, so raising it is a no-op and only tightening moves
-a fare — pinned by a test, because a preview that lied to the operator would be worse.
+**A5's screen is decoration unless the checkout reads it**, the defect this response found:
+`priceCheckout` had `baseFareBdt ?? 20` compiled in, so a rule saved from the panel changed
+nothing a customer paid. **The compiled surge cap never binds:** 2.2 is exactly
+`surgeMultiplierFor`'s maximum, so raising it is a no-op and only tightening moves a fare —
+pinned by a test.
 
 ### 1q. Response 21 delivered — Brain v2
 
@@ -618,11 +604,11 @@ a fare — pinned by a test, because a preview that lied to the operator would b
 | Tests | 31 math · 19 service · 16 routes | units, coercion, degraded paths |
 | Proof | `prove-brain-v2.sql` | eight sections, in `undal-ci.yml` |
 
-**The defect this round existed for:** surge had a formula and no inputs.
-`quoteDelivery` accepted `activeOrdersInZone` and every caller left it at zero, so no
-fare ever surged — and a client that *did* send counts could talk its own price down.
-**Found by the proof:** `weather_now()` never filtered on `expires_at`, so an afternoon
-storm was still being charged at midnight.
+**The defect this round existed for:** surge had a formula and no inputs. `quoteDelivery`
+accepted `activeOrdersInZone` and every caller left it at zero, so no fare ever surged — and
+a client that *did* send counts could talk its own price down. **Found by the proof:**
+`weather_now()` never filtered on `expires_at`, so an afternoon storm was charged at
+midnight.
 
 ### 1r. Response 22 delivered — the rider's COD declaration
 
@@ -632,30 +618,30 @@ storm was still being charged at midnight.
 | Shortfall | `remittance_shortfall`, `cod_account` | owed − sent, computed never written |
 | Correction | `adjust_remittance` | pending only; both sides in the audit log |
 | Decision | `decide_remittance` | a short claim cannot be approved |
-| Queue | `admin_remittances` | oldest first, `shortfallPoisha` and `waitedSeconds` on every row |
+| Queue | `admin_remittances` | oldest first, `shortfallPoisha` and `waitedSeconds` on each |
 | Routes | `/me/cod*` | the session's own uid, never a body field |
 | Proof | `prove-cod-remittance.sql` | eight sections, in `undal-ci.yml` |
 
 **The loop this round closed:** `0172` could approve a COD remittance and no rider could
 file one, so the lock screen had a button with nothing behind it. **Two defects the proof
-found:** a unique index on `shift_id` let a rejected declaration hold the slot forever
-(now partial), and `cod_outstanding` counted a *rejected* claim as cash still claimed.
+found:** a unique index on `shift_id` let a rejected declaration hold the slot forever (now
+partial), and `cod_outstanding` counted a *rejected* claim as cash still claimed.
 
 ### 1s. Response 23 delivered — invoices
 
 | Piece | Where | What it locks in |
 |---|---|---|
-| The week | `invoicePeriodFor` (R3), enforced by `0175` | a rider week ends Thursday, a vendor Friday |
-| The totals | `invoice_totals` | summed from `undal_ledger`, never supplied by the Worker |
+| The week | `invoicePeriodFor` (R3), `0175` | rider week ends Thursday, vendor Friday |
+| The totals | `invoice_totals` | summed from `undal_ledger`, never from a Worker |
 | Issuing | `issue_invoice`, `invoices_due` | one live invoice per owner + kind + week + store |
-| The run | `POST /admin/invoices/issue` | everyone with activity; a repeat reports `skipped` |
-| The machine | `decide_invoice` | `paid` only from `verified`; a negative net cannot be paid |
+| The run | `POST /admin/invoices/issue` | everyone with activity; a repeat is `skipped` |
+| The machine | `decide_invoice` | `paid` only from `verified`; no negative net |
 | The document | `attach_invoice_document` | our folder only; replaceable until paid |
 | Proof | `prove-invoices.sql` | eight sections, in `undal-ci.yml` |
 
-**The defect this round exists for:** `undal_invoices` has had a status column since
-`0154` and no writer. **A definition settled, not duplicated:** `invoicePeriodFor` ends a
-week the day *before* issue, and the first draft enforced the opposite.
+**The defect this round exists for:** `undal_invoices` had a status column since `0154` and
+no writer. **A definition settled, not duplicated:** `invoicePeriodFor` ends a week the day
+*before* issue, and the first draft enforced the opposite.
 
 
 ### 1t. Response 24 delivered — the gateway
@@ -667,10 +653,9 @@ week the day *before* issue, and the first draft enforced the opposite.
 | Compat | `X-BSDC-Compat: 1` | bare token → `Bearer`; only errors translated |
 | Switch · kernel | `UNDAL_HYBRID_DOMAIN`, `RouteOptions.anonymous` | one secret moves every host; a token carried, never verified |
 
-**The defect this round exists for:** nine Workers, nine domains, and no path from a
-legacy BSDC client to any of them. **The fail-safe is where it can be observed:**
-`/route/*` answers without calling the target, so a `503` there is a probe dressed as a
-redirect.
+**The defect this round exists for:** nine Workers, nine domains, and no path from a legacy
+BSDC client to any of them. **The fail-safe is where it can be observed:** `/route/*` answers
+without calling the target, so a `503` there is a probe dressed as a redirect.
 
 ### 1u. Response 25 delivered — SEO and App Links
 
@@ -679,21 +664,36 @@ redirect.
 | The table | `APP_LINK_PATHS` | one path list, three consumers |
 | Android · iOS | `assetLinks()`, `appleAppSiteAssociation()` | a statement per package / `pathPrefix` per app |
 | The promise | `test/app-links.test.ts` | reads all three manifests and compares |
-| The index | `seo.ts` | `sitemap.xml` with `hreflang` alternates, `robots.txt` |
+| The index | `seo.ts` | `sitemap.xml` with `hreflang` alternates; `robots.txt` |
 | The deploy | `undal-deploy.yml` | refuses fewer than two fingerprints |
 
 **The defect this round exists for:** `03` §12 promised the two App Link files and the build
 wrote neither, so every shared link opened the browser on a phone with the app installed.
 
+### 1v. Response 26 delivered — hardening
+
+| Piece | Where | What it locks in |
+|---|---|---|
+| Grants | `audit-grants.mjs` | `anon` reads seven storefront tables; no ledger is mutable |
+| Licences | `audit-licence.mjs` | no AGPL, no SSPL, no unlicensed package (115 checked) |
+| Writes | `audit-rate-limits.mjs` | every write has a session, or an inventoried guard |
+| Weight | `audit-bundle.mjs` | every local reference resolves; per-file and total budgets |
+| Abuse | body limit, App Check | 256 KB counted mid-stream; unattested gets ⅓ |
+| Pages | `legal-pages.ts` | `/help/`, `/terms/`, `/privacy/`, `/licence/` exist at last |
+
+**Four defects this round exists for:** three brand images 404 on the home page, a footer
+linking to four unwritten documents, `readJson` answering `500` to a bad body, and a stolen
+token from `curl` holding the app's budget.
+
 ## 3. Acceptance gates (every build response)
 
-1. `undal-ci.yml` green (file-size, typecheck, lint, tests, DB prove, licence).
-2. No mock/seed/placeholder (grep gate: `mock|seed|placeholder|TODO.*fake` fails CI).
+1. `undal-ci.yml` green: file-size, typecheck, lint, tests, 19 DB proofs, audits.
+2. No mock/seed/placeholder (`no-mock.mjs` fails CI).
 3. Empty states verified (fresh-DB queries return `[]`, UI renders copy).
-4. Math/state-machine tests pass with `04` §7 worked examples.
-5. No file >700 lines. No secret in client bundle. No paid dependency.
+4. Math and state-machine tests pass with `04` §7's worked examples.
+5. Every file ≤700 lines. No secret in a client bundle. No paid dependency.
 6. Footer: Response Number · Files Delivered · Commit/CI-CD Status.
 
 ---
 
-*Response 25 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*
+*Response 26 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*

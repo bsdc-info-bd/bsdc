@@ -49,19 +49,32 @@ export class RateLimiter {
     this.now = options.now ?? (() => Date.now());
   }
 
-  /** Count one request against a key and decide. */
-  consume(key: string): RateLimitDecision {
+  /**
+   * Count one request against a key and decide.
+   *
+   * `limitOverride` is how a reduced budget is expressed — App Check charges an
+   * unattested caller a fraction of the same window rather than a second window, so the
+   * bucket is shared and only the ceiling moves. It is clamped to the limiter's own
+   * limit, because a caller must never be able to *raise* their budget by presenting a
+   * header.
+   */
+  consume(key: string, limitOverride?: number): RateLimitDecision {
     const now = this.now();
     this.evictExpired(now);
+
+    const limit =
+      limitOverride === undefined || !Number.isFinite(limitOverride)
+        ? this.limit
+        : Math.max(1, Math.min(this.limit, Math.floor(limitOverride)));
 
     const bucket = this.buckets.get(key);
     if (!bucket || bucket.resetAt <= now) {
       if (this.buckets.size >= this.maxKeys) this.evictOne();
       this.buckets.set(key, { count: 1, resetAt: now + this.windowMs });
-      return { allowed: true, retryAfterSeconds: 0, remaining: this.limit - 1 };
+      return { allowed: true, retryAfterSeconds: 0, remaining: limit - 1 };
     }
 
-    if (bucket.count >= this.limit) {
+    if (bucket.count >= limit) {
       return {
         allowed: false,
         retryAfterSeconds: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)),
@@ -70,7 +83,7 @@ export class RateLimiter {
     }
 
     bucket.count += 1;
-    return { allowed: true, retryAfterSeconds: 0, remaining: this.limit - bucket.count };
+    return { allowed: true, retryAfterSeconds: 0, remaining: Math.max(0, limit - bucket.count) };
   }
 
   /** For tests and for the health endpoint's own bookkeeping. */

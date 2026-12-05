@@ -10,6 +10,23 @@
 
 ## Responses
 
+### Response 26 — Hardening: six gates for rules nobody should have to remember
+
+- **Files:** `scripts/audit-{grants,licence,rate-limits,bundle}.mjs` + 3 `.d.mts`;
+  `app-check.ts`; `legal-pages.ts`; `assets/brand/*.jpg`; `app.ts`, `http.ts`, `router.ts`.
+- **The gap:** every rule here was a review-checklist paragraph, and a checklist cannot fail
+  a build. `audit-bundle` immediately found three brand images 404 on the home page since R6
+  and a footer linking to four documents the build never wrote.
+- **`readJson` threw a plain `Error`**, so `text/plain` was a `500` quoting a character of a
+  body that can hold a token. It is a `400` with `fields` now.
+- **The body ceiling is counted, not just declared:** a chunked request has no
+  `Content-Length`, so the body is wrapped and counted as it streams — 256 KB by default,
+  `2 MB` for KYC, per route.
+- **App Check is a divisor, not a refusal:** `VERIFIED` ×1, `UNKNOWN` ×3, absent ×2, on one
+  bucket — a first launch is `UNKNOWN` for an hour, and a stolen token gets a third.
+- **The inventory is the point.** Thirteen unauthenticated writes, each with its guard, and
+  the gate asserts the guard still exists — deleting the secret check fails CI.
+
 ### Response 25 — SEO and App Links: a promise in two formats
 
 - **Files:** `apps/site/src/{app-links,seo}.ts` + 18 tests; `APP_LINK_PATHS`;
@@ -64,15 +81,15 @@
 - **The loop this round closed:** `0167` locks a shift holding cash and `0172` lets an
   operator approve a remittance — and no rider could file one, so the only way back on the
   road was an operator writing a row by hand.
-- **A shortfall is accepted, not refused.** Refusing leaves the shift locked and the
-  money unreportable, so the database computes `max(0, collected − sent)` and the route
-  answers 200 with `shortfallPoisha`; a 4xx reads as a broken form.
+- **A shortfall is accepted, not refused.** Refusing leaves the shift locked and the money
+  unreportable, so the database computes `max(0, collected − sent)` and the route answers 200
+  with `shortfallPoisha`; a 4xx reads as a broken form.
 - **A shortfall cannot be approved.** Approving ৳1,200 of ৳1,850 writes off a customer's
-  money inside a status change nobody can audit; `adjust_remittance` writes both sides.
+  money inside a status change nobody can audit; `adjust_remittance` writes both figures.
 - **Two defects the proof found:** a unique index on `shift_id` made a rejection terminal
-  (now partial on `status <> 'rejected'`), and `cod_outstanding` counted a rejected claim
-  as cash still claimed — `cod_account` separates them, under a new name because widening
-  an OUT row in place breaks the replay of `0172`.
+  (now partial on `status <> 'rejected'`), and `cod_outstanding` counted a rejected claim as
+  cash still claimed — `cod_account` separates them, under a new name, because widening an
+  OUT row in place breaks the replay of `0172`.
 - **Tests:** 27 service, 12 route. **18/18 proofs** and `db-push --verify` clean.
 
 ### Response 21 — Brain v2 (surge with real inputs, weather with an age)
@@ -80,18 +97,18 @@
 - **Files:** `0173_undal_brain_v2.sql`, `prove-brain-v2.sql`, `shared-math/brain-v2.ts`,
   `services/brain-v2.ts` + 4 routes + 66 tests, `services/checkout.ts` for the zone read.
 - **The defect the round exists for:** surge had a formula and no inputs. `quoteDelivery`
-  accepted `activeOrdersInZone` and every real caller left it at zero — so no fare ever
-  surged, and a client that did send counts could talk its own price down. Every formula
-  test passed, because the formulas were right.
+  accepted `activeOrdersInZone` and every caller left it at zero, so no fare ever surged —
+  and a client that did send counts could talk its own price down. Every formula test passed,
+  because the formulas were right.
 - **Supply is rider-equivalents.** A rider holding two of three orders is worth `1/3`;
-  headcount says "plenty" exactly when every rider is full. Rounding either invents
-  supply or refuses to surge, so `quoteFare` takes a fractional count.
+  headcount says "plenty" exactly when every rider is full. Rounding either invents supply
+  or refuses to surge, so `quoteFare` takes a fractional count.
 - **Weather is a reading with an age**, and the ETA reads the same sky as the fare.
-  `classifySky` has no clock in it: rewriting a late storm to `clear` on the way in
-  falsifies what happened.
+  `classifySky` has no clock in it: rewriting a late storm to `clear` on the way in falsifies
+  what happened.
 - **Two defects the proof found:** `weather_now()` never filtered on `expires_at`, and
-  `nudge_candidates` joined reviews on `comment` where the table says `text` — a
-  call-time failure, because PL/pgSQL is not type-checked at `CREATE`.
+  `nudge_candidates` joined reviews on `comment` where the table says `text` — a call-time
+  failure, because PL/pgSQL is not type-checked at `CREATE`.
 - **Tests:** 31 math (incl. `04` §7 A and B), 19 service, 16 route. **17/17 proofs**.
 
 ### Response 20 — Operator desk (A4–A7: pricing, moderation, cash, cases)
@@ -101,15 +118,14 @@
 - **Files:** `0172_undal_admin_ops.sql`, `prove-admin-ops.sql`, four `admin-*` services,
   16 routes + 38 tests, the page in three scripts + 15 tests.
 - **A5's screen was decoration until the checkout read it.** `priceCheckout` had
-  `baseFareBdt ?? 20` compiled in, so a rule saved from the panel changed nothing a
-  customer paid.
-- **The compiled surge cap never binds.** 2.2 is exactly `surgeMultiplierFor`'s maximum,
-  so raising the cap is a no-op and only tightening it moves a fare. Found by writing the
-  test for the read above; recorded in `10` §10 and pinned.
-- **`is_admin()` cannot answer "is this the Worker".** The Worker arrives as
-  `service_role` with no `sub` claim, so the obvious check refuses it. `undal.actor_role()`
-  names the distinction; three finance functions exempt a service caller and still refuse
-  a customer — proven both ways.
+  `baseFareBdt ?? 20` compiled in, so a rule saved from the panel changed nothing a customer
+  paid.
+- **The compiled surge cap never binds.** 2.2 is exactly `surgeMultiplierFor`'s maximum, so
+  raising it is a no-op and only tightening moves a fare. Found by writing the test for the
+  read above; recorded in `10` §10 and pinned.
+- **`is_admin()` cannot answer "is this the Worker".** The Worker arrives as `service_role`
+  with no `sub` claim, so the obvious check refuses it. `undal.actor_role()` names the
+  distinction; three finance functions exempt a service caller and still refuse a customer.
 - **Two older proofs caught the change, which is the point of them:** `prove-admin`
   wanted 23514 for a second refund (a moved guard returned 23505), and `prove-tracking`
   wanted to restart a rider's shift, which R20 refuses while cash is unremitted.
@@ -129,16 +145,16 @@
   (no bundler, so no import). A square, a reversed winding, a concave "C" and a cross go
   through both: divergence is a red build, not a fence in the wrong place.
 - **The projection was wrong the first time.** It fitted a 10:7 box in *degrees* then
-  projected `y` through Mercator, stretching x by `1/cos 24.9°` — a fence 10% wider than
-  the stored one. Both axes are fitted in Mercator now.
+  projected `y` through Mercator, stretching x by `1/cos 24.9°` — a fence 10% wider than the
+  stored one. Both axes are fitted in Mercator now.
 - **The split found a real bug.** Splitting a 1237-line controller exposed that geometry
   exported its internals from the top of an IIFE, so every projection returned `NaN`.
 - **Nested fences are allowed, crossing ones are not** — tagging picks the *smallest*
-  containing polygon; a partial overlap has no smallest container and would resolve by
-  row order.
+  containing polygon; a partial overlap has no smallest container and would resolve by row
+  order.
 - **My proof loop was wrong before the code was.** Running them without
-  `--single-transaction` (as CI does) committed a mid-proof failure's fixtures and turned
-  the next thirteen red. Replayed properly: 15/15.
+  `--single-transaction` (as CI does) committed a mid-proof failure's fixtures and turned the
+  next thirteen red. Replayed properly: 15/15.
 
 ### Response 18 — Admin panel core (A1 overview, A3 tower, A7 audit)
 
@@ -149,10 +165,10 @@
 - **Four defects older than the panel, found by building it:** the audit log granted
   `insert/update/delete` to `authenticated` (no policy, so unexploited — a loaded gun);
   `undal_disputes` had no writer since 0154; `transition_order` was a second road to
-  `refunded`; and `grant execute` to `authenticated` granted nothing because Postgres
-  already grants to `PUBLIC` — `anon` could read every stuck order.
+  `refunded`; `grant execute` to `authenticated` granted nothing, because Postgres already
+  grants to `PUBLIC` — `anon` could read every stuck order.
 - **A zero is a measurement.** A1's rule is enforced in code (no truthiness test near a
-  number) and in the proof (queue asserted at 119/121 s and 2x prep + 10 min, pinned `now`).
+  number) and in the proof (queue asserted at 119/121 s and 2× prep + 10 min, pinned `now`).
 - **The path decides the verb:** one draft had `/cancel` read `action` from the body, so
   `POST /cancel {"action":"advance"}` would have advanced an order.
 - **`prove-realtime`'s cleanup had never worked** — it deleted audit rows *after* the
@@ -163,25 +179,24 @@
 - **Commit:** `c162acf`. **Undal CI** ✅, **Undal Android** ✅ (three flavours built,
   tested, linted) and the repo **CI** ✅; `Quality (main-site)` still deferred to R30.
 - **Files:** `android/app/src/customer/` (six screens), `main/core/{Loyalty,Address}.kt`,
-  three services + 29 tests, `0169`, `prove-reviews.sql`. **Two holes older than this
-  response:** `GET /orders/:id` answered a raw `OrderRow`, so R3's `OrderDetailSchema` was
-  unreachable; `undal_reviews` had no route, so every ranked list sorted by a constant.
+  three services + 29 tests, `0169`, `prove-reviews.sql`. **Two older holes:** `GET
+  /orders/:id` answered a raw `OrderRow`, so R3's `OrderDetailSchema` was unreachable;
+  `undal_reviews` had no route, so every ranked list sorted by a constant.
 - **The rating is recomputed, never incremented.** `+1` drifts permanently after one
   deletion; the trigger recounts, and `security definer` lets a customer move a rating 0158
-  forbids a vendor to write. A guard rewrites `store_id` from the order, so a customer
-  cannot shift a rival's average.
+  forbids a vendor to write. A guard rewrites `store_id` from the order, so a customer cannot
+  shift a rival's average.
 - **The rider's number is not read until pickup**; the ETA answers `null` from `ready` on.
 - **The inbox is not the notification log.** `undal_notifications` has no title or body;
   `GET /inbox` reads the history, so read state is derived, not stored.
 - **Six defects, four found only by CI:** two wrong expectations, a `search_path` leak in
-  0169, fixtures that broke the next proof, "opens in 11 h" at 9 pm, "Mirpur" saving as a
-  delivery address.
+  0169, fixtures that broke the next proof, "opens in 11 h" at 9 pm, and "Mirpur" saving as
+  a delivery address.
 
 ### Response 16 — Vendor app (Android) + the statement
 
-- **Commit:** `bc7b68a`. **Undal CI** ✅ `47393228516` · **Undal Android** ✅ `47393228670`
-  · **Android** ✅ `47393228806`. **Files:** `android/app/src/vendor/` (four screens),
-  `invoices.ts`, `0166`, `prove-tracking.sql`.
+- **Commit:** `bc7b68a`. **Undal CI** ✅ · **Undal Android** ✅ · **Android** ✅. **Files:**
+  `android/app/src/vendor/` (four screens), `invoices.ts`, `0166`.
 - **The statement is Friday-to-Friday** with the same arithmetic the invoice run uses: one
   a vendor cannot reconcile is a support ticket every Saturday.
 
@@ -209,28 +224,26 @@
 - **The payload addressed a column that did not exist.** `orderNumber` is in the fan-out
   because a locked phone cannot fetch anything. 0168 adds `UND-YYYY-NNNNNN` via a per-year
   counter **table** — a sequence cannot restart on 1 January without a `setval` dance that
-  fails once a year — with an atomic `insert … on conflict … returning` and a backfill.
+  fails once a year — with an atomic `insert … on conflict … returning`, plus a backfill.
 - **`shared-config` cannot import `shared-edge`** — the vocabulary moved to
   `shared-types`, which both depend on.
 - **`purgeRider` was written against a route that cannot be called:** `/tracking/offline`
-  derives the uid from a token, so `tracking` gained `POST /tracking/purge`. **A 2 s cron
-  is not expressible**, so 2 s is the client's poll and the cron is the minute sweep.
+  derives the uid from a token, so `tracking` gained `POST /tracking/purge`. **A 2 s cron is
+  not expressible**; 2 s is the client's poll and the cron is the minute sweep.
 - **A status with no audience is a real answer** (`preparing`/`ready` fan out to nobody),
   and `Record<OrderStatus, …>` makes an undecided status a compile error.
-- **CI found what three green local proofs did not.** The run failed in `prove-rls.sql`:
-  **four existing proofs insert orders with no number**, and 0168's first draft defaulted
-  the column to `''`, so all collided at once. The column was the bug — a schema where
-  "give this order a number" is *optional* produces exactly that. A `before insert` trigger
-  now numbers every order arriving without one and preserves a supplied one.
-- **The lesson is the smaller one:** run *all* the proofs, not the new one. They are fast
-  because they are independent, which is what makes checking only the touched one tempting.
+- **CI found what three green local proofs did not.** `prove-rls.sql` failed: **four
+  existing proofs insert orders with no number**, and 0168's first draft defaulted the column
+  to `''`, so all collided at once. The column was the bug — a schema where "give this order
+  a number" is *optional* produces exactly that. A `before insert` trigger now numbers every
+  order arriving without one and keeps a supplied one. **The lesson is the smaller one:** run
+  *all* the proofs. They are fast because they are independent, which is what makes checking
+  only the touched one tempting.
 ### Response 13 — Tracking
 
-- **Commit:** `59a2282`. **Undal CI:** watched once; BSDC suites deferred to R30 per the
-  operator's instruction.
+- **Commit:** `59a2282`. **Undal CI:** watched once; BSDC suites deferred to R30.
 - **Files:** new Worker `undal/workers/tracking/` (`d1.ts`, 23 tests against real SQLite);
-  `shared-edge/src/geo.ts`; `0167`; `prove-tracking.sql`; the D1 gate in
-  `undal-database.yml`; **new `10-as-built.md`**.
+  `shared-edge/src/geo.ts`; `0167`; `prove-tracking.sql`; **new `10-as-built.md`**.
 - **A plpgsql body is not validated when it is created.** `end_rider_shift()` wrote
   `undal_presence.updated_at` where the table has `last_heartbeat_at`: green migration,
   a failure on the first real Offline tap, at night.
@@ -245,8 +258,8 @@
 - **`stored:false` is a 200, an impossible fix a 400:** the first is a fix not worth a row
   (a 4xx makes a correct client log a failure at every red light), the second a GPS→cell
   handover that teleports the dot 4 km.
-- **`03` reached 726/700 lines**, so the four "as built" notes for Responses 10–13 moved
-  to `10-as-built.md`; the contract tables never moved, only the prose in their shadow.
+- **`03` reached 726/700 lines**, so the four "as built" notes for R10–13 moved to
+  `10-as-built.md`; the contract tables never moved, only the prose in their shadow.
 - **Carried forward:** `dispatch`'s delivery path should call `clear_rider_position()`
   rather than wait for the rider's next Offline tap.
 
@@ -350,19 +363,19 @@
   3. **The watchdog recomputes; it does not schedule.** No timer queues a cancellation, so
      **a vendor who checks in at 1:59 saves the order**. Asserted three ways: a unit test,
      `prove-realtime` §5 at 119 s vs 121 s, and `?explain=1`, which returns both answers.
-- **The cron and the HTTP route are one function.** `scheduled()` calls `runTick()`, the
-  same function `POST /watchdog/tick` calls — a second implementation would be a sweep
-  that can cancel an order the other path would have saved.
-- **Two things happen outside Postgres, and the tick owns them.** Going offline purges
-  the rider's D1 row; the first disconnect raises a **data-only** `checkin_prompt`. Both
-  are individually caught, so an unreachable binding cannot stop the cancels later in the
-  same tick — and the report counts the failures rather than hiding them.
+- **The cron and the HTTP route are one function.** `scheduled()` calls `runTick()`, which
+  `POST /watchdog/tick` also calls — a second implementation would be a sweep that can
+  cancel an order the other path would have saved.
+- **Two things happen outside Postgres, and the tick owns them.** Going offline purges the
+  rider's D1 row; the first disconnect raises a **data-only** `checkin_prompt`. Both are
+  caught individually, so an unreachable binding cannot stop the cancels later in the same
+  tick — and the report counts the failures rather than hiding them.
 - **`POST /watchdog/tick` accepts a `now`, and bounds it.** Replaying a tick at a chosen
   instant is how the 119/121 boundary is demonstrated in production. The bound (60 min,
-  configurable) exists because an unbounded `now` is the ability to cancel any order on
-  the platform by claiming it is two minutes in the future.
-- **Presence is read as of *now*.** `GET /presence/:uid` derives the state from
-  `last_heartbeat_at` and the caller's clock; the stored row is up to a minute stale, the
+  configurable) exists because an unbounded `now` is the ability to cancel any order by
+  claiming it is two minutes in the future.
+- **Presence reads as of *now*.** `GET /presence/:uid` derives state from
+  `last_heartbeat_at` and the caller's clock; the stored row is a minute stale — the
   difference between "they are coming" and "they left ten minutes ago".
 - **Carried forward:** `expire_unaccepted_orders()` still had no caller (landed in R11);
   R12 replaced the `NOTIFICATIONS` stub with the real FCM signer.
@@ -374,20 +387,17 @@
 - **Files:** `0163`; `prove-brain.sql`; `services/{brain,ranking}.ts`; `routes/brain.ts`;
   `shared-math/src/eta.ts` (+20 tests);
   `workers/core/test/brain.test.ts` (19); catalogue wiring; `http.ts` `private`.
-- **The ranker was a facade, and this response is the fix.** `rankStores` has had
-  ten stages since Response 3 and `listStores` has called it since Response 6 —
-  with eight of the ten inputs hard-zeroed (`onTimePreps: 0`, `pastOrders: 0`,
-  `interactionScore: 0`, …). It was distance and rating wearing a ten-stage name.
-  Worse, `prep_base_min` stood in for *both* the store's measured prep time and the
-  category median, so stage 4 scored a constant 0.5 for every kitchen on the
-  platform. `undal.brain_store_signals()` now supplies all ten in one round trip.
-- **Affinity is real.** `undal_interactions` + `undal.record_interaction()` record
-  the brief's eight events with the brief's weights, linearly decayed to zero at 30
-  days. Two definitions the brief leaves open are stated rather than buried:
-  saturation at **5 units** (roughly one repeat order plus a favourite), and
-  negatives **clamp to zero** — a store a customer keeps abandoning is not evidence
-  *for* it, and stage 7 has no way to express dislike, so inventing one would bury
-  a kitchen for a single mis-tap.
+- **The ranker was a facade, and this response is the fix.** `rankStores` had ten stages
+  since R3 and `listStores` has called it since R6 — with eight of the ten inputs
+  hard-zeroed (`onTimePreps: 0`, `pastOrders: 0`, `interactionScore: 0`, …). It was
+  distance and rating wearing a ten-stage name. Worse, `prep_base_min` stood in for *both*
+  the store's measured prep and the category median, so stage 4 scored a constant 0.5 for
+  every kitchen. `undal.brain_store_signals()` now supplies all ten in one round trip.
+- **Affinity is real.** `undal_interactions` + `undal.record_interaction()` record the
+  brief's eight events with its weights, decayed linearly to zero at 30 days. Two open
+  definitions are stated rather than buried: saturation at **5 units** (a repeat order plus
+  a favourite), and negatives **clamp to zero** — stage 7 cannot express dislike, so
+  inventing one would bury a kitchen for a single mis-tap.
 - **Zones are real.** `undal_geofence_zones` has existed since 0154 with nothing
   reading it. `undal.point_in_ring()` (ray casting) and `undal.zone_for_point()`
   now give "demand balance" a meaning; a customer outside every zone falls back to
@@ -433,18 +443,17 @@ the ETA's weather input with the real feed.
   `routes/vendor-orders.ts`; `vendor-board-pages.ts`, `vendor-orders-client.js`;
   board i18n (en/bn); `workers/core/test/vendor-ops.test.ts` (34),
   `apps/site/test/vendor-board-pages.test.ts` (27).
-- **The accept window is a deadline, not a convention.** Every placed order gets
+- **The accept window is a deadline, not a convention.** Every order gets
   `accept_by = created_at + 2 minutes` from a trigger, `undal.vendor_transition_order()`
-  refuses a confirm after it, and `undal.expire_unaccepted_orders()` cancels the
-  stragglers as `vendor_device_unreachable` — the reason the customer's screen
-  already had copy for. A vendor cannot run that function: it is service-role
-  only, because a vendor who could would be able to clear a rival's board.
-- **A promise cannot be moved upward.** `undal.guard_prep_minutes()` allows a prep
-  time only after acceptance, and during `preparing` only a *downward* correction,
-  only through `undal.record_prep_change()`. A kitchen that is running late has one
-  honest move — tell the platform, which tells the customer — and the row is
-  written to `undal_order_status_history` so the question "we said 20, it became
-  30, why?" is answerable months later.
+  refuses a confirm after it, and `undal.expire_unaccepted_orders()` cancels the stragglers
+  as `vendor_device_unreachable` — the reason the customer's screen already had copy for. A
+  vendor cannot run that function: it is service-role only, as a vendor who could would clear
+  a rival's board.
+- **A promise cannot be moved upward.** `undal.guard_prep_minutes()` allows a prep time
+  only after acceptance, and during `preparing` only a *downward* correction through
+  `undal.record_prep_change()`. A late kitchen has one honest move — tell the platform,
+  which tells the customer — and the row lands in `undal_order_status_history`, so "we said
+  20, it became 30, why?" is answerable months later.
 - **Prep reliability exists before the ranker that needs it.**
   `undal.vendor_prep_stats()` measures on-time against `prep_minutes` counted from
   `confirmed`, not from `created_at`: a kitchen should not be charged for the two
@@ -481,39 +490,30 @@ on the strength of no data.
 
 - **Commits:** `98bdad1` (the response), `de2580f` (CI discovery), `d8c0d00`
   (`search_path`). **Undal CI ✅ · CI ✅ · Android ✅** at `d8c0d00`.
-- **Files:** migration `0161`; `prove-cart.sql`; services `cart`, `checkout`;
-  `routes/checkout.ts`; `checkout-pages.ts`, `checkout-client.js`; i18n (`en`/`bn`
-  checkout keys); `apps/site/test/checkout-pages.test.ts`;
-  `workers/core/test/cart.test.ts`, `workers/core/test/checkout.test.ts` (33 + 2
-  tests, split from one 739-line file when the size gate refused it — the gate was
-  right, the two halves have nothing to say to each other).
+- **Files:** `0161`; `prove-cart.sql`; services `cart`, `checkout`; `routes/checkout.ts`;
+  `checkout-pages.ts`, `checkout-client.js`; i18n (`en`/`bn`); cart and checkout tests
+  (35), split from one 739-line file when the size gate refused it — the gate was right.
 - **The cart is priced by the database, not the client.** `undal.guard_cart_item()`
-  overwrites `unit_price_poisha` from `undal_menu_items` on every insert *and*
-  every update. Before this, a POST with `"unit_price_poisha": 1` bought a
-  22,000-poisha tehari for one taka — the Worker would have recomputed it on
-  checkout, but the cart screen would have shown the lie in the meantime, and the
-  customer would have believed it.
-- **One cart holds one kitchen.** Adding an item from another store is refused
-  (23514) rather than silently swapping the store or emptying the basket; the
-  store can only be changed once the cart is empty, which is what "clear and start
-  again" actually needs.
+  overwrites `unit_price_poisha` from `undal_menu_items` on every insert *and* update.
+  Before this, `"unit_price_poisha": 1` bought a 22,000-poisha tehari for one taka — the
+  Worker would have recomputed on checkout, but the cart screen showed the lie first.
+- **One cart holds one kitchen.** Adding an item from another store is refused (23514)
+  rather than silently swapping the store or emptying the basket; the store changes only
+  once the cart is empty, which is what "clear and start again" needs.
 - **One order per double-tap.** `clientToken` is minted once per checkout screen
   and guarded by a partial unique index on `(customer_uid, client_token)`. The
   same token from a *different* customer is a different order: the index is not
   global, because two phones can pick the same string and neither should lose.
-- **Quote, then place.** `POST /checkout/quote` returns the priced cart and a
-  10-minute TTL; `POST /orders` re-prices from the same `priceCheckout()` function
-  and answers 409 with the new numbers if anything moved. There is one pricing
-  implementation, so the quote and the charge cannot disagree.
-- **The QR token is shown once.** 20 characters from a CSPRNG over an alphabet
-  without `0/1/l/o/i`, stored only as `sha256`, rejected if consumed, expired
-  (30 min) or mismatched. A retried `clientToken` deliberately returns
-  `qrToken: ''`: the token is not recoverable, and handing it out again would make
-  the pickup handshake replayable.
-- **Checkout page:** `/checkout/` and `/orders/`, both languages, `noindex`, two
-  same-origin scripts, zero money arithmetic in the browser — every number is
-  formatted from a poisha value the quote returned, and the test asserts the only
-  division in the controller is `taka()`'s `/ 100`.
+- **Quote, then place.** `POST /checkout/quote` returns the priced cart and a 10-minute
+  TTL; `POST /orders` re-prices through the same `priceCheckout()` and answers 409 with the
+  new numbers if anything moved. One pricing implementation, so quote and charge agree.
+- **The QR token is shown once.** 20 characters from a CSPRNG over an alphabet without
+  `0/1/l/o/i`, stored only as `sha256`, rejected if consumed, expired (30 min) or
+  mismatched. A retried `clientToken` returns `qrToken: ''`: the token is not recoverable,
+  and handing it out again makes the pickup handshake replayable.
+- **Checkout page:** `/checkout/` and `/orders/`, both languages, `noindex`, two same-origin
+  scripts, no money arithmetic in the browser — every number is formatted from a poisha
+  value the quote returned, and the test asserts the only division is `taka()`'s `/ 100`.
 
 #### Four defects found in this response's own work
 

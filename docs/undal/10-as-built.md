@@ -19,6 +19,9 @@
 | 11 | Brain v2: surge had a formula and no inputs | 21 |
 | 12 | COD: a lock with no key | 22 |
 | 13 | Invoices: the document was missing | 23 |
+| 14 | The gateway, and three ways a redirect can be wrong | 24 |
+| 15 | SEO and App Links: a promise in two formats | 25 |
+| 16 | Hardening: the rules nobody should have to remember | 26 |
 
 ---
 
@@ -43,19 +46,17 @@ next tick is silent. A vendor prompted every minute learns to mute the platform.
 
 | Field | Meaning |
 |---|---|
-| `{ now?, explain? }` | ISO/epoch `now`, bounded by `REALTIME_MAX_TICK_SKEW_MINUTES` (60): unbounded, it can cancel any order by claiming it is two minutes away. `explain` adds the database's verdict and `shared-math`'s side by side. |
+| `{ now?, explain? }` | ISO/epoch `now`, bounded by `REALTIME_MAX_TICK_SKEW_MINUTES` (60): unbounded, it could cancel any order by claiming to be two minutes away. `explain` adds both verdicts. |
 | `disconnected` / `offline` | uids this tick moved; an `offline` uid's D1 row was purged via `TRACKING`. |
 | `prompted` | uids asked to check in. At most one per disconnect. |
 | `cancelled` / `pinged` | orders cancelled; orders whose vendor is silent but not yet late. |
-| `counts` | `presenceChanges`, `purgeFailures`, `promptFailures`, `awaitingVendor` — always present. |
+| `counts` | `presenceChanges`, `purgeFailures`, `promptFailures`, `awaitingVendor` |
 
-The secret is `X-Cron-Secret` or `Authorization: Bearer <secret>`, compared without a
-timing side channel. A Worker with no `CRON_SECRET` **refuses the route** rather than
-falling open.
+The secret is `X-Cron-Secret` or `Authorization: Bearer <secret>`, compared without a timing
+side channel. A Worker with no `CRON_SECRET` **refuses the route** rather than falling open.
 
-**Order matters inside a tick.** Presence is swept *before* the watchdog reads, so a
-vendor who reconnected between ticks is `online` when asked — the 1:59 save, not the 2:00
-kill.
+**Order matters inside a tick.** Presence is swept *before* the watchdog reads, so a vendor
+who reconnected between ticks is `online` when asked — the 1:59 save, not the 2:00 kill.
 
 **The watchdog recomputes; nothing is scheduled.** `undal.vendor_watchdog(now)` re-derives
 every decision from `undal_presence` and the last history entry. A store with **no presence
@@ -76,17 +77,14 @@ otherwise it enumerates uids. A customer reading a *rider's* presence is a `403`
 `shared-math/src/dispatch.ts` — `rankRiders()`, weights `proximity 0.45 ·
 availability 0.35 · quality 0.12 · experience 0.08`:
 
-* The score is *minutes to the vendor*, not kilometres to the vendor. A rider 2 km
-  away finishing a drop is worse than one 3 km away standing still, and the
-  customer pays for minutes. `pickupEtaMinutes = km×3 + activeOrders×12 + 3`.
-* A rider outside their vehicle's radius (motorbike 10 km, bicycle 4 km) is
-  **excluded**, not scored low: a bicycle 9 km away is not a worse option, it is
-  not an option.
-* A rider with fewer than 5 ratings scores the neutral `4/5`, not their literal
-  average. A new rider at 0.0 would never be offered work, and one scored at 5.0
-  would win every offer on their first day.
-* Ties break by pickup time then uid, so two dispatchers in the same second choose
-  the same rider.
+* The score is *minutes to the vendor*, not kilometres: a rider 2 km away finishing a drop
+  is worse than one 3 km away standing still, and the customer pays for minutes.
+  `pickupEtaMinutes = km×3 + activeOrders×12 + 3`.
+* A rider outside their vehicle's radius (motorbike 10 km, bicycle 4 km) is **excluded**,
+  not scored low: a bicycle 9 km away is not a worse option, it is not an option.
+* Fewer than 5 ratings scores the neutral `4/5`. A new rider at 0.0 would never be
+  offered work; one at 5.0 would win every offer on their first day.
+* Ties break by pickup time then uid, so two dispatchers choose the same rider.
 
 **Two different facts, two different consequences.** An *expired* offer has had its 60
 seconds, so `alreadyOffered` skips them — re-offering wastes the customer's next minute. A
@@ -137,27 +135,23 @@ above cannot express.
 | GET | `/tokens` | any authed | `{ devices: [{ token, platform, registeredAt, lastSeenAt }], empty }` |
 | GET | `/types` | — | `{ types: string[] }` — the thirteen, so a client cannot invent a fourteenth |
 
-* **`{ messageId }` is a lie the platform cannot keep.** An account has more than
-  one device; `/send` answers `{ delivered, unregistered, failed, messageIds, ok }`.
-  `ok` is true when **at least one** device accepted the message, because a wiped
-  tablet must not make a live phone delivery look like a failure. `delivered: 0`
-  is a **200**, not a 500: the platform did its job and the user has no reachable
-  device — the caller decides whether that matters.
-* **`{ ok: true }` from `POST /tokens` also reports `revoked`.** A device token
-  belongs to the handset, not the account, so re-registering moves it off whoever
-  had it. `revoked: 1` is a normal family-shop sign-in, not an anomaly.
-* **`/send` requires `X-Internal-Secret`** even though every intended caller holds a
-  service binding. A route that can put arbitrary data on any user's phone is worth
-  more than the binding's convenience. The header is the same
-  `UNDAL_INTERNAL_SECRET` that `dispatch` and `realtime` use — one name, matching
-  the Actions secret, with no renaming step in between (the R11 indirection is gone;
-  see 05 §4.6).
-* **`GET /tokens` truncates tokens** to `abcdefgh…wxyz`. A settings screen needs to
-  recognise a device, not to hold a credential it could be tricked into posting back.
+* **`{ messageId }` is a lie the platform cannot keep.** An account has more than one
+  device; `/send` answers `{ delivered, unregistered, failed, messageIds, ok }`, where `ok`
+  means **at least one** device accepted it — a wiped tablet must not make a live phone look
+  broken. `delivered: 0` is a **200**: the platform did its job.
+* **`{ ok: true }` from `POST /tokens` also reports `revoked`.** A token belongs to the
+  handset, not the account, so re-registering moves it off whoever had it — `revoked: 1` is
+  a normal family-shop sign-in, not an anomaly.
+* **`/send` requires `X-Internal-Secret`** even though every caller holds a service
+  binding: a route that can put data on any user's phone is worth more than the binding's
+  convenience. It is the same `UNDAL_INTERNAL_SECRET` `dispatch` and `realtime` use (05
+  §4.6), and R26's `audit-rate-limits` asserts the check is still there.
+* **`GET /tokens` truncates to `abcdefgh…wxyz`.** A settings screen needs to recognise a
+  device, not to hold a credential it could be tricked into posting back.
 * **`/broadcast` caps at 500 accounts** and answers `{ sent, failed, users, skipped,
-  truncated, limit }`. A broadcast to 40,000 customers cannot finish inside one
-  invocation — Cloudflare caps subrequests — so the response says how many were
-  **not** reached instead of letting an admin believe everyone was told.
+  truncated, limit }`. A broadcast to 40,000 customers cannot finish inside one invocation —
+  Cloudflare caps subrequests — so the response says how many were **not** reached rather
+  than letting an admin believe everyone was told.
 
 Data payload rules, as built: values are coerced to strings (`"18500"`, `"true"`);
 objects and arrays are `JSON.stringify`-ed rather than dropped, because `{}` on the
@@ -235,15 +229,13 @@ hand it to a rider was the 60 s sweep. `core`'s `ready` route now calls
 `assignOrder()` (`workers/core/src/services/dispatch.ts`) and answers
 `{ order, dispatched }`.
 
-**A dispatch failure must not fail the kitchen's action.** The transition is committed
-before the call; returning 500 would make a cook tap again, and the second tap is a
-no-op transition — a minute lost for nothing, and a screen that looks broken. So the
-service classifies instead of throwing, and the four answers are the four things a
-support agent needs: `dispatched: true` with the rider, `no_rider` (dispatch looked and
-found nobody — a quiet afternoon, not an outage), `unavailable` (binding missing, a
-5xx, a 2xx with a body we cannot read, or a thrown connection), and `no_secret` (the
-Worker was deployed without `UNDAL_INTERNAL_SECRET`). Both of the last two are covered
-by the sweep a minute later; both are told to the caller rather than swallowed.
+**A dispatch failure must not fail the kitchen's action.** The transition commits before the
+call; a 500 would make a cook tap again, and the second tap is a no-op. So the service
+classifies instead of throwing, and the four answers are what a support agent needs:
+`dispatched: true` with the rider, `no_rider` (a quiet afternoon, not an outage),
+`unavailable` (missing binding, 5xx, unreadable body, thrown connection), and `no_secret`
+(deployed without `UNDAL_INTERNAL_SECRET`). The last two are covered by the sweep a minute
+later, and both are told to the caller.
 
 **`orderNumber` reached the vendor board too.** Response 14 added `UND-YYYY-NNNNNN` to
 the customer's lock-screen payload, but the vendor board's `VendorOrderRow` still had
@@ -289,26 +281,23 @@ nothing else — plus the three columns a tracking screen cannot be built withou
 
 Three decisions, each of which would otherwise be wrong on a phone:
 
-- **`riderPhone` is `null` until `picked_up`, and is not even read before then.** The
-  number lives on `undal_profiles`, so reading it eagerly would put a stranger's number in
-  memory for an order nobody has collected. Before pickup the customer has nothing to ask
-  the rider anyway.
-- **`etaMinutes` counts down while cooking and answers `null` from `ready` on.** The
-  remaining time is then the road, which only `tracking` can measure — an estimate from
-  here would contradict the map two seconds later. A kitchen that overran floors at `0`,
-  never negative.
-- **`vendor_device_unreachable` says the kitchen could not be reached.** The most common
-  support call in this market is "why was I cancelled"; blaming a shop that never saw the
-  order is worse than saying nothing. `timelineNote` and `cancelNote` live in the Worker
-  so support's audit view and the customer's screen cannot describe one event two ways.
+- **`riderPhone` is `null` until `picked_up`, and not read before then.** The number lives
+  on `undal_profiles`; reading it eagerly puts a stranger's number in memory for an order
+  nobody has collected, and before pickup there is nothing to ask the rider.
+- **`etaMinutes` counts down while cooking, then answers `null`.** From `ready` the
+  remaining time is the road, which only `tracking` can measure; an estimate from here
+  would contradict the map two seconds later. An overrun kitchen floors at `0`.
+- **`vendor_device_unreachable` says the kitchen could not be reached.** "Why was I
+  cancelled" is the commonest call; blaming a shop that never saw the order is worse than
+  saying nothing. `timelineNote` and `cancelNote` live in the Worker, so support's audit
+  view and the customer's screen cannot describe one event two ways.
 
 **Reviews: the rating is recomputed, never incremented.** `undal_reviews` existed since
 0154 with no route, so `undal_stores.avg_rating` was `0.00` for every shop and the Brain
-had been ranking by a constant — which looks fine, because a constant sorts consistently.
-`+1` on an average drifts permanently the first time a review is deleted, and nobody can
-say afterwards which one is missing; the trigger recounts, so deletion is self-healing.
-`security definer` is not a shortcut: 0158 forbids a vendor writing their own rating, and
-a customer reviewing a shop must still move it.
+ranked by a constant — which looks fine, because a constant sorts consistently. `+1` on an
+average drifts permanently the first time a review is deleted; the trigger recounts, so
+deletion is self-healing. `security definer` is not a shortcut: 0158 forbids a vendor
+writing their own rating, and a customer's review must still move it.
 
 The guard trigger refuses a review for an order that is not `delivered` or `refunded`
 (`23514`), for an order that is not yours (`42501`), and **rewrites** `store_id`,
@@ -336,13 +325,12 @@ Response 18 was a reading feature and it turned up four write-path bugs, all old
 the panel — which is the useful part of building a dashboard: a screen that shows what
 actually happened is also a test of whether the record can be trusted.
 
-**The audit log was not append-only.** `undal_audit_log` is the table a dispute is
-settled with, and 0155 granted `insert`, `update` and `delete` to `authenticated` — no
-policy existed to use the grant, but a grant with no policy is a loaded gun waiting for
-the next migration. 0170 revokes all three, adds a trigger that raises `42501` for
-everyone, and routes fixture cleanup through `undal.purge_audit_log()`, gated on a GUC
-only its own body sets. Two proofs were deleting audit rows; `prove-realtime` also did
-it *after* deleting the orders they named, so its cleanup had been matching nothing.
+**The audit log was not append-only.** `undal_audit_log` settles disputes, and 0155
+granted `insert`, `update` and `delete` to `authenticated` — no policy used the grant, but a
+grant with no policy is a loaded gun for the next migration. 0170 revokes all three, adds a
+trigger raising `42501` for everyone, and routes cleanup through `undal.purge_audit_log()`,
+gated on a GUC only its own body sets. Two proofs were deleting audit rows; `prove-realtime`
+did it *after* deleting the orders they named, so its cleanup matched nothing.
 
 **A refund could exist without a case.** `07` §4.4 A3 requires a dispute record, and
 `undal_disputes` had no writer since 0154 — the rule described a workflow the database
@@ -362,23 +350,21 @@ stuck order on the platform. All three new functions `revoke ... from public` fi
 
 ### The API
 
-Eight routes, all `/v1/admin/*`, all re-checked in the service rather than only in the
-router. `/admin/overview` returns KPIs **and** the window they were measured over
-(`windowStart` in `Asia/Dhaka`, not UTC: a dashboard that rolls over at 6 am is a
-dashboard nobody trusts). `/admin/tower` sorts by minutes-still, computed in the service
-because "how long has this been stuck" is not a column. `/admin/audit` is keyset-paginated
-on `(created_at, id)`, since an offset page skips rows when the log grows while being
-read. `/admin/rbac` is the one route a non-admin may call, and answers an empty capability
-list rather than a 403 that looks like a broken sign-in.
+Eight routes, all `/v1/admin/*`, all re-checked in the service and not only in the router.
+`/admin/overview` returns KPIs **and** the window they cover (`windowStart` in `Asia/Dhaka`:
+a dashboard that rolls over at 6 am is one nobody trusts). `/admin/tower` sorts by
+minutes-still, computed in the service because it is not a column. `/admin/audit` is
+keyset-paginated on `(created_at, id)`, since an offset page skips rows while the log grows.
+`/admin/rbac` is the one route a non-admin may call, and answers an empty capability list
+rather than a 403 that looks like a broken sign-in.
 
 ### The page
 
-One document, three views, one `<dialog>` slide-over, and no inline handlers. The
-controller asks `/admin/rbac` **before** drawing anything, so a control whose
-capability is absent is never rendered — hiding a button is not authorization, but
-drawing one that will 403 is a lie told to whoever is on the phone. Every KPI is
-written from the response object with no truthiness test anywhere near a number,
-which is the code-level meaning of A1's "explicit zero, not blank".
+One document, three views, one `<dialog>`, no inline handlers. The controller asks
+`/admin/rbac` **before** drawing anything, so a control whose capability is absent is never
+rendered — hiding a button is not authorization, but drawing one that will 403 is a lie told
+to whoever is on the phone. Every KPI is written from the response with no truthiness test
+near a number: A1's "explicit zero, not blank", in code.
 
 The intervention route is `/cancel` or `/advance` decided **by the path**: an earlier
 draft had one handler reading `action` from the body, so `POST /cancel` with
@@ -405,15 +391,15 @@ the migration failed with `function undal.orientation(double precision ×6) does
 exist` — Postgres resolves SQL function bodies at `CREATE`, not lazily. Same class as
 R13's plpgsql bodies that compile green and fail on first call, opposite mechanism.
 
-**Overlap is a deliberate definition.** `undal.rings_overlap` is true if any vertex of
-one ring is inside the other or any two edges *strictly* cross — containment counts, and
-`save_zone` is asymmetric with it: a fence inside an existing one is **allowed**, one
-that crosses is refused. `admin_map_fleet` assigns a rider to the *smallest* containing
-polygon, so Sylhet → Zindabazar → Amberkhana is a hierarchy; a partial overlap has no
-smallest container and would resolve by row order.
+**Overlap is a deliberate definition.** `undal.rings_overlap` is true if any vertex of one
+ring is inside the other or two edges *strictly* cross — containment counts, and `save_zone`
+is asymmetric with it: a fence inside another is **allowed**, one that crosses is refused.
+`admin_map_fleet` assigns a rider to the *smallest* containing polygon, so Sylhet →
+Zindabazar → Amberkhana is a hierarchy; a partial overlap has no smallest container and
+would resolve by row order.
 
 **A shared edge collides.** Two fences meeting on a line are refused: `point_in_ring` is
-undefined on the boundary, so a rider standing there is in zero zones or two depending on
+undefined on the boundary, so a rider there is in zero zones or two depending on
 floating-point noise.
 
 **`save_zone` refuses zero-area with a shoelace test.** Three collinear taps produce a
@@ -577,21 +563,19 @@ sky in front of them.
 zone → citywide → `clear`. Three decisions:
 
 * **Classification has no clock in it.** `classifySky` turns numbers into a condition
-  (≥0.1 mm/h rain, ≥15 mm/h storm, ≥38 °C heat). The provider's own label is not trusted:
-  a "storm" at 2 mm/h prices as rain, because the two are 20% against 40%.
+  (≥0.1 mm/h rain, ≥15 mm/h storm, ≥38 °C heat). The provider's label is not trusted: a
+  "storm" at 2 mm/h prices as rain, because the two are 20% against 40%.
 * **Staleness is a property of the read.** An expired reading is excluded, and so is one
-  more than a minute in the future. An earlier version rewrote a late reading to `clear`
-  on the way *in*; that falsifies what happened.
-* **The ETA reads the same sky.** This closes the item carried forward from Response 9:
-  prep inflated for rain while the delivery fee was priced clear, so the two screens
-  described different weather.
+  more than a minute in the future. An earlier version rewrote a late reading to `clear` on
+  the way *in*, which falsifies what happened.
+* **The ETA reads the same sky**, closing a R9 carry-forward: prep was inflated for rain
+  while the delivery fee priced it clear, so two screens described different weather.
 
 ### Two defects the proof found
 
-`weather_now()` never filtered on `expires_at` — the column was written and nothing read
-it, so an afternoon storm was charged at midnight. And `nudge_candidates` joined reviews
-on `comment`, a column the table calls `text`: a call-time failure, because PL/pgSQL
-bodies are not type-checked at `CREATE`.
+`weather_now()` never filtered on `expires_at` — written and never read, so an afternoon
+storm was charged at midnight. `nudge_candidates` joined reviews on `comment`, but the table
+calls it `text`: a call-time failure, because PL/pgSQL is not type-checked at `CREATE`.
 
 ### Nudges are facts, or they do not exist
 
@@ -605,14 +589,14 @@ Ties break on kind order, so a refresh does not reshuffle a list someone is read
 remittance to release it. Between them sat nothing — **no rider could file a declaration**,
 so the lock screen had a button with no route behind it.
 
-**A shortfall is accepted, not refused.** A rider who sent ৳1,200 of ৳1,850 has to be able
-to say so: refusing leaves the shift locked and the money unreportable. The database
-computes `max(0, collected − sent)` and the route answers **200** — a 4xx renders as
-"something went wrong", inviting a retry that files nothing. Sending *more* than you
-collected is refused: cash that does not exist.
+**A shortfall is accepted, not refused.** A rider who sent ৳1,200 of ৳1,850 must be able to
+say so: refusing leaves the shift locked and the money unreportable. The database computes
+`max(0, collected − sent)` and the route answers **200** — a 4xx reads as "something went
+wrong", inviting a retry that files nothing. Sending *more* than you collected is refused:
+cash that does not exist.
 
-**A shortfall cannot be approved.** Approving ৳1,200 of ৳1,850 marks a customer's money as
-settled inside a status change nobody can audit. Forgiving the difference goes through
+**A shortfall cannot be approved.** Approving ৳1,200 of ৳1,850 settles a customer's money
+inside a status change nobody can audit; forgiving the difference goes through
 `adjust_remittance`, which writes both figures and the reason. A rejection needs a sentence
 and leaves the shift locked.
 
@@ -621,8 +605,8 @@ refused, including a KYC document pasted in as a receipt: the TxID check require
 because `01710000009` is a phone number.
 
 A unique index on `shift_id` reads as correct — one declaration per shift — and made a
-rejection **terminal**: the rejected row held the slot, so the rider could neither file
-again nor start a shift. It is partial now.
+rejection **terminal**: the rejected row held the slot, so the rider could neither file again
+nor start a shift. It is partial now.
 
 `cod_outstanding` counted every unapproved declaration as claimed cash — but a rejected one
 means the money never arrived. `cod_account` answers in the three states the machine has,
@@ -630,7 +614,7 @@ under a new name: `create or replace` cannot widen an OUT row.
 
 ## 13. Invoices: the week was arithmetic, the document was missing (Response 23)
 
-`04` §5 has defined both invoices since Response 3 and `shared-math` implemented them then.
+`04` §5 defined both invoices in R3 and `shared-math` implemented them then.
 `undal_invoices` had a status column since `0154` and **no writer**: the formulas were
 right, the app showed a live statement, and no invoice was ever issued.
 
@@ -639,8 +623,8 @@ right, the app showed a live statement, and no invoice was ever issued.
 is owed.
 
 **A definition was settled, not duplicated.** The first draft ended a rider week on a
-*Friday*; `invoicePeriodFor` — shipped in R3, already read by R16's statement — ends it the
-day **before** issue. The migration enforces the shipped one; the proof pins 23:59:30.
+*Friday*; `invoicePeriodFor` — shipped in R3, read by R16's statement — ends it the day
+**before** issue. The migration enforces the shipped one; the proof pins 23:59:30.
 
 **`paid` needs a `verified` first.** A payout reachable in one step has no name on the
 check; one that can be un-done can be paid twice. Both are refusals in SQL.
@@ -649,36 +633,35 @@ check; one that can be un-done can be paid twice. Both are refusals in SQL.
 "the rider owes us": paying zero erases the debt, a negative transfer is not a thing.
 
 **A vendor invoice belongs to one store.** A shopkeeper with two kitchens shares only an
-`owner_uid`; without `store_id` their two Saturdays collapse into one row. The index is
-partial on `status <> 'rejected'`, so a rejection leaves its week re-issuable.
+`owner_uid`; without `store_id` two Saturdays collapse into one row. The index is partial on
+`status <> 'rejected'`, so a rejection leaves its week re-issuable.
 
-**A re-run is a no-op.** `invoices_due` reports `already_issued`; the run answers `{ issued,
-skipped }`, because a Cron that fired twice must read as "nothing to do". Each owner is
-caught individually, so one bad week cannot abort a run of two hundred.
+**A re-run is a no-op.** `invoices_due` reports `already_issued`; the run answers
+`{ issued, skipped }`, because a Cron that fired twice must read as "nothing to do". Each
+owner is caught individually, so one bad week cannot abort a run of two hundred.
 
 ## 14. Gateway: a redirector with no opinion (R24)
 
 Ten Workers, one domain each, and a client that had to know which — until `hybrid.api`,
-which knows a routing table and nothing else. No database, no session, no cron, and
-**every route `anonymous`**. That needed a kernel change: a public route
-still resolves a token when one is present, and a gateway that verified it would be a
-second authentication implementation, one whose `401` a client cannot tell from an
-expired session. `RouteOptions.anonymous` skips the lookup, refuses to be combined
-with `authenticated`, and is why the gateway can carry a token it never reads.
+which knows a routing table and nothing else: no database, no session, no cron, and **every
+route `anonymous`**. That needed a kernel change, because a public route still resolves a
+token when one is present, and a gateway that verified it would be a second authentication
+implementation whose `401` a client cannot tell from an expired session.
+`RouteOptions.anonymous` skips the lookup, refuses to combine with `authenticated`, and is
+why the gateway can carry a token it never reads.
 
 **307, not 301** — a permanent redirect is cached by every proxy between, and a cached
-route is a domain move nobody can undo. **The fail-safe is only where it is
-observable:** `/route/*` answers without calling the target, so it never claims a `503`
-it would have to probe for; `/compat/*` holds the response, so `UPSTREAM_DOWN` with
-`Retry-After: 5` lives there. **A proxy forwards the body as a stream** and parses only
-an error, because only an error is rewritten — compat is negotiated per request, never
-a mode, and translating a success body would need a schema per endpoint.
+route is a domain move nobody can undo. **The fail-safe is only where it is observable:**
+`/route/*` answers without calling the target, so it never claims a `503` it would have to
+probe for; `/compat/*` holds the response, so `UPSTREAM_DOWN` with `Retry-After: 5` lives
+there. **A proxy forwards the body as a stream** and parses only an error, because only an
+error is rewritten: compat is per request, never a mode.
 
 **Prefixes match on whole segments:** `startsWith` is how `/v1/orders` captures
-`/v1/orders-archive`. **Two bugs the tests found, both the same shape:** the domain
-switch counted labels off the host (`bsdc.info.bd` is three, `example.com` two) and the
-legacy-token strip list compared camel-case names against lower-cased iteration,
-forwarding the token twice.
+`/v1/orders-archive`. **Two bugs the tests found, both the same shape** — the domain switch
+counted labels off the host (`bsdc.info.bd` is three, `example.com` two), and the
+legacy-token strip list compared camel-case names to lower-cased iteration, forwarding the
+token twice.
 
 ## 15. SEO and App Links: a promise in two formats (R25)
 
@@ -690,10 +673,27 @@ turns it into a statement per package, Apple's file into a `pathPrefix` per app,
 `test/app-links.test.ts` proves the Android manifests agree.
 
 **Both signing certificates, or none.** Play App Signing re-signs an upload with a key the
-developer never holds, so a file carrying only the upload key verifies on a debug build and
-fails on every store install; the deploy refuses fewer than two. An empty array makes
-Android trust nobody while every step reports success, so it is emitted and named.
+developer never holds, so an upload-only file verifies on a debug build and fails on every
+store install; the deploy refuses fewer than two. An empty array makes Android trust nobody
+while every step reports success, so it is emitted and named.
 
-**The customer flavour had no manifest** — its launcher lived in the *vendor* manifest that
-Gradle merges into every build. **`sitemap.xml` carries the alternates**, and **a CSP split
-over two lines was one header** until something was inserted between them.
+**The customer flavour had no manifest** — its launcher lived in the *vendor* manifest every
+build merges. **`sitemap.xml` carries the alternates**, and **a CSP split over two lines was
+one header** until something was inserted between them.
+
+## 16. Hardening: the rules nobody should have to remember (R26)
+
+Six gates run in CI, each a rule that used to be a review-checklist paragraph:
+`audit-grants` (`anon` reads only the seven storefront tables; no ledger is mutable),
+`audit-licence` (no AGPL/SSPL/unlicensed package), `audit-rate-limits`, `audit-bundle`
+(every local `href`/`src` resolves; weight per file and in total), a body ceiling declared
+**and** counted mid-stream, and App Check, which charges an unattested caller a third of the
+window rather than refusing a first launch.
+
+**The inventory is the point.** "No unauthenticated writes" needs nine exceptions for
+service calls; "these are fine" would not notice the tenth. Each is written down with its
+mechanism, and the gate asserts that mechanism still exists in that Worker — delete the secret
+check and CI fails, not an incident. `audit-bundle` found three images 404 since R6.
+
+**`readJson` threw a plain `Error`**: `text/plain` was a `500` quoting a character of a body
+that can hold a token. Now a `400` with `fields`.

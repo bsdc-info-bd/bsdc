@@ -141,6 +141,15 @@ jobs:
       - name: Apply every migration twice (replay-safe)
         run: node scripts/db-push.mjs --verify
 
+      - name: Prove the client roles hold no more than the policy allows
+        # A grant is the half of access control a policy file does not show: `anon`
+        # must never write, and no ledger may be updated or deleted by anybody.
+        run: |
+          set -o pipefail
+          node undal/scripts/audit-grants.mjs --sql > /tmp/grants.sql
+          psql "$SUPABASE_DB_URL" -tAq -F'|' -f /tmp/grants.sql > /tmp/grants.txt
+          node undal/scripts/audit-grants.mjs --check /tmp/grants.txt
+
       - name: Prove RLS, empty states, state machine and money invariants
         run: |
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
@@ -356,6 +365,18 @@ jobs:
         working-directory: undal
         run: npm run lint --if-present
 
+      - name: Every write is metered, and the budgets match the doc
+        working-directory: undal
+        run: node scripts/audit-rate-limits.mjs
+
+      - name: No AGPL, no SSPL, no unlicensed dependency
+        # Needs the installed tree, so it lives beside the lint rather than in the
+        # dependency-free job: `npm ls --all` reports the resolved graph, including
+        # the transitive packages a handover actually ships.
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal
+        run: node scripts/audit-licence.mjs
+
       - name: Unit, math, pricing and state-machine tests
         if: steps.detect.outputs.present == 'true'
         working-directory: undal
@@ -367,6 +388,13 @@ jobs:
         if: steps.detect.outputs.present == 'true'
         working-directory: undal
         run: npm run build --if-present
+
+      - name: Prerendered site meets its weight and link budget
+        # Catches the defect class a prerenderer cannot see: a template referencing a
+        # file the build never wrote. Three brand images were a 404 on the home page
+        # until this gate existed.
+        working-directory: undal
+        run: node scripts/audit-bundle.mjs
 
       - name: Prerendered site is real HTML
         if: steps.detect.outputs.present == 'true'

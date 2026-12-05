@@ -244,6 +244,13 @@ clients (apps) and for the hybrid gateway only.
 7. **Naming:** `kebab-case` files, `PascalCase` components, `camelCase`
    functions, `UPPER_SNAKE` constants, `undal_` table prefix, `undal-`
    Worker names, `undal_` D1 database name.
+8. **Six audit scripts** (R26), each a rule no reviewer should have to remember:
+   `file-size`, `no-mock`, `lint-tokens`, `lint-search-path`, `audit-grants`
+   (anon reads only on the storefront list; no ledger is mutable),
+   `audit-licence` (no AGPL/SSPL/unlicensed), `audit-rate-limits` (every write
+   needs a session or an inventoried guard), `audit-bundle` (every local
+   `href`/`src` resolves; per-file and total weight). The first four run from
+   `npm run lint`; grants needs Postgres and runs in the database job.
 
 ---
 

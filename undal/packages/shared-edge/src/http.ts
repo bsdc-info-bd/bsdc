@@ -4,6 +4,7 @@
  * two routes written a month apart.
  */
 import { ALLOWED_ORIGINS, API_VERSION, MAX_RESPONSE_BODY_BYTES } from '@undal/shared-config';
+import { badRequest, payloadTooLarge } from './errors.js';
 
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'X-Content-Type-Options': 'nosniff',
@@ -118,18 +119,42 @@ export function resolveRequestId(request: Request): string {
   return crypto.randomUUID();
 }
 
-/** Read a JSON body with a size ceiling, and refuse anything that is not JSON. */
+/**
+ * Read a JSON body with a size ceiling, and refuse anything that is not JSON.
+ *
+ * Every failure here is the caller's, so every failure is a `400` with a `fields`
+ * entry naming the problem. This used to `throw new Error(...)`, which the envelope
+ * turns into a `500 INTERNAL` — a client that sent `text/plain` by mistake was told
+ * the server had broken, and a support ticket was the only way to learn otherwise.
+ *
+ * `raw.length` is characters and `Content-Length` is bytes, so a Bengali payload of
+ * N characters can be 3N bytes: the ceiling is checked on the encoded size, after
+ * reading, because the header can be absent on a chunked request.
+ */
 export async function readJson(request: Request, maxBytes = 256 * 1024): Promise<unknown> {
   const declared = request.headers.get('Content-Length');
-  if (declared && Number(declared) > maxBytes) {
-    throw new Error('request body too large');
+  if (declared !== null && Number(declared) > maxBytes) {
+    throw payloadTooLarge(maxBytes);
   }
   const type = request.headers.get('Content-Type') ?? '';
   if (!type.includes('application/json')) {
-    throw new Error('expected application/json');
+    throw badRequest('expected application/json', [
+      { path: 'headers.content-type', message: `got "${type || 'nothing'}"` },
+    ]);
   }
+
   const raw = await request.text();
-  if (raw.length > maxBytes) throw new Error('request body too large');
+  const bytes = new TextEncoder().encode(raw).byteLength;
+  if (bytes > maxBytes) throw payloadTooLarge(maxBytes);
   if (raw.trim() === '') return {};
-  return JSON.parse(raw) as unknown;
+
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    // The parser's own message quotes the offending character, which is how a body
+    // containing a token ends up in a log. The position is enough to fix it.
+    throw badRequest('request body is not valid JSON', [
+      { path: 'body', message: `unparseable at byte ${bytes}` },
+    ]);
+  }
 }

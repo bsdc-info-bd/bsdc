@@ -335,3 +335,74 @@ describe('security headers', () => {
     expect(response.headers.get('Cache-Control')).toBe('no-store');
   });
 });
+
+describe('the request body ceiling', () => {
+  /** A route that echoes how much body it managed to read. */
+  function sizedApp(maxBodyBytes?: number) {
+    const router = new Router()
+      .post('/echo', async ({ request }) => json({ read: (await request.text()).length }))
+      .post(
+        '/kyc',
+        async ({ request }) => json({ read: (await request.text()).length }),
+        ...(maxBodyBytes === undefined ? [] : [{ maxBodyBytes }]),
+      );
+    return createWorker({
+      name: 'core',
+      version: '0.1.0',
+      router,
+      auth: { verify: verifyToken('uid-1'), loadRole: async () => 'customer' as Role },
+    });
+  }
+
+  const post = (path: string, body: string, headers: Record<string, string> = {}) =>
+    new Request(`https://core.api.undal.bsdc.info.bd/v1${path}`, {
+      method: 'POST',
+      body,
+      headers: { Authorization: 'Bearer good', 'Content-Type': 'application/json', ...headers },
+    });
+
+  it('refuses a declared length above the route default, before reading anything', async () => {
+    const response = await sizedApp().fetch(post('/echo', '{"a":1}', { 'Content-Length': '300000' }));
+    expect(response.status).toBe(400);
+    const body = await bodyOf(response);
+    expect(body.error.code).toBe('VALIDATION_FAILED');
+    expect(body.error.fields[0].path).toBe('body');
+    expect(body.error.message).toContain('262144');
+  });
+
+  it('honours a route that raises its own ceiling', async () => {
+    const app300 = sizedApp(2048);
+    expect((await app300.fetch(post('/kyc', 'x'.repeat(1000)))).status).toBe(200);
+    // Same size, default route: refused by the 256 KB default only above it, so a
+    // 300 KB body proves the per-route number is the one in force.
+    expect((await app300.fetch(post('/echo', 'x'.repeat(300 * 1024)))).status).toBe(400);
+  });
+
+  it('stops a chunked body that declares no length, mid-stream', async () => {
+    // No `Content-Length`: a streaming body has none, and the header check cannot see
+    // it. The counted stream is the only thing that can.
+    const payload = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('x'.repeat(400 * 1024)));
+        controller.close();
+      },
+    });
+    const request = new Request('https://core.api.undal.bsdc.info.bd/v1/echo', {
+      method: 'POST',
+      body: payload,
+      headers: { Authorization: 'Bearer good', 'Content-Type': 'application/json' },
+      duplex: 'half',
+    } as RequestInit);
+
+    const response = await sizedApp().fetch(request);
+    expect(response.status).toBe(400);
+    expect((await bodyOf(response)).error.message).toContain('262144');
+  });
+
+  it('lets a body exactly at the ceiling through', async () => {
+    const exact = 'x'.repeat(256 * 1024);
+    const response = await sizedApp().fetch(post('/echo', exact));
+    expect(response.status).toBe(200);
+    expect((await bodyOf(response)).read).toBe(256 * 1024);
+  });
+});
