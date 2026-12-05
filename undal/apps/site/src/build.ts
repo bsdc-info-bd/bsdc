@@ -17,6 +17,25 @@ import { CHECKOUT_CSS, checkoutPage, ordersPage } from './checkout-pages.js';
 import { VENDOR_BOARD_CSS, vendorOrdersPage } from './vendor-board-pages.js';
 import { ADMIN_CSS, adminPage } from './admin-pages.js';
 import { COMMAND_MAP_CSS, commandMapPage } from './command-map-pages.js';
+import {
+  WELL_KNOWN_HEADERS,
+  androidPathPrefixes,
+  appleAppSiteAssociation,
+  assetLinks,
+  normalizeFingerprints,
+} from './app-links.js';
+import { robotsTxt, sitemap } from './seo.js';
+
+/**
+ * The CSP after `default-src`, kept as a value so the line stays readable and so a
+ * test can assert the two upload hosts are present.
+ */
+const CSP_REST =
+  "img-src 'self' data: https://i.ibb.co https://res.cloudinary.com; " +
+  `connect-src 'self' ${WORKER_ORIGINS.core} https://identitytoolkit.googleapis.com ` +
+  'https://securetoken.googleapis.com https://api.imgbb.com https://api.cloudinary.com; ' +
+  "frame-src 'self' https://*.firebaseapp.com; " +
+  "script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'";
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const dist = join(here, '..', 'dist');
@@ -244,28 +263,68 @@ const tokens = readFileSync(
 );
 writeFileSync(join(dist, 'tokens.css'), tokens);
 
-writeFileSync(
-  join(dist, 'robots.txt'),
-  ['User-agent: *', 'Allow: /', 'Disallow: /api/', `Sitemap: ${PUBLIC_ORIGIN}/sitemap.xml`, ''].join('\n'),
-);
+writeFileSync(join(dist, 'robots.txt'), robotsTxt());
 
+/**
+ * The sitemap lists every page that exists in both languages **once**, with its
+ * alternates. Store pages are absent on purpose — see `seo.ts` — and the category
+ * pages are the crawler's path to them.
+ */
 writeFileSync(
   join(dist, 'sitemap.xml'),
-  [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    `  <url><loc>${PUBLIC_ORIGIN}/</loc></url>`,
-    `  <url><loc>${PUBLIC_ORIGIN}/en/</loc></url>`,
-    // Every category page, both languages. Store pages are deliberately absent:
-    // they are user-generated, they come and go, and a sitemap entry for a
-    // kitchen that closed last week is a broken result in a search engine.
-    ...BROWSE_CATEGORIES.flatMap((category) => [
-      `  <url><loc>${PUBLIC_ORIGIN}/category/${category.slug}/</loc></url>`,
-      `  <url><loc>${PUBLIC_ORIGIN}/en/category/${category.slug}/</loc></url>`,
-    ]),
-    '</urlset>',
-    '',
-  ].join('\n'),
+  sitemap([
+    { path: '/', locales: ['bn', 'en'], priority: 1 },
+    ...BROWSE_CATEGORIES.map((category) => ({
+      path: `/category/${category.slug}/`,
+      locales: ['bn', 'en'] as const,
+      priority: 0.8,
+    })),
+    { path: '/orders/', locales: ['bn', 'en'], priority: 0.5 },
+  ]),
+);
+
+/**
+ * App Links. The fingerprints arrive from the deploy environment because they belong
+ * to a signing key, not to this repository; when they are absent the file is still
+ * written (so the URL does not 404) and the build says exactly what did not happen.
+ */
+const fingerprints = normalizeFingerprints(
+  (process.env['UNDAL_ANDROID_SHA256'] ?? '').split(/\s+/).filter((entry) => entry !== ''),
+);
+if (fingerprints.rejected.length > 0) {
+  // A malformed fingerprint does not fail on a device: Android ignores the whole
+  // statement. Failing the build is the only place the mistake is visible.
+  throw new Error(
+    `site: UNDAL_ANDROID_SHA256 has ${fingerprints.rejected.length} malformed fingerprint(s): ` +
+      fingerprints.rejected.join(', ').slice(0, 200),
+  );
+}
+if (fingerprints.valid.length === 0) {
+  console.warn(
+    'site: UNDAL_ANDROID_SHA256 is not set. assetlinks.json will trust no certificate,\n' +
+      '      so App Links verify on no install. Set it to the upload *and* Play App Signing\n' +
+      '      SHA-256 fingerprints (colon-separated, one per line).',
+  );
+}
+
+const linkInput = {
+  fingerprints: fingerprints.valid,
+  appleTeamId: process.env['UNDAL_APPLE_TEAM_ID'] ?? '',
+  appleBundlePrefix: process.env['UNDAL_APPLE_BUNDLE_PREFIX'] ?? 'bd.info.undal.app',
+};
+
+mkdirSync(join(dist, '.well-known'), { recursive: true });
+writeFileSync(
+  join(dist, '.well-known', 'assetlinks.json'),
+  `${JSON.stringify(assetLinks(linkInput), null, 2)}\n`,
+);
+writeFileSync(
+  join(dist, '.well-known', 'apple-app-site-association'),
+  `${JSON.stringify(appleAppSiteAssociation(linkInput), null, 2)}\n`,
+);
+console.log(
+  `site: app links — ${androidPathPrefixes('customer').length} customer path(s), ` +
+    `${fingerprints.valid.length} fingerprint(s)`,
 );
 
 /**
@@ -295,14 +354,20 @@ writeFileSync(
     '  X-Frame-Options: DENY',
     '  Referrer-Policy: strict-origin-when-cross-origin',
     '  Permissions-Policy: geolocation=(self), camera=(), microphone=()',
-    "  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';",
-    // Firebase's identity toolkit is the only third party the site may call:
-    // it is how a password becomes an ID token. Nothing else leaves the origin.
-    // `img-src` and `connect-src` now include the two upload hosts: the browser
-    // posts the file straight to storage, never through the Worker, so the
+    // One directive per line, each complete. A CSP split over two indented lines
+    // reads as one header to Pages only while nothing is inserted between them —
+    // and inserting the well-known block here silently moved `script-src` onto the
+    // wrong rule, which is a header no visitor would ever notice was missing.
+    `  Content-Security-Policy: default-src 'self'; ${CSP_REST}`,
+    // Firebase's identity toolkit is the only third party the site may call: it is
+    // how a password becomes an ID token. `img-src` and `connect-src` add the two
+    // upload hosts, because the browser posts a file straight to storage and the
     // bytes never appear in an edge log. Nothing else is reachable.
-    `  script-src 'self'; img-src 'self' data: https://i.ibb.co https://res.cloudinary.com; connect-src 'self' ${WORKER_ORIGINS.core} https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://api.imgbb.com https://api.cloudinary.com; frame-src 'self' https://*.firebaseapp.com`,
     '',
+    // The App Link files must be served *as JSON* from the exact path: Pages guesses
+    // by extension, and a file with no extension becomes `application/octet-stream`,
+    // which both platforms reject after downloading it.
+    WELL_KNOWN_HEADERS,
   ].join('\n'),
 );
 

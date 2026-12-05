@@ -568,31 +568,23 @@ PDF (`pdf_url`, `pdf_public_id`) is Response 12's admin tooling, not this screen
 | Proof | `prove-reviews.sql` | guard, ownership, roll-up, rounding, rider, vendor guard |
 
 **`OrderDetailSchema` was unreachable for fourteen responses.** `GET /orders/:id` answered
-the raw `OrderRow` that `ORDER_COLUMNS` selects — a vendor's column list, which
-deliberately withholds commission and also happens to omit the order number, the rider and
-the promise. `ORDER_DETAIL_COLUMNS` is the customer's own order and carries all three.
-Three decisions are worth the space: the rider's phone is `null` until `picked_up` and is
-not even **read** before then; the ETA counts down while cooking and answers `null` from
-`ready` on, because the road belongs to the tracking Worker; and a
-`vendor_device_unreachable` cancellation says the kitchen could not be reached, rather
-than blaming a shop that never saw the order.
+the raw `OrderRow` — a vendor's column list, which withholds commission and also omits the
+order number, the rider and the promise. `ORDER_DETAIL_COLUMNS` carries all three. The
+rider's phone is `null` until `picked_up` and is not even **read** before then; the ETA
+answers `null` from `ready` on, because the road belongs to `tracking`.
 
 **The rating is recomputed, never incremented.** `avg_rating` had been 0.00 for every shop
-since 0154 — the table existed, no route wrote to it, and every Brain ranking sorted by a
-constant that nobody noticed because a constant sorts *consistently*. `+1` on an average
-drifts permanently the first time a review is deleted, and there is no way afterwards to
-say which review is missing; the trigger recounts instead, so deletion is self-healing.
-`security definer` is not a shortcut here: 0158 forbids a vendor writing their own rating,
-and a customer reviewing a shop must still move it. The guard trigger rewrites
-`store_id`/`rider_id` from the order, so a customer cannot aim a review at a rival.
+since 0154 — no route wrote to it, and every ranking sorted by a constant nobody noticed
+because a constant sorts *consistently*. `+1` drifts permanently the first time a review is
+deleted; the trigger recounts, so deletion is self-healing. `security definer` is not a
+shortcut: 0158 forbids a vendor writing their own rating, and the guard rewrites `store_id`
+from the order so a customer cannot aim a review at a rival.
 
-**The inbox is not the notification log.** `undal_notifications` is an FCM delivery record
-— a message id, an attempt count, a 300-character error body. It has no title and no body,
-because it was built to answer "is this phone reachable", so a screen rendered from it
-would have invented its words — the one thing this platform does not do. `GET /inbox`
-reads `undal_order_status_history`, which is the same events with a timestamp and a
-cause, and composes the sentence server-side so the inbox and the tracking screen cannot
-describe one event two ways.
+**The inbox is not the notification log.** `undal_notifications` is an FCM delivery record —
+a message id, an attempt count, an error body — with no title and no body, because it
+answers "is this phone reachable". `GET /inbox` reads the status history and composes the
+sentence server-side, so the inbox and the tracking screen cannot describe one event two
+ways.
 
 ### 1p. Response 20 delivered — the operator's desk (A4–A7)
 
@@ -604,18 +596,14 @@ describe one event two ways.
 | Cash | `cod_outstanding`, `decide_remittance` | a rider holding cash cannot start a shift |
 | Cases | `open_dispute`, `resolve_dispute` | forward-only, note required, refund settles the open case |
 | Promos | `save_promo`, `promo_discount` | 1–60%, a ceiling, `least(pct, cap, subtotal)` |
-| Tests | 38 desk + 10 fare + 15 page | units, load order, PostgREST string coercion |
+| Tests | 38 desk + 10 fare + 15 page | units, load order, PostgREST coercion |
 | Proof | `prove-admin-ops.sql` | eight sections, run in `undal-ci.yml` |
 
-**A5's screen is decoration unless the checkout reads it**, and that was the actual defect
-this response found: `priceCheckout` had `baseFareBdt ?? 20` compiled into it, so a rule
-saved from the panel changed nothing a customer paid. It now asks `undal.setting_number`
-for both fare keys on every quote and passes the cap into `quoteFare`.
-
-**The compiled surge cap never binds.** Writing the test for that read showed that 2.2 is
-exactly `surgeMultiplierFor`'s maximum, so *raising* the cap is a no-op and only tightening
-it moves a fare. Recorded in `10` §10 and pinned by a test, because a preview that shows a
-raised cap costing customers more would be lying to the operator who sets it.
+**A5's screen is decoration unless the checkout reads it**, and that was the defect this
+response found: `priceCheckout` had `baseFareBdt ?? 20` compiled in, so a rule saved from
+the panel changed nothing a customer paid. **The compiled surge cap never binds:** 2.2 is
+exactly `surgeMultiplierFor`'s maximum, so raising it is a no-op and only tightening moves
+a fare — pinned by a test, because a preview that lied to the operator would be worse.
 
 ### 1q. Response 21 delivered — Brain v2
 
@@ -675,15 +663,27 @@ week the day *before* issue, and the first draft enforced the opposite.
 | Piece | Where | What it locks in |
 |---|---|---|
 | The table | `GATEWAY_ROUTES` | prefix → Worker, whole segments only |
-| Redirect | `ANY /route/*` | 307, no call to the target, method and body kept |
-| Proxy | `ANY /compat/*` | streamed body, rewritten error, `UPSTREAM_DOWN` + `Retry-After: 5` |
+| Redirect · proxy | `ANY /route/*`, `/compat/*` | 307 with no call to the target; streamed body, rewritten error |
 | Compat | `X-BSDC-Compat: 1` | bare token → `Bearer`; only errors translated |
 | Switch · kernel | `UNDAL_HYBRID_DOMAIN`, `RouteOptions.anonymous` | one secret moves every host; a token carried, never verified |
 
 **The defect this round exists for:** nine Workers, nine domains, and no path from a
-legacy BSDC client to any of them — `hybrid.api` was a row in `03` §11 with no Worker
-behind it. **The fail-safe is where it can be observed:** `/route/*` answers without
-calling the target, so a `503` there is a probe dressed as a redirect.
+legacy BSDC client to any of them. **The fail-safe is where it can be observed:**
+`/route/*` answers without calling the target, so a `503` there is a probe dressed as a
+redirect.
+
+### 1u. Response 25 delivered — SEO and App Links
+
+| Piece | Where | What it locks in |
+|---|---|---|
+| The table | `APP_LINK_PATHS` | one path list, three consumers |
+| Android · iOS | `assetLinks()`, `appleAppSiteAssociation()` | a statement per package / `pathPrefix` per app |
+| The promise | `test/app-links.test.ts` | reads all three manifests and compares |
+| The index | `seo.ts` | `sitemap.xml` with `hreflang` alternates, `robots.txt` |
+| The deploy | `undal-deploy.yml` | refuses fewer than two fingerprints |
+
+**The defect this round exists for:** `03` §12 promised the two App Link files and the build
+wrote neither, so every shared link opened the browser on a phone with the app installed.
 
 ## 3. Acceptance gates (every build response)
 
@@ -696,4 +696,4 @@ calling the target, so a `503` there is a probe dressed as a redirect.
 
 ---
 
-*Response 24 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*
+*Response 25 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*

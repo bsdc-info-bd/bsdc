@@ -43,12 +43,11 @@ next tick is silent. A vendor prompted every minute learns to mute the platform.
 
 | Field | Meaning |
 |---|---|
-| `{ now? }` | ISO timestamp or epoch ms, bounded by `REALTIME_MAX_TICK_SKEW_MINUTES` (60): an unbounded `now` is the ability to cancel any order by claiming it is two minutes away. |
-| `{ explain? }` | adds `explain: { decisions, disagreements, agree }` — the database's verdict and `shared-math`'s side by side. |
+| `{ now?, explain? }` | ISO/epoch `now`, bounded by `REALTIME_MAX_TICK_SKEW_MINUTES` (60): unbounded, it can cancel any order by claiming it is two minutes away. `explain` adds the database's verdict and `shared-math`'s side by side. |
 | `disconnected` / `offline` | uids this tick moved; an `offline` uid's D1 row was purged via `TRACKING`. |
 | `prompted` | uids asked to check in. At most one per disconnect. |
 | `cancelled` / `pinged` | orders cancelled; orders whose vendor is silent but not yet late. |
-| `counts` | `presenceChanges`, `purgeFailures`, `promptFailures`, `awaitingVendor` — always present, so a quiet minute differs from a broken one. |
+| `counts` | `presenceChanges`, `purgeFailures`, `promptFailures`, `awaitingVendor` — always present. |
 
 The secret is `X-Cron-Secret` or `Authorization: Bearer <secret>`, compared without a
 timing side channel. A Worker with no `CRON_SECRET` **refuses the route** rather than
@@ -408,23 +407,21 @@ R13's plpgsql bodies that compile green and fail on first call, opposite mechani
 
 **Overlap is a deliberate definition.** `undal.rings_overlap` is true if any vertex of
 one ring is inside the other or any two edges *strictly* cross — containment counts, and
-`save_zone` is asymmetric with it: a new fence inside an existing one is **allowed**, one
+`save_zone` is asymmetric with it: a fence inside an existing one is **allowed**, one
 that crosses is refused. `admin_map_fleet` assigns a rider to the *smallest* containing
-polygon, so nested fences are a legitimate hierarchy (Sylhet → Zindabazar → Amberkhana);
-two that overlap partially have no smallest container and the answer would depend on row
-order.
+polygon, so Sylhet → Zindabazar → Amberkhana is a hierarchy; a partial overlap has no
+smallest container and would resolve by row order.
 
-**A shared edge collides.** Two fences meeting exactly on a line are refused, because
-`point_in_ring` is undefined for a point on the boundary and a rider standing there
-would be in zero zones or two depending on floating-point noise in a stored
-coordinate.
+**A shared edge collides.** Two fences meeting on a line are refused: `point_in_ring` is
+undefined on the boundary, so a rider standing there is in zero zones or two depending on
+floating-point noise.
 
 **`save_zone` refuses zero-area with a shoelace test.** Three collinear taps produce a
 polygon that contains nothing and would silently take a name in the zone list; the
 threshold is `1e-9`, about 1 m² in Sylhet, which is a mis-tap.
 
 **The shoelace loop's `generate_series` cannot be aliased `i`** — it shadows the plpgsql
-variable, and `column reference "i" is ambiguous` arrives at runtime, not at `CREATE`.
+variable, and the ambiguity arrives at runtime, not at `CREATE`.
 
 ### The 60-second boundary
 
@@ -434,9 +431,8 @@ parameter so the proof pins it: **59 s is live, 61 s is stale**, asserted at bot
 A boundary that drifts with the wall clock is a map that flickers.
 
 A rider who has **never** reported is not absent: `admin_map_fleet` returns them with
-`stale = true` and `observed_at = null`, and the inspector says "never". They are the
-state an operator rings about, and dropping them would make the count wrong in the
-direction that looks fine.
+`stale = true` and `observed_at = null`. They are the state an operator rings about, and
+dropping them makes the count wrong in the direction that looks fine.
 
 **`admin_map_orders` withholds the drop address.** It returns the store, the
 coordinates and the store name, and no street address: the command map is an operations
@@ -452,11 +448,10 @@ opened the picker and cancelled.
 
 ### The page: the overlay is the product
 
-**No map library.** Leaflet or Mapbox is 150 kB and a network dependency on a screen
-kept open all day, in a country where the office connection drops. Instead: tiles are
-CSS `background-image`s, riders are SVG positioned by a Web Mercator projection, and
-**every feature works with no tiles at all** — the inspector, the clusters, the fence
-editor. The notice when tiles fail says what is still true, not what is missing.
+**No map library.** Leaflet is 150 kB and a network dependency on a screen kept open all
+day. Tiles are CSS `background-image`s and riders are SVG placed by a Web Mercator
+projection, so **every feature works with no tiles at all**. The notice when tiles fail
+says what is still true.
 
 **The projection fits in Mercator space, not degrees.** Fitting a 10:7 box in degrees
 and then projecting `y` through `ln(tan(π/4+φ/2))` stretches x by `1/cos φ` = **1.104 at
@@ -473,29 +468,27 @@ further the wider the monitor. `clientToGeo` inverts the crop.
 placing eight corners; a 15 s poll that grew the frame when a new rider appeared would
 slide those corners under the cursor and the ninth tap would land somewhere else.
 
-**The list is half the product, not a fallback.** The inspector is a sibling of the
-stage and renders from the same payload, sorting riders carrying an order first, then
-stale, then freshest. No `setInterval` anywhere: a slow response must not stack a second
-request, so the poll is a chained `setTimeout`.
+**The list is half the product, not a fallback.** The inspector renders from the same
+payload, sorting riders carrying an order first, then stale, then freshest. No
+`setInterval`: a slow response must not stack a second request, so the poll is a chained
+`setTimeout`.
 
-**Deactivate before delete, and the database enforces the order.** `delete_zone` refuses
-while riders reference the fence (`23503`) — a rider whose only zone vanished becomes
-undispatchable. The page offers "deactivate" first and turns a `23503` into that
-sentence rather than showing the code.
+**Deactivate before delete, enforced by the database.** `delete_zone` refuses while riders
+reference the fence (`23503`), because a rider whose only zone vanished is undispatchable;
+the page offers "deactivate" and turns the code into that sentence.
 
-**Deletion writes an audit row; you cannot delete the audit row.** `undal_audit_log`
-is append-only; deleting a zone writes `zone.deleted` with `after = '{}'::jsonb` and
-creation writes `before = '{}'::jsonb`, because the table's `before` and `entity_id`
-are `NOT NULL` — a `null` on creation is rejected, and that was the first version.
+**Deletion writes an audit row; you cannot delete the audit row.** Deleting a zone writes
+`zone.deleted` with `after = '{}'::jsonb` and creation writes `before = '{}'::jsonb`,
+because `before` and `entity_id` are `NOT NULL` — a `null` on creation is rejected, and
+that was the first version.
 
 ### The split, and the defect it exposed
 
-`command-map-client.js` reached 1237 lines, and splitting it by concern (`geo`, `fmt`,
-`draw`, `panel`, controller) exposed a real bug rather than a style one: the geometry
-exported its internals from the top of the IIFE, so `VIEW`, `MIN_SPAN` and `PADDING`
-were still `undefined` and every projection returned `NaN`. The formatter's tests pin the
-BD-specific parts: Bengali digits, **integer poisha to lakh-grouped taka** (`১,২৪,০৫০`),
-a signed refund, and a missing total shown as `—` rather than `৳০`.
+Splitting a 1237-line `command-map-client.js` by concern exposed a real bug: the geometry
+exported its internals from the top of the IIFE, so `VIEW` and `PADDING` were `undefined`
+and every projection returned `NaN`. The formatter's tests pin the BD-specific parts:
+Bengali digits, **integer poisha to lakh-grouped taka** (`১,২৪,০৫০`) and a missing total
+shown as `—`, not `৳০`.
 
 ## 10. The operator's desk: what the platform allows next, and money already moved (Response 20)
 
@@ -527,10 +520,10 @@ fare. A test pins it.
 
 ### Moderation and cash
 
-`admin_kyc_queue` sorts oldest-first: a document submitted Friday night and still
-pending Sunday is a rider who cannot earn, and a newest-first queue hides that person. `kyc_decide` refuses a second decision (`23505`) rather
-than overwriting the first; `kyc_bulk_decide` runs each id in its own sub-transaction so
-one bad id cannot roll back forty good ones.
+`admin_kyc_queue` sorts oldest-first: a document pending since Friday is a rider who
+cannot earn, and a newest-first queue hides them. `kyc_decide` refuses a second decision
+(`23505`) rather than overwriting the first; `kyc_bulk_decide` runs each id in its own
+sub-transaction so one bad id cannot roll back forty good ones.
 
 `cod_outstanding()` and the redefined `start_rider_shift` are the whole COD feature: a
 rider holding cash cannot start a new shift. A reconciliation screen that shows a
@@ -538,33 +531,28 @@ balance while the rider keeps collecting is a report, not a control.
 
 ### The split, and a load order that would have broken silently
 
-`admin-ops-desk.ts` (728) and `admin-ops-client.js` (747) crossed the budget, so both
-split by the same seam: *what the platform allows next* (pricing, KYC, menu) against
-*money already moved* (`admin-cash`). The browser split had the worse failure mode — no
-bundler, and `admin-ops-cash.js` wrapped `window.UndalAdminOps.load`, so a change in
-`<script>` order made the pricing tab silently never load. It is a registry in
-`admin-ops-common.js` now, and a test loads all three in tag order against a bare
-`window`.
+Both `admin-ops-desk.ts` (728) and `admin-ops-client.js` (747) split on the same seam:
+*what the platform allows next* against *money already moved* (`admin-cash`). The browser
+half had the worse failure mode — no bundler, and the cash file wrapped
+`window.UndalAdminOps.load`, so a `<script>` reorder made the pricing tab silently never
+load. It is a registry in `admin-ops-common.js` now, loaded in tag order by a test.
 
 ## 11. Brain v2: surge had a formula and no inputs (Response 21)
 
 `04` §2.2 has defined surge as the zone's Supply-Demand Ratio since Response 1, and
-`quoteFare` implemented it. Nothing produced the SDR: `quoteDelivery` accepted
-`activeOrdersInZone` and every real caller left it at `0`, so **no fare ever surged** —
-and the one client that did send counts could talk its own price down. The kind of defect
-that survives a test suite, because every formula test passed. `0173` and
-`shared-math/brain-v2.ts` supply the missing half.
+`quoteFare` implemented it. Nothing produced the SDR: every real caller left
+`activeOrdersInZone` at `0`, so **no fare ever surged**, and the one client that did send
+counts could talk its own price down. The kind of defect that survives a test suite,
+because every formula test passed.
 
 ### Supply is rider-equivalents, not a headcount
 
-An idle rider is `1.0` whatever they ride; a motorbike holding one of three orders is
-`2/3`, a bicycle holding one of two is `1/2`. Friday evening: every rider online, every
-rider carrying two orders, twelve customers waiting. A headcount says "fifteen riders,
-plenty"; the weighted figure says `5.0` over `12`, which is a severe shortage.
+An idle rider is `1.0`; a motorbike holding one of three orders is `2/3`. Friday evening
+with every rider online and full and twelve customers waiting: a headcount says "fifteen
+riders, plenty", the weighted figure says `5.0` over `12`.
 
-`quoteFare` therefore accepts a **fractional** `activeRidersInZone`. Rejecting it (`must
-be a non-negative integer`) was right for Brain v1 and wrong for v2, and the fix is not
-to round: rounding invents supply upward or refuses to surge downward, invisibly.
+`quoteFare` therefore accepts a **fractional** `activeRidersInZone`: the integer assertion
+was right for v1 and wrong for v2, and rounding either invents supply or refuses to surge.
 
 `zone_supply()` returns the weighted figure *and* `riders_present` / `riders_busy`:
 "nine online, all full" is a staffing problem, "nobody online" is an outage, and one
@@ -573,11 +561,10 @@ orders outside every fence — a store whose pin drifted out of its own polygon.
 
 ### The quote reads the zone; the client does not supply it
 
-`priceCheckout` resolves the fence from the **store's** coordinates before pricing.
-Surge belongs to the kitchen's neighbourhood — the rider must reach the shop first — so
-pricing on the customer's location would surge a quiet area because a busy one is across
-the river. Because the read happens first, a client sending `activeOrdersInZone: 0` to
-dodge surge gets the live zone anyway; the overrides survive only for a re-price from
+`priceCheckout` resolves the fence from the **store's** coordinates before pricing: the
+rider must reach the shop first, so pricing on the customer's location would surge a quiet
+area because a busy one is across the river. A client sending `activeOrdersInZone: 0` to
+dodge surge gets the live zone anyway; the override survives only for a re-price from
 stored evidence (`skipLiveZone`).
 
 The zone is carried on the price, not returned beside it, so a screen showing a delivery
@@ -590,13 +577,11 @@ sky in front of them.
 zone → citywide → `clear`. Three decisions:
 
 * **Classification has no clock in it.** `classifySky` turns numbers into a condition
-  (≥0.1 mm/h rain, ≥15 mm/h storm, ≥38 °C heat, storm outranking heat because rain is
-  what makes the road dangerous). The provider's own label is not trusted: a "storm" at
-  2 mm/h prices as rain, because rain-versus-storm is 20% against 40%.
+  (≥0.1 mm/h rain, ≥15 mm/h storm, ≥38 °C heat). The provider's own label is not trusted:
+  a "storm" at 2 mm/h prices as rain, because the two are 20% against 40%.
 * **Staleness is a property of the read.** An expired reading is excluded, and so is one
-  more than a minute in the future — a fast device clock would otherwise hold a premium
-  until it caught up. An earlier version rewrote a late reading to `clear` on the way
-  *in*; that falsifies what happened, and the read already handles the age.
+  more than a minute in the future. An earlier version rewrote a late reading to `clear`
+  on the way *in*; that falsifies what happened.
 * **The ETA reads the same sky.** This closes the item carried forward from Response 9:
   prep inflated for rain while the delivery fee was priced clear, so the two screens
   described different weather.
@@ -604,29 +589,27 @@ zone → citywide → `clear`. Three decisions:
 ### Two defects the proof found
 
 `weather_now()` never filtered on `expires_at` — the column was written and nothing read
-it, so an afternoon storm was still charged at midnight. And `nudge_candidates` joined
-reviews on `comment`, a column the table calls `text`; that join would have failed on its
-first call in production, because PL/pgSQL bodies are not type-checked at `CREATE`.
+it, so an afternoon storm was charged at midnight. And `nudge_candidates` joined reviews
+on `comment`, a column the table calls `text`: a call-time failure, because PL/pgSQL
+bodies are not type-checked at `CREATE`.
 
 ### Nudges are facts, or they do not exist
 
-Five kinds, at most three cards, one per kind. Every branch is the customer's own history
-or an active vendor promotion: no `promoted` kind and no column a paid placement could
-live in, which is the cheapest way to keep the brief's no-CPC promise. Ties break on kind
-order, so a refresh does not reshuffle a list someone is reading.
+Five kinds, at most three cards, one per kind, each a fact from the customer's own history
+or an active promotion: no `promoted` kind and no column a paid placement could live in.
+Ties break on kind order, so a refresh does not reshuffle a list someone is reading.
 
 ## 12. COD: a lock with no key (Response 22)
 
 `0167` locks a shift when a rider ends it holding cash; `0172` lets an operator approve a
 remittance to release it. Between them sat nothing — **no rider could file a declaration**,
-so the lock screen had a button with no route behind it. `0174` is that half, and requires
-an `amount_poisha` it writes itself.
+so the lock screen had a button with no route behind it.
 
 **A shortfall is accepted, not refused.** A rider who sent ৳1,200 of ৳1,850 has to be able
 to say so: refusing leaves the shift locked and the money unreportable. The database
-computes `max(0, collected − sent)` and the route answers **200** with `shortfallPoisha` — a
-4xx renders as "something went wrong", inviting a retry that files nothing. Sending *more*
-than you collected is refused: cash that does not exist.
+computes `max(0, collected − sent)` and the route answers **200** — a 4xx renders as
+"something went wrong", inviting a retry that files nothing. Sending *more* than you
+collected is refused: cash that does not exist.
 
 **A shortfall cannot be approved.** Approving ৳1,200 of ৳1,850 marks a customer's money as
 settled inside a status change nobody can audit. Forgiving the difference goes through
@@ -634,17 +617,16 @@ settled inside a status change nobody can audit. Forgiving the difference goes t
 and leaves the shift locked.
 
 **Proof is checked against our own uploads.** A screenshot outside `undal/cod_proof/` is
-refused, including a KYC document pasted in as a receipt. The TxID check requires a letter:
-`01710000009` is a phone number.
+refused, including a KYC document pasted in as a receipt: the TxID check requires a letter,
+because `01710000009` is a phone number.
 
-A unique index on `shift_id` reads as correct — one declaration per shift, so nobody
-approves the same cash twice — and made a rejection **terminal**: the rejected row held the
-slot, so the rider could neither file again nor start a shift. It is partial now.
+A unique index on `shift_id` reads as correct — one declaration per shift — and made a
+rejection **terminal**: the rejected row held the slot, so the rider could neither file
+again nor start a shift. It is partial now.
 
 `cod_outstanding` counted every unapproved declaration as claimed cash — but a rejected one
 means the money never arrived. `cod_account` answers in the three states the machine has,
-under a new name because `create or replace` cannot widen an OUT row and doing it in place
-broke replaying `0172`.
+under a new name: `create or replace` cannot widen an OUT row.
 
 ## 13. Invoices: the week was arithmetic, the document was missing (Response 23)
 
@@ -697,3 +679,21 @@ a mode, and translating a success body would need a schema per endpoint.
 switch counted labels off the host (`bsdc.info.bd` is three, `example.com` two) and the
 legacy-token strip list compared camel-case names against lower-cased iteration,
 forwarding the token twice.
+
+## 15. SEO and App Links: a promise in two formats (R25)
+
+A deep link that fails produces no error anywhere: the browser opens the page and the only
+thing lost is an install nobody counted — so this round is *files that are wrong quietly*.
+
+**One table, three consumers.** `APP_LINK_PATHS` names each path once: `assetlinks.json`
+turns it into a statement per package, Apple's file into a `pathPrefix` per app, and
+`test/app-links.test.ts` proves the Android manifests agree.
+
+**Both signing certificates, or none.** Play App Signing re-signs an upload with a key the
+developer never holds, so a file carrying only the upload key verifies on a debug build and
+fails on every store install; the deploy refuses fewer than two. An empty array makes
+Android trust nobody while every step reports success, so it is emitted and named.
+
+**The customer flavour had no manifest** — its launcher lived in the *vendor* manifest that
+Gradle merges into every build. **`sitemap.xml` carries the alternates**, and **a CSP split
+over two lines was one header** until something was inserted between them.

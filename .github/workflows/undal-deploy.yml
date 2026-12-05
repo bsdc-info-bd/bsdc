@@ -266,7 +266,43 @@ jobs:
           # same pages with placeholders to prove the builder works, and has no
           # secrets to give it.
           UNDAL_REQUIRE_FIREBASE: ${{ matrix.project.dir == 'site' && '1' || '0' }}
+          # App Links: the fingerprints belong to a signing key, not to the
+          # repository, so they arrive here. One per line, colon-separated, and
+          # **two** are expected — the upload key and Play App Signing's, because a
+          # debug build verifies against the first and a store install against the
+          # second, so shipping one passes exactly where nobody tests.
+          UNDAL_ANDROID_SHA256: ${{ secrets.UNDAL_ANDROID_SHA256 }}
+          UNDAL_APPLE_TEAM_ID: ${{ secrets.UNDAL_APPLE_TEAM_ID }}
+          UNDAL_APPLE_BUNDLE_PREFIX: ${{ secrets.UNDAL_APPLE_BUNDLE_PREFIX }}
         run: npm run build --if-present
+
+      - name: App Links are publishable
+        # A `well-known` file that is absent, empty, or not JSON fails silently on a
+        # device: the link opens the browser and nobody reports it. These three
+        # checks are the only place the mistake is visible before a customer taps.
+        if: matrix.project.dir == 'site'
+        run: |
+          set -euo pipefail
+          dist="undal/apps/${PROJECT_DIR}/dist/.well-known"
+          for file in assetlinks.json apple-app-site-association; do
+            path="$dist/$file"
+            test -s "$path" || { echo "::error title=No App Links::$path was not written"; exit 1; }
+            node -e "JSON.parse(require('fs').readFileSync('$path','utf8'))" \
+              || { echo "::error title=Bad App Links::$path is not JSON"; exit 1; }
+          done
+          node -e "
+            const fs = require('fs');
+            const links = JSON.parse(fs.readFileSync('$dist/assetlinks.json', 'utf8'));
+            const prints = links.flatMap((s) => s.target.sha256_cert_fingerprints);
+            if (prints.length < 2) {
+              console.error('::error title=Unverified App Links::assetlinks.json trusts ' + prints.length + ' certificate(s); an install from Play verifies against a different key than a debug build. Set UNDAL_ANDROID_SHA256 to both.');
+              process.exit(1);
+            }
+          "
+          grep -q 'apple-app-site-association' "undal/apps/${PROJECT_DIR}/dist/_headers" \
+            || { echo "::error title=Wrong content type::_headers does not declare the association file"; exit 1; }
+        env:
+          PROJECT_DIR: ${{ matrix.project.dir }}
 
       - name: Deploy to Cloudflare Pages
         env:

@@ -10,6 +10,21 @@
 
 ## Responses
 
+### Response 25 — SEO and App Links: a promise in two formats
+
+- **Files:** `apps/site/src/{app-links,seo}.ts` + 18 tests; `APP_LINK_PATHS`;
+  `src/customer/AndroidManifest.xml` (new); `build.ts`; `undal-deploy.yml`.
+- **The gap:** `03` §12 promised both App Link files and the build wrote neither, so a
+  shared link opened the browser on a phone with the app installed — silently.
+- **One table, three consumers:** Android gets a statement per package, Apple a
+  `pathPrefix` per app, and a test reads all three manifests to prove the XML agrees.
+  **Both signing keys, or none** — Play App Signing re-signs an upload, so an upload-only
+  file verifies on a debug build and fails on every store install.
+- **`sitemap.xml` carries `hreflang` alternates** — a crawler that has not fetched the page
+  cannot see the head — and store pages stay out, because they close.
+- **Two defects found by reading the output:** the customer launcher lived in the *vendor*
+  manifest every build merges, and the `.well-known` block split the CSP in `_headers`.
+
 ### Response 24 — Gateway: a redirector with no opinion
 
 - **Files:** `undal/workers/hybrid/` (gateway + compat services, routes, 68 tests);
@@ -127,17 +142,15 @@
 
 ### Response 18 — Admin panel core (A1 overview, A3 tower, A7 audit)
 
-- **Commit:** `cff2bfc`. **Undal CI** ✅ `47492581786` (170 migrations, 14/14 proofs,
-  980 tests) · **Android** ✅ `47492581726` · `CI` `47492581718` (20/20, main-site
-  deferred). Undal Android skipped — its filter is `undal/android/**`, untouched.
-- **Files:** `0170_undal_admin.sql`, `prove-admin.sql`, `services/admin-ops.ts` +
-  `admin-actions.ts` + `routes/admin.ts` + 42 tests, `admin-{pages.ts,client.js}`.
-- **Four defects older than the panel, all found by building it.** The audit log granted
+- **Commit:** `cff2bfc`. **Undal CI** ✅ (14/14 proofs, 980 tests) · **Android** ✅ ·
+  `CI` 20/20 with main-site deferred; Undal Android skipped, its filter untouched.
+- **Files:** `0170_undal_admin.sql`, `prove-admin.sql`, `admin-ops.ts` +
+  `admin-actions.ts` + 42 tests, `admin-{pages.ts,client.js}`.
+- **Four defects older than the panel, found by building it:** the audit log granted
   `insert/update/delete` to `authenticated` (no policy, so unexploited — a loaded gun);
-  `undal_disputes` had no writer since 0154, so "refund requires a dispute record" was
-  unenforceable; `transition_order` was a second road to `refunded`, gated on `is_admin()`
-  which the service-role worker bypasses; and `grant execute` to `authenticated` granted
-  nothing because Postgres already grants to `PUBLIC` — `anon` could read every stuck order.
+  `undal_disputes` had no writer since 0154; `transition_order` was a second road to
+  `refunded`; and `grant execute` to `authenticated` granted nothing because Postgres
+  already grants to `PUBLIC` — `anon` could read every stuck order.
 - **A zero is a measurement.** A1's rule is enforced in code (no truthiness test near a
   number) and in the proof (queue asserted at 119/121 s and 2x prep + 10 min, pinned `now`).
 - **The path decides the verb:** one draft had `/cancel` read `action` from the body, so
@@ -150,10 +163,9 @@
 - **Commit:** `c162acf`. **Undal CI** ✅, **Undal Android** ✅ (three flavours built,
   tested, linted) and the repo **CI** ✅; `Quality (main-site)` still deferred to R30.
 - **Files:** `android/app/src/customer/` (six screens), `main/core/{Loyalty,Address}.kt`,
-  three services + 29 tests, `0169`, `prove-reviews.sql`.
-- **Two holes older than this response.** `GET /orders/:id` answered a raw `OrderRow`, so
-  R3's `OrderDetailSchema` was unreachable; and `undal_reviews` had no route, so
-  `avg_rating` was 0.00 everywhere and every ranked list sorted by a constant.
+  three services + 29 tests, `0169`, `prove-reviews.sql`. **Two holes older than this
+  response:** `GET /orders/:id` answered a raw `OrderRow`, so R3's `OrderDetailSchema` was
+  unreachable; `undal_reviews` had no route, so every ranked list sorted by a constant.
 - **The rating is recomputed, never incremented.** `+1` drifts permanently after one
   deletion; the trigger recounts, and `security definer` lets a customer move a rating 0158
   forbids a vendor to write. A guard rewrites `store_id` from the order, so a customer
@@ -162,8 +174,8 @@
 - **The inbox is not the notification log.** `undal_notifications` has no title or body;
   `GET /inbox` reads the history, so read state is derived, not stored.
 - **Six defects, four found only by CI:** two wrong expectations, a `search_path` leak in
-  0169, fixtures that broke the next proof, "opens in 11 h" at 9 pm, and "Mirpur" saving as
-  a delivery address.
+  0169, fixtures that broke the next proof, "opens in 11 h" at 9 pm, "Mirpur" saving as a
+  delivery address.
 
 ### Response 16 — Vendor app (Android) + the statement
 
@@ -177,14 +189,14 @@
 
 - **Commit:** `ef59896`…`baeffa8`. **Undal CI** ✅, **Undal Android** ✅, repo **CI** ✅.
   No JDK in the sandbox, so CI was Kotlin's only compiler — six commits followed.
-- **Files:** `undal/android/`; `dispatch.ts` + 13 tests; `orderNumber` on the board; `10` §6.
+- **Files:** `undal/android/`; `dispatch.ts` + 13 tests; `orderNumber` on the board.
 - **Closed the gap Response 7 left:** `POST /assign` had no caller, so a `ready` order
-  waited for the sweep. `ready` answers `{ order, dispatched }`, and the transition commits
-  *before* dispatch is called, so a failure cannot make a cook tap into a no-op.
+  waited for the sweep. `ready` answers `{ order, dispatched }` and commits the transition
+  *before* dispatch, so a failure cannot turn a cook's tap into a no-op.
 - **The vendor board lacked R14's order number:** two names for one order.
 - **Its push turned two other gates red, both really:** gitleaks flagged three
-  credential-shaped *fixtures*, and two catalog suites assumed a store open at 23:06. Fixed
-  at the cause: a sentinel, a scoped allowlist with its reason, an all-hours schedule.
+  credential-shaped *fixtures*, and two catalog suites assumed a store open at 23:06 —
+  fixed with a sentinel, a scoped allowlist, an all-hours schedule.
 - **Five build-critical lines** (`06` §1m), `kotlin.srcDir` among them: AGP does not
   compile `src/main/kotlin`, so tests were green against nothing. **No `java.time`**.
 
@@ -216,40 +228,34 @@
 
 - **Commit:** `59a2282`. **Undal CI:** watched once; BSDC suites deferred to R30 per the
   operator's instruction.
-- **Files:** new Worker `undal/workers/tracking/` (`d1.ts` — SQL as values, 23 tests
-  against real SQLite); `shared-edge/src/geo.ts`; `0167`; `prove-tracking.sql`; the D1
-  gate in `undal-database.yml`; **new `10-as-built.md`**; `03` §4–§7 trimmed to pointers.
+- **Files:** new Worker `undal/workers/tracking/` (`d1.ts`, 23 tests against real SQLite);
+  `shared-edge/src/geo.ts`; `0167`; `prove-tracking.sql`; the D1 gate in
+  `undal-database.yml`; **new `10-as-built.md`**.
 - **A plpgsql body is not validated when it is created.** `end_rider_shift()` wrote
   `undal_presence.updated_at` where the table has `last_heartbeat_at`: green migration,
   a failure on the first real Offline tap, at night.
-- **The sweep cleared the wrong mirror.** Postgres positions were cleared for *ghost*
-  sessions — the set with nothing to clear — so a rider parked with the app open kept a
-  live-looking pin after their D1 row was gone.
-- **A position is not availability.** `zone_dispatch_supply()` joins the mirror to
-  `undal_riders.status`: a rider who ended their shift vanishes despite a good fix.
+- **The sweep cleared the wrong mirror:** Postgres positions were cleared for *ghost*
+  sessions — the set with nothing to clear — so a parked rider kept a live-looking pin.
+- **A position is not availability:** `zone_dispatch_supply()` joins the mirror to
+  `undal_riders.status`, so a rider who ended their shift vanishes despite a good fix.
 - **SQL is a value, not a side effect.** The first `d1.ts` took an executor and ran
-  statements, forcing a sync API over an async database. The functions return SQL text:
-  production runs it on D1, CI on `node:sqlite`.
-- **The heartbeat is the rule easy to omit.** Without it a rider at a red light stops
+  statements; the functions return SQL text — production on D1, CI on `node:sqlite`.
+- **The heartbeat is the rule easy to omit:** without it a rider at a red light stops
   writing and "last seen 4 minutes ago" reads as a crash. 120 s is the compromise.
-- **`stored:false` is a 200, an impossible fix a 400.** The first is a fix not worth a row
-  — a 4xx makes a correct client log a failure at every red light. The second is a GPS→cell
-  handover that moves the dot 4 km, which a customer reads as teleporting.
-- **`03` reached 726/700 lines** (docs count too), so the four "as built" notes for
-  Responses 10–13 moved to `10-as-built.md` and `03` keeps four one-line pointers. The
-  contract tables never moved; only the prose that had grown in their shadow.
-- **Carried forward:** `hybrid-core` polls `GET /tracking/order/:id` every 2 s;
-  `dispatch`'s delivery path should call `clear_rider_position()` rather than wait for the
-  rider's next Offline tap.
+- **`stored:false` is a 200, an impossible fix a 400:** the first is a fix not worth a row
+  (a 4xx makes a correct client log a failure at every red light), the second a GPS→cell
+  handover that teleports the dot 4 km.
+- **`03` reached 726/700 lines**, so the four "as built" notes for Responses 10–13 moved
+  to `10-as-built.md`; the contract tables never moved, only the prose in their shadow.
+- **Carried forward:** `dispatch`'s delivery path should call `clear_rider_position()`
+  rather than wait for the rider's next Offline tap.
 
 ### Response 12 — Notifications
 
 - **Commit:** `6095398`. **Undal CI:** watched once; BSDC suites deferred to R30.
-- **Files:** new Worker `undal/workers/notifications/` (`env`, `deps`,
-  `services/{dispatch,tokens}.ts`, `routes/notifications.ts`, 27 tests);
-  `shared-edge/src/{fcm.ts,fcm-send.ts}` (29 tests, a real 2048-bit key generated
-  in-test); `0166`; `prove-notifications.sql` (7 groups); both CI workflows;
-  `03-api-contracts.md` §5.1; `05-cicd-secrets.md` §4.3 + §4.6; `06` §1j.
+- **Files:** new Worker `undal/workers/notifications/` (`dispatch`/`tokens` services,
+  `routes/notifications.ts`, 27 tests); `shared-edge/src/{fcm,fcm-send}.ts` (29 tests, a
+  real 2048-bit key generated in-test); `0166`; `prove-notifications.sql`; both workflows.
 - **`(uid, token)` was the wrong primary key, and it reads fine.** A token belongs to the
   *installation*, not the account. One phone signing in as two vendors produced two rows
   holding one token, so a push for the first landed in the second's pocket: on a shared
@@ -259,8 +265,7 @@
   reviewer's eyes slide past.
 - **`{ messageId }` could not answer what it looks like it answers.** An account has a
   phone and a tablet, so `/send` returns `{ delivered, unregistered, failed, messageIds,
-  ok }` with `ok = delivered > 0` — a wiped tablet must not make a live phone look
-  broken. `delivered: 0` stays a **200**.
+  ok }` with `ok = delivered > 0`; a wiped tablet must not make a live phone look broken.
 - **A route guarded only by a service binding is guarded by nothing.** `/send` requires
   `X-Internal-Secret`, and **both existing callers** — `dispatch`'s offer push and
   `realtime`'s check-in prompt — were sending no header, which the new guard turns into a
@@ -269,26 +274,21 @@
   empty placeholder var in each Worker. Three Workers now share it, which made the
   indirection three chances to mistype a name whose only symptom is an unexplained 403;
   it is `UNDAL_INTERNAL_SECRET` end to end.
-- **FCM v1 has no server key.** Every send is `Bearer <OAuth2 token>`, bought with a JWT
-  signed by `FIREBASE_PRIVATE_KEY`. The signer caches with a 5-minute margin and a single
-  in-flight renewal, so two pushes in one tick do not open two token requests; a 401
-  invalidates and retries **once** — a second 401 is a credential problem pretending to
-  be a transient one.
-- **Data-only, and strings only.** No `notification` field, ever — the OS would
-  render a banner the app cannot act on. Numbers and booleans are stringified
-  because FCM v1 rejects a number with a 400 whose silence is indistinguishable from
-  a working system; objects are `JSON.stringify`-ed rather than dropped, because
-  `{}` on the client is a failure nobody reports.
+- **FCM v1 has no server key:** every send carries an `OAuth2` bearer bought with a JWT.
+  The signer caches with a 5-minute margin and one in-flight renewal; a 401 invalidates and
+  retries **once** — a second 401 is a credential problem pretending to be transient.
+- **Data-only, and strings only.** No `notification` field, ever — the OS would render a
+  banner the app cannot act on. Numbers are stringified, because FCM v1 rejects one with a
+  400 that is indistinguishable from a working system; objects are stringified, not
+  dropped.
 - **A dead token is deleted; the fact is kept.** `undal_notifications` records `status`,
-  `attempts` and a 300-char `detail` for every send, including `unregistered` — the only
-  way to answer "when did this rider stop receiving pushes". Append-only, no client
-  insert grant: a client that could write it could claim a push happened, which is
-  exactly the evidence support reads.
-- **Deliberately not done:** no idempotency key on `/send`. A duplicate push is a nuisance;
-  suppressing a genuine one is a lost order, and the delivery record makes a duplicate
-  visible afterwards.
-- **Carried forward:** `core` sends `order_placed`/`cancelled`, `dispatch` sends
-  `dispatch_offer`/`rider_assigned`. `GET /tokens` exists for R13's settings screen.
+  `attempts` and a `detail` for every send, including `unregistered` — the only way to
+  answer "when did this rider stop receiving pushes". A client that could write it could
+  claim a push happened.
+- **Deliberately not done:** no idempotency key on `/send` — a duplicate push is a
+  nuisance, suppressing a genuine one is a lost order.
+- **Carried forward:** `core` sends `order_placed`/`cancelled`, `dispatch`
+  `dispatch_offer`/`rider_assigned`; `GET /tokens` is R13's settings screen.
 
 ### Response 11 — Dispatch
 

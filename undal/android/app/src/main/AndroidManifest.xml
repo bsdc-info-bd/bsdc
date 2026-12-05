@@ -13,6 +13,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!--
+      App Links are declared per flavour, beside the launcher activity, because the
+      filter names the activity that handles it and a `customer` build has no
+      rider activity to point at. `autoVerify` is what makes Android check
+      `/.well-known/assetlinks.json` at install time instead of showing a chooser.
+    -->
     <application
         android:allowBackup="false"
         android:label="Undal"

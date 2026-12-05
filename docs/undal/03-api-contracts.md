@@ -305,14 +305,12 @@ Presence, 2 s offline/disconnect detector, 2 min vendor-unreachable coordinator.
 | POST | `/presence/heartbeat` | vendor/rider | `{ deviceId }` → `{ state, serverTime }` (client sends every 1 s) |
 | POST | `/presence/checkin`, `/presence/offline` | vendor/rider | `{ deviceId }` / `{ reason }` → `{ state }` (after a prompt / explicitly) |
 | GET | `/presence/:uid` | participant/admin | → `{ state, lastHeartbeatAt }` |
-| POST | `/watchdog/tick` | cron (secret) | `{ now }` → `{ disconnected: uid[], cancelled: orderId[] }` (2 s + 2 min sweeps) |
+| POST | `/watchdog/tick` | cron (secret) | `{ now }` → `{ disconnected: uid[], cancelled: orderId[] }` |
 | GET | `/health` | — | `{ ok: true, worker: "realtime", version }` |
 
-Detector: heartbeat every 1 s; `now - last_heartbeat_at > 2 s` → `disconnected`
-+ check-in prompt (FCM data-only). `> 5 min` → `offline` + D1 purge (via
-`tracking.api` binding). Vendor unreachable: if order in `confirmed`/`preparing`
-and vendor `disconnected`/`offline` for 120 s → auto-cancel
-`VENDOR_DEVICE_UNREACHABLE` (see `04` §5.3).
+Detector: heartbeat every 1 s; `> 2 s` → `disconnected` + check-in prompt. `> 5 min` →
+`offline` + D1 purge. Vendor `disconnected`/`offline` for 120 s on a
+`confirmed`/`preparing` order → auto-cancel `VENDOR_DEVICE_UNREACHABLE` (`04` §5.3).
 
 ### 4.1 As built (Response 10)
 
@@ -393,7 +391,7 @@ FCM v1 Service Account signer + data-only dispatcher (Customer/Vendor/Rider).
 
 | Method | Path | Auth | Request → Response |
 |---|---|---|---|
-| POST/DELETE | `/tokens`, `/tokens/:token` | any authed | `{ token, platform }` → upsert `undal_push_tokens` / unregister |
+| POST·DELETE | `/tokens` | authed | `{ token, platform }` → upsert `undal_push_tokens`; `/:token` → unregister |
 | POST | `/send` | service (binding) | `{ uid, type, data }` → `{ messageId }` (data-only, high-importance) |
 | POST | `/broadcast` | admin | `{ role, type, data }` → `{ sent, failed }` |
 | GET | `/health` | — | `{ ok: true, worker: "notifications", version }` |
@@ -467,8 +465,7 @@ Rider assignment, batching/bundling, accept/reject guard, QR pickup verify.
 | POST | `/offers/:id/accept` | rider | `{}` → `Assignment` (order → `rider_assigned`) |
 | POST | `/offers/:id/reject` | rider | `{ reason }` → `Assignment` (only if another nearby rider exists; else `422`) |
 | POST | `/batch/plan` | service | `{ orderIds[] }` → `{ batches: Batch[] }` (compatible prep + route) |
-| POST | `/pickup/verify` | rider | `{ orderId, qrToken }` → `{ ok: true }` (order → `picked_up`; camera scan) |
-| POST | `/dropoff/verify` | rider | `{ orderId }` → `{ ok: true }` (order → `delivered`, ledger written) |
+| POST | `/pickup/verify`, `/dropoff/verify` | rider | `{ orderId, qrToken? }` → `{ ok: true }` (→ `picked_up` on a camera scan / → `delivered`, ledger written) |
 | GET | `/health` | — | `{ ok: true, worker: "dispatch", version }` |
 
 Reject guard: server checks `active_riders_in_zone >= 2` (or another rider
@@ -668,14 +665,18 @@ UPSTREAM_DOWN` with `Retry-After: 5`. Compat is negotiated per request
 
 ### 12.1 `undal-mn-bsdc` — `undal.bsdc.info.bd` (Customer + Vendor + Rider Web)
 
-- **Routes:** `/` (home, prerendered), `/store/:id`, `/checkout`, `/orders`,
-  `/vendor/*`, `/rider/*`, `/auth/*`, `/profile/*`. iOS riders use `/rider/*`.
-- **SEO:** prerendered (no empty SPA shell), per-store head, sitemap, RSS via Pages
-  Functions. Domain via `UNDAL_PUBLIC_DOMAIN` (custom-domain switch, no rebuild).
-- **App Links:** `/assetlinks.json` + `/apple-app-site-association` (deep links).
+- **Routes:** `/`, `/store/:id`, `/checkout`, `/orders`, `/vendor/*`, `/rider/*`,
+  `/auth/*`, `/profile/*`. iOS riders use `/rider/*`.
+- **SEO (R25):** prerendered, per-store head, `sitemap.xml` with `hreflang` alternates
+  (category pages are the crawlable surface; store pages are user-generated and absent),
+  `robots.txt` keeping `/vendor/`, `/rider/`, `/admin/` out of the index.
+- **App Links (R25):** `/.well-known/assetlinks.json` +
+  `apple-app-site-association`, generated from `APP_LINK_PATHS` and asserted against all
+  three Android manifests by `test/app-links.test.ts`. Fingerprints arrive as
+  `UNDAL_ANDROID_SHA256`; the deploy **refuses fewer than two**, because a debug build
+  and a Play install verify against different keys.
 - **Functions:** `/api/health`, `/api/media/upload` (imgbb proxy),
-  `/api/media/cloudinary` (private docs), `/sitemap.xml`, `/robots.txt`.
-- **Empty states:** every list renders `02` §5.
+  `/api/media/cloudinary` (private docs). **Empty states:** every list renders `02` §5.
 
 ### 12.2 `undal-admin-bsdc` — `admin.undal.bsdc.info.bd` (Super Admin Panel)
 
@@ -695,4 +696,4 @@ UPSTREAM_DOWN` with `Retry-After: 5`. Compat is negotiated per request
 Every endpoint above has a test in its Worker's `test/`: schema match plus the status
 codes the table implies, in `undal-ci.yml`.
 
-*Response 23 of 30 · Commit / CI-CD status: `README.md` §7.*
+*Response 25 of 30 · Commit / CI-CD status: `README.md` §7.*

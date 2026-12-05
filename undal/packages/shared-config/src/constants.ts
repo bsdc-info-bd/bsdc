@@ -282,6 +282,59 @@ export const GATEWAY_ROUTES: readonly { readonly prefix: string; readonly target
  */
 export const GATEWAY_UNROUTED_PREFIXES: readonly string[] = ['/health', '/version', '/compat'];
 
+/**
+ * The App Links / Universal Links surface (R25, 06 §25).
+ *
+ * One table, three consumers: `assetlinks.json` (Android), the
+ * `apple-app-site-association` file (iOS), and the tests that assert the two agree.
+ * Written out rather than generated from the site's route list because a deep link is
+ * a **promise to a shipped app**: the paths below are compiled into binaries on
+ * people's phones, so adding one is a release decision, and removing one breaks an
+ * install that will never update.
+ *
+ * `package` is the Android application id per flavour; the runner's `pathPrefix` is
+ * the segment Prefix mobile apps join. Apple matches a prefix against the *whole*
+ * path with a leading `/` and no wildcard beyond a trailing `*`, so the two formats
+ * are not interchangeable — each is derived from this table by its own writer.
+ */
+export const DEEP_LINK_PACKAGES: readonly { readonly flavour: string; readonly package: string }[] = [
+  { flavour: 'customer', package: 'bd.info.undal.app' },
+  { flavour: 'vendor', package: 'bd.info.undal.app.vendor' },
+  { flavour: 'rider', package: 'bd.info.undal.app.rider' },
+];
+
+/**
+ * Which app opens which path, and which flavour actually implements it.
+ *
+ * A path appears once. `site` is the web fallback — the page a browser gets when no
+ * app is installed — and it is the reason a link to a store is useful on a laptop.
+ */
+export const APP_LINK_PATHS: readonly {
+  readonly path: string;
+  readonly flavours: readonly string[];
+  readonly title: string;
+}[] = [
+  { path: '/store', flavours: ['customer'], title: 'a store' },
+  { path: '/order', flavours: ['customer', 'rider'], title: 'an order' },
+  { path: '/orders', flavours: ['customer'], title: 'order history' },
+  { path: '/vendor', flavours: ['vendor'], title: 'the vendor board' },
+  { path: '/rider', flavours: ['rider'], title: 'a rider shift' },
+  { path: '/invite', flavours: ['customer'], title: 'a referral' },
+];
+
+/**
+ * The SHA-256 certificate fingerprints Android trusts for App Links.
+ *
+ * Two entries, and both are required: Play App Signing re-signs an upload with a
+ * key the developer never sees, so the *upload* certificate alone passes on a debug
+ * build and fails on every install from the store. The values arrive from the deploy
+ * environment (`UNDAL_ANDROID_SHA256`, one per line) because a fingerprint belongs to
+ * a signing key, not to this repository; an empty list is emitted as an explicit
+ * unverified file rather than an empty `sha256_cert_fingerprints` array, which
+ * Android treats as "trust nobody" while looking like a success.
+ */
+export const APPLE_TEAM_ID_PLACEHOLDER = '__APPLE_TEAM_ID__';
+
 /** Rate limits, per uid (§03-api-contracts.md §1.4). */
 export const RATE_LIMIT_READS_PER_MINUTE = 120;
 export const RATE_LIMIT_WRITES_PER_MINUTE = 30;
