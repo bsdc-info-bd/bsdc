@@ -10,6 +10,32 @@
 
 ## Responses
 
+### Response 20 — Operator desk (A4–A7: pricing, moderation, cash, cases)
+
+- **Commit:** `87265a7`. **Undal CI** ✅ `47498325380` (172 migrations, **16/16** proofs,
+  1148 tests) · **CI** ✅ `47498325449` — all 21 jobs · **Android** ✅ `47498325374`.
+- **Files:** `0172_undal_admin_ops.sql`, `prove-admin-ops.sql`, `services/{admin-ops-desk,
+  admin-cash,admin-desk-shared,admin-desk-types}.ts` + 16 routes + 38 tests, the page in
+  three scripts + 15 tests, and `services/checkout.ts` for the fare read.
+- **A5's screen was decoration until the checkout read it.** `priceCheckout` had
+  `baseFareBdt ?? 20` compiled in, so a rule saved from the panel changed nothing a
+  customer paid. It now asks `undal.setting_number` for both fare keys on every quote.
+- **The compiled surge cap never binds.** 2.2 is exactly `surgeMultiplierFor`'s maximum,
+  so raising the cap is a no-op and only tightening it moves a fare. Found by writing the
+  test for the read above; recorded in `10` §10 and pinned.
+- **`is_admin()` cannot answer "is this the Worker".** The Worker arrives as
+  `service_role` with no `sub` claim, so the obvious check refuses the Worker and passes
+  nothing. `undal.actor_role()` names the distinction; three finance functions exempt a
+  service caller and still refuse a customer — proven both ways.
+- **Two older proofs caught the change, which is the point of them.** `prove-admin`
+  wanted 23514 for a second refund (my first draft moved that guard and returned 23505);
+  `prove-tracking` wanted to restart a rider's shift, which R20 now refuses while cash is
+  unremitted. The second is the feature working, so the fixture settles the shift first.
+- **The client split had a load-order trap.** `admin-ops-cash.js` originally wrapped
+  `window.UndalAdminOps.load`; a reordered `<script>` list then dropped the pricing tab
+  silently. A registry in `admin-ops-common.js` means neither file can overwrite the
+  other, and a test loads all three in tag order against a bare `window`.
+
 ### Response 19 — Admin command map (A2: fences, stale fleet, 60 s)
 
 - **Commit:** `4b8f03a`. **Undal CI** ✅ `47494384873` (171 migrations including 0171,
@@ -564,49 +590,22 @@ hides.
 - **Undal CI ✅** — run `47332749286`. All four jobs green, including the new
   `prove-store.sql` step against a database built from nothing in that job.
 - **Tests:** 394 passing across the workspace (was 319). `npm run verify` green.
-
-#### What shipped
-
-- **146 categories (20 top-level)**, seeded in `0157` and replay-safe. Bengali
-  and English names are inserted together so they cannot drift. Admin CRUD in
-  `/admin/categories` — with two rules the API enforces rather than trusting a
-  form: a *slug* is immutable (it is the identifier that order history and
-  analytics point at), and a category with vendors or children is **hidden, not
-  deleted**.
-- **Store onboarding** for restaurant, home kitchen and cloud kitchen:
-  `POST /vendor/stores`, with the schedule verdict returned on the draft so a
-  vendor sees what is wrong without losing what they typed.
-- **KYC via Cloudinary, URLs only.** The browser posts the file straight to
-  storage; the Worker mints a five-minute signature and later checks the URL's
-  origin. Document bytes never enter a Worker request.
-- **The 4 hour / 5 day rule**, evaluated in the browser, in the store service,
-  and again at approval — and backed by a trigger so the API is not the only
-  thing standing between a vendor and an approved store.
-
-#### Defects the proofs caught
-
-1. **A vendor could approve their own store.** The first version of
-   `guard_store_status` keyed on `jwt_role() <> 'service_role'`. The claim is
-   NULL on a direct psql session, so `NULL <> ...` is NULL, the AND chain
-   collapsed, and the guard was skipped (as a 42883 from a missing function
-   signature, which is what made it visible at all). Now the trigger asks
-   `current_uid() is not null` — "is a signed-in user driving this?" — and
-   `prove-store.sql` asserts the refusal.
-2. **The guard then blocked the migration runner too**, because a superuser's
-   role is also "not service_role". Same fix: the question is who signed in,
-   not which role is absent.
-3. **The category seed contained a cycle.** `dairy-egg` was both a top-level
-   category and its own child. `0158`'s cycle guard rejected the seed on the
-   first replay — the guard working, on data I had written by hand.
-4. **The four proofs were not order-independent.** `prove-identity` and
-   `prove-store` left fixtures behind, so `prove.sql`'s "empty on a fresh
-   database" and `prove-rls`'s exact row counts failed depending on run order.
-   Every proof now removes what it created; the suite passes three times in a
-   row in any order.
-5. **The vendor controller's KYC kinds were the store types**, not
-   `KycKindSchema` — `restaurant` where the Worker expects
-   `vendor_restaurant`. A test now reads `REQUIRED_DOCS` out of the Worker's
-   source and compares it with the page's field map.
+- **What shipped:** 146 categories (20 top-level) seeded in `0157`, Bengali and English
+  inserted together; `/admin/categories` with two rules the API enforces — a slug is
+  immutable, and a category with vendors or children is **hidden, not deleted**. Store
+  onboarding for restaurant / home kitchen / cloud kitchen; KYC via Cloudinary with URLs
+  only (the browser posts the file, the Worker mints the signature), and the 4-hour /
+  5-day rule evaluated in the browser, the service and again at approval.
+- **Five defects the proofs caught**, all the same shape — a guard asking the wrong
+  question. A vendor could approve their own store because `guard_store_status` keyed on
+  `jwt_role() <> 'service_role'` and the claim is NULL on a direct session, so the AND
+  chain collapsed (it surfaced as a 42883 from a missing signature); it now asks
+  `current_uid() is not null`. The fixed guard then blocked the migration runner, because
+  a superuser's role is also "not service_role". The `0158` cycle guard rejected my own
+  hand-written seed (`dairy-egg` was its own child). The four proofs were not
+  order-independent, so each now removes what it created. And the vendor page's KYC kinds
+  were store types, not `KycKindSchema` — tested now by reading `REQUIRED_DOCS` out of
+  the Worker's source.
 
 ### Response 4 — `8f5a39a`, `e612683` on `arena/df599c3e-bsdc`
 
