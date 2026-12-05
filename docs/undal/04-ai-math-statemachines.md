@@ -412,7 +412,15 @@ dropped the vendor's 5 BDT share; `shared-math/test/order.test.ts` now asserts
 **Example D — ranking.** Store X: geo 0.8, quality 0.9, prepRel 0.95,
 prepSpeed 0.7, avail 1.0, price 0.6, affinity 0.4, demand 0.8, fresh 0.9,
 reliab 0.98 → `score=100×(0.25×0.8+0.15×0.9+0.15×0.95+0.10×0.7+0.10×1.0
-+0.05×0.6+0.10×0.4+0.05×0.8+0.02×0.9+0.03×0.98)=100×0.8229=82.29`.
++0.05×0.6+0.10×0.4+0.05×0.8+0.02×0.9+0.03×0.98)=100×0.8049=80.49`.
+
+**Corrected in Response 28.** This example printed `82.29` until R28, and the
+ten stages above — the document's own — weigh to `0.8049` under §1.2's own
+weights. The number was wrong by 1.8 points and every test in the repository
+restated it rather than deriving it. `apps/site/test/spec-agreement.test.ts` now
+parses this list, computes it against §1.2, and fails if either changes; the
+figure above is the computed one. (§1.1 and §1.2 are normative; §7 is derived,
+and this is the second derived figure that needed correcting — see Example C.)
 
 ---
 

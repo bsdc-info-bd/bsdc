@@ -72,12 +72,23 @@ export function invoiceRoutes(deps: Deps) {
       }
       const storeId = url.searchParams.get('storeId');
 
-      return json({
-        data: await ownerInvoices(deps.service, uid, {
-          kind: kind === null ? null : kind.data,
-          storeId,
-        }),
+      const data = await ownerInvoices(deps.service, uid, {
+        kind: kind === null ? null : kind.data,
+        storeId,
       });
+
+      /*
+       * `kind` travels alongside `data` so an empty list still knows which
+       * sentence to show: a rider's first invoice arrives on Friday and a
+       * kitchen's on Saturday, and a page that guessed from the role would be
+       * wrong for the one account that is both.
+       *
+       * The caller's own invoices are therefore the caller's *newest* kind when
+       * they have one, and their role's kind when they do not — never a guess
+       * made by the client.
+       */
+      const fallbackKind = context.auth?.role === 'vendor' ? 'vendor_saturday' : 'rider_friday';
+      return json({ data, kind: data[0]?.kind ?? kind?.data ?? fallbackKind });
     },
 
     /** Attach the rendered PDF. The prefix is the Worker's, never the client's. */

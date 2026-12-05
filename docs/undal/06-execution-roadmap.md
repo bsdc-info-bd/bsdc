@@ -53,16 +53,13 @@ Status: **complete**.
 
 | Planned | Delivered | Why |
 |---|---|---|
-| 100+ categories | 146 (20 top-level) in `0157_undal_categories_seed.sql` | the brief asks for 100+; the tree covers food, groceries, pharmacy, stationery and personal care because a Sylhet kitchen sells household goods too |
-| Categories as a table an admin edits | `undal_categories` + admin CRUD + a cycle guard | a market grows new cuisines; waiting for a deploy to add "Fuchka" makes the catalogue the slowest part of the business |
+| 100+ categories | 146 (20 top-level) in `0157` | the tree covers food, groceries, pharmacy and stationery: a Sylhet kitchen sells household goods too |
+| A table an admin edits | `undal_categories` + CRUD + cycle guard | a market grows cuisines; a deploy to add "Fuchka" makes the catalogue the slowest part of the business |
 | Hard delete of a category | deactivate when it has children or vendors | `on delete cascade` on `parent_id` would remove a whole subtree, and `undal_store_categories` links with it |
-| Slug editable | immutable | the slug is the identifier stored in order history, saved searches and analytics; renaming it is a data migration, not a form field |
-| Store types | restaurant, home kitchen, cloud kitchen | as specified |
-| Schedule rule | `validateSchedule` in `shared-math`, applied in the browser, the service and at approval | one rule, three places it is consulted; a trigger backs it up so the API is not the only defence |
-| KYC documents | Cloudinary signed uploads, URLs only | document bytes never enter a Worker request — a 10 MB licence through an edge request would blow the budget and log a copy |
-| Menu photos | imgbb, key in the multipart body | a key in a query string lands in `Referer` headers and Cloudflare logs |
-| `DELETE` a menu item | archive (`available = false`) | past orders name the item; a delete would break an invoice or cascade a business record |
-| One uploads endpoint | `POST /me/uploads/sign`, purpose-scoped | a browser asks for exactly the credential it needs, and a 40 MB "KYC document" is refused before a signature exists |
+| Slug editable | immutable | order history, saved searches and analytics name it; renaming is a data migration, not a form field |
+| Store types, schedule | three types; `validateSchedule` in `shared-math` | one rule consulted by browser, service *and* approval, with a trigger behind it |
+| KYC docs, menu photos | Cloudinary / imgbb signed uploads, URLs and body keys only | bytes never enter a Worker request, and a key in a query string lands in `Referer` and Cloudflare logs |
+| Delete a menu item, one upload route | archive (`available = false`); `POST /me/uploads/sign` | past orders name the item; a browser asks only for the credential it needs, so a 40 MB "KYC document" is refused before a signature exists |
 
 Deviations worth recording: the store draft returns a `scheduleVerdict` **on a 201**. A
 vendor who has typed an address, picked five categories and uploaded two photos should not
@@ -74,12 +71,12 @@ Status: **complete**.
 
 | Planned | Delivered | Why |
 |---|---|---|
-| Menu CRUD (imgbb) | done in Response 5; this response added `all=1`, so a vendor's own edit screen sees sold-out items | the public menu hides them; the edit screen cannot |
-| Store detail | `GET /stores/:id/page` — detail + grouped menu + sold-out count in one call | a store page without its menu is a bounce, and one kitchen's whole menu is one indexed read |
-| Geo search | haversine in the Worker + `undal.km_between` in Postgres, distance and a representative fee on every card | the fee comes from `quoteFare`, the same function checkout calls — one answer to "how much is delivery" |
-| `core.api` catalog endpoints | `/categories?counts=1`, `/stores` with `type`/`offset`/`total`, `/stores/:id/page` | the browse surface needs paging and counts; both were missing |
-| Prerendered category pages | 12 top-level categories × 2 locales, in the sitemap, with the store list hydrated by `/browse.js` | the build cannot reach Postgres, so the *categories* are the crawlable surface and the stores are the live part |
-| Store pages | a single prerendered shell reached by `_redirects` for `/store/:id`, id read from the URL | a store approved a minute ago must work without a rebuild |
+| Menu CRUD (imgbb) | done in R5; this added `all=1` so a vendor's edit screen sees sold-out items | the public menu hides them; the edit screen cannot |
+| Store detail | `GET /stores/:id/page` — detail, grouped menu, sold-out count | a store page without its menu is a bounce; one kitchen's menu is one indexed read |
+| Geo search | haversine in the Worker + `undal.km_between`; a representative fee per card | from `quoteFare`, the function checkout calls — one answer to "how much is delivery" |
+| Catalog routes | `/categories?counts=1`, `/stores` with `type`/`offset`/`total`, `/stores/:id/page` | the browse surface needs paging and counts; both were missing |
+| Category pages | 12 top-level × 2 locales, in the sitemap, stores hydrated by `/browse.js` | the build cannot reach Postgres, so categories are the crawlable surface and stores the live part |
+| Store pages | one prerendered shell via `_redirects`, id read from the URL | a store approved a minute ago must work without a rebuild |
 
 Deviation worth recording: closed stores are now **listed**, after the open ones. The
 ranking stage that filters unavailable stores is right for ordering and wrong for
@@ -115,7 +112,7 @@ a stale user-generated entry is a broken search result.
 | 25 | SEO & App Links ✅ | Prerender, dynamic head, sitemap/robots, assetlinks, domain switch — §1u | 3, 6 |
 | 26 | Hardening ✅ | Rate limits, abuse, RLS audit, licence, bundle weight, legal pages — §1v | 3–25 |
 | 27 | Release ✅ | Signed APK/AAB (tag), Play plan, prod Pages/Workers, runbook — §1w | 15–17, 26 |
-| 28 | Verification | Acceptance: math, state machine, empty states, browser tests | 27 |
+| 28 | Verification ✅ | Math/as-built agreement, empty states, executed pages, browser-level tests — §1x | 27 |
 | 29 | Launch | LOSDA check, cutover, monitoring, rollback plan | 28 |
 | 30 | Handover | Final audit, docs, feature registry, launch report | 29 |
 
@@ -128,38 +125,30 @@ deviation from `01`–`05` needs a blueprint amendment first.
 
 | Item | Where | Note |
 |---|---|---|
-| Cart guards | `undal.guard_cart_item()` | price from the menu on insert *and* update; one store per cart; sold-out refused |
-| Cart store change | `undal.guard_cart_store()` | allowed only while the cart is empty |
-| One cart per customer | `undal_carts_one_per_customer_idx` | unique |
-| Quotes | `undal.undal_order_quotes` + RLS | 10-minute TTL, own-row only |
-| Order idempotency | `undal_orders_client_token_idx` | partial unique `(customer_uid, client_token)` |
-| Line snapshots | `undal_order_items.name`, `undal.guard_order_item_store()` | history survives a deleted dish; lines must belong to the order's store |
-| Menu write ceiling | `undal.guard_menu_item_price()` + grants | closes the Response 5 42501 gap |
-| Cart housekeeping | `undal.purge_stale_carts(interval)` | service role only, default 7 days |
+| Cart guards | `undal.guard_cart_item()` | price from the menu on insert *and* update; one store; sold-out refused |
+| Cart store change | `undal.guard_cart_store()`, `undal_carts_one_per_customer_idx` | only while the cart is empty; one cart each |
+| Quotes, idempotency | `undal_order_quotes` + RLS, `undal_orders_client_token_idx` | 10-min TTL, own-row only; partial unique `(customer_uid, client_token)` |
+| Line snapshots | `undal_order_items.name`, `guard_order_item_store()` | history survives a deleted dish; lines belong to the order's store |
+| Menu ceiling, housekeeping | `undal.guard_menu_item_price()`, `purge_stale_carts(interval)` | closes the R5 42501 gap; 7-day purge, service only |
 | API | `GET/PUT/DELETE /cart*`, `POST /checkout/quote`, `POST/GET /orders`, `GET /orders/:id`, `POST /orders/:id/pickup` | |
 | Site | `/checkout/`, `/orders/` × 2 locales | `noindex`; no money arithmetic in the browser |
 
-Gate: `prove-cart.sql` asserts nine behaviours including the two that would cost
-real money — a client-set price and a retried checkout.
+Gate: `prove-cart.sql` asserts nine behaviours, including the two that would cost real
+money — a client-set price and a retried checkout.
 
-**Carried forward:** pricing rules and promo codes land in Response 8, which is also where
-the small-order fee and commission stop being constants.
+**Carried forward:** pricing rules and promo codes land in R8, where the small-order fee
+and commission stop being constants.
 
 ### 1f. Response 8 delivered — vendor order ops
 
 | Item | Where | Note |
 |---|---|---|
-| Accept window | `accept_by` + `undal_stamp_accept_by()` | 2 minutes, stamped on insert |
-| Late order sweep | `undal.expire_unaccepted_orders()` | service-role only; cancels as `vendor_device_unreachable` |
-| Prep latch | `undal.guard_prep_minutes()` | no prep time before acceptance; downward corrections only while cooking |
-| Recorded correction | `undal.record_prep_change()` | writes `prep X -> Y min: reason` to history |
-| Vendor moves | `undal.vendor_transition_order()` | re-checks store ownership and the accept deadline |
-| Prep reliability | `undal.vendor_prep_stats()` | on-time ÷ total, measured from `confirmed`; null under 5 preps |
-| API | `GET /vendor/orders`, `…/:id`, `…/:id/prep`, `POST …/accept|start|ready`, `PATCH …/prep`, `POST /vendor/orders/prep/step`, `GET /vendor/stores/:id/prep-stats` | |
-| Site | `/vendor/orders/` × 2 locales | the V3 countdown: 7.36:1 warning pair, tabular digits, no transition, one timer |
+| Accept, prep, moves, correction | `accept_by`, `expire_unaccepted_orders()`, `guard_prep_minutes()`, `vendor_transition_order()`, `record_prep_change()` | 2 minutes on insert; prep after acceptance only; ownership re-checked; every change adds `prep X -> Y min: reason` to history |
+| Site | `/vendor/orders/` × 2 locales | V3 countdown: 7.36:1, tabular digits |
+| API | `/vendor/orders*`, `…/accept|start|ready`, `PATCH …/prep` | |
 
-Gate: `prove-vendor-ops.sql` asserts fourteen database behaviours, and two of
-them caught defects in this response's own migration.
+Gate: `prove-vendor-ops.sql` asserts fourteen behaviours; two caught defects in this
+migration.
 
 **Carried forward:** Response 9's ranker reads `vendor_prep_stats()` as stage 3
 (prep reliability, weight 0.15). The function is defined here, deliberately,
@@ -184,24 +173,23 @@ Gate: `prove-brain.sql` asserts nineteen database behaviours. The ranker's
 formulas stay in `shared-math` (112 tests) so a weight change is a reviewed diff,
 not a SQL edit.
 
-**Deliberately unchanged:** the geo stage still decays over 10 km, because the
-brief's table and its worked Example D both say so. The 8 km fare-quoting horizon
-is a delivery rule, not a ranking rule; the apparent disagreement is recorded in
-`README.md` §7 rather than resolved by editing the spec.
+**Deliberately unchanged:** the geo stage still decays over 10 km, because the brief and
+Example D both say so. The 8 km fare horizon is a delivery rule, not a ranking one; the
+disagreement is recorded in `README.md` §7 rather than resolved by editing the spec.
 
 ### 1h. Response 10 delivered — Realtime & presence
 
 | Item | Where | Note |
 |---|---|---|
-| 2 s detector | `shared-math/advancePresence` (**called for the first time**) | the rule has existed since Response 2; nothing called it |
-| Presence write path | `workers/realtime/services/presence.ts` | a heartbeat *writes* `online`; recomputing from the stamp would mark a live vendor dead on the beat that proves otherwise |
+| 2 s detector | `shared-math/advancePresence` (**called at last**) | the rule existed since R2; nothing called it |
+| Presence write | `realtime/services/presence.ts` | a heartbeat *writes* `online`; recomputing would mark a live vendor dead on the beat that proves otherwise |
 | 2 s sweep | `undal.sweep_presence(now)` | returns only rows that *change*, so a quiet minute is an empty result |
 | Sweep + write in one | `undal.apply_presence_sweep(now)` | separate so the decision is inspectable without the write |
-| Prompt bookkeeping | `undal_presence.prompted_at`, `disconnected_at` | one prompt per disconnect, not one per tick |
+| Prompts | `undal_presence.prompted_at`, `disconnected_at` | one per disconnect, not per tick |
 | 5 min → offline | same sweep | `purge_location = true` |
-| D1 purge | `TRACKING` binding → `POST /tracking/offline` | a failed purge is reported, never silent; tracking's own 1 h sweep is the backstop |
+| D1 purge | `TRACKING` → `POST /tracking/offline` | a failed purge is reported; tracking's 1 h sweep is the backstop |
 | Check-in prompt | `NOTIFICATIONS` binding → `POST /send` | **data-only**, no `notification` field |
-| 2 min watchdog | `undal.vendor_watchdog(now)` | recomputed from evidence each tick, so a check-in at 1:59 saves the order |
+| 2 min watchdog | `undal.vendor_watchdog(now)` | recomputed each tick: a 1:59 check-in saves the order |
 | Auto-cancel | `undal.run_vendor_watchdog(now)` | `vendor_device_unreachable` + an audit row carrying the evidence |
 | Cron | `workers/realtime` `[triggers] crons = ["* * * * *"]` | the only `[triggers]` block in the platform |
 | Manual tick | `POST /watchdog/tick` | `X-Cron-Secret`, bounded `now`, optional `?explain=1` |
@@ -291,7 +279,7 @@ Three findings, all of them about the *delivery* half rather than the crypto:
 suppressing a genuine one is a lost order, and the delivery record makes a duplicate
 visible. No client-side dedupe either: that is R14's job, where the `orderId` is known.
 
-**Carried forward:** `core` sends `order_placed`/`cancelled` and `dispatch` sends
+**Carried forward:** `core` sends `order_placed`/`cancelled`, `dispatch` sends
 `dispatch_offer`/`rider_assigned` only where the plumbing exists; the Android FCM
 client that receives these lands in Response 14. `GET /tokens` exists for the
 settings screen in Response 13's web app.
@@ -347,7 +335,7 @@ Offline tap, which is correct but leaves a pin for at most one shift.
 | Order number | `0168` `next_order_number()` + `undal_order_counters` counter | `UND-YYYY-NNNNNN`; a sequence cannot restart on 1 January |
 | Platform purge | `tracking`'s `POST /tracking/purge` | the bridge acts on somebody else, and the rider route takes its uid from a token |
 
-Four findings.
+Five findings.
 
 1. **The payload addressed a column that did not exist.** `orderNumber` is in the
    fan-out data because a locked phone cannot fetch one, and `undal_orders` had only
@@ -393,16 +381,16 @@ finding 5.)
 | Item | Where | Note |
 |---|---|---|
 | Module | `undal/android/` | one module, three flavours; Kotlin 2.0.21, AGP 8.7.3, Compose BOM 2024.12.01 |
-| Money | `core/Money.kt` | `Money(Long poisha)`, `FareBreakdown.checkSums()`, `৳` with no separator |
-| Countdown | `core/Countdown.kt` | server expiry, rounds **up**, urgent at one third, 250 ms frames |
+| Money | `core/Money.kt` | `Money(Long poisha)`, `checkSums()`, no separator |
+| Countdown | `core/Countdown.kt` | server expiry, rounds **up**, urgent at ⅓ |
 | Reasons | `core/RejectReason.kt` | the four codes dispatch accepts; both languages |
 | Client | `net/Api.kt` | suspend token provider, one forced refresh on 401, envelope `code` |
-| Rider API | `rider/data/RiderApi.kt` | `RiderApiContract` so the ViewModels are testable without OkHttp |
+| Rider API | `rider/data/RiderApi.kt` | `RiderApiContract`, so ViewModels test without OkHttp |
 | R2 shift | `rider/shift/` | online/offline/end-shift; a failed offline renders **online** |
-| R3 offer | `rider/offer/` | 60 s card, reason sheet, "another rider must be available" card |
-| Dispatch wire | `workers/core/src/services/dispatch.ts` | `ready` → `POST /assign`, four classified outcomes |
-| Vendor board | `vendor-orders.ts` `decorate()` | now carries `orderNumber` |
-| Tests | `app/src/test`, `app/src/testRider` | money, countdown, timestamp, theme tokens, both ViewModels; 8 + 5 TS tests |
+| R3 offer | `rider/offer/` | 60 s card, reason sheet, "no other rider" card |
+| Dispatch wire | `workers/core/services/dispatch.ts` | `ready` → `POST /assign`, four outcomes |
+| Vendor board | `vendor-orders.ts` | `decorate()` carries `orderNumber` |
+| Tests | `app/src/test`, `testRider` | money, countdown, timestamp, tokens, both ViewModels |
 
 Five findings.
 
@@ -653,7 +641,7 @@ without calling the target, so a `503` there is a probe dressed as a redirect.
 | Android · iOS | `assetLinks()`, `appleAppSiteAssociation()` | a statement per package / `pathPrefix` per app |
 | The promise | `test/app-links.test.ts` | reads all three manifests and compares |
 | The index | `seo.ts` | `sitemap.xml` with `hreflang` alternates; `robots.txt` |
-| The deploy | `undal-deploy.yml` | refuses fewer than two fingerprints |
+| Deploy | `undal-deploy.yml` | refuses fewer than two fingerprints |
 
 **The defect this round exists for:** `03` §12 promised two App Link files and the build
 wrote neither, so every shared link opened the browser instead of the app.
@@ -662,15 +650,15 @@ wrote neither, so every shared link opened the browser instead of the app.
 
 | Piece | Where | What it locks in |
 |---|---|---|
-| Grants | `audit-grants.mjs` | `anon` reads seven tables; no ledger is mutable |
+| Grants | `audit-grants.mjs` | `anon` reads seven tables; ledgers immutable |
 | Licences | `audit-licence.mjs` | no AGPL, no SSPL, no unlicensed package |
 | Writes | `audit-rate-limits.mjs` | every write has a session or an inventoried guard |
-| Weight | `audit-bundle.mjs` | every local reference resolves; weight budgets |
+| Weight | `audit-bundle.mjs` | local references resolve; weight budgets |
 | Abuse | body limit, App Check | 256 KB counted mid-stream; unattested gets ⅓ |
 | Pages | `legal-pages.ts` | `/help/`, `/terms/`, `/privacy/`, `/licence/` exist |
 
-**Four defects this round exists for:** three brand images 404 on the home page, a footer
-linking to four unwritten documents, `readJson` answering `500`, and a stolen token.
+**Four defects this round exists for:** three brand images 404, a footer linking to four
+unwritten documents, `readJson` answering `500`, and a stolen token.
 
 ### 1w. Response 27 delivered — release
 
@@ -684,16 +672,28 @@ linking to four unwritten documents, `readJson` answering `500`, and a stolen to
 **The rule this round is built around:** every step has its undo on the same page —
 migrations are forward-only, and a staged rollout *is* the APK's rollback.
 
+### 1x. Response 28 delivered — verification
+
+| Piece | Where | What it proves |
+|---|---|---|
+| Executed pages | `browse-behaviour.test.ts` | real controller, real DOM, real markup |
+| Empty states, the spec | `empty-states.ts`, `spec-agreement.test.ts` | one owner per key; §7/§4.1 parsed and compared |
+| The fix | `0176`, `prove-verification.sql` | slug *or* uuid, identical lists |
+
+**What it took three gates to find:** every category page was prerendered per slug, sent
+`?categoryId=<slug>`, and the route validated a uuid — twenty-four pages answering `400`,
+every build green. Source-reading tests cannot see that; the proof passed a uuid.
+
 ## 3. Acceptance gates (every build response)
 
-1. `undal-ci.yml` green: file-size, typecheck, lint, tests, 19 DB proofs, audits.
+1. `undal-ci.yml` green: file-size, typecheck, lint, tests, 20 DB proofs, audits.
 2. No mock/seed/placeholder (`no-mock.mjs` fails CI).
 3. Empty states verified (fresh-DB queries return `[]`, UI renders copy).
-4. Math and state-machine tests pass with `04` §7's worked examples.
+4. Math and state machines reproduce `04` §7, parsed from the document (§1x).
 5. Every file ≤700 lines. No secret in a client bundle. No paid dependency.
 6. Footer: Response Number · Files Delivered · Commit / CI-CD Status.
-7. Release: version = tag, `versionCode` only up, first rollout ≤10%.
+7. Release: version = tag, `versionCode` only up, rollout ≤10%.
 
 ---
 
-*Response 27 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*
+*Response 28 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*

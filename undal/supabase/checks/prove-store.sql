@@ -303,7 +303,7 @@ begin
   -- stores in the same category, and an assertion on the total would break the
   -- day another fixture is added while proving nothing extra. The claim is
   -- "these two are in, that one is not".
-  v_ids := undal.store_ids_in_category(v_biryani);
+  v_ids := undal.store_ids_in_category(v_biryani::text);
   perform pg_temp.expect(
     '99999999-9999-4999-8999-999999999991' = any(v_ids),
     'an approved store is missing from its category');
@@ -318,9 +318,9 @@ begin
   -- position within the returned array rather than absolutely, for the same
   -- reason as above — another fixture may legitimately outrank both.
   perform pg_temp.expect(
-    array_position(undal.store_ids_in_category(v_biryani),
+    array_position(undal.store_ids_in_category(v_biryani::text),
       '99999999-9999-4999-8999-999999999992')
-    < array_position(undal.store_ids_in_category(v_biryani),
+    < array_position(undal.store_ids_in_category(v_biryani::text),
       '99999999-9999-4999-8999-999999999991'),
     'category ids are not ordered by rating');
 
@@ -329,10 +329,10 @@ begin
   -- so the empty-category case below would compare NULL and fail for the wrong
   -- reason. cardinality counts an empty array as 0.
   perform pg_temp.expect(
-    cardinality(undal.store_ids_in_category(v_biryani, 1)) = 1,
+    cardinality(undal.store_ids_in_category(v_biryani::text, 1)) = 1,
     'the category limit was ignored');
   perform pg_temp.expect(
-    cardinality(undal.store_ids_in_category(v_biryani, 0)) = 1,
+    cardinality(undal.store_ids_in_category(v_biryani::text, 0)) = 1,
     'a zero limit must clamp to one rather than returning everything');
 
   -- An empty category is an empty array, not NULL: `in.()` built from NULL
@@ -340,7 +340,7 @@ begin
   -- arrives as a 400 instead of an empty page.
   perform pg_temp.expect(
     cardinality(undal.store_ids_in_category(
-      (select id from undal.undal_categories where slug = 'stationery-print'))) = 0,
+      (select id::text from undal.undal_categories where slug = 'stationery-print'))) = 0,
     'an empty category must return an empty array, not null');
 
   -- Counts agree with the listing.
@@ -349,7 +349,7 @@ begin
   select coalesce(sum(store_count), 0) into v_complete
   from undal.category_store_counts() where category_id = v_biryani;
   perform pg_temp.expect(
-    v_complete = cardinality(undal.store_ids_in_category(v_biryani)),
+    v_complete = cardinality(undal.store_ids_in_category(v_biryani::text)),
     'category_store_counts disagrees with store_ids_in_category');
 end
 $$;

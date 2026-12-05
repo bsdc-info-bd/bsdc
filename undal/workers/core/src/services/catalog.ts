@@ -255,16 +255,21 @@ export async function listStores(db: SupabaseClient, query: StoreQuery): Promise
   const limit = Math.min(query.limit ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
   const offset = Math.max(query.offset ?? 0, 0);
 
-  // Resolve category membership to a literal id list, in the database.
+  /*
+   * Resolve category membership to a literal id list, in the database.
+   *
+   * The caller may name the category by uuid or by slug; 0176's function answers
+   * to both, so this does not care which arrived. What it does care about is the
+   * difference between "nobody is in that category" and "no such category":
+   * both are an empty page, and neither is the unfiltered catalogue.
+   */
   let categoryIds: string[] | null = null;
   if (query.categoryId) {
     categoryIds = await db.rpc<string[]>('store_ids_in_category', {
-      p_category_id: query.categoryId,
+      p_category: query.categoryId,
       p_limit: 200,
     });
-    // A category nobody is in is an empty page, not an unfiltered page. Returning
-    // the whole catalogue here is how a filter silently stops being one.
-    if (!categoryIds || categoryIds.length === 0) return { data: [], total: 0 };
+    if (!Array.isArray(categoryIds) || categoryIds.length === 0) return { data: [], total: 0 };
   }
 
   const filter: Record<string, string> = {

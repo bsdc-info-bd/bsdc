@@ -142,7 +142,9 @@ describe('listStores — category filter', () => {
 
     const rpc = requests.find((entry) => /rpc\/store_ids_in_category/.test(entry.url));
     expect(rpc?.method).toBe('POST');
-    expect(rpc?.body).toEqual({ p_category_id: CATEGORY, p_limit: 200 });
+    // The parameter is `p_category` as of 0176: it accepts a slug or a uuid, so
+    // it is no longer "a category id" and no longer named like one.
+    expect(rpc?.body).toEqual({ p_category: CATEGORY, p_limit: 200 });
 
     const list = requests.find((entry) => /undal_stores\?/.test(entry.url));
     expect(decodeURIComponent(list?.url ?? '')).toContain(`id=in.(${STORE})`);
@@ -339,5 +341,55 @@ describe('getStorePage — the menu, grouped', () => {
   it('404s an unapproved store rather than rendering an empty page', async () => {
     stub([{ match: /undal_stores\?/, body: [storeRow({ status: 'pending' })] }]);
     await expect(getStorePage(db(), STORE)).rejects.toThrow(/no such store/i);
+  });
+});
+
+describe('listStores — the category key (R28)', () => {
+  /*
+   * The defect this block exists for: the browse pages are prerendered per *slug*
+   * and the route validated a *uuid*, so all twenty-four category pages answered
+   * 400. `prove-store.sql` called the service with a uuid, which the service
+   * wanted; the page called the Worker with a slug, which the URL had. Every gate
+   * was green and no category page listed a store.
+   */
+  const route = async (query: string) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify([]), { status: 200 })),
+    );
+    const { catalogRoutes } = await import('../src/routes/catalog.js');
+    const routes = catalogRoutes({
+      service: {
+        rpc: async () => [],
+        select: async () => ({ data: [], count: 0 }),
+      },
+      env,
+    } as never);
+    const url = new URL(`https://core.api.undal.bsdc.info.bd/v1/stores?${query}`);
+    try {
+      const response = await routes.stores({
+        url,
+        auth: null,
+        request: new Request(url),
+        params: {},
+        requestId: 'test',
+      } as never);
+      return response.status;
+    } catch (error) {
+      return (error as { status?: number }).status ?? 500;
+    }
+  };
+
+  it('accepts the slug a browse page carries', async () => {
+    expect(await route('categoryId=biryani')).toBe(200);
+  });
+
+  it('accepts the uuid an admin screen carries', async () => {
+    expect(await route('categoryId=11111111-1111-4111-8111-111111111111')).toBe(200);
+  });
+
+  it('refuses anything that is neither, rather than passing it to SQL', async () => {
+    expect(await route(`categoryId=${encodeURIComponent('biryani; drop table x')}`)).toBe(400);
+    expect(await route('categoryId=')).toBe(400);
   });
 });

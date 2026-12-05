@@ -386,7 +386,9 @@
           if (orders.length === 0) {
             if (stateEl) {
               stateEl.hidden = false;
-              stateEl.textContent = STRINGS['empty'];
+              // "You have not ordered yet" is a different sentence from "your cart
+              // is empty", and until R28 both screens used the cart's.
+              stateEl.textContent = STRINGS['ordersEmpty'] || STRINGS['empty'];
             }
             return;
           }

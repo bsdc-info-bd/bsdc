@@ -20,7 +20,19 @@ import type { Deps } from '../deps.js';
 const StoresQuery = z.object({
   lat: z.coerce.number().min(-90).max(90).optional(),
   lng: z.coerce.number().min(-180).max(180).optional(),
-  categoryId: z.string().uuid().optional(),
+  /*
+   * A category is named by uuid **or** slug. The browse pages are prerendered
+   * per slug and each one's only live query is this route, so demanding a uuid
+   * here meant twenty-four category pages that all answered 400 — green build,
+   * green tests, and a customer who reached them from a search result saw the
+   * retry state. `undal.category_id_from()` (0176) resolves either spelling.
+   */
+  categoryId: z
+    .string()
+    .min(1)
+    .max(80)
+    .regex(/^[0-9a-fA-F-]{36}$|^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a category id or slug')
+    .optional(),
   type: StoreTypeSchema.optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   offset: z.coerce.number().int().min(0).max(10_000).optional(),

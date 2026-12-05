@@ -85,7 +85,10 @@ function strings(locale: Locale): Strings {
     seeMenu: locale === 'bn' ? 'মেনু দেখুন' : 'See menu',
     allCategories: locale === 'bn' ? 'সব ক্যাটাগরি' : 'All categories',
     soldOut: locale === 'bn' ? 'আজ শেষ' : 'Sold out today',
-    noItems: locale === 'bn' ? 'এই মুহূর্তে কিছু নেই।' : 'Nothing available right now.',
+    // The store has nothing to sell: `empty.menu.title` is the sentence Response 3
+    // wrote for this screen, and it is in both catalogues. It was a hard-coded
+    // pair of literals until the empty-state gate noticed the key had no reader.
+    noItems: t(locale, 'empty.menu.title'),
   };
 }
 

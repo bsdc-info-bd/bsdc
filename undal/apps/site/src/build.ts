@@ -14,6 +14,7 @@ import { AUTH_CSS, accountPage, onboardingPage, signInPage, signUpPage } from '.
 import { vendorKycPage, vendorStorePage } from './vendor-pages.js';
 import { BROWSE_CATEGORIES, BROWSE_CSS, categoryPage, storePage } from './browse-pages.js';
 import { CHECKOUT_CSS, checkoutPage, ordersPage } from './checkout-pages.js';
+import { BILLING_CSS, billingPage } from './billing-pages.js';
 import { VENDOR_BOARD_CSS, vendorOrdersPage } from './vendor-board-pages.js';
 import { ADMIN_CSS, adminPage } from './admin-pages.js';
 import { COMMAND_MAP_CSS, commandMapPage } from './command-map-pages.js';
@@ -99,6 +100,7 @@ for (const locale of ['bn', 'en'] as const) {
     'vendor/orders',
     'checkout',
     'orders',
+    'earnings',
     'admin',
     'admin/map',
   ]) {
@@ -113,6 +115,7 @@ for (const locale of ['bn', 'en'] as const) {
   writeFileSync(join(prefix, 'vendor', 'orders', 'index.html'), configure(vendorOrdersPage(locale)));
   writeFileSync(join(prefix, 'checkout', 'index.html'), configure(checkoutPage(locale)));
   writeFileSync(join(prefix, 'orders', 'index.html'), configure(ordersPage(locale)));
+  writeFileSync(join(prefix, 'earnings', 'index.html'), configure(billingPage(locale)));
   writeFileSync(join(prefix, 'admin', 'index.html'), configure(adminPage(locale)));
   writeFileSync(join(prefix, 'admin', 'map', 'index.html'), configure(commandMapPage(locale)));
 
@@ -167,6 +170,7 @@ writeFileSync(join(dist, 'site.css'), SITE_CSS);
 writeFileSync(join(dist, 'auth.css'), AUTH_CSS);
 writeFileSync(join(dist, 'browse.css'), BROWSE_CSS);
 writeFileSync(join(dist, 'checkout.css'), CHECKOUT_CSS);
+writeFileSync(join(dist, 'billing.css'), BILLING_CSS);
 writeFileSync(join(dist, 'vendor-board.css'), VENDOR_BOARD_CSS);
 writeFileSync(join(dist, 'admin.css'), ADMIN_CSS);
 writeFileSync(join(dist, 'command-map.css'), COMMAND_MAP_CSS);
@@ -242,6 +246,14 @@ writeFileSync(
   readFileSync(fileURLToPath(new URL('./vendor-orders-client.js', import.meta.url)), 'utf8'),
 );
 
+// Earnings. `GET /me/invoices` shipped in R23 with a PDF renderer and no screen;
+// this is the screen, and it is the same file for a rider and a kitchen because
+// the Worker decides what each may see.
+writeFileSync(
+  join(dist, 'billing.js'),
+  readFileSync(fileURLToPath(new URL('./billing-client.js', import.meta.url)), 'utf8'),
+);
+
 // The operations panel. One file for three views for the same reason the page is
 // one document: an operator moves between them constantly and a reload between
 // tabs would lose the slide-over they were reading.
@@ -312,6 +324,8 @@ writeFileSync(
       priority: 0.8,
     })),
     { path: '/orders/', locales: ['bn', 'en'], priority: 0.5 },
+    // Earnings is `noindex` in its own head — it is a signed-in page — and so is
+    // deliberately absent from this list.
     // The two documents a customer searches for. `privacy` and `licence` are `noindex`
     // in their own head, and a sitemap entry for a `noindex` page is a contradiction a
     // crawler resolves by ignoring the sitemap.

@@ -34,6 +34,11 @@ function strings(locale: Locale): Record<string, string> {
   return {
     empty: t(locale, 'checkout.empty'),
     emptyHint: t(locale, 'checkout.empty.hint'),
+    // Two states share this page: an empty cart (`checkout.empty`) and an empty
+    // order history (`empty.orders.customer`). The history has its own sentence
+    // because "your cart is empty" is not what a customer with no orders has.
+    ordersEmpty: t(locale, 'empty.orders.customer'),
+    notificationsEmpty: t(locale, 'empty.notifications'),
     browse: t(locale, 'checkout.browse'),
     loading: t(locale, 'state.loading'),
     error: t(locale, 'error.network'),

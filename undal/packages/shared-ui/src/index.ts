@@ -6,6 +6,8 @@
  * button. Tokens + a string table are the smallest shared surface that makes
  * that true.
  */
+export { EMPTY_STATES, type EmptyState } from './empty-states.js';
+
 export {
   DEFAULT_LOCALE,
   LOCALES,

@@ -313,6 +313,23 @@ jobs:
       - name: Prove invoices
         run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f undal/supabase/checks/prove-invoices.sql
 
+      - name: Prove verification (a category by slug, and the empty states)
+        # Response 28's defect, asserted from both ends:
+        #   * a category resolves from the slug the site's links carry and from the
+        #     uuid an admin screen carries — the slug path did not exist, so all
+        #     twenty-four prerendered category pages answered 400 while every gate
+        #     in this file was green;
+        #   * an unknown key resolves to NULL and an unknown category to no stores,
+        #     never to the whole catalogue — a filter that falls open is worse than
+        #     one that fails;
+        #   * both spellings return the *identical* store list, and a suspended
+        #     store is in neither;
+        #   * the uuid-typed overload is gone, so PostgREST cannot pick a signature
+        #     by the argument's JSON type.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-verification.sql
+
       - name: Prove the Undal policies behave like PostgREST
         # Emulates a request per role with JWT claims, exactly as BSDC's
         # rls-proof.sql does, so a policy that "reads correctly" cannot pass.

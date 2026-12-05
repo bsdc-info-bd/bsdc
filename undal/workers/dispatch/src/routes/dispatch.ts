@@ -181,6 +181,11 @@ export function dispatchRoutes(deps: Deps) {
      * so this route translates the guard's own message explicitly rather than
      * letting it become a generic conflict: it is a business rule, not a state
      * conflict, and the client's copy differs.
+     *
+     * This sentence is `empty.riders` in the shared catalogue — the state a rider
+     * reaches when declining is the state a customer reaches when nobody is
+     * online, and the empty-state gate (`shared-ui/src/empty-states.ts`) records
+     * it here so it is not rediscovered as an orphan.
      */
     reject: async (context: RouteContext) => {
       const riderUid = uidOf(context);
