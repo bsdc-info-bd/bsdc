@@ -9,3 +9,7 @@ export declare function conventions(source: string, file: string): KotlinProblem
 export declare function kotlinFiles(dir?: string): string[];
 export declare function audit(files?: string[]): KotlinProblem[];
 export declare function firstCodeOutsideComments(lines: readonly string[]): number;
+export declare function unresolved(
+  sources: readonly { readonly file: string; readonly source: string }[],
+): KotlinProblem[];
+export declare function codeOnly(source: string): string;

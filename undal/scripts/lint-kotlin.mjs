@@ -343,6 +343,208 @@ export function conventions(source, file) {
   return problems;
 }
 
+/**
+ * A declaration that is used but never imported, when it lives in another package.
+ *
+ * This is the defect the scanner was written too early to see, and it cost two red
+ * builds. `TrackingDtos.kt` declared eleven `ApiResult<...>` signatures with no
+ * `import bd.info.undal.app.net.ApiResult`; Kotlin answers an unresolved type in a
+ * signature with an *error type*, and the error that surfaces is not the missing import
+ * but `is ApiResult.Ok ->` reporting `One type argument expected. Use class 'Ok' if you
+ * don't intend to pass type arguments` — a sentence that sends a reader into the generics
+ * of a type whose declaration they were never shown.
+ *
+ * The rule is deliberately narrow, because a wrong version of it is worse than none.
+ * A name is reported only when all of the following hold: it is capitalised, it is
+ * declared exactly once in the tree (so there is no ambiguity about which one is meant),
+ * that declaration is in a different package, the file does not import it, the file has
+ * no wildcard import that could supply it, and the file never writes it qualified. A
+ * Kotlin file may also rely on a *same-package* declaration with no import, which is why
+ * the package has to differ before this says anything.
+ *
+ * `imports` maps a fully-qualified name to nothing and is unused by the signature beyond
+ * making the expectation explicit at the call site; pass `[]` to check one file alone.
+ *
+ * @param {{file: string, source: string}[]} sources every declaration in the tree
+ * @returns {Problem[]}
+ */
+export function unresolved(sources) {
+  /** @type {Map<string, Set<string>>} */
+  const declaredIn = new Map();
+  for (const { source } of sources) {
+    const pkg = packageOf(source);
+    for (const name of declarations(source)) {
+      if (!declaredIn.has(name)) declaredIn.set(name, new Set());
+      declaredIn.get(name)?.add(pkg);
+    }
+  }
+
+  /** @type {Problem[]} */
+  const problems = [];
+  for (const { file, source } of sources) {
+    const pkg = packageOf(source);
+    const body = codeOnly(source).replace(/^\s*(?:package|import)\s+.*$/gm, '');
+    const imported = new Set(
+      [...codeOnly(source).matchAll(/^\s*import\s+([\w.]+)(?:\s+as\s+(\w+))?/gm)].map(
+        (match) => match[2] ?? (match[1] ?? '').split('.').pop(),
+      ),
+    );
+    const wildcard = /^\s*import\s+[\w.]+\*\s*$/m.test(codeOnly(source));
+    if (wildcard) continue;
+    for (const match of body.matchAll(/\b([A-Z][A-Za-z0-9_]*)\b/g)) {
+      const name = match[1];
+      const homes = declaredIn.get(name);
+      if (!homes || homes.size !== 1) continue;
+      const home = [...homes][0];
+      if (home === pkg || imported.has(name)) continue;
+      if (new RegExp(`\\b\\w+(?:\\.\\w+)*\\.${name}\\b`).test(body)) continue;
+      const line = body.slice(0, match.index).split('\n').length;
+      problems.push({
+        file,
+        line,
+        problem: `\`${name}\` is declared in \`${home}\` and used here with no import`,
+      });
+    }
+  }
+  return problems;
+}
+
+/** The `package` line, or `''`. @param {string} source @returns {string} */
+function packageOf(source) {
+  return /^\s*package\s+([\w.]+)/m.exec(source)?.[1] ?? '';
+}
+
+/**
+ * Declared type names, comments and strings stripped.
+ *
+ * Only the declaration forms this tree uses: `class`, `interface`, `object` and
+ * `typealias`. A capitalised *property* is not a type and importing it is not a thing.
+ *
+ * @param {string} source
+ * @returns {string[]}
+ */
+function declarations(source) {
+  const code = codeOnly(source);
+  return [...code.matchAll(/\b(?:class|interface|object|typealias)\s+([A-Z]\w*)/g)].map(
+    (match) => match[1],
+  );
+}
+
+/**
+ * The source with comments removed and string/char bodies blanked, newlines kept.
+ *
+ * Kept separate from {@link scan} rather than shared with it: `scan` needs the body of a
+ * string to decide whether a `$` opens an interpolation, where this needs it gone. The
+ * line structure has to survive both, because a problem's line number is the only thing
+ * that makes it findable.
+ *
+ * @param {string} source
+ * @returns {string}
+ */
+export function codeOnly(source) {
+  /** @type {string[]} */
+  const out = [];
+  let index = 0;
+  /** @type {'code'|'string'|'raw'|'char'|'backtick'} */
+  let state = 'code';
+  let depth = 0;
+  const keepNewlines = (text) => '\n'.repeat((text.match(/\n/g) ?? []).length);
+  while (index < source.length) {
+    const char = source[index];
+    const next = source[index + 1] ?? '';
+    if (state === 'code') {
+      if (char === '/' && next === '/') {
+        const end = source.indexOf('\n', index);
+        index = end === -1 ? source.length : end;
+        continue;
+      }
+      if (char === '/' && next === '*') {
+        const end = index;
+        depth = 1;
+        index += 2;
+        while (index < source.length && depth > 0) {
+          if (source[index] === '/' && source[index + 1] === '*') {
+            depth += 1;
+            index += 2;
+          } else if (source[index] === '*' && source[index + 1] === '/') {
+            depth -= 1;
+            index += 2;
+          } else {
+            index += 1;
+          }
+        }
+        out.push(' ', keepNewlines(source.slice(end, index)));
+        continue;
+      }
+      if (source.startsWith('"""', index)) {
+        state = 'raw';
+        index += 3;
+        out.push('""');
+        continue;
+      }
+      if (char === '"') {
+        state = 'string';
+        index += 1;
+        out.push('"');
+        continue;
+      }
+      if (char === "'") {
+        state = 'char';
+        index += 1;
+        out.push("'");
+        continue;
+      }
+      if (char === '`') {
+        state = 'backtick';
+        index += 1;
+        out.push('`');
+        continue;
+      }
+      out.push(char);
+      index += 1;
+      continue;
+    }
+    if (state === 'raw') {
+      if (source.startsWith('"""', index)) {
+        state = 'code';
+        index += 3;
+        out.push('"""');
+        continue;
+      }
+    } else if (state === 'string') {
+      if (char === '\\') {
+        index += 2;
+        continue;
+      }
+      if (char === '"') {
+        state = 'code';
+        index += 1;
+        out.push('"');
+        continue;
+      }
+    } else if (state === 'char') {
+      if (char === '\\') {
+        index += 2;
+        continue;
+      }
+      if (char === "'") {
+        state = 'code';
+        index += 1;
+        out.push("'");
+        continue;
+      }
+    } else if (char === '`') {
+      state = 'code';
+      index += 1;
+      out.push('`');
+      continue;
+    }
+    if (char === '\n') out.push('\n');
+    index += 1;
+  }
+  return out.join('');
+}
+
 /** Every `.kt` file under a directory. @param {string} dir @returns {string[]} */
 export function kotlinFiles(dir = ANDROID) {
   /** @type {string[]} */
@@ -367,12 +569,18 @@ export function kotlinFiles(dir = ANDROID) {
 export function audit(files = kotlinFiles()) {
   /** @type {Problem[]} */
   const problems = [];
+  /** @type {{file: string, source: string}[]} */
+  const sources = [];
   for (const path of files) {
     const source = readFileSync(path, 'utf8');
     const name = relative(ROOT, path);
+    sources.push({ file: name, source });
     problems.push(...scan(source, name));
     problems.push(...conventions(source, name));
   }
+  // The import rule needs the whole tree, so it runs over the list rather than per file:
+  // a name is only reportable when this tree declares it exactly once.
+  problems.push(...unresolved(sources));
   return problems;
 }
 

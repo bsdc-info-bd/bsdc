@@ -25,6 +25,7 @@ import {
   firstCodeOutsideComments,
   kotlinFiles,
   scan,
+  unresolved,
 } from '../../../scripts/lint-kotlin.mjs';
 
 const problems = (source: string) => scan(source).map((entry) => entry.problem);
@@ -162,5 +163,126 @@ describe('the Kotlin conventions', () => {
       const lines = readFileSync(path, 'utf8').split('\n').length;
       expect(lines, relative(process.cwd(), path)).toBeLessThanOrEqual(700);
     }
+  });
+});
+
+describe('the unresolved-import rule', () => {
+  const api = {
+    file: 'data/net/Api.kt',
+    source:
+      'package bd.info.undal.app.net\n' +
+      'sealed interface ApiResult<out T> { data class Ok<T>(val value: T) : ApiResult<T> }\n',
+  };
+
+  it('reports a type declared in another package with no import', () => {
+    // The defect that produced `One type argument expected. Use class 'Ok'` twice: an
+    // `ApiResult<...>` signature and no `import bd.info.undal.app.net.ApiResult`.
+    const found = unresolved([
+      api,
+      {
+        file: 'customer/data/TrackingDtos.kt',
+        source:
+          'package bd.info.undal.app.customer.data\n' +
+          'interface C { suspend fun addresses(): ApiResult<List<String>> }\n',
+      },
+    ]);
+    expect(found).toHaveLength(1);
+    expect(found[0]?.problem).toContain('`ApiResult` is declared in `bd.info.undal.app.net`');
+    expect(found[0]?.file).toBe('customer/data/TrackingDtos.kt');
+  });
+
+  it('says nothing once the import is there', () => {
+    expect(
+      unresolved([
+        api,
+        {
+          file: 'customer/data/TrackingDtos.kt',
+          source:
+            'package bd.info.undal.app.customer.data\n' +
+            'import bd.info.undal.app.net.ApiResult\n' +
+            'interface C { suspend fun addresses(): ApiResult<List<String>> }\n',
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('leaves a same-package declaration alone, because Kotlin does not need an import', () => {
+    expect(
+      unresolved([
+        api,
+        {
+          file: 'data/net/Extra.kt',
+          source: 'package bd.info.undal.app.net\nclass Extra(val held: ApiResult<Int>)\n',
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('leaves a name in KDoc and a string alone', () => {
+    // The first draft of this rule stripped comments with a regex and reported every
+    // capitalised word in the prose above a declaration. The prose is not code.
+    expect(
+      unresolved([
+        api,
+        {
+          file: 'core/Money.kt',
+          source:
+            'package bd.info.undal.app.core\n' +
+            '/** The ApiResult the screen checks, in prose. */\n' +
+            'class Money { val note = "an ApiResult in a string" }\n',
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('leaves a wildcard import alone, because it may supply the name', () => {
+    expect(
+      unresolved([
+        api,
+        {
+          file: 'core/Money.kt',
+          source:
+            'package bd.info.undal.app.core\n' +
+            'import bd.info.undal.app.net.*\n' +
+            'class Money(val held: ApiResult<Int>)\n',
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('leaves a qualified use alone, because it needs no import', () => {
+    expect(
+      unresolved([
+        api,
+        {
+          file: 'core/Money.kt',
+          source:
+            'package bd.info.undal.app.core\n' +
+            'class Money(val held: bd.info.undal.app.net.ApiResult<Int>)\n',
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('says nothing about a name two packages both declare, which is not this rule\'s call', () => {
+    // `Ok`, `Refused` and `Failed` are declared in more than one sealed hierarchy here.
+    // Reporting an ambiguous name would be guessing which one the reader meant.
+    expect(
+      unresolved([
+        { file: 'a/One.kt', source: 'package a\nclass Ok(val value: Int)\n' },
+        { file: 'b/Two.kt', source: 'package b\nclass Ok(val value: Int)\n' },
+        { file: 'c/Three.kt', source: 'package c\nclass Uses(val held: Ok)\n' },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('finds nothing in this repository, which is the assertion that matters', () => {
+    // A rule that only ever runs on fixtures is a rule that will be wrong on the tree.
+    // This one runs on all 166 files every lint, and this test is why that is not silent.
+    expect(
+      unresolved(
+        kotlinFiles().map((path) => ({ file: path, source: readFileSync(path, 'utf8') })),
+      ),
+    ).toEqual([]);
   });
 });
