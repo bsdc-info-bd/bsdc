@@ -19,6 +19,7 @@ import { throughputRoutes } from '../src/routes/throughput.js';
 import { voucherRoutes } from '../src/routes/vouchers.js';
 import { onboardingRoutes } from '../src/routes/onboarding.js';
 import { discoveryRoutes } from '../src/routes/discovery.js';
+import { fraudRoutes } from '../src/routes/fraud.js';
 
 /**
  * Store, menu, category and upload routes against a scripted PostgREST.
@@ -159,6 +160,7 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
   const vouchers = voucherRoutes(deps);
   const onboarding = onboardingRoutes(deps);
   const discover_ = discoveryRoutes(deps);
+  const fraud = fraudRoutes(deps);
 
   const router = new Router()
     .get('/vendor/stores', vendor.listStores, { roles: ['vendor', 'admin'] })
@@ -231,7 +233,12 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
     // R44g — discovery (0199).
     .get('/discover', discover_.search, { authenticated: false })
     .get('/discover/suggest', discover_.suggest, { authenticated: false })
-    .get('/admin/search-gaps', discover_.gaps, { roles: ['admin'] });
+    .get('/admin/search-gaps', discover_.gaps, { roles: ['admin'] })
+    // R44h — the fraud queue (0200).
+    .get('/admin/fraud', fraud.queue, { roles: ['admin'] })
+    .post('/admin/fraud/sweep', fraud.sweep, { authenticated: false })
+    .post('/admin/fraud/:id/decide', fraud.decide, { roles: ['admin'] })
+    .get('/admin/fraud/history', fraud.history, { roles: ['admin'] });
 
   return createWorker({ name: 'core', version: '0.1.0', router, auth: deps.auth });
 }

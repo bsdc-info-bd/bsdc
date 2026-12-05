@@ -187,7 +187,7 @@ not "is it up" but "who was never told".
 - [ ] App Links verified: `assetlinks.json` lists two fingerprints, and a link on a real
       phone opens the app rather than the browser.
 - [ ] `/help/`, `/terms/`, `/privacy/`, `/licence/` reachable in both languages.
-- [ ] The **40** proofs green on a database built from nothing this morning, and
+- [ ] The **41** proofs green on a database built from nothing this morning, and
       `node scripts/launch-check.mjs` says `go` against the live database.
 - [ ] `npm run lint` green — fourteen gates, including `lint-docs`, `lint-txn` and the
       generated-file checks (`gen-android-channels`, `gen-earnings-parity`).

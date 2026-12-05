@@ -65,6 +65,8 @@ export const UNMETERED = [
   // R44: silence expires into a partial cancel, so the sweep changes order lines and
   // writes thread messages. It is a cron's job and the secret is its identity.
   { path: '/substitutions/expire', guard: 'X-Internal-Secret', reason: 'the cron that closes unanswered substitution offers' },
+  // R44h: the fraud sweep is a cron's job every fifteen minutes; the secret is its identity.
+  { path: '/admin/fraud/sweep', guard: 'X-Internal-Secret', reason: 'the cron that runs every fraud detector' },
   // R44e: an abandoned quote keeps a voucher reserved for an hour. The sweep gives it back,
   // and only the scheduler knows the secret.
   { path: '/vouchers/sweep', guard: 'X-Internal-Secret', reason: 'the cron that releases abandoned voucher reservations' },

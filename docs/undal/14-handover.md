@@ -44,11 +44,11 @@ node scripts/launch-check.mjs --dsn "$UNDAL_DB_URL"
 
 | Gate | Value | Fails when |
 |---|---|---|
-| Test suite | **124 files, 2426 tests** | any test fails |
-| Database proofs | **40**, on a pristine replay | any proof fails, or a migration does not replay |
+| Test suite | **125 files, 2445 tests** | any test fails |
+| Database proofs | **41**, on a pristine replay | any proof fails, or a migration does not replay |
 | Source + docs budget | 340 files, **≤700 lines each** | one file crosses 700 |
 | Lint scripts | **12** | see §1 |
-| Route registry | **278 routes, 7 Workers** | the doc and the routers disagree |
+| Route registry | **282 routes, 7 Workers** | the doc and the routers disagree |
 
 The number that matters most is the one that is not in this table: **how many of those
 tests would fail if the feature were removed.** §4 is the honest accounting of the ones
@@ -202,6 +202,30 @@ exactly this reason.
    Never recompute it from `undal_promos`; a promo edited today must not rewrite last month.
 7. **`post_support_message` derives the sender's role** from the order. A caller cannot post as
    support, and adding a fifth role means adding a branch there rather than a parameter.
+
+## 5b. R44's rules, out of the way
+
+1. **A rider application and a vendor KYC form are both rows with a state machine**, in
+   `0198`, and both refuse a second open submission. An approval cannot be resubmitted; a
+   rejection needs a reason the person can act on.
+2. **A search query is parsed by `parse_search` in `0199`, not by a client.** Price phrases,
+   "near me", "open now", sort intent and an area name all become columns of one struct, and a
+   client that re-implements the grammar will disagree with the server within a month.
+3. **A miss is an event, not an empty list.** `undal_search_log` records the query and whether it
+   found anything, keyed by no uid and no coordinates, and `search_gaps` groups by the normalised
+   term. Do not add identifying columns to it.
+4. **The fraud sweep is a cron with `X-Internal-Secret`**, every fifteen minutes, and
+   `raise_finding` is idempotent per open `(kind, subject)` — a severity only ever rises. Running
+   it twice is safe; that is the whole design.
+5. **A detector never suspends, freezes or penalises anybody.** `0200`'s functions only write
+   `undal_fraud_findings`; a human acts through routes that already exist. `prove-fraud.sql`
+   section 6 asserts this over the function bodies.
+6. **Remittances have no amount column.** `undal_cod_remittances` (0154) records a bKash
+   transaction and an approval; the cash total is the *shift's*, so "unremitted" means "no
+   approved claim", not "a difference between two numbers".
+7. **No customer or rider screen ever prints the word "fraud".** `FraudCopyRules.NEVER_SHOWN` is
+   the list, `HoldReason` is the only sentence a rider reads, and it says what is happening to the
+   money and when — not what anybody suspects.
 
 ---
 

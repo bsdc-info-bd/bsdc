@@ -440,3 +440,50 @@ describe('discovery, in SQL and in Kotlin', () => {
     expect(DISCOVERY).toContain('least(coalesce(p_limit, 8), 12)');
   });
 });
+
+describe('the fraud queue, in SQL and in Kotlin', () => {
+  const FRAUD = read('../supabase/migrations/0200_undal_fraud_review.sql');
+
+  it('upserts an open finding rather than adding one per sweep', () => {
+    expect(FRAUD).toContain('on conflict (kind, subject) where status = \'open\'');
+    // The severity only ever rises: a sweep at 3am must not dilute an urgent finding.
+    expect(FRAUD).toContain("when undal.undal_fraud_findings.severity = 'urgent' then 'urgent'");
+  });
+
+  it('needs eight characters to close a finding, in both directions', () => {
+    expect(FRAUD).toContain("if char_length(v_note) < 8 then");
+    // And the check is not conditional on the outcome: a dismissal needs a note too.
+    expect(FRAUD).not.toContain('if p_actioned and char_length');
+  });
+
+  it('orders the queue by severity, then age, and reports the age', () => {
+    expect(FRAUD).toContain("case f.severity when 'urgent' then 0 when 'act' then 1 else 2 end");
+    expect(FRAUD).toContain('floor(extract(epoch from (now() - f.detected_at)) / 3600)::integer');
+  });
+
+  it('never suspends anybody from a detector', () => {
+    const detectors = FRAUD.slice(
+      FRAUD.indexOf('create or replace function undal.detect_shared_device'),
+      FRAUD.indexOf('create or replace function undal.fraud_queue'),
+    );
+    expect(detectors).not.toContain('update undal.undal_profiles');
+    expect(detectors).not.toContain('update undal.undal_stores');
+    expect(detectors).toContain('perform undal.raise_finding');
+  });
+
+  it('counts a device with at least three accounts, not two', () => {
+    // Two is a family sharing a phone in this market, and it would bury the real finding.
+    expect(FRAUD).toContain('having count(distinct invitee_uid) >= 3');
+  });
+
+  it('treats unremitted cash as an absence of an approved claim', () => {
+    // 0154's remittance table has no amount column: the amount is the shift's.
+    expect(FRAUD).toContain('not exists (');
+    expect(FRAUD).toContain("r.status = 'approved'");
+    expect(FRAUD).toContain('collectedPoisha');
+  });
+
+  it('says in one sentence when a detector has been wrong every time', () => {
+    expect(FRAUD).toContain('every one dismissed. The detector may be wrong here.');
+  });
+});
