@@ -157,7 +157,7 @@ describe('the licence audit', () => {
     };
     const packages = flatten(tree);
     expect(packages).toHaveLength(1);
-    expect(packages[0].private).toBe(true);
+    expect(packages[0]!.private).toBe(true);
     expect(auditPackages(packages).failures).toEqual([]);
   });
 
