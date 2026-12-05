@@ -57,7 +57,6 @@ class CheckoutStateTest {
         selectedAddressId = home.id,
         quote = quote(),
         quoteSecondsLeft = 600,
-        loading = false,
     )
 
     @Test
