@@ -375,8 +375,24 @@ screen is a bare blank region.
 
 At 50 px the app must still (a) show who is signed in, (b) show the cart count or
 the active order status, and (c) offer one way to reach help. Implemented as an
-icon-only bottom bar; verified by a Playwright viewport test in `undal-ci.yml`
-from Response 3 onward.
+icon-only bottom bar.
+
+**As-built status (Response 30), because the original text overstated it.** It
+said this was "verified by a Playwright viewport test in `undal-ci.yml`". There
+is no browser in this build and no headless one in CI, so there was no such test.
+Three corrections:
+
+1. **The customer surface is the web app, not an Android app.** `undal/android`
+   ships the rider and vendor apps; there is no customer APK, so "the app" here
+   means `apps/site` rendered on a narrow phone.
+2. **Nothing asserted the three requirements.** `scripts/audit-narrow.mjs` now
+   checks what is static: a fixed `min-width` wider than 50 px, and
+   `white-space: nowrap` outside value and tab-strip exemptions — the two causes
+   of a sideways-scrolling page. It found one real defect, `min-width: 10rem` on
+   the admin dispute filter, now `min-width: 0` in a wrapping row.
+3. **The rest is still unverified**, and is listed as an open item in
+   `14-handover.md`: no browser, so no test proves (a), (b) or (c) above. The
+   bottom bar is built; it is not proven at 50 px.
 
 ### 6.3 Offline and reconnection
 

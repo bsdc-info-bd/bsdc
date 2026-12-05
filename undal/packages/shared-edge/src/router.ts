@@ -113,6 +113,7 @@ export interface RouteDefinition<P extends Record<string, string> = Record<strin
 
 interface CompiledRoute {
   readonly method: Method;
+  readonly path: string;
   readonly segments: readonly string[];
   readonly handler: Handler<never>;
   readonly authenticated: boolean;
@@ -134,6 +135,7 @@ export class Router {
     }
     this.routes.push({
       method: definition.method,
+      path: definition.path,
       segments: splitPath(definition.path),
       handler: definition.handler as Handler<never>,
       authenticated: definition.authenticated ?? true,
@@ -163,6 +165,48 @@ export class Router {
 
   delete(path: string, handler: Handler, options: RouteOptions = {}): this {
     return this.add({ method: 'DELETE', path, handler, ...options });
+  }
+
+  /**
+   * Every route this Worker serves, as data.
+   *
+   * The handover registry (`13-feature-registry.md`) is generated from this rather than
+   * typed by hand: a list of endpoints maintained beside the endpoints is a list that is
+   * right on the day it is written. `auth` reports what the router will *enforce*, not
+   * what the handler hopes: a route registered `authenticated: true` with no role list
+   * accepts any signed-in caller, and one registered `anonymous` never reads a token.
+   *
+   * The order is registration order, which is the order the Worker's own `index.ts`
+   * reads in — so a diff against the previous release shows what moved.
+   */
+  describe(): Array<{
+    method: Method;
+    path: string;
+    auth: 'anonymous' | 'optional' | 'session' | 'role';
+    roles: readonly Role[] | null;
+    profile: boolean;
+    maxBodyBytes: number;
+  }> {
+    return this.routes.map((route) => ({
+      method: route.method,
+      path: route.path,
+      // The three questions the kernel asks, in order, from `app.ts`: is the token never
+      // read (gateway), is a token *optional* (a personalised catalogue), is one required,
+      // and does it have to carry a role. Reporting `authenticated` as "public" was wrong
+      // in the first draft of this method — a public route still authenticates when a
+      // token is present, and a registry that hides that would mislead the reader about
+      // what an anonymous request sees.
+      auth: route.anonymous
+        ? 'anonymous'
+        : route.authenticated
+          ? route.roles !== null
+            ? 'role'
+            : 'session'
+          : 'optional',
+      roles: route.roles,
+      profile: route.profile,
+      maxBodyBytes: route.maxBodyBytes,
+    }));
   }
 
   /**

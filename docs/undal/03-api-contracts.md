@@ -564,7 +564,7 @@ No WebSocket on free tier; 2 s poll is the contract (see `04` §5.2).
 
 The five decisions a client or reviewer needs — the delta rule's five reasons, why
 `stored:false` is a 200, the 45 m/s refusal, the ten-minute mirror, and why a
-position is not availability — now live in **`10-tracking.md`**, together with the
+position is not availability — now live in **`10-as-built.md`** §4, together with the
 other per-Worker "as built" notes from Responses 10–13. This file had reached the
 700-line budget (§6: docs count too), and the notes had grown past the point where
 they belonged inside a contract table's shadow.

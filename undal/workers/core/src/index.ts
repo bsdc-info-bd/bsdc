@@ -255,3 +255,12 @@ export default {
     return app.fetch(request);
   },
 };
+
+/**
+ * The router, for tests and for the handover registry.
+ *
+ * `index.ts` is the only place that knows every route, so it is the only place the
+ * route list can be read without a database — `createDeps` is what reaches for
+ * PostgREST, and a caller of this never runs it.
+ */
+export { buildRouter as buildRouterForTest };

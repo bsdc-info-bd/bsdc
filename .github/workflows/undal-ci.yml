@@ -62,6 +62,28 @@ jobs:
       - name: No mock / demo / seed / placeholder data
         run: node undal/scripts/no-mock.mjs
 
+      - name: Every link and every document reference resolves
+        # The handover pack is 16 documents that point at each other and at files.
+        # A broken link is a dead end for whoever reads it next; `03` pointed at a
+        # document that was never written for two responses before this existed.
+        run: node undal/scripts/lint-docs.mjs
+
+      - name: No layout floor wider than the 50 px viewport
+        # The brief asks for no structural breakage from 50 px to ultrawide. There is
+        # no browser here, so what can be checked is checked: a fixed min-width, and a
+        # `nowrap` outside the value-and-tab-strip exemptions.
+        run: node undal/scripts/audit-narrow.mjs
+
+      - name: No migration commits the caller's transaction
+        # `psql --single-transaction` is what makes a proof's fixtures safe, and a bare
+        # `commit;` inside a file ends that transaction behind psql's back.
+        run: node undal/scripts/lint-txn.mjs
+
+      - name: The feature registry matches the routers
+        # Generated from `Router.describe()` — 159 routes across 7 Workers. A stale
+        # registry is a handover document that describes a previous release.
+        run: node undal/scripts/feature-registry.mjs --check
+
       - name: Every migration names only things that exist
         # Same checker BSDC's Database workflow uses, run early and cheaply:
         # a name nothing defines is the bug class that surfaces as "the list

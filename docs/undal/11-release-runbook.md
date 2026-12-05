@@ -113,7 +113,7 @@ watching crash-free sessions for a day rather than an hour.
 
 | Signal | Where | Bad value means |
 |---|---|---|
-| `/health` on all ten Workers | `curl` | a binding is missing; the JSON names which |
+| `/health` on all **seven** Workers | `curl` | a binding is missing; the JSON names which |
 | `X-Request-Id` present on every response | any client | the kernel did not handle the request |
 | 401 rate | logs | a client shipped with the wrong Firebase project |
 | 429 rate | logs | the limiter is doing its job, or a client is looping — check `Retry-After` |
@@ -124,6 +124,15 @@ watching crash-free sessions for a day rather than an hour.
 The four numbers that turn a bad release into a support queue, in order of how often they
 have actually been wrong: the Firebase project id, the Supabase anon key, the internal
 secret's *name*, and one missing migration. Every one of them is checked by a step above.
+
+There are **seven** Workers deployed (`core`, `dispatch`, `hybrid`, `hybrid-core`,
+`notifications`, `realtime`, `tracking`); `brain`, `advanced-brain` and `admin` are absent
+on purpose — their logic lives in `core` beside the data it reads. "All ten" was wrong in
+the first draft of this table and would have sent someone looking for three Workers that
+do not exist.
+
+`node scripts/launch-check.mjs --dsn "$UNDAL_DB_URL"` is the one-command version of §6
+and it is read-only: eleven signals, judged `go` (exit 0), `watch` (1) or `stop` (2).
 
 ## 7. The 02:00 page
 
@@ -150,5 +159,11 @@ secret's *name*, and one missing migration. Every one of them is checked by a st
 - [ ] App Links verified: `assetlinks.json` lists two fingerprints, and a link on a real
       phone opens the app rather than the browser.
 - [ ] `/help/`, `/terms/`, `/privacy/`, `/licence/` reachable in both languages.
-- [ ] The 19 proofs green on a database built from nothing this morning.
+- [ ] The **20** proofs green on a database built from nothing this morning, and
+      `node scripts/launch-check.mjs` says `go` against the live database.
+- [ ] `npm run lint` green — ten audits, including `lint-docs` and `lint-txn`.
+- [ ] The suite at **73 files / 1483 tests**, and `feature-registry.mjs --check`.
+- [ ] LOSDA signed. Without it there is no commercial operation to release (`14-handover.md` §3.3).
 - [ ] This page printed and in the same drawer as the phone.
+
+`14-handover.md` is the successor's entry point; this page is the procedure it points at.

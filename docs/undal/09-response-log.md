@@ -10,7 +10,32 @@
 
 ## Responses
 
-### Response 29 — Launch: a checklist that runs itself
+### Response 30 — Handover: three documents that check themselves
+
+- **Files:** `13-feature-registry.md` (generated); `14-handover.md`;
+  `scripts/{feature-registry,lint-docs,audit-narrow,lint-txn}.mjs` + 4 `.d.mts`;
+  `handover-scripts.test.ts` (26); `Router.describe()`; `07` §6.2 rewritten; `11` fixed.
+  **73 files / 1483 tests**; 20/20 proofs; ten lint gates.
+- **The registry is the routers.** `Router.describe()` returns what the kernel enforces;
+  `feature-registry.mjs` builds each Worker's router behind a `Proxy` that throws on any
+  dependency touched during registration — 159 routes, no database, no secrets. `--check`
+  fails when the document and the code disagree.
+- **It was wrong on its first run.** `describe()` reported an `authenticated: false` route
+  as `public`; the kernel still *verifies a token when one is sent* there (`optional`), and
+  a registry that hides that misleads the reader about what an anonymous request sees.
+- **Three "verified" claims were not.** `07` §6.2 said the 50 px layout was proven by a
+  Playwright test; there is no browser here or in CI, so nothing was. R30 removed the
+  claim, added `audit-narrow.mjs` for the two static causes, and found one real defect:
+  `min-width: 10rem` on the admin filter. `undal/android` is rider and vendor only.
+- **`03` pointed at a file that never existed** (~~10-tracking.md~~). `lint-docs.mjs`
+  checks every link, every `NN-*.md` reference and the README index; it caught it, a
+  directory link, and a new document nobody had indexed.
+- **`--single-transaction` was not true for fifteen migrations**: they carry their own
+  `begin; … commit;`, and a bare `commit;` there ends psql's transaction (verified on
+  PG 16 — a statement after it is durable even when psql exits 3). `lint-txn.mjs`
+  grandfathers those files by count and refuses a new one; the line is drawn at `commit`,
+  because `prove.sql`'s `begin; … rollback;` can only discard.
+
 
 - **Files:** `12-launch.md`; `launch-check.mjs` (+23 tests); `launch-signals.sql`;
   `launch.ts`; `alerts.yml`; `audit-monitoring.mjs`; one `undal-ci.yml` step.
@@ -377,37 +402,28 @@
 
 ### Response 10 — Realtime & presence
 
-- **Commit:** `7af0ff5`. **Undal CI ✅** (`47355964198`); BSDC suites deferred to R30.
-- **Files:** `workers/realtime/` (`presence`, `watchdog`, `routes/presence.ts`,
-  `wrangler.toml` with `[triggers]`); `0164`; `prove-realtime.sql`; 42 tests;
-  `scheduled()` in `shared-edge`.
-- **The clock is now real.** `lifecycle.ts` has held `advancePresence()` and `watchVendor()`
-  since R2, every branch tested, and until now no code called either. Every promise about a
-  quiet phone — 2 s, 5 min, 120 s — was arithmetic in a library.
-- **Three decisions the brief does not spell out:**
-  1. **A heartbeat is a write, and it always wins.** `online` is written unconditionally,
-     not recomputed from the timestamp: recomputing would let a 2.1 s stall mark a *live*
-     vendor disconnected on the beat that proves otherwise.
-  2. **The prompt is raised once per disconnect, not once per tick.** `prompted_at` tracks
-     it: a vendor who mutes the platform has, in effect, cancelled every order they will
-     ever receive.
-  3. **The watchdog recomputes; it does not schedule.** No timer queues a cancellation, so
-     **a vendor who checks in at 1:59 saves the order** — a unit test, `prove-realtime` §5
-     at 119 s vs 121 s, and `?explain=1` all say so.
-- **The cron and the route are one function.** `scheduled()` calls `runTick()`, which
-  `POST /watchdog/tick` also calls; a second implementation could cancel an order the other
-  path would have saved.
-- **Two things happen outside Postgres, and the tick owns them.** Going offline purges the
-  rider's D1 row; the first disconnect raises a **data-only** `checkin_prompt`. Both are
-  caught individually, so a dead binding cannot stop the cancels later in the same tick, and
-  the report counts the failures rather than hiding them.
-- **`POST /watchdog/tick` accepts a `now`, and bounds it.** Replaying a tick is how the
-  119/121 boundary is shown in production; the bound exists because an unbounded `now` is
-  the ability to cancel any order by claiming it is two minutes away.
-- **Presence reads as of *now*.** `GET /presence/:uid` derives state from
-  `last_heartbeat_at` and the caller's clock; the stored row is a minute stale.
-- **Carried forward:** `expire_unaccepted_orders()` had no caller (R11); R12 replaced the
-  `NOTIFICATIONS` stub with the real FCM signer.
+- **Commit:** `7af0ff5`, **Undal CI ✅** (`47355964198`, 42 tests). **Files:** `0164`,
+  `prove-realtime.sql`, `scheduled()`, `workers/realtime/`.
+- **The clock is now real.** `lifecycle.ts` held `advancePresence()` and `watchVendor()`
+  since R2, every branch tested, with no caller. Every promise about a quiet phone — 2 s,
+  5 min, 120 s — was arithmetic in a library.
+- **Three decisions the brief does not spell out:** a **heartbeat is a write and always
+  wins** (`online` is written, not recomputed — a 2.1 s stall must not mark a live vendor
+  disconnected on the beat that proves otherwise); **the prompt is raised once per
+  disconnect**, tracked by `prompted_at`, because a muted vendor has in effect cancelled
+  every order they will receive; and **the watchdog recomputes rather than schedules**, so
+  a vendor who checks in at 1:59 saves the order (`prove-realtime` §5, 119 s vs 121 s).
+- **The cron and the route are one function:** `scheduled()` and `POST /watchdog/tick`
+  both call `runTick()`, so neither can cancel an order the other would have saved.
+- **Two things happen outside Postgres, and the tick owns them:** going offline purges the
+  rider's D1 row, and the first disconnect raises a **data-only** `checkin_prompt`. Each is
+  caught separately, so a dead binding cannot stop the cancels later in the tick.
+- **`POST /watchdog/tick` accepts a `now`, and bounds it:** replay is how the 119/121
+  boundary is shown in production, and an unbounded `now` is the ability to cancel any
+  order by claiming it is two minutes away.
+- **Presence reads as of *now*:** `GET /presence/:uid` derives state from
+  `last_heartbeat_at`; the stored row is a minute stale. **Carried:** the
+  `expire_unaccepted_orders()` caller (R11), the real FCM signer (R12).
 
 ### Response 9 — Brain v1
 
@@ -416,28 +432,22 @@
 - **Files:** `0163`; `prove-brain.sql`; `brain.ts`, `ranking.ts`, `routes/brain.ts`;
   `eta.ts` (+20 tests); `brain.test.ts` (19); `http.ts` `private`.
 - **The ranker was a facade, and this response is the fix.** `rankStores` had ten stages
-  since R3 and `listStores` has called it since R6 — with eight of the ten inputs
-  hard-zeroed. It was distance and rating wearing a ten-stage name. `brain_store_signals()`
-  now supplies all ten in one round trip.
+  since R3 and `listStores` called it since R6 with eight of ten inputs hard-zeroed;
+  `brain_store_signals()` now supplies all ten in one round trip.
 - **Affinity is real.** `undal_interactions` + `undal.record_interaction()` record the
-  brief's eight events with its weights, decayed linearly to zero at 30 days. Two open
-  definitions are stated rather than buried: saturation at **5 units** (a repeat order plus
-  a favourite), and negatives **clamp to zero** — stage 7 cannot express dislike, so
-  inventing one would bury a kitchen for a single mis-tap.
-- **Zones are real.** `undal_geofence_zones` has existed since 0154 with nothing
-  reading it. `undal.point_in_ring()` (ray casting) and `undal.zone_for_point()`
-  now give "demand balance" a meaning; a customer outside every zone falls back to
-  the platform, which is the honest answer rather than an empty marketplace.
-- **ETA exists.** `shared-math/eta.ts` implements §1.4 and adds the two things a
-  single number cannot say: a confidence, and therefore a **range** (`25–35 min`
-  when unsure, collapsing to a point when sure). A confirmed vendor promise
-  replaces the estimate outright — averaging the two produces a number nobody is
-  working to. The floor is 10 minutes, because arithmetic that says "5 min" is
-  arithmetic no bike can honour.
+  brief's eight events with its weights, decayed to zero at 30 days. Two open definitions
+  are stated, not buried: saturation at **5 units**, and negatives **clamp to zero** —
+  inventing a dislike would bury a kitchen for a single mis-tap.
+- **Zones are real.** `undal_geofence_zones` existed since 0154 with nothing reading it;
+  `point_in_ring()` and `zone_for_point()` now give "demand balance" a meaning, and a
+  customer outside every zone falls back to the platform rather than to nothing.
+- **ETA exists.** `shared-math/eta.ts` adds the two things a single number cannot say: a
+  confidence, and therefore a **range** (`25–35 min`, collapsing to a point when sure). A
+  confirmed vendor promise replaces the estimate; the floor is 10 minutes, because "5 min"
+  is arithmetic no bike can honour.
 - **"Why am I seeing this"** — `GET /brain/explain/:id` scores with the same function the
-  list uses, so the explanation cannot describe a ranking that did not happen. It names
-  only the stages doing something, including reasons that *lower* a position. There is no
-  paid placement, so the honest companion to that claim is showing the working.
+  list uses, so it cannot describe a ranking that did not happen, and it names only the
+  stages doing something, including reasons that *lower* a position.
 - **Personalised responses say so.** `json()` gained a `private` flag: a ranking
   that reads the caller's own history must not be stored by a shared cache, and
   `max-age=0` does not say that.
@@ -445,12 +455,10 @@
 #### Two things I got wrong in this response and reverted
 
 1. **I changed the geo stage's decay from 10 km to 8 km** on the theory that the fare
-   horizon should win. The brief's table says 10 km and its Example D says `geo(2) = 0.8`,
-   which only holds at 10. Three statements against my inference: reverted. The 8 km is a
-   *delivery* rule, not a ranking rule.
-2. **I asserted `affinity = 0.68`** for 3 past orders and 0.5 interaction. The
-   formula gives `min(1, 0.3) × 0.6 + 0.5 × 0.4 = 0.38`. The test was wrong, not
-   the code.
+   horizon should win; the brief's table and Example D (`geo(2) = 0.8`) say 10. Reverted —
+   8 km is a *delivery* rule, not a ranking rule.
+2. **I asserted `affinity = 0.68`** for 3 past orders and 0.5 interaction; the formula
+   gives `0.38`. The test was wrong, not the code.
 
 **Carried forward:** stage 3 reads `vendor_prep_stats()` from R8, and stage 7's
 order-history half reads `undal_orders` directly. R21 replaces the ETA's weather input with
@@ -458,23 +466,22 @@ the real feed.
 
 ### Response 8 — Vendor order ops
 
-- **Commit:** `973ea8e`. **Undal CI ✅** (`47352258662`, including the new
-  `prove-vendor-ops.sql` step). The long BSDC suites are checked at Response 30
-  per the operator's instruction.
+- **Commit:** `973ea8e`. **Undal CI ✅** (`47352258662`, with the new
+  `prove-vendor-ops.sql` step). BSDC suites are deferred to R30 by instruction.
 - **Files:** migration `0162`; `prove-vendor-ops.sql`; `services/vendor-orders.ts`;
   `routes/vendor-orders.ts`; `vendor-board-pages.ts`, `vendor-orders-client.js`;
   board i18n (en/bn); `workers/core/test/vendor-ops.test.ts` (34),
   `apps/site/test/vendor-board-pages.test.ts` (27).
-- **The accept window is a deadline, not a convention.** Every order gets
-  `accept_by = created_at + 2 minutes` from a trigger, `undal.vendor_transition_order()`
-  refuses a confirm after it, and `undal.expire_unaccepted_orders()` cancels the stragglers
-  as `vendor_device_unreachable` — the reason the customer's screen already had copy for. It
-  is service-role only: a vendor who could run it would clear a rival's board.
-- **A promise cannot be moved upward.** `undal.guard_prep_minutes()` allows a prep time
-  only after acceptance, and during `preparing` only a *downward* correction through
-  `undal.record_prep_change()`. A late kitchen has one honest move — tell the platform,
-  which tells the customer — and the row lands in `undal_order_status_history`, so "we said
-  20, it became 30, why?" is answerable months later.
+- **The accept window is a deadline, not a convention.** A trigger sets
+  `accept_by = created_at + 2 minutes`, `vendor_transition_order()` refuses a confirm after
+  it, and `expire_unaccepted_orders()` cancels the stragglers as
+  `vendor_device_unreachable` — the reason the customer's screen already had copy for.
+  Service-role only: a vendor who could run it would clear a rival's board.
+- **A promise cannot be moved upward.** `guard_prep_minutes()` allows a prep time only
+  after acceptance, and during `preparing` only a *downward* correction through
+  `record_prep_change()`. A late kitchen has one honest move — tell the platform — and the
+  row lands in `undal_order_status_history`, so "we said 20, it became 30, why?" is
+  answerable months later.
 - **Prep reliability exists before the ranker that needs it.**
   `undal.vendor_prep_stats()` measures on-time from `confirmed`, not `created_at`: a kitchen
   should not be charged for the two minutes it was allowed to think. It returns a **null**
@@ -676,14 +683,11 @@ Applies, replays, and passes all three proofs on a clean PostgreSQL 16.
 
 ### Response 3 — `6f1277d`, `05562ff` on `arena/df599c3e-bsdc`
 
-- **Files:** 66. `undal/packages/{shared-config,shared-types,shared-edge,shared-ui}/`,
-  `undal/workers/core/`, `undal/apps/site/`, `undal/scripts/lint-tokens.mjs`, and the
-  gate fixes below. **Undal CI** ✅ `47323102183` / `47323359194`: schema proof,
-  structural gates and typecheck green, **229 tests**. **BSDC CI** was cancelled by its own
-  `concurrency` group on each intermediate push; platform-wide quality is deferred to R30.
-- **New gate:** `undal/scripts/lint-tokens.mjs` fails the build on a hex colour, an
-  `rgb()`/`hsl()`, or a hard-coded `px` font-size outside `tokens.css` (and the one
-  `THEME` mirror a test proves matches it).
+- **Files:** 66. `undal/packages/*`, `undal/workers/core/`, `undal/apps/site/`,
+  `undal/scripts/lint-tokens.mjs`, and the gate fixes below. **Undal CI** ✅
+  `47323102183` / `47323359194`: schema proof, gates and typecheck green, **229 tests**.
+- **New gate:** `lint-tokens.mjs` fails on a hex colour, an `rgb()`/`hsl()`, or a
+  hard-coded `px` font-size outside `tokens.css`.
 - **Four defects caught by the new tests, all of the "would have shipped" kind** — the
   full account of each is in `06` §1c/§1d, which is the authority:
   1. **Store hours were read against a UTC weekday.** For six hours every day — most of
@@ -692,5 +696,4 @@ Applies, replays, and passes all three proofs on a clean PostgreSQL 16.
      now comes from the string table, so a missing translation fails a test.
   3. **Both structural gates scanned zero files** via `npm run lint` from `undal/`,
      printing "0 inspected"; they are now anchored to the script's own path.
-  4. **The deploy workflow ran `npm ci` per package**, which an npm workspace cannot
-     satisfy — it would have failed before Wrangler.
+  4. **The deploy workflow ran `npm ci` per package**, which a workspace cannot satisfy.

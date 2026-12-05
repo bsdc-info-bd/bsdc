@@ -412,7 +412,14 @@ export const ADMIN_CSS = `/* Operations panel. */
 .ops__tab--link { text-decoration: none; }
 
 .ops__view { padding-top: var(--u-4); }
-.ops__viewhead { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--u-3); }
+/* Wrap because the head is a title and a control side by side; below the width where
+   both fit, the control goes under the title instead of pushing the page sideways. The
+   children may shrink (min-width: 0) — a flex item's floor is its content otherwise. */
+.ops__viewhead {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: var(--u-3); flex-wrap: wrap;
+}
+.ops__viewhead > * { min-width: 0; }
 .ops__viewhead h2 { font-family: var(--u-font-display); font-size: 1.125rem; margin: 0; }
 .ops__sub { color: var(--u-ink-soft); font-size: .875rem; margin: var(--u-1) 0 0; }
 .ops__window { color: var(--u-ink-soft); font-size: .8125rem; margin: var(--u-2) 0 0; }
@@ -538,7 +545,14 @@ export const ADMIN_CSS = `/* Operations panel. */
 }
 .queue__pick input { width: 1.25rem; height: 1.25rem; accent-color: var(--u-accent); }
 .queue__actions { display: flex; gap: var(--u-2); grid-column: 1 / -1; flex-wrap: wrap; }
-.filter { display: grid; gap: var(--u-1); min-width: 10rem; }
+.filter {
+  display: grid; gap: var(--u-1);
+  /* Was min-width: 10rem — a floor that outgrows the 50 px viewport the brief names,
+     because a floor is a floor no matter how wide the screen is. A control that cannot
+     shrink is a page that scrolls sideways on the smallest phone, so the bar shrinks and
+     the label wraps. */
+  min-width: 0; flex: 1 1 8rem;
+}
 
 /* The slide-over. Full-bleed on a phone, a side panel above 40rem. */
 .slide {

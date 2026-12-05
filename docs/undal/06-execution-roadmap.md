@@ -113,7 +113,7 @@ membership, and the first version used it for both.
 | 27 | Release ✅ | Signed APK/AAB (tag), Play plan, prod Pages/Workers, runbook — §1w | 15–17, 26 |
 | 28 | Verification ✅ | Math/as-built agreement, empty states, executed pages, browser-level tests — §1x | 27 |
 | 29 | Launch ✅ | LOSDA check, cutover, monitoring, rollback plan — §1y | 28 |
-| 30 | Handover | Final audit, docs, feature registry, launch report | 29 |
+| 30 | Handover ✅ | Final audit, docs, feature registry, launch report — §1z | 29 |
 
 ---
 
@@ -311,61 +311,54 @@ the rider's next Offline tap — open since here, still open at R30.
 
 | Item | Where | Note |
 |---|---|---|
-| Fan-out policy | `shared-config/src/fanout.ts` | `Record<OrderStatus, …>` — a new status with no decision is a compile error |
-| Bridge | `workers/hybrid-core/src/services/bridge.ts` | the plan, the delivery loop, the order read, the purge |
+| Fan-out policy | `shared-config/src/fanout.ts` | `Record<OrderStatus, …>` — a status with no decision will not compile |
+| Bridge | `workers/hybrid-core/src/services/bridge.ts` | plan, delivery loop, order read, purge |
 | Routes | `routes/sync.ts` | `/sync/order`, `/sync/presence`, `/sync/purge`, `/sync/tick` |
-| Vocabulary | `shared-types/src/notification.ts` | moved out of `shared-edge`; `shared-config` must not depend on the Worker kernel |
-| Order number | `0168` `next_order_number()` + `undal_order_counters` counter | `UND-YYYY-NNNNNN`; a sequence cannot restart on 1 January |
-| Platform purge | `tracking`'s `POST /tracking/purge` | the bridge acts on somebody else, and the rider route takes its uid from a token |
+| Vocabulary | `shared-types/src/notification.ts` | moved out of `shared-edge` |
+| Order number | `0168` `next_order_number()` + `undal_order_counters` | `UND-YYYY-NNNNNN`; a sequence cannot restart on 1 January |
+| Platform purge | `tracking`'s `POST /tracking/purge` | the bridge acts on somebody else |
 
 Five findings.
 
 1. **The payload addressed a column that did not exist.** `orderNumber` is in the fan-out
-   data because a locked phone cannot fetch one, and `undal_orders` had only a uuid. 0168
-   adds the number, the per-year counter, and a backfill that keeps old rows chronological.
+   data because a locked phone cannot fetch one; `undal_orders` had only a uuid. 0168 adds
+   the number, the per-year counter and a chronological backfill.
 2. **`shared-config` cannot import `shared-edge`.** The notification vocabulary was
-   re-exported from the Worker kernel, so the policy package would have depended on the
-   kernel to see it. It moved to `shared-types`, which both already depend on.
-3. **`purgeRider` was written against a route that cannot be called.** The rider-facing
-   `/tracking/offline` derives the uid from a verified token, so a Worker presenting
-   a secret cannot use it. `tracking` gained `POST /tracking/purge` rather than the
-   rider route being weakened to trust a body.
-4. **A cron of two seconds is not expressible.** Cloudflare's free-plan minimum is
-   one minute. The 2 s cadence the customer's map promises is the *client's* poll of
-   `GET /tracking/order/:id`, which costs this Worker nothing; the cron is the
-   minute-scale sweep that keeps maps warm and reports its own cost.
+   re-exported from the Worker kernel, so the policy package would have depended on it.
+   It moved to `shared-types`.
+3. **`purgeRider` was written against a route that cannot be called.** `/tracking/offline`
+   derives the uid from a verified token, so a Worker with a secret cannot use it.
+   `tracking` gained `POST /tracking/purge` rather than weakening the rider route.
+4. **A cron of two seconds is not expressible** — Cloudflare's minimum is a minute. The
+   2 s cadence is the *client's* poll of `GET /tracking/order/:id`; the cron is the
+   minute-scale sweep that keeps maps warm.
 
-5. **CI found what my sandbox did not.** I ran three proofs locally and pushed;
-   the run failed in `prove-rls.sql` because **four existing proofs insert orders
-   with no number at all**, and 0168's first draft left the column defaulted to `''`
-   — so every one of them collided on the unique index. The schema was the bug: a
-   column where "give this order a number" is *optional* produces exactly that, and
-   it would have surfaced in production the first time any path other than checkout
-   inserted an order. A `before insert` trigger now numbers every order that arrives
-   without one, and keeps a number that a caller supplied (a restore must not be
-   renumbered). `prove-bridge.sql` asserts both.
+5. **CI found what my sandbox did not.** I ran three proofs locally and pushed; the run
+   failed in `prove-rls.sql` because **four existing proofs insert orders with no number**,
+   and 0168's first draft defaulted the column to `''`, so all four collided on the unique
+   index. The schema was the bug: a column where "give this order a number" is *optional*
+   produces exactly that, and it would have surfaced the first time any path other than
+   checkout inserted an order. A `before insert` trigger numbers every order that arrives
+   without one and keeps a number a caller supplied. `prove-bridge.sql` asserts both. The
+   smaller lesson: run **all** the proofs, not the new one — they are fast because they are
+   independent, which makes it easy to check only the one you touched.
 
-   The lesson is the smaller one: run **all** the proofs, not the new one — they are
-   fast because they are independent, which makes it easy to check only the one you touched.
+**Deliberately not done:** no "last notified" column. Suppression needs state that can be
+wrong after a crash, and a cancelled order whose cancellation nobody heard is the worst
+outcome the platform has.
 
-**Deliberately not done:** no "last notified" column. Suppression needs state that can
-be wrong after a crash, and the failure it introduces — a cancelled order whose
-cancellation nobody heard — is the worst outcome the platform has.
-
-**Carried forward:** `POST /assign` wiring lands with Response 15's rider app, per
-R11's note. (`next_order_number()` turned out not to need a caller: 0168's
-`before insert` trigger numbers every order, which is the fix that survived — see
-finding 5.)
+**Carried forward:** `POST /assign` wiring lands with R15's rider app. (`next_order_number()`
+needed no caller: 0168's `before insert` trigger numbers every order — finding 5.)
 
 ### 1m. Response 15 delivered — Rider app (Android) + the `/assign` wire
 
 | Item | Where | Note |
 |---|---|---|
-| Module | `undal/android/` | one module, three flavours; Kotlin 2.0.21, AGP 8.7.3, Compose BOM 2024.12.01 |
+| Module | `undal/android/` | one module, three flavours; Kotlin 2.0.21, AGP 8.7.3 |
 | Money | `core/Money.kt` | `Money(Long poisha)`, `checkSums()`, no separator |
 | Countdown | `core/Countdown.kt` | server expiry, rounds **up**, urgent at ⅓ |
 | Reasons | `core/RejectReason.kt` | the four codes dispatch accepts; both languages |
-| Client | `net/Api.kt` | suspend token provider, one forced refresh on 401, envelope `code` |
+| Client | `net/Api.kt` | token provider, one forced refresh on 401, envelope `code` |
 | Rider API | `rider/data/RiderApi.kt` | `RiderApiContract`, so ViewModels test without OkHttp |
 | R2 shift | `rider/shift/` | online/offline/end-shift; a failed offline renders **online** |
 | R3 offer | `rider/offer/` | 60 s card, reason sheet, "no other rider" card |
@@ -376,33 +369,27 @@ finding 5.)
 Five findings.
 
 1. **A transition that succeeds must not be undone by its consequence.** `ready`
-   commits, then dispatch may be down, have no riders, or be deployed without a
-   secret. All four outcomes are reported in the body as `dispatched`, and the request
-   still returns 200 — because a 500 makes a cook tap again, and the second tap is a
-   no-op transition.
+   commits, then dispatch may be down, have no riders, or lack a secret. All four
+   outcomes are reported in the body as `dispatched`, and the request still returns 200 —
+   a 500 makes a cook tap again, and the second tap is a no-op transition.
 2. **AGP compiles `src/main/java`, not `src/main/kotlin`.** Without an explicit
-   `kotlin.srcDir`, the whole package tree is outside the compilation and the test run
-   is green against nothing. It is one line, and its absence is invisible.
-3. **Kotlin 2.0 needs the Compose compiler plugin, pinned to the Kotlin version.**
-   Without it the build fails outright; with a mismatched version it fails on a hash.
-   The version is declared once, in the root `plugins {}`, next to Kotlin's.
+   `kotlin.srcDir` the whole tree is outside the compilation and the test run is green
+   against nothing. One line, and its absence is invisible.
+3. **Kotlin 2.0 needs the Compose compiler plugin, pinned to the Kotlin version** —
+   without it the build fails outright, with a mismatch it fails on a hash.
 4. **`java.time` is the wrong dependency for code that must also run in a JVM test.**
-   `parseIsoMillis` is hand-rolled and `TimestampTest` covers leap days, the 1900
-   century rule, `.5` as 500 ms and nanosecond truncation — the cases a naive parser
-   gets wrong once and silently.
+   `parseIsoMillis` is hand-rolled; `TimestampTest` covers leap days, the 1900 century
+   rule, `.5` as 500 ms and nanosecond truncation.
 5. **A duplicated constant is only acceptable when a test compares it.** The rider's
-   `#1F3C31` exists in CSS and in Kotlin; `ThemeTokensTest` parses
-   `packages/shared-ui/src/tokens.css` and fails if the two disagree, then recomputes
-   the 12.01:1 contrast rather than quoting it.
+   `#1F3C31` is in CSS and Kotlin; `ThemeTokensTest` parses `tokens.css`, fails if the two
+   disagree, and recomputes the 12.01:1 contrast rather than quoting it.
 
-6. **There is no JDK in this sandbox, so CI *is* the compiler — and that changes the
-   shape of the work.** The first push went red six times, each for one real reason:
-   `remember` called from `onCreate`; eight components destructured out of a `List`
-   (which has five); a trailing lambda binding to the *last* parameter, so
-   `api { offer }` was silently supplying the reject callback; a `RejectResponse`
-   fixture naming a field that had been renamed; a test clock that was a *constant*,
-   so the ticker never terminated and every offer test timed out after a minute; and
-   `advanceTimeBy`'s exclusive boundary, which leaves the frame due at 41 s pending.
+6. **There is no JDK in this sandbox, so CI *is* the compiler.** The first push went red
+   six times, each for one real reason: `remember` called from `onCreate`; eight components
+   destructured out of a `List` (which has five); a trailing lambda binding to the *last*
+   parameter, so `api { offer }` supplied the reject callback; a fixture naming a renamed
+   field; a *constant* test clock, so the ticker never terminated; and `advanceTimeBy`'s
+   exclusive boundary, leaving the 41 s frame pending.
 
    Two are the kind a compiler catches in a second and a review not at all. The response
    is not "be more careful": GitHub's logs and artifacts redirect to a blob host this
@@ -432,32 +419,27 @@ Response 27.
 | Tests | `src/test`, `src/testVendor` | `Duration`, `Hours`, board, prep, menu, profile, statement; 30 TS |
 | Proof | `Undal Android` `47393228670` | both flavours built, tested, linted, and each report's classes asserted |
 
-**The countdown is the server's.** `decorate()` already computed `secondsToAccept` from
-`accept_by` in Response 8; the app decrements a local copy once a second and never
-consults the device clock. A phone four minutes fast would otherwise lose an order it
-could still take, and one four minutes slow would tap *Accept* into a 409. The bar is
-ink on warning (7.36:1), tabular and unanimated, repeated in the app bar because a cook
-looks at the top of the phone. At `0:00` the row **stays**, greyed, and states
+**The countdown is the server's.** `decorate()` computed `secondsToAccept` from
+`accept_by` in Response 8; the app decrements a local copy and never consults the device
+clock. A phone four minutes fast would lose an order it could still take, and one four
+minutes slow would tap *Accept* into a 409. At `0:00` the row **stays**, greyed, and states
 `cancelled / VENDOR_DEVICE_UNREACHABLE` — a row that vanished is a cook who cannot tell
 whether the customer or the network was at fault.
 
 **Two backend gaps the screens exposed, both closed here.**
 
-1. `PATCH /vendor/stores/:id` *replaces* `categoryIds`, and nothing returned them. The
-   Shop screen would have shown an empty field and wiped the taxonomy on the first save
-   of a phone number. `GET /vendor/stores/:id` now carries `categories`, in the vendor's
+1. `PATCH /vendor/stores/:id` *replaces* `categoryIds`, and nothing returned them — the
+   Shop screen would have shown an empty field and wiped the taxonomy on the first save of
+   a phone number. `GET /vendor/stores/:id` now carries `categories`, in the vendor's
    chosen order, skipping links whose category was deleted.
 2. `undal_invoices` existed since 0154 with no route. The Money tab reads
-   `GET /vendor/stores/:id/statement?date=<Saturday>`: the service sums four ledger kinds
-   (`sale`, `commission`, `tax`, `small_fee_share`, plus `adjustment`), ignores the
-   rider's and the platform's, and passes the totals to `buildVendorInvoice` — so there
-   is still exactly **one** implementation of what a vendor is owed. The response carries
-   `residualPoisha`, and the app refuses to render a statement whose residual is not
-   zero: a wrong payout figure is money, not a layout bug.
+   `GET /vendor/stores/:id/statement?date=<Saturday>`: four ledger kinds, ignoring the
+   rider's and the platform's, passed to `buildVendorInvoice` — still exactly **one**
+   implementation of what a vendor is owed. The app refuses a statement whose
+   `residualPoisha` is not zero: a wrong payout figure is money, not a layout bug.
 
 **Runs:** `Undal CI` `47393228516` ✅ · `Undal Android` `47393228670` ✅ · repo-wide
-`CI` `47393228806` ✅ — secret scan and all nineteen quality jobs; the deferred
-`Quality (main-site)` job was not waited on, per the standing instruction.
+`CI` `47393228806` ✅; the deferred `Quality (main-site)` job was not waited on.
 
 **Four bugs the Kotlin tests found on their first execution**, which is why they exist:
 
@@ -639,7 +621,7 @@ wrote neither, so every shared link opened the browser instead of the app.
 | Pages | `legal-pages.ts` | `/help/`, `/terms/`, `/privacy/`, `/licence/` exist |
 
 **Four defects this round exists for:** three brand images 404, a footer linking to four
-unwritten documents, `readJson` answering `500`, and a stolen token.
+unwritten documents, `readJson` answering `500`, a stolen token.
 
 ### 1w. Response 27 delivered — release
 
@@ -648,7 +630,7 @@ unwritten documents, `readJson` answering `500`, and a stolen token.
 | Versions | `release-check.mjs` | package.json = Gradle = tag; `versionCode` only up |
 | Upload plan | `publish-play.mjs --plan` | three package ids, four edit calls, ≤10% |
 | Preflight | `preflight.mjs` | eleven names; `undefined` is unset; fatal vs rest |
-| Procedure | `11-release-runbook.md` | rollback per layer, and the 02:00 page |
+| Procedure | `11-release-runbook.md` | rollback per layer, the 02:00 page |
 
 **The rule this round is built around:** every step has its undo on the same page —
 migrations are forward-only, and a staged rollout *is* the APK's rollback.
@@ -658,26 +640,25 @@ migrations are forward-only, and a staged rollout *is* the APK's rollback.
 | Piece | Where | What it proves |
 |---|---|---|
 | Executed pages | `browse-behaviour.test.ts` | real controller, real DOM, real markup |
-| Empty states, the spec | `empty-states.ts`, `spec-agreement.test.ts` | one owner per key; §7/§4.1 parsed and compared |
+| Empty states, spec | `empty-states.ts`, `spec-agreement.test.ts` | one owner per key; §7/§4.1 parsed |
 | The fix | `0176`, `prove-verification.sql` | slug *or* uuid, identical lists |
 
 **What it took three gates to find:** every category page was prerendered per slug, sent
 `?categoryId=<slug>`, and the route validated a uuid — twenty-four pages answering `400`,
-every build green. Source-reading tests cannot see that; the proof passed a uuid.
+every build green. Source-reading tests cannot see it; the proof passed a uuid.
 
 ### 1y. Response 29 delivered — launch
 
 | Item | Where | Note |
 |---|---|---|
-| Cutover | `12-launch.md` §2 | seven steps, each with its undo; DNS is the only one with a TTL |
-| Launch check | `scripts/launch-check.mjs`, `checks/launch-signals.sql` | read-only, eleven signals, `go`/`watch`/`stop` |
-| Thresholds | `shared-config/src/launch.ts` | one table, imported by the report, the alerts and the test |
-| Monitoring | `monitoring/alerts.yml` | six alerts; `audit-monitoring.mjs` fails on a pageable stop with none |
+| Cutover | `12-launch.md` §2 | seven steps, each with its undo; DNS has the only TTL |
+| Launch check | `launch-check.mjs`, `checks/launch-signals.sql` | read-only, eleven signals |
+| Thresholds | `shared-config/src/launch.ts` | one table: the report, the alerts, the test |
+| Monitoring | `monitoring/alerts.yml` | six alerts; a pageable stop with none fails lint |
 | Gate | `undal-ci.yml` | the same script against an empty database: `go` there is a bug |
 
 **The launch check is a read, never a proof.** The proofs write fixtures and belong on a
-scratch instance; the launch runs against the database serving customers, so the signals
-are eleven selects.
+scratch instance; the launch runs against production, so the signals are eleven selects.
 
 **Two files that must agree are two files that drift.** The thresholds live in TypeScript
 so the report, the gate and the alerts read one table — and `audit-monitoring` walks
@@ -697,3 +678,22 @@ draft.
 ---
 
 *Response 29 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*
+
+### 1z. Response 30 delivered — handover
+
+| Item | Where | Note |
+|---|---|---|
+| Feature registry | `13-feature-registry.md`, `feature-registry.mjs` | 159 routes, generated; `--check` fails on drift |
+| Final audit | `14-handover.md` | what a command re-proves, and the gaps none does |
+| Docs gate | `lint-docs.mjs` | every link, every `NN-*.md`, the README index |
+| Narrow layout | `audit-narrow.mjs` | the 50 px claim, minus the browser it never had |
+| Transaction rule | `lint-txn.mjs` | a new migration may not `commit` for the caller |
+
+**The registry reads the routers, not a list.** `Router.describe()` reports the auth the
+kernel enforces, and the generator builds each Worker behind a `Proxy` that throws if one
+touches a dependency while registering — no database, no secrets, runs in CI. Its first
+run corrected itself: an `optional`-auth route read as `public`.
+
+**Three claims here were not true, and now are.** `07` §6.2's Playwright test did not
+exist; `03` §7.1 named a document never written; `--single-transaction` was false for
+fifteen migrations that `commit` alone. Each found by a generated check, not by reading.
