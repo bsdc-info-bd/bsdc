@@ -156,7 +156,8 @@ interface RiderApiContract {
      * screenshots, sender number, sender name. Keeping one method with four optional strings
      * would let a call site send a claim with no selfie and compile.
      */
-    suspend fun remitWithProof(claim: RemitClaim): ApiResult<RemitResponse>
+    suspend fun remitWithProof(claim: RemitClaim): ApiResult<RemitResponse> =
+        throw UnsupportedOperationException("remitWithProof was not stubbed")
 
     /* R42 — proof of delivery and the bookable week. */
 

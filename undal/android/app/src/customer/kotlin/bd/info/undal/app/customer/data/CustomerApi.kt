@@ -474,7 +474,7 @@ data class PlaceResponse(
  * Worker forwards the same envelope the rest of the API uses). Unwrapping here keeps
  * every screen's `when` down to Ok/Err, which is the only distinction it can act on.
  */
-private fun <T, W> ApiResult<W>.map(transform: (W) -> List<T>): ApiResult<List<T>> =
+internal fun <T, W> ApiResult<W>.map(transform: (W) -> List<T>): ApiResult<List<T>> =
     when (this) {
         is ApiResult.Ok -> ApiResult.Ok(transform(value))
         is ApiResult.Err -> this

@@ -10,9 +10,9 @@ import bd.info.undal.app.core.OnboardingStateView
 import bd.info.undal.app.core.PayoutCopy
 import bd.info.undal.app.net.ApiError
 import bd.info.undal.app.net.ApiResult
-import bd.info.undal.app.vendor.data.DayHoursDto
 import bd.info.undal.app.vendor.data.DeviceRequest
 import bd.info.undal.app.vendor.data.HoursRequest
+import bd.info.undal.app.vendor.data.OnboardingDayHoursDto
 import bd.info.undal.app.vendor.data.PinPreviewDto
 import bd.info.undal.app.vendor.data.PinRequest
 import bd.info.undal.app.vendor.data.ProfileRequest
@@ -365,7 +365,7 @@ class VendorOnboardingFlowViewModel(
                 HoursRequest(
                     kind = current.kind,
                     days = current.week.days.map { day ->
-                        DayHoursDto(
+                        OnboardingDayHoursDto(
                             weekday = day.weekday,
                             opensAt = day.opensAt,
                             closesAt = day.closesAt,

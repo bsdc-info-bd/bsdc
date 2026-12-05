@@ -424,6 +424,22 @@ private abstract class FakeCustomer : CustomerApiContract {
     override suspend fun markThreadRead(
         orderId: String,
     ) = notStubbed("markThreadRead")
+    override suspend fun substitutions(orderId: String) = notStubbed("substitutions")
+    override suspend fun acceptSubstitution(offerId: String, note: String?) =
+        notStubbed("acceptSubstitution")
+    override suspend fun declineSubstitution(offerId: String, note: String?) =
+        notStubbed("declineSubstitution")
+    override suspend fun referralCard() = notStubbed("referralCard")
+    override suspend fun pendingInvitations() = notStubbed("pendingInvitations")
+    override suspend fun streak() = notStubbed("streak")
+    override suspend fun redeemInvitation(rawCode: String) = notStubbed("redeemInvitation")
+    override suspend fun resolveVoucher(storeId: String, code: String, subtotalPoisha: Long) =
+        notStubbed("resolveVoucher")
+    override suspend fun shopVouchers(storeId: String, subtotalPoisha: Long) =
+        notStubbed("shopVouchers")
+    override suspend fun reserveVoucher(storeId: String, promoId: String, subtotalPoisha: Long) =
+        notStubbed("reserveVoucher")
+    override suspend fun settleVoucher(orderId: String) = notStubbed("settleVoucher")
 
     private fun <T> notStubbed(name: String): ApiResult<T> =
         throw IllegalStateException("$name was not stubbed for this test")

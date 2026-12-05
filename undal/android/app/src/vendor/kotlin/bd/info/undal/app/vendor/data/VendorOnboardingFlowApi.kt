@@ -90,7 +90,7 @@ data class DeviceSaved(
 )
 
 @Serializable
-data class DayHoursDto(
+data class OnboardingDayHoursDto(
     @SerialName("weekday") val weekday: Int,
     @SerialName("opensAt") val opensAt: String,
     @SerialName("closesAt") val closesAt: String,
@@ -100,7 +100,7 @@ data class DayHoursDto(
 @Serializable
 data class HoursRequest(
     @SerialName("kind") val kind: String,
-    @SerialName("days") val days: List<DayHoursDto>,
+    @SerialName("days") val days: List<OnboardingDayHoursDto>,
 )
 
 @Serializable

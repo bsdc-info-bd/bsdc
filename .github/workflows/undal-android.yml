@@ -188,11 +188,12 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
 
             # Annotations are still worth emitting: they are what a reviewer sees on the
-            # pull request without opening anything. Ten per step is the cap, so this is
-            # the headline, not the record.
-            grep -hE '^(e: |.*: Error: |.*: error: )' "$log" | head -10 | while IFS= read -r line; do
-              echo "::error title=${name}::$(printf '%s' "$line" | head -c 900)"
-            done
+            # pull request without opening anything. Ten per step is the cap, so emit one
+            # combined annotation per log file (9 logs total) rather than 10 from the first.
+            diag=$(grep -hE '^(e: |.*: Error: |.*: error: |.* > .* FAILED)' "$log" | head -25 | tr '\n' ' ' | head -c 3500 || true)
+            if [ -n "$diag" ]; then
+              echo "::error title=${name}::${diag}"
+            fi
           done
 
           if [ "$test_status" -ne 0 ] || [ "$lint_status" -ne 0 ]; then

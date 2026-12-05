@@ -26,6 +26,7 @@ import bd.info.undal.app.vendor.data.StoreStateDto
 import bd.info.undal.app.vendor.data.StoreStateRequest
 import bd.info.undal.app.vendor.data.UnblackoutResult
 import bd.info.undal.app.vendor.data.VendorOrderDto
+import bd.info.undal.app.vendor.data.VoucherLifePage
 
 /**
  * A [VendorApiContract] whose every call a test supplies.
@@ -209,6 +210,9 @@ class FakeVendorApi(
         lastVariantDraft = body
         return saveVariantsOf(itemId, body)
     }
+
+    override suspend fun voucherLife(storeId: String): ApiResult<VoucherLifePage> =
+        notStubbed("voucherLife")
 
 }
 

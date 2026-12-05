@@ -66,6 +66,7 @@ object VendorPalette {
     val role = Color(0xFF213D35)
     val surface = Color(0xFFF7F6F3)
     val surfaceAlt = Color(0xFFFFFFFF)
+    val surfaceSunken = Color(0xFFEFEEE8)
     val ink = Color(0xFF14201B)
     val inkSoft = Color(0xFF4A5A53)
     val neutral = Color(0xFFCFCEC6)
@@ -83,12 +84,18 @@ object RiderPalette {
     val role = Color(0xFF1F3C31)
     val surface = Color(0xFFF7F6F3)
     val surfaceAlt = Color(0xFFFFFFFF)
+    val surfaceSunken = Color(0xFFEFEEE8)
     val ink = Color(0xFF14201B)
     val inkSoft = Color(0xFF4A5A53)
     val neutral = Color(0xFFD2D3CE)
 
     /** Amber is the *countdown* colour, never a brand colour: it means "act now". */
     val urgent = Color(0xFFB26A00)
+
+    /** The warning pair, same tokens as the other palettes: `--u-warning-*`, 7.36:1. */
+    val warningInk = Color(0xFF6B4A00)
+    val warningBg = Color(0xFFFFF4D6)
+
     val danger = Color(0xFF9B2C2C)
     val ok = Color(0xFF1F6B45)
 }

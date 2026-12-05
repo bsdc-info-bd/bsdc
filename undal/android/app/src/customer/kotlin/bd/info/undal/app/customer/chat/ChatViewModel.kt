@@ -267,7 +267,7 @@ internal fun ThreadMessageDto.toRow(myUid: String): ChatThread.Row.Message = Cha
     quickKey = quickKey,
     state = ChatThread.Row.Message.State.SENT,
     tail = false,
-    key = if (id.isNotBlank()) id else "local-$token",
+    key = id.ifBlank { "local-$createdAt" },
 )
 
 /** ISO-8601 to millis, or the fallback. A malformed timestamp must not crash a thread. */

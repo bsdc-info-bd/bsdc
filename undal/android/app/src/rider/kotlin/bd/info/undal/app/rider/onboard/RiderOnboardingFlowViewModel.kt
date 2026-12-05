@@ -10,8 +10,8 @@ import bd.info.undal.app.net.ApiError
 import bd.info.undal.app.net.ApiResult
 import bd.info.undal.app.rider.data.CashGateDto
 import bd.info.undal.app.rider.data.DeviceRequest
+import bd.info.undal.app.rider.data.OnboardingPinRequest
 import bd.info.undal.app.rider.data.PinPreviewDto
-import bd.info.undal.app.rider.data.PinRequest
 import bd.info.undal.app.rider.data.ProfileRequest
 import bd.info.undal.app.rider.data.RiderOnboardingFlowApiContract
 import kotlinx.coroutines.CoroutineScope
@@ -291,7 +291,7 @@ class RiderOnboardingFlowViewModel(
         _state.value = current.copy(phase = FlowPhase.SAVING, message = null)
         scope.launch {
             val result = api.savePin(
-                PinRequest(lat = preview.lat, lng = preview.lng, address = current.address.trim()),
+                OnboardingPinRequest(lat = preview.lat, lng = preview.lng, address = current.address.trim()),
             )
             afterSave(result.map { it.line })
         }

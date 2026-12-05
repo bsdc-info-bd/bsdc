@@ -113,8 +113,13 @@ data class PinPreviewDto(
     @SerialName("saved") val saved: Boolean = false,
 )
 
+/**
+ * The onboarding pin save. Named `OnboardingPinRequest` because `RiderApi` already
+ * owns `PinRequest` for the delivery PIN check (`{pin}`) — two shapes with one name
+ * in one package is a redeclaration, and the compiler is right to refuse it.
+ */
 @Serializable
-data class PinRequest(
+data class OnboardingPinRequest(
     @SerialName("lat") val lat: Double,
     @SerialName("lng") val lng: Double,
     @SerialName("address") val address: String = "",
@@ -198,7 +203,7 @@ interface RiderOnboardingFlowApiContract {
 
     suspend fun previewPin(lat: Double, lng: Double): ApiResult<PinPreviewDto>
 
-    suspend fun savePin(request: PinRequest): ApiResult<PinPreviewDto>
+    suspend fun savePin(request: OnboardingPinRequest): ApiResult<PinPreviewDto>
 
     suspend fun acceptAgreement(version: String): ApiResult<AgreementAccepted>
 
@@ -232,7 +237,7 @@ class RiderOnboardingFlowApi(private val core: ApiClient) : RiderOnboardingFlowA
     override suspend fun previewPin(lat: Double, lng: Double): ApiResult<PinPreviewDto> =
         core.get("/v1/onboarding/pin?lat=${fmt(lat)}&lng=${fmt(lng)}")
 
-    override suspend fun savePin(request: PinRequest): ApiResult<PinPreviewDto> =
+    override suspend fun savePin(request: OnboardingPinRequest): ApiResult<PinPreviewDto> =
         core.put("/v1/onboarding/pin", request)
 
     override suspend fun acceptAgreement(version: String): ApiResult<AgreementAccepted> =

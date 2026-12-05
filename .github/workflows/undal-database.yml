@@ -20,6 +20,7 @@ on:
     paths:
       - 'supabase/migrations/015[4-9]_undal_*.sql'
       - 'supabase/migrations/01[6-9][0-9]_undal_*.sql'
+      - 'supabase/migrations/02[0-9][0-9]_undal_*.sql'
       - 'undal/workers/tracking/schema.sql'
       - 'undal/supabase/checks/**'
       - '.github/workflows/undal-database.yml'
@@ -27,6 +28,7 @@ on:
     paths:
       - 'supabase/migrations/015[4-9]_undal_*.sql'
       - 'supabase/migrations/01[6-9][0-9]_undal_*.sql'
+      - 'supabase/migrations/02[0-9][0-9]_undal_*.sql'
       - 'undal/workers/tracking/schema.sql'
       - 'undal/supabase/checks/**'
       - '.github/workflows/undal-database.yml'
@@ -290,7 +292,7 @@ jobs:
             exit 1
           fi
           set -euo pipefail
-          for file in $(ls supabase/migrations/015[4-9]_undal_*.sql supabase/migrations/01[6-9][0-9]_undal_*.sql 2>/dev/null | sort); do
+          for file in $(ls supabase/migrations/015[4-9]_undal_*.sql supabase/migrations/01[6-9][0-9]_undal_*.sql supabase/migrations/02[0-9][0-9]_undal_*.sql 2>/dev/null | sort); do
             echo "── applying $file"
             psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f "$file"
           done

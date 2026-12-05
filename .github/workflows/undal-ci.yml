@@ -22,6 +22,7 @@ on:
       - 'supabase/migrations/0155_undal_rls.sql'
       - 'supabase/migrations/015[6-9]_undal_*.sql'
       - 'supabase/migrations/01[6-9][0-9]_undal_*.sql'
+      - 'supabase/migrations/02[0-9][0-9]_undal_*.sql'
       - '.github/workflows/undal-ci.yml'
   pull_request:
     paths:
@@ -29,6 +30,7 @@ on:
       - 'docs/undal/**'
       - 'supabase/migrations/015[4-9]_undal_*.sql'
       - 'supabase/migrations/01[6-9][0-9]_undal_*.sql'
+      - 'supabase/migrations/02[0-9][0-9]_undal_*.sql'
       - '.github/workflows/undal-ci.yml'
   workflow_dispatch:
 
@@ -398,6 +400,15 @@ jobs:
         run: |
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-verification.sql
+
+      - name: Prove vouchers, fraud review and onboarding flow (R44e–R45)
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-vouchers.sql
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-fraud.sql
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-onboarding-flow.sql
 
       - name: Run the launch check against a database with nothing in it
         # Response 29's gate, exercised where it can fail most cheaply. The launch

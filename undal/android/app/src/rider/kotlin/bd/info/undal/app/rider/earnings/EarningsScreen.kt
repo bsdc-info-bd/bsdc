@@ -213,7 +213,7 @@ private fun OrderEarningRow(earning: Earnings.OrderEarning) {
 @Composable
 private fun MessageBanner(message: String, onRetry: () -> Unit) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = RiderPalette.warningInkBg),
+        colors = CardDefaults.cardColors(containerColor = RiderPalette.warningBg),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
