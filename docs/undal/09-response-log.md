@@ -12,8 +12,9 @@
 
 ### Response 17 — Customer app (Android) + order detail + reviews
 
-- **Commit:** `TBD`. **Undal CI** ✅ · **Undal Android** ✅ (three flavours built, tested,
-  linted, signed) · **CI** ✅ — run ids recorded below once the push lands.
+- **Commit:** `c162acf`. **Undal CI** ✅ `47490006917` · **Undal Android** ✅ `47490006961`
+  (three flavours built, tested, linted, signed) · **Android** ✅ `47490006899`; `CI`'s
+  `Quality (main-site)` still deferred to R30.
 - **Files:** `android/app/src/customer/` (six screens), `main/core/{Loyalty,Address}.kt`,
   `services/{order-detail,reviews,inbox}.ts` + 29 tests, `0169`, `prove-reviews.sql`.
 - **Two holes older than this response.** `GET /orders/:id` answered a raw `OrderRow`, so
@@ -28,12 +29,11 @@
   order nobody collected is a leak with no product value — and the ETA answers `null` from
   `ready` on, because the road belongs to tracking.
 - **The inbox is not the notification log.** `undal_notifications` is an FCM delivery
-  record with no title or body, so an inbox built on it would have invented its words.
-  `GET /inbox` reads the order status history instead; read state is derived, not stored.
-- **Three defects the proofs caught:** my own wrong expectations for the store's rating
-  after four more reviews and for the rider average (only one order named a rider), plus a
-  `search_path` leak in 0169 (and the sandbox needed four extension shims before any
-  migration would apply).
+  record with no title or body; an inbox built on it would have invented its words.
+  `GET /inbox` reads the order status history; read state is derived, not stored.
+- **Six defects, four found only by CI:** two wrong expectations of mine, a `search_path`
+  leak in 0169, a proof whose committed fixtures broke the proof after it, "opens in 11 h"
+  at 9 pm, and "Mirpur" saving as a delivery address.
 
 ### Response 16 — Vendor app (Android) + the statement
 
