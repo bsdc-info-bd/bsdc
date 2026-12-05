@@ -40,6 +40,17 @@ export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
 
 /* ---------------------------------- cart ---------------------------------- */
 
+/** One chosen option on a cart line: which group, which option, and what it added. */
+export const CartSelectionSchema = z.object({
+  groupId: UuidSchema,
+  groupName: z.string(),
+  variantId: UuidSchema,
+  variantName: z.string(),
+  /** The delta the line was priced with; frozen at selection time in 0178. */
+  priceDeltaPoisha: PoishaSchema,
+});
+export type CartSelection = z.infer<typeof CartSelectionSchema>;
+
 export const CartLineSchema = z.object({
   itemId: UuidSchema,
   name: z.string(),
@@ -49,9 +60,27 @@ export const CartLineSchema = z.object({
   unitPricePoisha: PoishaSchema,
   lineTotalPoisha: PoishaSchema,
   available: z.boolean(),
-  /** The chosen option, when this line is one (R34). Absent for a single-price item. */
+  /**
+   * The *headline* option: the one shown beside the dish name (R34, derived by the
+   * database in 0178 from the line's selections, lowest group position first).
+   *
+   * It is a label, not the whole choice — see `selections`.
+   */
   variantId: UuidSchema.optional(),
   variantName: z.string().optional(),
+  /**
+   * Every option the customer chose on this line, when the dish has groups (R35).
+   *
+   * A line's price is the item's base plus the sum of these deltas, so this is the
+   * authoritative record of "what did I order". Empty for a single-price item, which
+   * is why it defaults rather than being required — an older Worker's response, and
+   * the vast majority of lines, do not need it.
+   */
+  selections: z.array(CartSelectionSchema).default([]),
+  /** The customer's note to the kitchen for *this* line, or null (0178, max 280). */
+  note: z.string().nullable().default(null),
+  /** Line identity: two sizes of one dish are two lines (R35). */
+  lineId: UuidSchema.optional(),
 });
 export type CartLine = z.infer<typeof CartLineSchema>;
 
@@ -79,6 +108,23 @@ export const CartSchema = z.object({
 });
 export type Cart = z.infer<typeof CartSchema>;
 
+/**
+ * One chosen option, as a client sends it.
+ *
+ * `groupId` is carried even though `variantId` implies it: the service uses it to
+ * find two options of one group without a lookup per line, and a mismatched pair is
+ * a client bug worth refusing as one rather than silently trusting the variant.
+ *
+ * Declared before `CartItemInputSchema` because that schema reads it while the module
+ * initialises — a `const` used above its declaration is a temporal-dead-zone crash,
+ * not a hoisted function.
+ */
+export const CartItemSelectionInputSchema = z.object({
+  groupId: UuidSchema,
+  variantId: UuidSchema,
+});
+export type CartItemSelectionInput = z.infer<typeof CartItemSelectionInputSchema>;
+
 export const CartItemInputSchema = z.object({
   itemId: UuidSchema,
   qty: z.number().int().min(1).max(99),
@@ -91,6 +137,20 @@ export const CartItemInputSchema = z.object({
    * `undal.cart_missing_choices`.
    */
   variantId: UuidSchema.optional(),
+  /**
+   * The full choice, when the item has more than one group (R35).
+   *
+   * `variantId` alone cannot describe a portion *and* a drink, and R35's picker sends
+   * both. When this is present the service replaces the line's selections wholesale —
+   * a customer editing a dish from the cart is stating the whole configuration, not
+   * patching one field — and `variantId` is ignored for pricing.
+   *
+   * Each entry names its group so the service can refuse two options of one group
+   * before the database's unique constraint does, with a message a screen can show.
+   */
+  selections: z.array(CartItemSelectionInputSchema).max(12).optional(),
+  /** Note to the kitchen for this line, trimmed by the server. */
+  note: z.string().trim().max(280).nullable().optional(),
 });
 export type CartItemInput = z.infer<typeof CartItemInputSchema>;
 

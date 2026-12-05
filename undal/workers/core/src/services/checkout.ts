@@ -31,7 +31,8 @@ import { MAX_QUOTED_DISTANCE_KM, SURGE_CAP } from '@undal/shared-config';
 import { computeOrderEconomics, quoteFare, type WeatherCondition } from '@undal/shared-math';
 import type { CheckoutInput, OrderQuote, OrderStatus, PaymentMethod } from '@undal/shared-types';
 import { haversineKm } from './catalog.js';
-import { checkoutBlocker, readCartForCheckout, getOrCreateCart } from './cart.js';
+import { checkoutBlocker, readCartForCheckout, type CheckoutLine } from './cart.js';
+import { sha256 } from './tokens.js';
 import { liveZone, type LiveZone } from './brain-v2.js';
 import { getStoreRow } from './store.js';
 
@@ -163,7 +164,14 @@ export function quoteDelivery(input: {
 export interface PricedCheckout {
   readonly storeId: string;
   readonly address: AddressRow;
-  readonly lines: Array<{ itemId: string; name: string; qty: number; unitPricePoisha: number }>;
+  /**
+   * The lines as `readCartForCheckout` produced them: money, choices and note.
+   *
+   * `CheckoutLine` rather than a hand-written shape, so the quote and the placement
+   * cannot disagree about what a line carries — the R35 bug that this field existing
+   * at all prevents.
+   */
+  readonly lines: CheckoutLine[];
   readonly economics: ReturnType<typeof computeOrderEconomics>;
   readonly fare: ReturnType<typeof quoteFare>;
   readonly distanceKm: number;
@@ -263,6 +271,8 @@ export async function priceCheckout(
       unitPricePoisha: line.unitPricePoisha,
       lineTotalPoisha: line.unitPricePoisha * line.qty,
       available: true,
+      selections: [...line.selections],
+      note: line.note,
     })),
     storeStatus: store.status,
     subtotalPoisha: economics.subtotalPoisha,
@@ -403,11 +413,15 @@ function toQuote(priced: PricedCheckout): OrderQuote {
 
 /* --------------------------------- place ---------------------------------- */
 
-export interface PlaceInput extends CheckoutInput {
-  readonly clientToken?: string;
-}
-
-interface OrderRow {
+/**
+ * An order row as the order screens read it.
+ *
+ * Declared here, not in `order-place.ts`, because the readers (`listOrders`, `getOrder`)
+ * live here and a shared shape must have one home. `order-place.ts` imports it — a
+ * dependency in one direction only, which is what keeps the module split from becoming a
+ * cycle the bundler has to untangle at runtime.
+ */
+export interface OrderRow {
   id: string;
   customer_uid: string;
   store_id: string;
@@ -424,183 +438,21 @@ interface OrderRow {
   created_at: string;
 }
 
-export interface PlaceResult {
-  readonly order: OrderRow;
-  /** The raw QR token, returned exactly once — it is not stored. */
-  readonly qrToken: string;
-  readonly reused: boolean;
-}
-
-/** 32 bytes of CSPRNG, base32 — what a rider scans and what nobody can guess. */
-export function mintQrToken(): string {
-  const bytes = new Uint8Array(20);
-  crypto.getRandomValues(bytes);
-  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
-  return [...bytes].map((byte) => alphabet[byte % alphabet.length]).join('');
-}
-
-/**
- * Place the order.
- *
- * The steps, in order, and every one of them exists for a reason:
- *
- *   1. **Idempotency first.** A token already used by this customer returns that
- *      order. This check comes before pricing, because a retry must not fail on a
- *      cart that was cleared by the *successful* first attempt.
- *   2. **Price from the database**, with the customer's quote in hand.
- *   3. **Compare.** A quote that no longer matches is a 409 carrying the new
- *      numbers; the client re-renders the confirm screen. Charging the old total
- *      would mean Undal absorbs a vendor's price rise silently.
- *   4. **Write the order and its lines** — names snapshotted, so a later rename
- *      does not rewrite history.
- *   5. **Empty the cart**, so the next tap is a new order rather than a repeat.
- *
- * There is no step 6. Dispatch, notification and the rider offer are Response 8+;
- * this response's contract is that a placed order is durable, priced, and exactly
- * one.
- */
-export async function placeOrder(
-  db: SupabaseClient,
-  uid: string,
-  input: PlaceInput,
-  deps: QuoteDeps = {},
-): Promise<PlaceResult> {
-  if (input.clientToken) {
-    const existing = await findByToken(db, uid, input.clientToken);
-    if (existing) {
-      // A retry. The token is not re-issued: the vendor's screen already has it,
-      // and handing out a second QR for the same order would let two riders
-      // collect one bag.
-      return { order: existing, qrToken: '', reused: true };
-    }
-  }
-
-  const priced = await priceCheckout(db, uid, input, deps);
-
-  // Every payment method in this market is collected on delivery or by
-  // transfer *after* the fact, so nothing here is charged now. The column
-  // records what the customer chose, and `cod` is the default because it is
-  // how most orders are actually paid.
-  const economics = priced.economics;
-
-  const qrToken = mintQrToken();
-  const qrHash = await sha256(qrToken);
-
-  let order: OrderRow;
-  try {
-    const inserted = await db.insert<OrderRow[]>('undal_orders', {
-      customer_uid: uid,
-      store_id: priced.storeId,
-      status: 'placed',
-      subtotal_poisha: economics.subtotalPoisha,
-      small_fee_poisha: economics.smallOrderFeePoisha,
-      delivery_fee_poisha: economics.deliveryFeePoisha,
-      total_poisha: economics.totalPoisha,
-      commission_poisha: economics.commissionPoisha,
-      tax_poisha: economics.taxPoisha,
-      rider_bonus_poisha: economics.riderBonusPoisha,
-      payment_method: input.paymentMethod,
-      delivery_address: priced.address.address,
-      delivery_lat: priced.address.lat,
-      delivery_lng: priced.address.lng,
-      qr_token_hash: qrHash,
-      qr_expires_at: new Date(Date.now() + QR_TTL_MS).toISOString(),
-      note: input.note,
-      ...(input.promoId ? { promo_id: input.promoId } : {}),
-      ...(input.clientToken ? { client_token: input.clientToken } : {}),
-    });
-    const row = inserted[0];
-    if (!row) throw conflict('the order could not be placed');
-    order = row;
-  } catch (error) {
-    // The unique index on (customer_uid, client_token) is the real guard against
-    // a double submit: two requests can both pass the check above and one of
-    // them loses here. That is the intended outcome, and it is not an error the
-    // customer should see.
-    //
-    // `SupabaseError` puts the response body in `.detail` and a summary in
-    // `.message`, so testing `.message` alone never sees the constraint name —
-    // which is how a lost race would surface as a 500 instead of the customer's
-    // own order.
-    if (input.clientToken && isDuplicateKey(error)) {
-      const existing = await findByToken(db, uid, input.clientToken);
-      if (existing) return { order: existing, qrToken: '', reused: true };
-    }
-    throw error;
-  }
-
-  await db.insert(
-    'undal_order_items',
-    priced.lines.map((line) => ({
-      order_id: order.id,
-      item_id: line.itemId,
-      name: line.name,
-      qty: line.qty,
-      unit_price_poisha: line.unitPricePoisha,
-      line_total_poisha: line.unitPricePoisha * line.qty,
-    })),
-  );
-
-  await db.insert('undal_order_status_history', {
-    order_id: order.id,
-    from_status: null,
-    to_status: 'placed',
-    actor_uid: uid,
-    reason: '',
-  });
-
-  // Clearing the cart is what makes "place" idempotent in the human sense: the
-  // next tap starts a new basket instead of re-ordering last night's dinner.
-  await clearCartAfterOrder(db, uid);
-
-  return { order, qrToken, reused: false };
-}
-
-async function clearCartAfterOrder(db: SupabaseClient, uid: string): Promise<void> {
-  const cart = await getOrCreateCart(db, uid);
-  await db.delete('undal_cart_items', { cart_id: `eq.${cart.id}` });
-  await db.update('undal_carts', { store_id: null }, { id: `eq.${cart.id}` });
-}
-
-async function findByToken(
-  db: SupabaseClient,
-  uid: string,
-  token: string,
-): Promise<OrderRow | null> {
-  const { data } = await db.select<OrderRow[]>('undal_orders', {
-    columns: ORDER_COLUMNS,
-    filter: { customer_uid: `eq.${uid}`, client_token: `eq.${token}` },
-    limit: 1,
-  });
-  return data[0] ?? null;
-}
-
-/** Did this failure come from a unique index? */
-export function isDuplicateKey(error: unknown): boolean {
-  const detail = (error as { detail?: unknown }).detail;
-  const haystack = [String(error), typeof detail === 'string' ? detail : ''].join(' ');
-  return /23505|duplicate key/i.test(haystack);
-}
-
 export const ORDER_COLUMNS =
   'id,customer_uid,store_id,status,subtotal_poisha,small_fee_poisha,delivery_fee_poisha,' +
   'total_poisha,commission_poisha,tax_poisha,rider_bonus_poisha,payment_method,' +
   'delivery_address,created_at';
 
-/** Hex SHA-256. Used for the QR token — which is stored only as this. */
-export async function sha256(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+/**
+ * What a placement request carries on top of a checkout.
+ *
+ * Declared here because `priceCheckout` and `placeOrder` both take it, and a second copy of
+ * the shape is how the quote and the placement would start disagreeing about the body.
+ */
+export interface PlaceInput extends CheckoutInput {
+  readonly clientToken?: string;
 }
 
-/**
- * Verify a scanned handshake.
- *
- * A QR is a bearer token: whoever holds the string can claim the bag. Three
- * things therefore expire it — the clock, a single use, and the order's state.
- * The comparison is over the hash, so the database never holds the token that
- * was shown.
- */
 export async function verifyQr(
   db: SupabaseClient,
   orderId: string,

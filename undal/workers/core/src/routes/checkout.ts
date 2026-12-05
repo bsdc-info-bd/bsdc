@@ -29,14 +29,15 @@ import {
 } from '@undal/shared-types';
 import { z } from 'zod';
 import type { Deps } from '../deps.js';
-import { clearCart, getCart, setCartItem } from '../services/cart.js';
+import { clearCart, getCart } from '../services/cart.js';
+import { setCartItem, setLineNote } from '../services/cart-write.js';
 import {
   createQuote,
   getOrder,
   listOrders,
-  placeOrder,
   verifyQr,
 } from '../services/checkout.js';
+import { placeOrder } from '../services/order-place.js';
 import { getInbox } from '../services/inbox.js';
 import { getOrderDetail } from '../services/order-detail.js';
 import {
@@ -62,6 +63,9 @@ async function body(context: RouteContext): Promise<unknown> {
 }
 
 const SetItemBody = CartItemInputSchema;
+
+/** 280 is the column's limit (0178); refusing here says why in one sentence. */
+const NoteBody = z.object({ note: z.string().trim().max(280).nullable() });
 
 const QuoteBody = z.object({
   addressId: z.string().uuid(),
@@ -103,6 +107,22 @@ export function checkoutRoutes(deps: Deps) {
      * banner on a first visit.
      */
     getCart: async (context: RouteContext) => json(await getCart(deps.service, uidOf(context))),
+
+    /**
+     * The note on one line, or `null` to clear it.
+     *
+     * Separate from `setItem` because the two intents are different: changing a quantity
+     * means "one more of what I already ordered", while writing a note means "and hold the
+     * onions". A single endpoint that did both would need `qty` on a note request, and the
+     * screen does not have one to send.
+     */
+    setNote: async (context: RouteContext) => {
+      const parsed = NoteBody.safeParse(await body(context));
+      if (!parsed.success) throw badRequest('that note is too long');
+      return json(
+        await setLineNote(deps.service, uidOf(context), param(context, 'lineId'), parsed.data.note),
+      );
+    },
 
     setItem: async (context: RouteContext) => {
       const uid = uidOf(context);

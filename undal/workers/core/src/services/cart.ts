@@ -15,7 +15,7 @@
  *   3. **One store per cart.** The trigger refuses a foreign item; this module
  *      checks first so the error is a sentence rather than a Postgres code.
  */
-import { badRequest, conflict, notFound, type SupabaseClient } from '@undal/shared-edge';
+import { badRequest, businessRule, conflict, notFound, type SupabaseClient } from '@undal/shared-edge';
 import { DEFAULT_MIN_ORDER_POISHA } from '@undal/shared-config';
 import { computeOrderEconomics } from '@undal/shared-math';
 import type { Cart, CartItemInput, CartLine } from '@undal/shared-types';
@@ -28,14 +28,30 @@ interface CartRow {
   updated_at: string;
 }
 
-interface CartItemRow {
+export interface CartItemRow {
   id: string;
   cart_id: string;
   item_id: string;
   qty: number;
   unit_price_poisha: number;
-  /** The chosen option, or `null` for a single-price item (R34, 0177). */
+  /** The headline option, derived by 0178 from the line's selections. */
   variant_id?: string | null;
+  note?: string | null;
+}
+
+/** A chosen option on a line, joined to the names a screen shows (0178). */
+interface SelectionRow {
+  cart_item_id: string;
+  variant_id: string;
+  group_id: string;
+  group_name: string;
+  variant_name: string;
+  price_delta_poisha: number;
+  /** False once the vendor has taken the option off the menu (0178 keeps the row). */
+  variant_available?: boolean;
+  /** The group's and the option's menu positions: what makes the headline deterministic. */
+  group_position: number;
+  variant_position: number;
 }
 
 interface MenuLookupRow {
@@ -97,7 +113,7 @@ export async function getOrCreateCart(db: SupabaseClient, uid: string): Promise<
   throw conflict('the cart could not be created');
 }
 
-async function menuLookup(db: SupabaseClient, itemIds: string[]): Promise<Map<string, MenuLookupRow>> {
+export async function menuLookup(db: SupabaseClient, itemIds: string[]): Promise<Map<string, MenuLookupRow>> {
   if (itemIds.length === 0) return new Map();
   const { data } = await db.select<MenuLookupRow[]>('undal_menu_items', {
     columns: 'id,store_id,name,image_url,price_poisha,available',
@@ -125,7 +141,7 @@ export async function getCart(db: SupabaseClient, uid: string): Promise<Cart> {
   if (!cart || !cart.store_id) return EMPTY_CART;
 
   const { data: items } = await db.select<CartItemRow[]>('undal_cart_items', {
-    columns: 'id,cart_id,item_id,qty,unit_price_poisha,variant_id',
+    columns: 'id,cart_id,item_id,qty,unit_price_poisha,variant_id,note',
     filter: { cart_id: `eq.${cart.id}` },
     order: 'id.asc',
     limit: 100,
@@ -141,6 +157,7 @@ export async function getCart(db: SupabaseClient, uid: string): Promise<Cart> {
     // branch is mid-migration is *absent*, not null, and both mean "no option chosen".
     items.map((item) => item.variant_id).filter((id): id is string => id != null),
   );
+  const selections = await selectionLookup(db, items.map((item) => item.id));
   const store = await getStoreRow(db, cart.store_id);
 
   let stale = false;
@@ -152,16 +169,44 @@ export async function getCart(db: SupabaseClient, uid: string): Promise<Cart> {
     const basePrice = dish?.price_poisha ?? item.unit_price_poisha;
     const available = dish?.available === true && dish.store_id === cart.store_id;
 
+    // Every choice on the line, cheapest-first by group position, with its delta. This is
+    // the authoritative "what did I order": the headline `variant_id` is only a label.
+    const chosen = selections.get(item.id) ?? [];
+
     // The option's name is shown beside the dish — "Kacchi Biryani · Full" — because a
     // customer comparing two lines of the same dish must be able to see which is which.
-    const variant = item.variant_id == null ? undefined : variants.get(item.variant_id);
+    const headline =
+      chosen.length > 0
+        ? { id: chosen[0]!.variant_id, name: chosen[0]!.variant_name }
+        : (item.variant_id == null
+            ? undefined
+            : (() => {
+                const held = variants.get(item.variant_id);
+                return held === undefined ? undefined : { id: held.id, name: held.name };
+              })());
 
-    // What this line *should* cost now: the base plus the chosen option's delta. Comparing
-    // against the base alone would mark every line with a priced option as stale, on every
-    // read, forever — a permanent "prices changed" banner that trains the customer to
-    // ignore the one that matters.
-    const price = variant === undefined ? basePrice : basePrice + variant.price_delta_poisha;
+    // What this line *should* cost now: the base plus **every** chosen delta. Comparing
+    // against the base alone marks every line with a priced option stale, on every read,
+    // forever — a permanent "prices changed" banner that trains the customer to ignore the
+    // one that matters.
+    // A line written before 0178 (or by an older client, mid-deploy) has only the headline
+    // `variant_id` and no selection rows. Its delta still applies — a cart that suddenly
+    // drops a size's surcharge because a migration landed is the worst kind of refund.
+    const legacyDelta =
+      chosen.length === 0 && item.variant_id != null
+        ? (variants.get(item.variant_id)?.price_delta_poisha ?? 0)
+        : 0;
+    const deltaSum = chosen.reduce((sum, row) => sum + row.price_delta_poisha, 0) + legacyDelta;
+    const price = basePrice + deltaSum;
     if (!dish || !available || price !== item.unit_price_poisha) stale = true;
+
+    // A line is available only if the dish and *all* of its options still are. One sold-out
+    // second group (the borhani) is enough to make the line unorderable, and hiding that
+    // behind the headline option's `available` is how a customer reaches checkout and is
+    // refused there.
+    const optionAvailable = chosen.every((row) => row.variant_available !== false);
+    const headlineAvailable =
+      chosen.length > 0 || headline === undefined || variants.get(headline.id)?.available !== false;
 
     return {
       itemId: item.item_id,
@@ -170,8 +215,19 @@ export async function getCart(db: SupabaseClient, uid: string): Promise<Cart> {
       qty: item.qty,
       unitPricePoisha: price,
       lineTotalPoisha: price * item.qty,
-      available: available && (item.variant_id == null || variant?.available === true),
-      ...(variant === undefined ? {} : { variantId: variant.id, variantName: variant.name }),
+      available: available && optionAvailable && headlineAvailable,
+      ...(headline === undefined
+        ? {}
+        : { variantId: headline.id, variantName: headline.name }),
+      selections: chosen.map((row) => ({
+        groupId: row.group_id,
+        groupName: row.group_name,
+        variantId: row.variant_id,
+        variantName: row.variant_name,
+        priceDeltaPoisha: row.price_delta_poisha,
+      })),
+      note: item.note ?? null,
+      lineId: item.id,
     };
   });
 
@@ -253,6 +309,62 @@ async function missingChoices(
   return `Choose a ${first.group_name.toLowerCase()} before checking out.`;
 }
 
+/**
+ * Every chosen option of these lines, in one read.
+ *
+ * One query for the whole cart rather than one per line: a cart of ten dishes would
+ * otherwise be ten round trips to Singapore before the screen could draw. Rows come back
+ * ordered by group position, which is what makes `chosen[0]` a stable headline label.
+ */
+export async function selectionLookup(
+  db: SupabaseClient,
+  lineIds: string[],
+): Promise<Map<string, SelectionRow[]>> {
+  const map = new Map<string, SelectionRow[]>();
+  if (lineIds.length === 0) return map;
+
+  const { data } = await db.select<Array<SelectionRow & {
+    group: { name: string; position: number } | { name: string; position: number }[] | null;
+    variant: { name: string; available: boolean; position: number } | null;
+  }>>('undal_cart_item_selections', {
+    // Embedding the ids *and* the names in one request: PostgREST follows the foreign
+    // keys to the group and the option, so the cart screen needs no second lookup.
+    columns:
+      'cart_item_id,variant_id,group_id,variant:undal_menu_variants(id,name,available,position),group:undal_menu_variant_groups(name,position)',
+    filter: { cart_item_id: `in.(${lineIds.join(',')})` },
+    limit: lineIds.length * 12,
+  });
+
+  for (const row of data) {
+    // PostgREST types a to-one embed as an object, but an ambiguous relationship comes
+    // back as a one-element array. Handling both keeps a rename in a future migration
+    // from crashing the cart rather than degrading the label.
+    const group = Array.isArray(row.group) ? row.group[0] : row.group;
+    const variant = row.variant;
+    const list = map.get(row.cart_item_id) ?? [];
+    list.push({
+      cart_item_id: row.cart_item_id,
+      variant_id: row.variant_id,
+      group_id: row.group_id,
+      group_name: group?.name ?? '',
+      variant_name: variant?.name ?? '',
+      price_delta_poisha: row.price_delta_poisha,
+      variant_available: variant?.available,
+      group_position: group?.position ?? 0,
+      variant_position: variant?.position ?? 0,
+    });
+    map.set(row.cart_item_id, list);
+  }
+
+  // Ordered the way the vendor arranged the menu, tie-broken by the option's own position:
+  // `chosen[0]` is then a stable headline ("Kacchi Biryani · Full") across reads, which is
+  // what a cart row label and a kitchen ticket both need.
+  for (const list of map.values()) {
+    list.sort((a, b) => a.group_position - b.group_position || a.variant_position - b.variant_position);
+  }
+  return map;
+}
+
 /** The options held by a cart's lines, in one read. */
 async function variantLookup(
   db: SupabaseClient,
@@ -298,80 +410,6 @@ export function checkoutBlocker(input: {
   return null;
 }
 
-export interface SetItemResult {
-  readonly cart: Cart;
-}
-
-/**
- * Add a dish, or change its quantity.
- *
- * `qty: 0` removes the line, which lets a stepper's "−" button be the same call
- * as "add". Anything else is a quantity.
- */
-export async function setCartItem(
-  db: SupabaseClient,
-  uid: string,
-  input: CartItemInput,
-): Promise<Cart> {
-  const cart = await getOrCreateCart(db, uid);
-
-  const menu = await menuLookup(db, [input.itemId]);
-  const dish = menu.get(input.itemId);
-  if (!dish) throw notFound('no such menu item');
-
-  // Checked here as well as in the trigger: this is the version that produces a
-  // message a screen can show, and the trigger is the one that cannot be
-  // bypassed. Both are needed; neither is redundant.
-  if (cart.store_id && dish.store_id !== cart.store_id) {
-    throw conflict('that item is from another store. Clear the cart to switch.');
-  }
-  if (!dish.available) throw conflict('that item is sold out');
-
-  // Keyed on the item *and* the option: a half biryani and a full one are two lines, and
-  // adding the same option twice is a quantity change on one line (R34).
-  const { data: existing } = await db.select<CartItemRow[]>('undal_cart_items', {
-    columns: 'id,cart_id,item_id,qty,unit_price_poisha,variant_id',
-    filter: {
-      cart_id: `eq.${cart.id}`,
-      item_id: `eq.${input.itemId}`,
-      ...(input.variantId === undefined
-        ? { variant_id: 'is.null' }
-        : { variant_id: `eq.${input.variantId}` }),
-    },
-    limit: 1,
-  });
-
-  if (input.qty <= 0) {
-    if (existing[0]) {
-      await db.delete('undal_cart_items', { id: `eq.${existing[0].id}` });
-    }
-  } else if (existing[0]) {
-    await db.update(
-      'undal_cart_items',
-      { qty: input.qty },
-      { id: `eq.${existing[0].id}` },
-    );
-  } else {
-    await db.insert('undal_cart_items', {
-      cart_id: cart.id,
-      item_id: input.itemId,
-      qty: input.qty,
-      // Overwritten by the trigger with the menu's price plus the option's delta; sent so
-      // the row is valid on a database where the trigger has not been applied yet (a
-      // branch mid-migration). The trigger always wins.
-      unit_price_poisha: dish.price_poisha,
-      variant_id: input.variantId ?? null,
-    });
-  }
-
-  // Touching the cart is what the TTL measures; without this a cart being filled
-  // every day would look untouched and be purged.
-  await db.update('undal_carts', { updated_at: new Date().toISOString() }, { id: `eq.${cart.id}` });
-
-  return getCart(db, uid);
-}
-
-/** Empty the cart, and forget which store it was for. */
 export async function clearCart(db: SupabaseClient, uid: string): Promise<Cart> {
   const { data } = await db.select<CartRow[]>('undal_carts', {
     columns: 'id,customer_uid,store_id,updated_at',
@@ -389,16 +427,45 @@ export async function clearCart(db: SupabaseClient, uid: string): Promise<Cart> 
 }
 
 /**
- * The cart contents as checkout needs them: price from the menu, right now.
+ * One line as checkout needs it: numbers, choices, and a note.
  *
- * Separate from `getCart` because checkout must have *numbers*, not a display
- * model: it re-reads the menu through the same lookup and refuses a cart with an
- * unavailable line rather than quietly dropping it.
+ * `selections` is what the order's own line snapshots, so a customer who chose a borhani
+ * finds it on the receipt rather than only in the price.
+ */
+export interface CheckoutLine {
+  readonly itemId: string;
+  readonly lineId: string;
+  readonly name: string;
+  readonly qty: number;
+  readonly unitPricePoisha: number;
+  readonly selections: ReadonlyArray<{
+    groupId: string;
+    groupName: string;
+    variantId: string;
+    variantName: string;
+    priceDeltaPoisha: number;
+  }>;
+  readonly note: string | null;
+}
+
+/**
+ * The cart contents as checkout needs them: numbers, right now.
+ *
+ * Separate from `getCart` because checkout must have *money*, not a display model, and
+ * because it must refuse rather than annotate: a cart whose required choice is missing, or
+ * whose chosen option has been taken off the menu, throws here — before the order exists —
+ * instead of producing an order the kitchen cannot cook.
+ *
+ * The price is the **stored** `unit_price_poisha`, and that is deliberate: the database's
+ * trigger and `reprice_cart_line` wrote it, the client never did, and it was computed at the
+ * moment the line's options were frozen. Recomputing from the menu here would silently
+ * charge today's price for a choice the customer made yesterday, and R35's whole point is
+ * that a line's price is the sum of the options it actually carries.
  */
 export async function readCartForCheckout(
   db: SupabaseClient,
   uid: string,
-): Promise<{ cart: CartRow; lines: Array<{ itemId: string; name: string; qty: number; unitPricePoisha: number }> }> {
+): Promise<{ cart: CartRow; lines: CheckoutLine[] }> {
   const { data: carts } = await db.select<CartRow[]>('undal_carts', {
     columns: 'id,customer_uid,store_id,updated_at',
     filter: { customer_uid: `eq.${uid}` },
@@ -408,7 +475,7 @@ export async function readCartForCheckout(
   if (!cart || !cart.store_id) throw badRequest('the cart is empty');
 
   const { data: items } = await db.select<CartItemRow[]>('undal_cart_items', {
-    columns: 'id,cart_id,item_id,qty,unit_price_poisha',
+    columns: 'id,cart_id,item_id,qty,unit_price_poisha,variant_id,note',
     filter: { cart_id: `eq.${cart.id}` },
     order: 'id.asc',
     limit: 100,
@@ -416,6 +483,12 @@ export async function readCartForCheckout(
   if (items.length === 0) throw badRequest('the cart is empty');
 
   const menu = await menuLookup(db, [...new Set(items.map((item) => item.item_id))]);
+  const selections = await selectionLookup(db, items.map((item) => item.id));
+
+  // The required-choice rule, once, in the database's own words. Checkout is the last place
+  // a cart can be refused for free; after this an order exists and a rider is dispatched.
+  const missing = await missingChoices(db, cart.id, [...new Set(items.map((item) => item.item_id))]);
+  if (missing !== null) throw businessRule(missing);
 
   return {
     cart,
@@ -426,12 +499,29 @@ export async function readCartForCheckout(
       if (dish.store_id !== cart.store_id) {
         throw conflict('an item in your cart is from another store');
       }
+
+      const chosen = selections.get(item.id) ?? [];
+      // An option taken off the menu after it was chosen: the line cannot be cooked as
+      // ordered, so the customer is told which one rather than given the base dish.
+      const gone = chosen.find((row) => row.variant_available === false);
+      if (gone) throw conflict(`${gone.variant_name} is sold out — choose another option`);
+
       return {
         itemId: item.item_id,
+        lineId: item.id,
         name: dish.name,
         qty: item.qty,
-        unitPricePoisha: dish.price_poisha,
+        unitPricePoisha: item.unit_price_poisha,
+        selections: chosen.map((row) => ({
+          groupId: row.group_id,
+          groupName: row.group_name,
+          variantId: row.variant_id,
+          variantName: row.variant_name,
+          priceDeltaPoisha: row.price_delta_poisha,
+        })),
+        note: item.note ?? null,
       };
     }),
   };
 }
+

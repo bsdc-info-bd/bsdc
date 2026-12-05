@@ -3,6 +3,8 @@ package bd.info.undal.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -17,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import bd.info.undal.app.customer.AddressScreen
 import bd.info.undal.app.customer.AddressesScreen
@@ -32,6 +35,8 @@ import bd.info.undal.app.customer.OrdersViewModel
 import bd.info.undal.app.customer.ReviewScreen
 import bd.info.undal.app.customer.StoreScreen
 import bd.info.undal.app.customer.TrackScreen
+import bd.info.undal.app.customer.browse.VariantPickerState
+import bd.info.undal.app.customer.browse.VariantSheet
 import bd.info.undal.app.customer.data.MenuItemDto
 import bd.info.undal.app.ui.theme.UndalCustomerTheme
 
@@ -90,6 +95,9 @@ private fun CustomerApp(container: AppContainer) {
 
     var tab by remember { mutableStateOf(Tab.HOME) }
     var over by remember { mutableStateOf<Over?>(null) }
+    // The open size picker, if one is open. Held here rather than inside the store page so
+    // the sheet survives the page's own recomposition and closes with the page it belongs to.
+    var picker by remember { mutableStateOf<VariantPickerState?>(null) }
 
     val stores by browseVm.stores.collectAsState()
     val categories by browseVm.categories.collectAsState()
@@ -135,24 +143,53 @@ private fun CustomerApp(container: AppContainer) {
         val destination = over!!
         val back = { over = null }
         when (destination) {
-            is Over.Store -> StoreScreen(
-                page = page,
-                loading = page == null,
-                error = browseError,
-                cartQty = { itemId ->
-                    cartState.lines.firstOrNull { it.itemId == itemId }?.qty ?: 0
-                },
-                onAdd = { item: MenuItemDto ->
-                    val current = cartState.lines.firstOrNull { it.itemId == item.id }?.qty ?: 0
-                    cartVm.setItem(item.id, current + 1)
-                },
-                onOpenCart = { over = Over.Cart },
-                onBack = { browseVm.closeStore(); back() },
-            )
+            is Over.Store -> Box(Modifier.fillMaxSize()) {
+                StoreScreen(
+                    page = page,
+                    loading = page == null,
+                    error = browseError,
+                    cartQtyOf = { itemId, variantId -> cartState.qtyOf(itemId, variantId) },
+                    onAdd = { item: MenuItemDto ->
+                        if (item.hasVariants) {
+                            // The tap opens the picker rather than adding: a sized dish
+                            // added without a size is the line `cart_missing_choices`
+                            // refuses at checkout, after the customer has committed.
+                            picker = VariantPickerState(item = item)
+                        } else {
+                            cartVm.setItem(item.id, cartState.qtyOf(item.id, null) + 1)
+                        }
+                    },
+                    onOpenCart = { picker = null; over = Over.Cart },
+                    onBack = { picker = null; browseVm.closeStore(); back() },
+                )
+                picker?.let { open ->
+                    VariantSheet(
+                        state = open,
+                        onChoose = { groupId, variantId ->
+                            picker = open.choose(groupId, variantId)
+                        },
+                        onQty = { qty -> picker = open.withQty(qty) },
+                        onAdd = {
+                            // The whole choice, not just the headline (R35): the second
+                            // group is what a receipt and a kitchen ticket have to show.
+                            cartVm.addWithVariant(
+                                itemId = open.item.id,
+                                variantId = open.cartVariantId,
+                                qty = open.qty,
+                                selections = open.selections(),
+                            )
+                            picker = null
+                        },
+                        onDismiss = { picker = null },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
 
             Over.Cart -> CartScreen(
                 state = cartState,
-                onStep = { itemId, qty -> cartVm.setItem(itemId, qty) },
+                onStep = { itemId, variantId, qty -> cartVm.setItem(itemId, qty, variantId) },
+                onNote = cartVm::setNote,
                 onClear = cartVm::clearCart,
                 onCheckout = {
                     cartVm.openCheckout()

@@ -233,8 +233,9 @@ fun StoreScreen(
     page: StorePageDto?,
     loading: Boolean,
     error: String?,
-    cartQty: (String) -> Int,
     onAdd: (MenuItemDto) -> Unit,
+    /** R35: the picker's quantity for a line, keyed on the item and its chosen option. */
+    cartQtyOf: (String, String?) -> Int,
     onOpenCart: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -319,14 +320,23 @@ fun StoreScreen(
                                 }
                                 Text(
                                     // Money is burgundy and tabular: it is the one number
-                                    // a customer compares across two apps.
-                                    text = MoneyFormat.format(item.price),
+                                    // a customer compares across two apps. "From ৳120" when
+                                    // the dish has sizes, so the card never advertises the
+                                    // largest one next to a cheaper dish.
+                                    text = if (item.hasVariants) {
+                                        "From " + MoneyFormat.format(item.fromPrice)
+                                    } else {
+                                        MoneyFormat.format(item.price)
+                                    },
                                     style = CustomerType.price,
                                     color = CustomerPalette.accent,
                                 )
                             }
                             AddControl(
-                                qty = cartQty(item.id),
+                                // A dish with options has no single quantity: the count is
+                                // per chosen option, and the button opens the sheet instead
+                                // of adding a line the customer never configured.
+                                qty = if (item.hasVariants) 0 else cartQtyOf(item.id, null),
                                 enabled = item.available,
                                 onAdd = { onAdd(item) },
                             )

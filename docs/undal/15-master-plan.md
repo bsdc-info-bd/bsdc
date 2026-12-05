@@ -142,7 +142,7 @@ proofs, `release-check`, `feature-registry --check` — and is committed and pus
 | 32 | Push, for real | Data-only FCM end to end: service, high-priority channel, looping sound asset, notification fallback when a payload is malformed, token rotation, and a **doze/kill matrix** of the five states the brief names | a test per state; a documented device checklist for the states a sandbox cannot simulate |
 | 33 | Rider app complete | Earnings, history, shift summary, QR pickup scan, navigation handoff to Google Maps, remittance flow with selfie + transaction id, offline queue | ViewModel tests per screen; the QR contract proves against the same payload the vendor screen renders |
 | 34 | Vendor app complete | Board with prep controls, menu editor (variants, add-ons, availability), hours, promos, statements, sold-out by inventory | tests per screen; menu round-trip against the API contract |
-| 35 | Customer app | The missing third app: browse with search and filters, item detail with variants, cart, checkout, live tracking over D1, orders, reviews, reorder | tests per screen; deep links resolve to the same routes the site uses |
+| 35 | Customer app ✅ | The third app's remaining gap: the variant picker, a line's whole choice through cart → checkout → receipt, per-line kitchen notes | tests per screen (`VariantPickerTest`, `CartStateTest`); a receipt names both options |
 
 ### Web platform and backend (R36–R40)
 

@@ -35,8 +35,31 @@ data class CartState(
     val lines: List<CartLineDto> get() = cart?.lines.orEmpty()
     val isEmpty: Boolean get() = cart?.isEmpty ?: true
 
-    /** What the row shows: the pending number if there is one, else the server's. */
-    fun qtyOf(itemId: String): Int = pending[itemId] ?: lines.firstOrNull { it.itemId == itemId }?.qty ?: 0
+    /**
+     * What the row shows: the pending number if there is one, else the server's.
+     *
+     * Keyed on the *line*, not the dish (R35). Half and full of one biryani are two rows,
+     * and a lookup by `itemId` alone would make both show whichever quantity was tapped
+     * last — the classic "I added one full and it changed my half" bug.
+     */
+    fun qtyOf(itemId: String, variantId: String? = null): Int {
+        val key = if (variantId == null) itemId else "$itemId#$variantId"
+        return pending[key]
+            ?: lines.firstOrNull { it.itemId == itemId && it.variantId == variantId }?.qty
+            ?: 0
+    }
+
+    /**
+     * How many of one dish in total, across every line and option.
+     *
+     * What a store card shows beside a dish; `qtyOf` is what a *row* shows. Summing the
+     * lines rather than reading one is what makes "2" honest when the customer has a half
+     * and a full.
+     */
+    fun totalQtyOf(itemId: String): Int =
+        lines.filter { it.itemId == itemId }.sumOf { line ->
+            pending[if (line.variantId == null) itemId else "$itemId#${line.variantId}"] ?: line.qty
+        }
 
     val canCheckout: Boolean get() = cart?.canCheckout == true && pending.isEmpty()
 

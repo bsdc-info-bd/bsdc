@@ -7,14 +7,9 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SupabaseClient } from '@undal/shared-edge';
-import {
-  isDuplicateKey,
-  mintQrToken,
-  placeOrder,
-  QUOTE_TTL_MS,
-  sha256,
-  verifyQr,
-} from '../src/services/checkout.js';
+import { QUOTE_TTL_MS, verifyQr } from '../src/services/checkout.js';
+import { isDuplicateKey, placeOrder } from '../src/services/order-place.js';
+import { mintQrToken, sha256 } from '../src/services/tokens.js';
 
 /**
  * Placing orders, against a scripted PostgREST.

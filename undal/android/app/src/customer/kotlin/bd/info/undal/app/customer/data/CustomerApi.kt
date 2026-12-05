@@ -101,8 +101,66 @@ data class MenuItemDto(
     @SerialName("imageUrl") val imageUrl: String = "",
     @SerialName("available") val available: Boolean = true,
     @SerialName("categoryIds") val categoryIds: List<String> = emptyList(),
+    /**
+     * R35: the sizes and portions the vendor offers.
+     *
+     * Defaulted to empty so every existing screen keeps working for the 90% of items that
+     * are a single price — and so a Worker mid-deploy that has not started sending the
+     * field cannot fail a decode on a customer's phone.
+     */
+    @SerialName("variantGroups") val variantGroups: List<VariantGroupDto> = emptyList(),
 ) {
     val price: Money get() = Money(pricePoisha)
+
+    /**
+     * The cheapest way to buy this dish, which is the price the card shows.
+     *
+     * "From ৳120" is what a customer needs on a list: an item whose cheapest size is ৳120
+     * and whose largest is ৳240 must not show ৳240 next to a ৳120 dish on the same page.
+     * The base *is* the cheapest size by the delta model, but `minOf` is written out rather
+     * than assumed — a vendor who enters a delta on every option including the smallest is
+     * doing something legal, and the card must still be honest.
+     */
+    val fromPrice: Money
+        get() {
+            val deltas = variantGroups.flatMap { group -> group.variants.map { it.priceDeltaPoisha } }
+            return Money(pricePoisha + (deltas.minOrNull() ?: 0))
+        }
+
+    /** True when the card should say "From ৳120" rather than "৳120". */
+    val hasVariants: Boolean get() = variantGroups.any { it.variants.isNotEmpty() }
+
+    /**
+     * The first required group the customer has not answered, or null.
+     *
+     * The sheet refuses to add an item until every required group has a choice, and names
+     * the one it is waiting for — the same rule the database enforces on the cart, asked
+     * one step earlier so the customer never sees "choose a portion" *after* adding.
+     */
+    fun firstUnanswered(selected: Map<String, String>): VariantGroupDto? =
+        variantGroups.firstOrNull { it.required && selected[it.id] == null }
+}
+
+@Serializable
+data class VariantDto(
+    @SerialName("id") val id: String,
+    @SerialName("name") val name: String = "",
+    @SerialName("priceDeltaPoisha") val priceDeltaPoisha: Long = 0,
+    @SerialName("available") val available: Boolean = true,
+    @SerialName("position") val position: Int = 0,
+)
+
+@Serializable
+data class VariantGroupDto(
+    @SerialName("id") val id: String,
+    @SerialName("name") val name: String = "",
+    @SerialName("required") val required: Boolean = true,
+    @SerialName("position") val position: Int = 0,
+    @SerialName("variants") val variants: List<VariantDto> = emptyList(),
+) {
+    /** The options in display order, sold-out ones last. */
+    val ordered: List<VariantDto>
+        get() = variants.sortedWith(compareBy({ !it.available }, { it.position }))
 }
 
 @Serializable
@@ -129,9 +187,49 @@ data class CartLineDto(
     @SerialName("unitPricePoisha") val unitPricePoisha: Long = 0,
     @SerialName("lineTotalPoisha") val lineTotalPoisha: Long = 0,
     @SerialName("available") val available: Boolean = true,
+    /** R35: present when this line is a chosen option rather than the item's base. */
+    @SerialName("variantId") val variantId: String? = null,
+    @SerialName("variantName") val variantName: String? = null,
+    /**
+     * R35: every option this line carries, with its own delta.
+     *
+     * Empty for a single-price dish, which is most of them. When it is populated the row
+     * lists each choice rather than only the headline, because a total of ৳210 that includes
+     * a borhani nobody can see is a total a customer disputes at the door.
+     */
+    @SerialName("selections") val selections: List<CartSelectionDto> = emptyList(),
+    /** The customer's note to the kitchen for this line, or null. */
+    @SerialName("note") val note: String? = null,
+    /** The line's own id: two sizes of one dish are two lines, and a note needs one. */
+    @SerialName("lineId") val lineId: String? = null,
 ) {
     val unitPrice: Money get() = Money(unitPricePoisha)
     val lineTotal: Money get() = Money(lineTotalPoisha)
+
+    /**
+     * What the row's title reads: "Kacchi Biryani · Full", or just the dish.
+     *
+     * Built here rather than in the composable so the separator and the fallback can be
+     * asserted — a row that renders "Kacchi Biryani · null" is a bug that only shows on a
+     * device if nothing tests the string.
+     */
+    val title: String
+        get() = if (variantName.isNullOrBlank()) name else "$name · $variantName"
+
+    /** True when the line was configured — i.e. the customer made a choice on this row. */
+    val hasSelections: Boolean get() = selections.isNotEmpty()
+}
+
+/** One chosen option on a cart line: which group, which option, and what it added. */
+@Serializable
+data class CartSelectionDto(
+    @SerialName("groupId") val groupId: String = "",
+    @SerialName("groupName") val groupName: String = "",
+    @SerialName("variantId") val variantId: String = "",
+    @SerialName("variantName") val variantName: String = "",
+    @SerialName("priceDeltaPoisha") val priceDeltaPoisha: Long = 0,
+) {
+    val priceDelta: Money get() = Money(priceDeltaPoisha)
 }
 
 /**
@@ -168,7 +266,37 @@ data class CartDto(
 data class CartItemRequest(
     @SerialName("itemId") val itemId: String,
     @SerialName("qty") val qty: Int,
+    /**
+     * The headline option (R35). Absent for a single-price item.
+     *
+     * Kept on the request even though `selections` supersedes it: a build of the app that
+     * has not been updated still sends only this, and the server still prices it.
+     */
+    @SerialName("variantId") val variantId: String? = null,
+    /**
+     * The whole choice, when the dish has more than one group (R35).
+     *
+     * `variantId` alone cannot describe a portion *and* a drink. When this is present the
+     * server replaces the line's selections wholesale and ignores `variantId` for pricing.
+     */
+    @SerialName("selections") val selections: List<CartSelectionRequest>? = null,
+    /**
+     * This line's note to the kitchen. `null` clears it, absent leaves it alone — which is
+     * what makes a quantity change not silently drop "no onions".
+     */
+    @SerialName("note") val note: String? = null,
 )
+
+/** One chosen option, as the picker sends it. */
+@Serializable
+data class CartSelectionRequest(
+    @SerialName("groupId") val groupId: String,
+    @SerialName("variantId") val variantId: String,
+)
+
+/** The body of the note endpoint, which is separate from a quantity change. */
+@Serializable
+data class LineNoteRequest(@SerialName("note") val note: String?)
 
 /* --------------------------------- quote ---------------------------------- */
 
@@ -421,7 +549,25 @@ interface CustomerApiContract {
     suspend fun storePage(storeId: String): ApiResult<StorePageDto>
 
     suspend fun cart(): ApiResult<CartDto>
-    suspend fun setItem(itemId: String, qty: Int): ApiResult<CartDto>
+    /**
+     * Add a dish, or change one line's quantity.
+     *
+     * `variantId` is the headline option (R35) and `selections` the whole choice; a dish
+     * with two groups needs the second, and the server prefers it when both are sent.
+     * `note` is only written when it is non-null — an absent note leaves an existing one
+     * alone, so a stepper tap does not delete "no onions".
+     */
+    suspend fun setItem(
+        itemId: String,
+        qty: Int,
+        variantId: String? = null,
+        selections: List<CartSelectionRequest>? = null,
+        note: String? = null,
+    ): ApiResult<CartDto>
+
+    /** The note on one line, by line id. `null` clears it. */
+    suspend fun setLineNote(lineId: String, note: String?): ApiResult<CartDto>
+
     suspend fun clearCart(): ApiResult<CartDto>
 
     suspend fun quote(addressId: String, promoId: String? = null): ApiResult<QuoteDto>
@@ -463,8 +609,26 @@ class CustomerApi(
 
     override suspend fun cart(): ApiResult<CartDto> = core.get("/v1/cart")
 
-    override suspend fun setItem(itemId: String, qty: Int): ApiResult<CartDto> =
-        core.put("/v1/cart/items", CartItemRequest(itemId = itemId, qty = qty))
+    override suspend fun setItem(
+        itemId: String,
+        qty: Int,
+        variantId: String?,
+        selections: List<CartSelectionRequest>?,
+        note: String?,
+    ): ApiResult<CartDto> =
+        core.put(
+            "/v1/cart/items",
+            CartItemRequest(
+                itemId = itemId,
+                qty = qty,
+                variantId = variantId,
+                selections = selections,
+                note = note,
+            ),
+        )
+
+    override suspend fun setLineNote(lineId: String, note: String?): ApiResult<CartDto> =
+        core.put("/v1/cart/lines/$lineId/note", LineNoteRequest(note = note))
 
     override suspend fun clearCart(): ApiResult<CartDto> = core.delete("/v1/cart")
 

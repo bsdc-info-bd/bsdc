@@ -51,6 +51,58 @@ class CartStateTest {
     }
 
     @Test
+    fun `two sizes of one dish are two rows with two quantities`() {
+        // R35's whole reason for keying on the line: a half and a full of one biryani are
+        // two rows, and a lookup by item alone would make both show the last tap.
+        val state = CartState(
+            cart = cart(
+                lines = listOf(
+                    line("i1", 1).copy(variantId = "half", variantName = "Half"),
+                    line("i1", 2).copy(variantId = "full", variantName = "Full"),
+                ),
+            ),
+            loading = false,
+        )
+
+        assertThat(state.qtyOf("i1", "half")).isEqualTo(1)
+        assertThat(state.qtyOf("i1", "full")).isEqualTo(2)
+        // "i1" alone means the *unconfigured* line, which does not exist here: a plain
+        // dish and a sized one are different lines, and returning either's quantity for
+        // the other is the bug this asserts against.
+        assertThat(state.qtyOf("i1")).isEqualTo(0)
+        assertThat(state.totalQtyOf("i1")).isEqualTo(3)
+    }
+
+    @Test
+    fun `a pending tap on one size leaves the other size alone`() {
+        val state = CartState(
+            cart = cart(
+                lines = listOf(
+                    line("i1", 1).copy(variantId = "half"),
+                    line("i1", 2).copy(variantId = "full"),
+                ),
+            ),
+            loading = false,
+            pending = mapOf("i1#full" to 3),
+        )
+
+        assertThat(state.qtyOf("i1", "full")).isEqualTo(3)
+        assertThat(state.qtyOf("i1", "half")).isEqualTo(1)
+        // A write in flight anywhere disables checkout: the total on screen is a guess
+        // until it lands, and charging a guess is the one thing a cart must not do.
+        assertThat(state.canCheckout).isFalse()
+    }
+
+    @Test
+    fun `the row title names the option, and stays clean when there is none`() {
+        assertThat(line("i1", 1).copy(variantName = "Full").title).isEqualTo("Item i1 · Full")
+        // Not "Item i1 · null": a dish without options is the common case, and it is the
+        // one a null-handling bug shows up on first.
+        assertThat(line("i1", 1).title).isEqualTo("Item i1")
+        assertThat(line("i1", 1).copy(variantName = "").title).isEqualTo("Item i1")
+    }
+
+    @Test
     fun `a pending write disables checkout with a sentence, not a dead button`() {
         val state = CartState(cart = cart(), loading = false, pending = mapOf("i1" to 3))
         assertThat(state.canCheckout).isFalse()

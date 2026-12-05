@@ -7,8 +7,8 @@ import {
   clearCart,
   getCart,
   readCartForCheckout,
-  setCartItem,
 } from '../src/services/cart.js';
+import { setCartItem, setLineNote } from '../src/services/cart-write.js';
 import { priceCheckout, quoteDelivery } from '../src/services/checkout.js';
 
 /**
@@ -119,7 +119,12 @@ const dish = (id: string, price: number, overrides: Record<string, unknown> = {}
 });
 
 describe('checkoutBlocker', () => {
+  // A line as `checkoutBlocker` sees it: the two R35 fields are present because the type
+  // now carries them, and the cart supplies them — a fixture without them would test a
+  // shape the service never produces.
   const line = (available: boolean) => ({
+    selections: [],
+    note: null,
     itemId: TEHARI,
     name: 'Tehari',
     imageUrl: '',
@@ -284,10 +289,14 @@ describe('cart', () => {
       { match: /undal_carts/, body: [{ id: CART, customer_uid: UID, store_id: STORE }] },
       { match: /undal_menu_items\?/, body: [dish(TEHARI, 20000)] },
       {
-        match: /undal_cart_items\?.*item_id=eq/,
+        // The line is found by reading the cart, not by a PostgREST filter: a line's
+        // identity is the *set* of options it carries, which a filter cannot express.
+        match: /undal_cart_items\?.*cart_id=eq/,
         body: [{ id: 'line-1', cart_id: CART, item_id: TEHARI, qty: 2, unit_price_poisha: 20000 }],
       },
       { method: 'DELETE', match: /undal_cart_items/, body: [] },
+      // `setCartItem` returns the re-read cart, which reads the store's name.
+      { match: /undal_stores\?/, body: [storeRow()] },
     ]);
 
     await setCartItem(db(), UID, { itemId: TEHARI, qty: 0 });
@@ -319,7 +328,12 @@ describe('readCartForCheckout', () => {
     { match: /undal_menu_items\?/, body: menu },
   ];
 
-  it('prices from the menu, not from the stored cart row', async () => {
+  it('prices from the stored line, which only the database wrote', async () => {
+    // The stored `unit_price_poisha` is set by the trigger and `reprice_cart_line`, never by
+    // a client. Checkout must use it rather than re-deriving from the menu: the row was
+    // priced when the customer chose, and a vendor raising a price this second must not
+    // change a bill the customer is looking at. A 99999 here comes back as 99999 — that is
+    // the contract, and the `stale` flag on the cart is what warns them.
     stub(
       cartStubs(
         [{ id: 'a', cart_id: CART, item_id: TEHARI, qty: 2, unit_price_poisha: 99999 }],
@@ -328,7 +342,8 @@ describe('readCartForCheckout', () => {
     );
 
     const { lines } = await readCartForCheckout(db(), UID);
-    expect(lines[0]!.unitPricePoisha).toBe(22000);
+    expect(lines[0]!.unitPricePoisha).toBe(99999);
+    expect(lines[0]!.qty).toBe(2);
   });
 
   it('refuses when a dish has left the menu rather than dropping the line', async () => {
@@ -567,3 +582,7 @@ describe('cart lines with variants', () => {
     expect(requests.some((request) => request.url.includes('cart_missing_choices'))).toBe(false);
   });
 });
+
+/* ------------------------------------------------------------------------- */
+/* R35 — a cart line that carries its whole choice (0178)                     */
+/* ------------------------------------------------------------------------- */

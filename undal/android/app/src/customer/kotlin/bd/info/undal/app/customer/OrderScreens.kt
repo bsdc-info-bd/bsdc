@@ -51,7 +51,10 @@ import bd.info.undal.app.ui.theme.CustomerType
 @Composable
 fun CartScreen(
     state: CartState,
-    onStep: (String, Int) -> Unit,
+    /** Called with the line's item, its chosen option (R35) and the new quantity. */
+    onStep: (String, String?, Int) -> Unit,
+    /** Called with the line id, its item id, and the note — or null to clear it (R35). */
+    onNote: (String, String, String?) -> Unit,
     onClear: () -> Unit,
     onCheckout: () -> Unit,
     onContinueShopping: () -> Unit,
@@ -82,37 +85,16 @@ fun CartScreen(
                     item {
                         Text(state.cart?.storeName.orEmpty(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    items(state.lines, key = { it.itemId }) { line ->
-                        val qty = state.qtyOf(line.itemId)
-                        Surface(shape = RoundedCornerShape(12.dp), color = CustomerPalette.surfaceAlt) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(line.name, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                                    if (!line.available) {
-                                        // C6: an item that ran out is named, not silently
-                                        // dropped from a total the customer is looking at.
-                                        Text(
-                                            "No longer available",
-                                            fontSize = 12.sp,
-                                            color = CustomerPalette.danger,
-                                        )
-                                    }
-                                    Text(
-                                        MoneyFormat.format(line.unitPrice),
-                                        style = CustomerType.price,
-                                        color = CustomerPalette.accent,
-                                    )
-                                }
-                                QtyStepper(
-                                    qty = qty,
-                                    onMinus = { onStep(line.itemId, qty - 1) },
-                                    onPlus = { onStep(line.itemId, qty + 1) },
-                                )
-                            }
-                        }
+                    item {
+                        // The rows live in `CartLinesScreen.kt` since R35: a row that carries
+                        // its selections and its editable note is a different concern from
+                        // the screen that arranges the list and the money.
+                        CartLines(
+                            state = state,
+                            busyItemId = state.busyItemId,
+                            onStep = onStep,
+                            onNote = onNote,
+                        )
                     }
                     state.staleNotice?.let { notice ->
                         item {
@@ -141,23 +123,6 @@ fun CartScreen(
                     onClick = onCheckout,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun QtyStepper(qty: Int, onMinus: () -> Unit, onPlus: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(onClick = onMinus, contentPadding = PaddingValues(horizontal = 12.dp)) {
-            Text("−", fontSize = 16.sp)
-        }
-        Text(
-            "$qty",
-            style = CustomerType.price,
-            modifier = Modifier.padding(horizontal = 14.dp),
-        )
-        OutlinedButton(onClick = onPlus, contentPadding = PaddingValues(horizontal = 12.dp)) {
-            Text("+", fontSize = 16.sp)
         }
     }
 }

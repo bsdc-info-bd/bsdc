@@ -10,11 +10,39 @@
 
 ## Responses
 
+### Response 35 — A line's whole choice: the second group, the note, the receipt
+
+- **Files:** `0178` (selections table, `reprice_cart_line`, guard and completeness function
+  rewritten, archive guard widened, backfill, RLS), `0179` (order-item snapshot table plus
+  `note`/`variant_name`), `prove-cart-selections.sql`, the cart/checkout service split into
+  `cart-write.ts` / `order-place.ts` / `tokens.ts`, a note route, the variant picker sheet
+  and `CartLinesScreen.kt`, and 7 test files. **162 routes**, **83 files / 1616 tests**,
+  **22 proofs**. Full account in `20-customer-app.md`.
+- **The R34 limitation is closed, and it was stated rather than hidden.** A line carries
+  every option it chose; the price is `base + Σ deltas`; the headline label is **derived** by
+  the database from the lowest group position, so a line can never be labelled Full while
+  charged Half.
+- **A line's identity is its whole choice.** `lineKey` sorts the option ids, or "Full then
+  Borhani" and "Borhani then Full" would be two lines of the same thing.
+- **The completeness check is now per group.** 0177 asked whether *any* option of the group
+  appeared on a line; a selection row carries its group, so the question is exact.
+- **The archive guard counts selections**, so an option held as a line's *second* group can
+  no longer be taken off the menu under a customer's basket — the case 0177 missed.
+- **A note is per line and separate from a quantity change.** `note: null` clears, absent
+  leaves alone; collapsing the two is how a stepper tap deletes "no onions".
+- **The receipt is a snapshot.** Order options store names and deltas as text and refuse
+  `UPDATE`/`DELETE`, so a rename tomorrow cannot rewrite what was sold yesterday.
+- **Three files crossed 700 lines and were split by concern**, not by count: read vs write in
+  the cart, price vs place in checkout. No file was padded to justify a split.
+- **The picker is pure Kotlin under test.** Sold-out options sort last and stay visible,
+  nothing is pre-selected, and the price is drawn as `৳120 + ৳60 = ৳180` — the equation the
+  customer just composed.
+
 ### Response 34 — Menu variants: one level deep, priced by the database
 
 - **Files:** `0177` (two tables, the guard rewritten, two functions, RLS), `prove-menu-variants.sql`,
   `menu-variants.ts` service, two vendor routes, `VariantsViewModel` + `Screen`, 5 test
-  files. **161 routes**, **80 files / 1575 tests**, **21 proofs**. Full account in
+  files. **161 routes**, **83 files / 1616 tests**, **22 proofs**. Full account in
   `19-menu-variants.md`.
 - **A size is a delta from the base, never an absolute price.** Raising the base by ৳10
   raises every size with one edit; a negative delta is a `CHECK`, because it is an option

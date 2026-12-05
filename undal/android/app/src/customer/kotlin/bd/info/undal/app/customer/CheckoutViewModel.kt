@@ -7,6 +7,7 @@ import bd.info.undal.app.customer.data.AddressDto
 import bd.info.undal.app.customer.data.CustomerApiContract
 import bd.info.undal.app.customer.data.PlaceRequest
 import bd.info.undal.app.customer.data.CartItemRequest
+import bd.info.undal.app.customer.data.CartSelectionRequest
 import bd.info.undal.app.net.ApiError
 import bd.info.undal.app.net.ApiResult
 import kotlinx.coroutines.CoroutineScope
@@ -65,23 +66,98 @@ class CheckoutViewModel(
      * waits for a round trip feels broken. `qty = 0` removes the line, which is what a
      * customer means by tapping `−` down to nothing.
      */
-    fun setItem(itemId: String, qty: Int) {
+    fun setItem(itemId: String, qty: Int, variantId: String? = null) {
+        write(itemId, variantId, qty)
+    }
+
+    /**
+     * The one place a cart write leaves from.
+     *
+     * Every caller — a stepper, the picker, a retry — goes through here so the optimistic
+     * pending map and the error handling cannot diverge between them. `selections` and
+     * `note` are pass-through: a stepper sends neither, and a picker sends both.
+     */
+    private fun write(
+        itemId: String,
+        variantId: String?,
+        qty: Int,
+        selections: List<CartSelectionRequest>? = null,
+        note: String? = null,
+    ) {
         val current = _cart.value
-        _cart.value = current.copy(pending = current.pending + (itemId to qty), error = null)
+        // The pending key is the line, not the dish: half and full of one biryani are two
+        // lines, and keying on the item alone would make one of them look "updating" while
+        // the other was saved. The `variantId` suffix is what tells them apart.
+        val key = if (variantId == null) itemId else "$itemId#$variantId"
+        _cart.value = current.copy(pending = current.pending + (key to qty), error = null)
 
         scope.launch {
-            when (val result = api.setItem(itemId, qty)) {
+            when (val result = api.setItem(itemId, qty, variantId, selections, note)) {
                 is ApiResult.Ok -> _cart.value = CartState(cart = result.value, loading = false)
                 is ApiResult.Err -> {
                     // Snap back: the number under the finger was never true.
                     _cart.value = _cart.value.copy(
-                        pending = _cart.value.pending - itemId,
+                        pending = _cart.value.pending - key,
                         busyItemId = null,
                         error = result.error.customerCopy(),
                     )
                 }
             }
         }
+    }
+
+    /**
+     * Add a dish with a chosen option (R35).
+     *
+     * The quantity the customer already has of *that exact option*, plus one — not the
+     * item's total across options. A customer ordering one half and then one full wants two
+     * lines of one each, and a "current + 1" on the dish would give two halves.
+     */
+    fun addWithVariant(
+        itemId: String,
+        variantId: String?,
+        qty: Int = 1,
+        selections: List<CartSelectionRequest>? = null,
+        note: String? = null,
+    ) {
+        // The line is matched on `variantId`, which the picker sets to the *headline*
+        // option: with two groups (a portion and a drink) the same portion plus a different
+        // drink is a different line, and the server is the one that decides by comparing the
+        // whole choice. Matching on the item alone here would bump the wrong row's stepper
+        // on screen for the moment before the server answers.
+        val existing = _cart.value.lines
+            .firstOrNull { it.itemId == itemId && it.variantId == variantId }
+            ?.qty ?: 0
+        write(itemId, variantId, existing + qty, selections, note)
+    }
+
+    /**
+     * Write a line's note, and nothing else about the line.
+     *
+     * Its own endpoint rather than a `setItem` with the same quantity: a note request that
+     * carried a quantity would race a stepper tap and could resurrect a number the customer
+     * already changed.
+     */
+    fun setNote(lineId: String, itemId: String, note: String?) {
+        if (lineId.isBlank()) {
+            // A line with no id came from a response written before R35 (`lineId` is new).
+            // Falling back to "change the item" would *remove* the line at qty 1, so the
+            // honest answer is to refuse and let the row show the old copy of the cart.
+            _cart.value = _cart.value.copy(
+                error = "Update the app to add a note to this line.",
+            )
+            return
+        }
+        scope.launch {
+            when (val result = api.setLineNote(lineId, note)) {
+                is ApiResult.Ok -> _cart.value = CartState(cart = result.value, loading = false)
+                is ApiResult.Err ->
+                    _cart.value = _cart.value.copy(error = result.error.customerCopy())
+            }
+        }
+        // No optimistic value: the row's text field already shows what was typed, and
+        // guessing the server's trimming would flicker the field back and forth.
+        _cart.value = _cart.value.copy(error = null)
     }
 
     fun clearCart() {

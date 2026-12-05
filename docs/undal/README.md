@@ -34,6 +34,7 @@ this blueprint, the blueprint wins — file an amendment here first, then code.
 | `17-fcm-doze-matrix.md` | Data-only FCM across ten device states: four proved, six named as claims | Notification or push work |
 | `18-rider-app.md` | Earnings parity, the QR refusals, maps handoff, remittance | Rider-facing work |
 | `19-menu-variants.md` | Sizes and portions: the delta model, the guard rewrite, the replace path | Menu, cart or pricing work |
+| `20-customer-app.md` | A line's whole choice: selections, derived headline, per-line notes, the receipt snapshot, the picker sheet | Cart, order or customer-app work |
 | `release-notes.md` | The text Play and the release page publish | Cutting a version |
 
 Implementation artifacts that ship with this blueprint (not docs):

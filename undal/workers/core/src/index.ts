@@ -104,6 +104,8 @@ function buildRouter(deps: Deps): Router {
     .get('/cart', checkout.getCart)
     .put('/cart/items', checkout.setItem)
     .delete('/cart/items/:itemId', checkout.removeItem)
+    // R35: a line is identified by its whole choice, and its note is its own edit.
+    .put('/cart/lines/:lineId/note', checkout.setNote)
     .delete('/cart', checkout.clear)
 
     .post('/checkout/quote', checkout.quote)
