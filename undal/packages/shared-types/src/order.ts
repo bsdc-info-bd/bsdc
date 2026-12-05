@@ -175,11 +175,32 @@ export const OrderQuoteSchema = z.object({
   smallOrderFeePoisha: PoishaSchema,
   deliveryFeePoisha: PoishaSchema,
   totalPoisha: PoishaSchema,
-  /** Line-by-line fare, so the customer can see why delivery costs what it does. */
+  /**
+   * Line-by-line fare, so the customer can see why delivery costs what it does.
+   *
+   * Response 36 added `surge`: the multiplier alone told a customer they were paying 1.6×
+   * without telling them 1.6× of what, and a support agent answering "why is delivery 70
+   * taka" had to reconstruct the arithmetic from the Worker's source. `appliedPoisha` is
+   * the exact difference between `preSurgePoisha` and the surcharged amount, so the lines
+   * add up to the fee with no second rounding.
+   */
   fare: z.object({
     baseFarePoisha: PoishaSchema,
     distanceFarePoisha: PoishaSchema,
     surgeMultiplier: z.number().min(1),
+    surge: z
+      .object({
+        multiplier: z.number().min(1).max(3),
+        band: z.enum(['severe_shortage', 'moderate_demand', 'sufficient_supply']),
+        /** Orders per rider in the zone when the fare was computed. */
+        sdr: z.number().min(0),
+        cap: z.number().min(1).max(3),
+        preSurgePoisha: PoishaSchema,
+        appliedPoisha: PoishaSchema,
+        /** One sentence, in the shape support can paste into a reply. */
+        reason: z.string().min(1).max(200),
+      })
+      .optional(),
     weatherPremiumPoisha: PoishaSchema,
     trafficCompensationPoisha: PoishaSchema,
   }),

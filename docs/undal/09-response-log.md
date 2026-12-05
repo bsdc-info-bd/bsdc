@@ -10,33 +10,50 @@
 
 ## Responses
 
-### Response 35 — A line's whole choice: the second group, the note, the receipt
+### Response 36 — The fare a customer is shown, and the batch a rider is offered
 
-- **Files:** `0178` (selections table, `reprice_cart_line`, guard and completeness function
-  rewritten, archive guard widened, backfill, RLS), `0179` (order-item snapshot table plus
-  `note`/`variant_name`), `prove-cart-selections.sql`, the cart/checkout service split into
-  `cart-write.ts` / `order-place.ts` / `tokens.ts`, a note route, the variant picker sheet
-  and `CartLinesScreen.kt`, and 7 test files. **162 routes**, **83 files / 1616 tests**,
-  **22 proofs**. Full account in `20-customer-app.md`.
-- **The R34 limitation is closed, and it was stated rather than hidden.** A line carries
-  every option it chose; the price is `base + Σ deltas`; the headline label is **derived** by
-  the database from the lowest group position, so a line can never be labelled Full while
-  charged Half.
-- **A line's identity is its whole choice.** `lineKey` sorts the option ids, or "Full then
-  Borhani" and "Borhani then Full" would be two lines of the same thing.
-- **The completeness check is now per group.** 0177 asked whether *any* option of the group
-  appeared on a line; a selection row carries its group, so the question is exact.
-- **The archive guard counts selections**, so an option held as a line's *second* group can
-  no longer be taken off the menu under a customer's basket — the case 0177 missed.
-- **A note is per line and separate from a quantity change.** `note: null` clears, absent
-  leaves alone; collapsing the two is how a stepper tap deletes "no onions".
-- **The receipt is a snapshot.** Order options store names and deltas as text and refuse
-  `UPDATE`/`DELETE`, so a rename tomorrow cannot rewrite what was sold yesterday.
-- **Three files crossed 700 lines and were split by concern**, not by count: read vs write in
-  the cart, price vs place in checkout. No file was padded to justify a split.
-- **The picker is pure Kotlin under test.** Sold-out options sort last and stay visible,
-  nothing is pre-selected, and the price is drawn as `৳120 + ৳60 = ৳180` — the equation the
-  customer just composed.
+- **Files:** `0180` (fare matrix, `fare_rules`, `save_fare_matrix`, `fare_matrix_preview`),
+  `0181` (batch offers, `order_has_live_offer`, `offer_batch`, `accept_batch`,
+  `reject_batch`, `expire_batch_offers`), `prove-fare-matrix.sql`,
+  `prove-batch-offers.sql`, `fare-matrix.ts` and `batch-offers.ts` services, 6 new routes,
+  `FareInput`/`surge` in `shared-math`, the surge block in `OrderQuoteSchema`. **169 routes**,
+  **24 files / 1,700+ tests**, **23 proofs**.
+- **The matrix is read in one call, always one row.** `fare_rules(p_zone, p_vehicle)` never
+  returns zero rows and never two; its `source` says `zone`, `default` or `constant`, so A5
+  can show *overridden* rather than pretending every number is local. The default row is
+  unique per vehicle because the index is `nulls not distinct` — without that, `(null,
+  'motorbike')` is distinct every time and two saves leave a shadow row the engine reads at
+  random.
+- **The checkout reads the matrix, and the tests pin the read.** One `fare_rules` RPC replaces
+  the two `setting_number` reads R20 introduced; the delta between a 1,200 and a 1,400
+  poisha/km zone is asserted as **487 poisha**, an exact number, because a bound hid a
+  kilometre error for a whole response.
+- **The surge is now arithmetic the customer can read.** `FareQuote.surge` carries
+  `preSurgePoisha + appliedPoisha = afterSurgePoisha`, the band, the SDR, the cap that
+  applied, and a sentence: `more orders than riders right now … so 1.60× applies` or
+  `, capped at 2.20× by the pricing rules`. It is kept at 1.0× as well — a customer who was
+  *not* surcharged is owed the sentence too. `fareLines()` writes the stored quote and the
+  response from one function, so a field cannot exist in one and not the other.
+- **A batch is a promise about two people's food, so the refusals are the feature.** One live
+  batch offer per rider (partial unique index), one live offer per order **across both offer
+  tables** (`order_has_live_offer`), one store per batch, capacity counted against what the
+  rider already holds, and an accept that takes the whole batch or raises. The status change
+  goes through `undal.transition_order`, because a bare `set status` would skip the history
+  row every other path writes.
+- **Room is a filter, not a penalty.** A rider carrying two orders is not ranked last for a
+  two-order batch; they are excluded, and the refusal says `no motorbike has room for 2
+  orders (2 too full)` so an operator sees staffing rather than an outage.
+- **The payout is frozen on the offer.** Summed from the orders' own fee + bonus at offer
+  time, so a surge band that moves while the offer is on screen cannot change what the
+  receipt says.
+- **What is not done, and is not claimed:** the demand forecast from order history. It is the
+  one piece of §36 that needs history the platform now has; §37 starts it.
+
+### Response 35 — A line's whole choice: the second group, the note, the receipt (summary)
+
+Full account in `20-customer-app.md`: `0178`/`0179`, the cart/checkout split into
+`cart-write.ts` / `order-place.ts` / `tokens.ts`, the per-line note, and the immutable receipt
+snapshot. **162 routes**, **83 files / 1616 tests**, **22 proofs**.
 
 ### Response 34 — Menu variants: one level deep, priced by the database
 

@@ -33,6 +33,17 @@ export interface FareInput {
   readonly surgeCap?: number;
   /** Admin-tunable traffic compensation per 5-minute block, in poisha. */
   readonly trafficPerBlockPoisha?: number;
+  /**
+   * The per-km rate for this cell, from the zone's fare matrix (R36).
+   *
+   * Defaults to `rateFor(vehicle)`. A zone with narrow lanes and a long bridge can cost
+   * more per kilometre than the platform average, and that is a business decision an
+   * operator makes, not a constant a deploy ships.
+   */
+  readonly poishaPerKm?: number;
+  /** Rain and storm premiums, as a ratio of the post-surge amount. Default to the constants. */
+  readonly rainPremiumRate?: number;
+  readonly stormPremiumRate?: number;
 }
 
 export interface FareQuote {
@@ -43,6 +54,24 @@ export interface FareQuote {
   readonly surgeBand: 'severe_shortage' | 'moderate_demand' | 'sufficient_supply';
   readonly surgeMultiplier: number;
   readonly afterSurgePoisha: number;
+  /**
+   * The surge, spelled out — R36.
+   *
+   * A customer who is charged 1.6× is owed the arithmetic, and an operator answering a
+   * complaint needs it in the same shape the screen shows. `appliedPoisha` is the exact
+   * difference between the pre-surge and post-surge amounts, so the breakdown adds up to
+   * the total without a second rounding.
+   */
+  readonly surge: {
+    readonly multiplier: number;
+    readonly band: FareQuote['surgeBand'];
+    readonly sdr: number;
+    readonly cap: number;
+    readonly preSurgePoisha: number;
+    readonly appliedPoisha: number;
+    /** How the multiplier was decided, in words a support agent can paste. */
+    readonly reason: string;
+  };
   readonly weatherPremiumPoisha: number;
   readonly trafficBlocks: number;
   readonly trafficCompensationPoisha: number;
@@ -149,6 +178,48 @@ export function rateFor(vehicle: VehicleMode): number {
   return vehicle === 'motorbike' ? MOTORBIKE_RATE_POISHA_PER_KM : BICYCLE_RATE_POISHA_PER_KM;
 }
 
+/** The weather premium rate for this quote: the caller's cell, else the compiled constant. */
+function premiumRate(
+  weather: WeatherCondition,
+  input: FareInput,
+): number | undefined {
+  if (weather === 'rain' && input.rainPremiumRate !== undefined) return input.rainPremiumRate;
+  if (weather === 'storm' && input.stormPremiumRate !== undefined) return input.stormPremiumRate;
+  return undefined;
+}
+
+/**
+ * Why this trip is surging, in one sentence a support agent can paste.
+ *
+ * The number matters, but the *reason* is what ends an argument. "Demand is high right
+ * now" is what every platform says; "13 orders waiting for 4 riders in Zindabazar" is a
+ * fact the customer can check against the street they are standing on.
+ *
+ * Sub-1% SDR is said as "no riders": past that point the ratio is a rounding artefact and
+ * quoting it makes an outage sound like a computation.
+ */
+export function surgeReason(input: {
+  band: FareQuote['surgeBand'];
+  multiplier: number;
+  cap: number;
+  sdr: number;
+  activeOrdersInZone: number;
+}): string {
+  if (input.activeOrdersInZone === 0) return 'no surge: nobody is ordering, so nothing is scarce';
+  if (input.multiplier <= 1) {
+    return `no surge: ${input.activeOrdersInZone} order(s) waiting for enough riders (SDR ${input.sdr.toFixed(2)})`;
+  }
+  const capped = input.multiplier >= input.cap;
+  const head =
+    input.band === 'severe_shortage'
+      ? 'severe shortage of riders'
+      : 'more orders than riders right now';
+  const tail = capped
+    ? `, capped at ${input.cap.toFixed(2)}× by the pricing rules`
+    : `, so ${input.multiplier.toFixed(2)}× applies`;
+  return `${head}: ${input.activeOrdersInZone} order(s) waiting (SDR ${input.sdr.toFixed(2)})${tail}`;
+}
+
 /** Complete fare quote. Every poisha in the result is derived here, nowhere else. */
 export function quoteFare(input: FareInput): FareQuote {
   const {
@@ -172,7 +243,11 @@ export function quoteFare(input: FareInput): FareQuote {
   }
 
   const baseFarePoisha = roundPoisha(baseFareBdt * 100);
-  const distanceFarePoisha = roundPoisha(travelDistanceKm * rateFor(vehicle));
+  const perKm = input.poishaPerKm ?? rateFor(vehicle);
+  if (!Number.isFinite(perKm) || perKm <= 0) {
+    throw new MoneyError(`invalid per-km rate: ${perKm}`);
+  }
+  const distanceFarePoisha = roundPoisha(travelDistanceKm * perKm);
   const subtotalPoisha = baseFarePoisha + distanceFarePoisha;
 
   // The fractional supply is what the ratio is built from; an idle bike with two of
@@ -184,11 +259,13 @@ export function quoteFare(input: FareInput): FareQuote {
   // shortage" for a marketplace that is simply closed. Surge only applies where
   // there is real demand to ration.
   const sdr = supplyDemandRatio(activeRidersInZone, activeOrdersInZone);
-  const surgeMultiplier =
-    activeOrdersInZone === 0 ? 1 : surgeMultiplierFor(sdr, input.surgeCap ?? DEFAULT_SURGE_CAP);
+  const cap = input.surgeCap ?? DEFAULT_SURGE_CAP;
+  const surgeMultiplier = activeOrdersInZone === 0 ? 1 : surgeMultiplierFor(sdr, cap);
   const afterSurgePoisha = roundPoisha(subtotalPoisha * surgeMultiplier);
 
-  const weatherPremiumPoisha = roundPoisha(afterSurgePoisha * weatherPremiumRate(weather));
+  const weatherPremiumPoisha = roundPoisha(
+    afterSurgePoisha * (premiumRate(weather, input) ?? weatherPremiumRate(weather)),
+  );
 
   // Only completed 5-minute blocks are compensated: a 4-minute delay is not a
   // 5-minute delay, and rounding it up would pay for time that was not spent.
@@ -198,13 +275,29 @@ export function quoteFare(input: FareInput): FareQuote {
 
   const riderPayoutPoisha = afterSurgePoisha + weatherPremiumPoisha + trafficCompensationPoisha;
 
+  const surgeBand = surgeBandFor(sdr);
   return {
     baseFarePoisha,
     distanceFarePoisha,
     subtotalPoisha,
     sdr: Math.round(sdr * 1000) / 1000,
-    surgeBand: surgeBandFor(sdr),
+    surgeBand,
     surgeMultiplier,
+    surge: {
+      multiplier: surgeMultiplier,
+      band: surgeBand,
+      sdr: Math.round(sdr * 1000) / 1000,
+      cap,
+      preSurgePoisha: subtotalPoisha,
+      appliedPoisha: afterSurgePoisha - subtotalPoisha,
+      reason: surgeReason({
+        band: surgeBand,
+        multiplier: surgeMultiplier,
+        cap,
+        sdr,
+        activeOrdersInZone,
+      }),
+    },
     afterSurgePoisha,
     weatherPremiumPoisha,
     trafficBlocks,

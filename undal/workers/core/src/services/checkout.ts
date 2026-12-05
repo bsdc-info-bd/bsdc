@@ -27,7 +27,14 @@ import {
   notFound,
   type SupabaseClient,
 } from '@undal/shared-edge';
-import { MAX_QUOTED_DISTANCE_KM, SURGE_CAP } from '@undal/shared-config';
+import {
+  MAX_QUOTED_DISTANCE_KM,
+  MOTORBIKE_RATE_POISHA_PER_KM,
+  RAIN_PREMIUM_RATE,
+  STORM_PREMIUM_RATE,
+  SURGE_CAP,
+  TRAFFIC_PER_BLOCK_POISHA,
+} from '@undal/shared-config';
 import { computeOrderEconomics, quoteFare, type WeatherCondition } from '@undal/shared-math';
 import type { CheckoutInput, OrderQuote, OrderStatus, PaymentMethod } from '@undal/shared-types';
 import { haversineKm } from './catalog.js';
@@ -61,6 +68,15 @@ export interface QuoteDeps {
   readonly weather?: WeatherCondition;
   /** Skip the zone read entirely. For a re-price from stored evidence. */
   readonly skipLiveZone?: boolean;
+  /**
+   * The zone to read the fare matrix for, when the caller already resolved one.
+   *
+   * `null` is a real value (a store outside every fence) and means "the platform default",
+   * which is why the field is optional-in-both-directions: absent reads the store's zone,
+   * present-and-null skips the geofence lookup.
+   */
+  readonly zoneId?: string | null;
+  readonly poishaPerKm?: number;
   readonly now?: Date;
 }
 
@@ -73,17 +89,59 @@ export interface QuoteDeps {
  * caller has to unwrap. A rule that has been switched off is not returned by the
  * reader at all, which is what "paused" is for — the default comes back instead.
  */
-async function liveFareRules(db: SupabaseClient): Promise<{ baseFareBdt: number; surgeCap: number }> {
-  const [base, cap] = await Promise.all([
-    db.rpc<number | string | null>('setting_number', { p_key: 'fare.base_bdt', p_default: 20 }),
-    db.rpc<number | string | null>('setting_number', { p_key: 'fare.surge_cap', p_default: SURGE_CAP }),
-  ]);
+async function liveFareRules(
+  db: SupabaseClient,
+  zoneId: string | null,
+): Promise<{
+  baseFareBdt: number;
+  surgeCap: number;
+  poishaPerKm: number;
+  rainPremiumRate: number;
+  stormPremiumRate: number;
+  trafficBlockPoisha: number;
+  source: string;
+}> {
+  // R36: one read of the matrix cell for this zone and vehicle, not six separate settings.
+  // `fare_rules` always answers exactly one row — the zone cell, the platform default, or
+  // the compiled constants — so there is no "is there a rule" branch here and no way for
+  // two sources to disagree about a number.
+  const rows = await db.rpc<FareRuleRow[]>('fare_rules', {
+    p_zone: zoneId,
+    p_vehicle: 'motorbike',
+  });
+  const row = Array.isArray(rows) ? rows[0] : (rows as FareRuleRow | undefined);
   // PostgREST hands every `numeric` back as a string; `Number` is the coercion.
   const asNumber = (value: unknown, fallback: number): number => {
     const parsed = Number(value);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
   };
-  return { baseFareBdt: asNumber(base, 20), surgeCap: asNumber(cap, SURGE_CAP) };
+  return {
+    baseFareBdt: asNumber(row?.base_fare_bdt, 20),
+    // A cap of exactly 1.0 is legitimate (surge switched off in this zone), so the
+    // `> 0` above is not enough for it; 0 and null mean "unset", everything else stands.
+    surgeCap: capOf(row?.surge_cap),
+    poishaPerKm: Math.round(asNumber(row?.poisha_per_km, MOTORBIKE_RATE_POISHA_PER_KM)),
+    rainPremiumRate: asNumber(row?.rain_premium_rate, 0.2),
+    stormPremiumRate: asNumber(row?.storm_premium_rate, 0.4),
+    trafficBlockPoisha: Math.round(asNumber(row?.traffic_block_poisha, 800)),
+    source: row?.source ?? 'constant',
+  };
+}
+
+interface FareRuleRow {
+  base_fare_bdt: number | string;
+  poisha_per_km: number | string;
+  rain_premium_rate: number | string;
+  storm_premium_rate: number | string;
+  traffic_block_poisha: number | string;
+  surge_cap: number | string;
+  source: string;
+}
+
+/** A surge ceiling: `>= 1` stands, anything below is unset and falls back to the constant. */
+function capOf(value: unknown): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : SURGE_CAP;
 }
 
 interface AddressRow {
@@ -128,6 +186,15 @@ export function quoteDelivery(input: {
   addressLng: number;
   baseFareBdt?: number;
   surgeCap?: number;
+  /**
+   * R36: the rest of the matrix cell. Every one is optional and every one defaults to the
+   * compiled constant, so a caller that only knows the base still gets a correct fare —
+   * and a zone that changes one number does not have to restate the other four.
+   */
+  poishaPerKm?: number;
+  rainPremiumRate?: number;
+  stormPremiumRate?: number;
+  trafficBlockPoisha?: number;
   activeOrdersInZone?: number;
   activeRidersInZone?: number;
   weather?: WeatherCondition;
@@ -151,6 +218,10 @@ export function quoteDelivery(input: {
       // decoration: the panel would show 3x and the rider would still be capped at
       // the compiled 2.2.
       surgeCap: input.surgeCap ?? SURGE_CAP,
+      poishaPerKm: input.poishaPerKm,
+      rainPremiumRate: input.rainPremiumRate,
+      stormPremiumRate: input.stormPremiumRate,
+      trafficPerBlockPoisha: input.trafficBlockPoisha,
       travelDistanceKm: tripKm,
       trafficDelayMinutes: 0,
       activeOrdersInZone: input.activeOrdersInZone ?? 0,
@@ -220,7 +291,9 @@ export async function priceCheckout(
   // for a caller that has already paid for the read; otherwise the panel's numbers
   // are what the customer is charged, which is the entire point of A5.
   const live =
-    deps.baseFareBdt === undefined || deps.surgeCap === undefined ? await liveFareRules(db) : null;
+    deps.baseFareBdt === undefined || deps.surgeCap === undefined
+      ? await liveFareRules(db, deps.zoneId ?? null)
+      : null;
 
   /*
    * The zone, read from the store's own coordinates.
@@ -243,6 +316,12 @@ export async function priceCheckout(
     addressLng: address.lng,
     baseFareBdt: deps.baseFareBdt ?? live?.baseFareBdt ?? 20,
     surgeCap: deps.surgeCap ?? live?.surgeCap ?? SURGE_CAP,
+    // R36: the per-km rate and the premiums come from the same matrix cell as the base, so
+    // a zone can be expensive per kilometre without a second setting to keep in step.
+    poishaPerKm: deps.poishaPerKm ?? live?.poishaPerKm ?? MOTORBIKE_RATE_POISHA_PER_KM,
+    rainPremiumRate: live?.rainPremiumRate ?? RAIN_PREMIUM_RATE,
+    stormPremiumRate: live?.stormPremiumRate ?? STORM_PREMIUM_RATE,
+    trafficBlockPoisha: live?.trafficBlockPoisha ?? TRAFFIC_PER_BLOCK_POISHA,
     weather: deps.weather ?? zone?.weather ?? 'clear',
     ...(zone
       ? {
@@ -370,13 +449,7 @@ export async function createQuote(
     small_fee_poisha: priced.economics.smallOrderFeePoisha,
     delivery_fee_poisha: priced.economics.deliveryFeePoisha,
     total_poisha: priced.economics.totalPoisha,
-    fare: {
-      baseFarePoisha: priced.fare.baseFarePoisha,
-      distanceFarePoisha: priced.fare.distanceFarePoisha,
-      surgeMultiplier: priced.fare.surgeMultiplier,
-      weatherPremiumPoisha: priced.fare.weatherPremiumPoisha,
-      trafficCompensationPoisha: priced.fare.trafficCompensationPoisha,
-    },
+    fare: fareLines(priced.fare),
     lines: priced.lines.map((line) => ({
       itemId: line.itemId,
       name: line.name,
@@ -393,6 +466,34 @@ export async function createQuote(
   };
 }
 
+/**
+ * The fare lines a quote stores, and a customer reads.
+ *
+ * One function for both the insert and the response, so the breakdown cannot drift between
+ * what is written to `undal_order_quotes` and what the screen shows — the two used to be
+ * written out separately, which is how a field ends up in one and not the other.
+ */
+export function fareLines(fare: ReturnType<typeof quoteFare>): OrderQuote['fare'] {
+  return {
+    baseFarePoisha: fare.baseFarePoisha,
+    distanceFarePoisha: fare.distanceFarePoisha,
+    surgeMultiplier: fare.surgeMultiplier,
+    // R36: the surge spelled out. Kept even at 1.0×, because a customer who was *not*
+    // surcharged is also owed the sentence.
+    surge: {
+      multiplier: fare.surge.multiplier,
+      band: fare.surge.band,
+      sdr: Number(fare.surge.sdr.toFixed(2)),
+      cap: fare.surge.cap,
+      preSurgePoisha: fare.surge.preSurgePoisha,
+      appliedPoisha: fare.surge.appliedPoisha,
+      reason: fare.surge.reason,
+    },
+    weatherPremiumPoisha: fare.weatherPremiumPoisha,
+    trafficCompensationPoisha: fare.trafficCompensationPoisha,
+  };
+}
+
 function toQuote(priced: PricedCheckout): OrderQuote {
   return {
     subtotalPoisha: priced.economics.subtotalPoisha,
@@ -400,13 +501,7 @@ function toQuote(priced: PricedCheckout): OrderQuote {
     smallOrderFeePoisha: priced.economics.smallOrderFeePoisha,
     deliveryFeePoisha: priced.economics.deliveryFeePoisha,
     totalPoisha: priced.economics.totalPoisha,
-    fare: {
-      baseFarePoisha: priced.fare.baseFarePoisha,
-      distanceFarePoisha: priced.fare.distanceFarePoisha,
-      surgeMultiplier: priced.fare.surgeMultiplier,
-      weatherPremiumPoisha: priced.fare.weatherPremiumPoisha,
-      trafficCompensationPoisha: priced.fare.trafficCompensationPoisha,
-    },
+    fare: fareLines(priced.fare),
     expiresAt: priced.expiresAt,
   };
 }

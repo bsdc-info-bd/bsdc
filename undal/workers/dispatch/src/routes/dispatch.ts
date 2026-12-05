@@ -36,6 +36,12 @@ import {
   verifyPickup,
 } from '../services/assignment.js';
 import { planForOrders } from '../services/batching.js';
+import {
+  acceptBatch,
+  currentBatchOffer,
+  offerBatch,
+  rejectBatch,
+} from '../services/batch-offers.js';
 
 async function body(context: RouteContext): Promise<unknown> {
   const text = await context.request.text();
@@ -95,6 +101,37 @@ const RejectBody = z.object({
 const PlanBody = z.object({
   orderIds: z.array(z.string().uuid()).min(1).max(20),
   vehicle: z.enum(['motorbike', 'bicycle']).optional(),
+});
+
+/**
+ * A batch offer.
+ *
+ * The candidate pool is passed in by the caller rather than read here, because dispatch
+ * already has it: the sweep builds it every minute for singleton offers, and a second read
+ * would rank against a slightly later snapshot than the plan was made from.
+ */
+const OfferBody = z.object({
+  orderIds: z.array(z.string().uuid()).min(2).max(3),
+  vehicle: z.enum(['motorbike', 'bicycle']),
+  totalKm: z.number().min(0).max(100),
+  savedKm: z.number().min(0).max(100),
+  alreadyOffered: z.array(z.string()).max(100).optional(),
+  candidates: z
+    .array(
+      z.object({
+        riderUid: z.string().min(1).max(100),
+        distanceToStoreKm: z.number().min(0).max(50),
+        activeOrders: z.number().int().min(0).max(10),
+        completedOrders: z.number().int().min(0),
+        rating: z.number().min(0).max(5),
+        ratingCount: z.number().int().min(0),
+        minutesSinceLastDelivery: z.number().min(0).nullable(),
+        recentlyRejected: z.boolean(),
+        vehicle: z.enum(['motorbike', 'bicycle']),
+      }),
+    )
+    .min(1)
+    .max(200),
 });
 
 const PickupBody = z.object({
@@ -247,6 +284,76 @@ export function dispatchRoutes(deps: Deps) {
       } catch (error) {
         translateDatabaseError(error);
       }
+    },
+
+    /**
+     * `POST /batch/offer` — hand a planned batch to one rider (R36).
+     *
+     * The platform's, like `/assign`: a rider who could choose their own batch would take
+     * the two orders that share a street and leave the third. The planner's result is
+     * passed in rather than recomputed, so the plan an operator saw is the plan offered —
+     * a second planning pass could pick a different group from the same orders.
+     */
+    batchOffer: async (context: RouteContext) => {
+      assertService(context, deps);
+      const parsed = OfferBody.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest(
+          'give the plan, the vehicle and a rider pool to choose from',
+          parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+        );
+      }
+      try {
+        const offer = await offerBatch(deps.service, {
+          orderIds: parsed.data.orderIds,
+          vehicle: parsed.data.vehicle,
+          totalKm: parsed.data.totalKm,
+          savedKm: parsed.data.savedKm,
+          candidates: parsed.data.candidates,
+          ...(parsed.data.alreadyOffered ? { alreadyOffered: parsed.data.alreadyOffered } : {}),
+          now: deps.now(),
+        });
+        return json(offer, { private: true });
+      } catch (error) {
+        translateDatabaseError(error);
+      }
+    },
+
+    /** `POST /batch/:id/accept` — a rider takes the whole batch. */
+    batchAccept: async (context: RouteContext) => {
+      const riderUid = uidOf(context);
+      const parsed = AcceptBody.safeParse(await body(context).catch(() => ({})));
+      if (!parsed.success) throw badRequest('the accept body is not valid');
+      try {
+        return json(await acceptBatch(deps.service, param(context, 'id'), riderUid, deps.now()), {
+          private: true,
+        });
+      } catch (error) {
+        translateDatabaseError(error);
+      }
+    },
+
+    /** `POST /batch/:id/reject` — and the orders go back to the board. */
+    batchReject: async (context: RouteContext) => {
+      const riderUid = uidOf(context);
+      const parsed = RejectBody.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest('say why, in one line', [{ path: 'reason', message: 'required' }]);
+      }
+      try {
+        return json(
+          await rejectBatch(deps.service, param(context, 'id'), riderUid, parsed.data.reason.trim(), deps.now()),
+          { private: true },
+        );
+      } catch (error) {
+        translateDatabaseError(error);
+      }
+    },
+
+    /** `GET /batch/current` — the rider's live batch, for resuming the app. */
+    batchCurrent: async (context: RouteContext) => {
+      const riderUid = uidOf(context);
+      return json({ offer: await currentBatchOffer(deps.service, riderUid) }, { private: true });
     },
 
     /**

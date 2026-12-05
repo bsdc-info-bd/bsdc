@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SupabaseClient } from '@undal/shared-edge';
 import { SURGE_CAP } from '@undal/shared-config';
-import { quoteDelivery, priceCheckout } from '../src/services/checkout.js';
+import { fareLines, quoteDelivery, priceCheckout } from '../src/services/checkout.js';
 
 /**
  * The fare an operator sets is the fare a customer is charged.
@@ -67,11 +67,31 @@ const db = () =>
 
 afterEach(() => vi.unstubAllGlobals());
 
-/** The two RPC calls the quote makes, and the order it is allowed to make them in. */
-const rpcSettings = (base: unknown, cap: unknown): Stub[] => [
-  { match: /rpc\/setting_number/, body: base },
-  { match: /rpc\/setting_number/, body: cap },
-];
+/**
+ * The one fare-matrix read the quote makes (R36).
+ *
+ * It replaced two `setting_number` calls with `fare_rules(zone, vehicle)`: one round trip,
+ * one shape, and — the reason it is one call — no way to read a base from this week's rule
+ * and a cap from last week's. The numbers below are what PostgREST actually returns for the
+ * function's `numeric` columns: **strings**.
+ */
+const rpcFareRules = (row: Record<string, unknown> = {}): Stub => ({
+  match: /rpc\/fare_rules/,
+  body: [
+    {
+      base_fare_bdt: '20',
+      poisha_per_km: '1200',
+      rain_premium_rate: '0.200',
+      storm_premium_rate: '0.400',
+      traffic_block_poisha: '800',
+      surge_cap: '2.20',
+      source: 'default',
+      zone_id: null,
+      vehicle: 'motorbike',
+      ...row,
+    },
+  ],
+});
 
 const cartStubs = (): Stub[] => [
   { match: /undal_carts/, body: [{ id: CART, customer_uid: UID, store_id: STORE }] },
@@ -171,27 +191,22 @@ describe('quoteDelivery and the live surge cap', () => {
 });
 
 describe('priceCheckout — the live pricing rules', () => {
-  it('reads both rules before quoting', async () => {
-    stub([...cartStubs(), ...rpcSettings(20, 2.2)]);
+  it('reads the zone\'s matrix cell once, for this vehicle', async () => {
+    stub([...cartStubs(), rpcFareRules()]);
 
     await priceCheckout(db(), UID, { addressId: ADDRESS, promoId: null });
 
-    const calls = requests.filter((request) => /rpc\/setting_number/.test(request.url));
-    expect(calls).toHaveLength(2);
-    // The key is in the POST body, and the two keys are the two units: BDT for the
-    // base, a bare multiplier for the cap. Sending a key the reader does not know
-    // returns the default, so a typo is invisible without this assertion.
-    expect(calls.map((call) => (call.body as { p_key: string }).p_key).sort()).toEqual([
-      'fare.base_bdt',
-      'fare.surge_cap',
-    ]);
+    const calls = requests.filter((request) => /rpc\/fare_rules/.test(request.url));
+    expect(calls).toHaveLength(1);
+    // One call is the point: a base read and a cap read are two chances to straddle a rule
+    // change, and the second is the one that silently keeps yesterday's ceiling.
+    expect((calls[0]!.body as { p_vehicle: string }).p_vehicle).toBe('motorbike');
   });
 
   it('charges the base fare the operator set', async () => {
-    // `setting_number` is `numeric`, so PostgREST answers with a string. A reader that
-    // forgets to coerce gets `"30"` where a number belongs and the fare silently
-    // stays at the default.
-    stub([...cartStubs(), ...rpcSettings('30', '2.2')]);
+    // Every column is `numeric`, so PostgREST answers with a string. A reader that forgets
+    // to coerce gets `"30"` where a number belongs and the fare silently stays at 20.
+    stub([...cartStubs(), rpcFareRules({ base_fare_bdt: '30' })]);
 
     const priced = await priceCheckout(db(), UID, { addressId: ADDRESS, promoId: null });
     const baseline = quoteDelivery(NEAR);
@@ -199,33 +214,123 @@ describe('priceCheckout — the live pricing rules', () => {
     expect(priced.fare.riderPayoutPoisha).toBeGreaterThan(baseline.fare.riderPayoutPoisha);
   });
 
-  it('falls back to the compiled defaults when the rules are unreadable', async () => {
-    // A paused rule is not returned at all, and the Worker must not quote a ৳0 base or
-    // a `NaN` cap. `null` is what an absent row looks like through the RPC.
-    stub([...cartStubs(), ...rpcSettings(null, null)]);
+  it('charges a zone\'s per-km rate, not the platform constant', async () => {
+    // R36: a bridge zone costs 200 poisha more per kilometre. Four point four kilometres is
+    // about ৳8.80 — small, and invisible unless a test looks for exactly this.
+    stub([...cartStubs(), rpcFareRules({ poisha_per_km: '1400' })]);
+
+    const priced = await priceCheckout(db(), UID, { addressId: ADDRESS, promoId: null });
+    const baseline = quoteDelivery(NEAR);
+
+    // The exact difference, not a bound: the trip is ~2.44 km, so 200 poisha per km is
+    // 487 poisha after rounding — and a rounding bug is exactly what a bound would hide.
+    expect(priced.fare.distanceFarePoisha - baseline.fare.distanceFarePoisha).toBe(487);
+  });
+
+  it('falls back to the compiled defaults when the matrix is unreadable', async () => {
+    // An empty response is what a database mid-replay looks like. The Worker must not quote
+    // a ৳0 base or a `NaN` cap.
+    stub([...cartStubs(), { match: /rpc\/fare_rules/, body: [] }]);
 
     const priced = await priceCheckout(db(), UID, { addressId: ADDRESS, promoId: null });
 
     expect(Number.isFinite(priced.fare.riderPayoutPoisha)).toBe(true);
-    // A 5 km-ish trip must still cost more than the base fare alone.
     expect(priced.fare.riderPayoutPoisha).toBeGreaterThan(2000);
   });
 
+  it('honours a surge ceiling of exactly 1.00, which switches surge off', async () => {
+    // The boundary the generic `> 0` guard would have broken: 1.0 is a legitimate cap and
+    // also the value a naive fallback treats as "unset".
+    stub([...cartStubs(), rpcFareRules({ surge_cap: '1.00' })]);
+
+    const priced = await priceCheckout(db(), UID, { addressId: ADDRESS, promoId: null });
+    expect(priced.fare.surgeMultiplier).toBeGreaterThanOrEqual(1);
+    expect(priced.fare.surge.cap).toBe(1);
+  });
+
   it('refuses a garbage rule rather than quoting a negative fare', async () => {
-    stub([...cartStubs(), ...rpcSettings('not-a-number', '-5')]);
+    stub([
+      ...cartStubs(),
+      rpcFareRules({ base_fare_bdt: 'not-a-number', poisha_per_km: '-5', surge_cap: '-5' }),
+    ]);
 
     const priced = await priceCheckout(db(), UID, { addressId: ADDRESS, promoId: null });
     expect(priced.fare.riderPayoutPoisha).toBeGreaterThan(0);
   });
 
-  it('lets a caller that already read the rules skip the read', async () => {
-    stub([...cartStubs(), ...rpcSettings(20, 2.2)]);
+  it('lets a caller that already read the matrix skip the read', async () => {
+    stub([...cartStubs(), rpcFareRules()]);
 
     await priceCheckout(db(), UID, { addressId: ADDRESS, promoId: null }, {
       baseFareBdt: 25,
       surgeCap: 3,
     });
 
-    expect(requests.filter((request) => /rpc\/setting_number/.test(request.url))).toHaveLength(0);
+    expect(requests.filter((request) => /rpc\/fare_rules/.test(request.url))).toHaveLength(0);
+  });
+});
+
+/**
+ * The surge breakdown a customer sees — R36.
+ *
+ * The multiplier on its own says "1.6×" without saying 1.6× of what, which is the number a
+ * complaint arrives about. These assert that the lines add up, that the ceiling named is the
+ * one that applied, and that the sentence says *why*.
+ */
+describe('the surge breakdown', () => {
+  const base = {
+    storeLat: 24.8949,
+    storeLng: 91.8687,
+    addressLat: 24.9045,
+    addressLng: 91.8904,
+    vehicle: 'motorbike' as const,
+    weather: 'clear' as const,
+    activeOrdersInZone: 9,
+    activeRidersInZone: 3,
+  };
+
+  it('adds up: pre-surge plus applied is the surcharged amount', () => {
+    const lines = fareLines(quoteDelivery(base).fare);
+    expect(lines.surge).toBeDefined();
+    expect(lines.surge!.preSurgePoisha + lines.surge!.appliedPoisha).toBe(
+      // The quote's own post-surge number, which is not a line of its own.
+      quoteDelivery(base).fare.afterSurgePoisha,
+    );
+  });
+
+  it('names the cap that applied, not the default', () => {
+    const lines = fareLines(quoteDelivery({ ...base, surgeCap: 1.25 }).fare);
+    expect(lines.surge!.cap).toBe(1.25);
+    expect(lines.surge!.multiplier).toBeLessThanOrEqual(1.25);
+    expect(lines.surge!.reason).toMatch(/capped at 1\.25× by the pricing rules/);
+  });
+
+  it('keeps the breakdown when there is no surge at all', () => {
+    // A customer who was *not* surcharged is also owed the sentence; and a screen that
+    // renders nothing at 1.0× hides the moment the multiplier alone is the answer.
+    const lines = fareLines(quoteDelivery({ ...base, activeOrdersInZone: 0, activeRidersInZone: 5 }).fare);
+    expect(lines.surge!.multiplier).toBe(1);
+    expect(lines.surge!.appliedPoisha).toBe(0);
+    expect(lines.surge!.reason).toMatch(/no surge/);
+  });
+
+  it('counts the SDR as riders per order, and rounds it to two places', () => {
+    // Not orders per rider: three riders facing ten orders is 0.30, and it is the low number
+    // that means shortage. Reading the ratio the other way round would report "10 riders per
+    // order" for the emptiest zone on the board.
+    const lines = fareLines(quoteDelivery({ ...base, activeOrdersInZone: 10, activeRidersInZone: 3 }).fare);
+    expect(lines.surge!.sdr).toBe(0.3);
+    expect(lines.surge!.multiplier).toBeGreaterThan(1);
+  });
+
+  it('carries the same numbers into the stored quote as into the response', () => {
+    // One function writes both, so a field cannot exist in one and not the other — the bug
+    // that made `surgeMultiplier` visible while the arithmetic behind it was not.
+    const fare = quoteDelivery(base).fare;
+    const lines = fareLines(fare);
+    expect(lines.baseFarePoisha).toBe(fare.baseFarePoisha);
+    expect(lines.surgeMultiplier).toBe(fare.surgeMultiplier);
+    expect(lines.weatherPremiumPoisha).toBe(fare.weatherPremiumPoisha);
+    expect(lines.trafficCompensationPoisha).toBe(fare.trafficCompensationPoisha);
   });
 });

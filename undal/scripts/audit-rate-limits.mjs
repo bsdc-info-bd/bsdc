@@ -50,6 +50,9 @@ const WINDOW_MS = 60_000;
 export const UNMETERED = [
   { path: '/assign', guard: 'X-Internal-Secret', reason: 'core calls it on `ready`; the secret is the identity' },
   { path: '/batch/plan', guard: 'X-Internal-Secret', reason: 'the dispatcher plans a batch for a zone, operator-triggered' },
+  // R36: the plan becomes an offer. Same caller, same secret, and the rider answers on
+  // routes that *are* metered and sessioned.
+  { path: '/batch/offer', guard: 'X-Internal-Secret', reason: 'the dispatcher offers a planned batch to one rider' },
   { path: '/offers/sweep', guard: 'X-Internal-Secret', reason: 'the cron expires unaccepted offers' },
   { path: '/send', guard: 'X-Internal-Secret', reason: 'a push is sent by another Worker, never by a client' },
   { path: '/sync/order', guard: 'X-Internal-Secret', reason: 'the D1 mirror is written by core, not by a phone' },

@@ -213,6 +213,12 @@ function buildRouter(deps: Deps): Router {
     .get('/admin/pricing', panel.pricing, { roles: ['admin'] })
     .put('/admin/pricing/:key', panel.savePricing, { roles: ['admin'] })
     .post('/admin/pricing/:key/preview', panel.previewPricing, { roles: ['admin'] })
+
+    /* A5's second half (R36): the zone × vehicle fare matrix a delivery is priced from. */
+    .get('/admin/fares', panel.fareMatrix, { roles: ['admin'] })
+    .put('/admin/fares', panel.saveFareMatrix, { roles: ['admin'] })
+    .post('/admin/fares/preview', panel.previewFareMatrix, { roles: ['admin'] })
+    .get('/admin/demand', panel.demand, { roles: ['admin'] })
     // A4 — moderation. One decision writes one audit row; bulk writes one per
     // success and reports the refusals instead of failing the block.
     .get('/admin/kyc/queue', panel.kycQueue, { roles: ['admin'] })

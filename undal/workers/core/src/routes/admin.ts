@@ -25,6 +25,13 @@ import type { Deps } from '../deps.js';
 import type { Role } from '@undal/shared-types';
 import { getOverview, getTower } from '../services/admin-ops.js';
 import {
+  listFareMatrix,
+  previewFareCell,
+  resolvedFare,
+  saveFareCell,
+} from '../services/fare-matrix.js';
+import { demandForecast, staffingAdvice } from '../services/demand.js';
+import {
   deleteZone,
   getCommandMap,
   listTemplates,
@@ -200,6 +207,30 @@ const PromoInputBody = z.object({
   endsAt: z.string().min(10),
   maxDiscountPoisha: z.number().int().min(100).nullable().optional(),
   active: z.boolean().optional(),
+});
+
+const FareCellInput = z.object({
+  zoneId: z.string().uuid().nullable(),
+  vehicle: z.enum(['motorbike', 'bicycle']),
+  baseFareBdt: z.number().min(1).max(500),
+  poishaPerKm: z.number().int().min(1).max(20_000),
+  surgeCap: z.number().min(1).max(3),
+  rainPremiumRate: z.number().min(0).max(1).optional(),
+  stormPremiumRate: z.number().min(0).max(1).optional(),
+  trafficBlockPoisha: z.number().int().min(0).max(10_000).optional(),
+  active: z.boolean().optional(),
+});
+
+const FarePreviewInput = z.object({
+  baseFareBdt: z.number().min(0).max(500),
+  poishaPerKm: z.number().int().min(1).max(20_000),
+  surgeCap: z.number().min(1).max(3),
+});
+
+const DemandQuery = z.object({
+  zoneId: z.string().uuid().nullable().optional(),
+  days: z.coerce.number().int().min(7).max(180).optional(),
+  minDays: z.coerce.number().int().min(1).max(14).optional(),
 });
 
 const RefundInput = z.object({
@@ -421,6 +452,72 @@ export function adminPanelRoutes(deps: Deps) {
             : { activeRiders: parsed.data.activeRiders }),
         }),
       );
+    },
+
+    /**
+     * A5, second half: the zone × vehicle fare matrix (R36).
+     *
+     * `pricing` above changes the *settings* the engine reads — the fee, commission, tax.
+     * This changes the numbers a delivery is priced from, per zone. An operator looking at
+     * "why is delivery ৳92 here and ৳64 there" needs the resolved cell, not eleven globals.
+     */
+    fareMatrix: async (context: RouteContext) => {
+      const { role } = caller(context);
+      if (role !== 'admin') throw forbidden('only an admin may read the fare matrix');
+      const [cells, live] = await Promise.all([
+        listFareMatrix(deps.service),
+        resolvedFare(deps.service, null, 'motorbike'),
+      ]);
+      return json({ cells, live });
+    },
+
+    saveFareMatrix: async (context: RouteContext) => {
+      const { role } = caller(context);
+      const parsed = FareCellInput.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest(
+          parsed.error.issues[0]?.message ?? 'the fare cell is incomplete',
+          parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+        );
+      }
+      return json(await saveFareCell(deps.service, role as Role, parsed.data));
+    },
+
+    previewFareMatrix: async (context: RouteContext) => {
+      const { role } = caller(context);
+      if (role !== 'admin') throw forbidden('only an admin may preview a fare cell');
+      const parsed = FarePreviewInput.safeParse(await body(context));
+      if (!parsed.success) throw badRequest('the sample is incomplete');
+      return json(await previewFareCell(deps.service, parsed.data));
+    },
+
+    /**
+     * A5, third piece: what the next week will need (R36).
+     *
+     * The forecast reads `0182`, pads the week and answers with the slots that are short. It
+     * is an aggregated read — no customer, no address, no order id — so `admin` is the whole
+     * of the permission it needs.
+     */
+    demand: async (context: RouteContext) => {
+      const { role } = caller(context);
+      if (role !== 'admin') throw forbidden('only an admin may read the demand forecast');
+      const query = new URL(context.request.url).searchParams;
+      const parsed = DemandQuery.safeParse({
+        zoneId: query.get('zoneId') ?? undefined,
+        days: query.get('days') ?? undefined,
+        minDays: query.get('minDays') ?? undefined,
+      });
+      if (!parsed.success) {
+        throw badRequest('the forecast window is not valid', [
+          { path: 'days', message: 'between 7 and 180' },
+        ]);
+      }
+      const forecast = await demandForecast(deps.service, {
+        zoneId: parsed.data.zoneId ?? null,
+        ...(parsed.data.days === undefined ? {} : { days: parsed.data.days }),
+        ...(parsed.data.minDays === undefined ? {} : { minDays: parsed.data.minDays }),
+      });
+      return json({ forecast, advice: staffingAdvice(forecast) });
     },
 
     /* ---- A4: moderation ------------------------------------------------- */

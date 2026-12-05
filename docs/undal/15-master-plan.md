@@ -148,7 +148,7 @@ proofs, `release-check`, `feature-registry --check` — and is committed and pus
 
 | # | Title | Delivers | Proves it with |
 |---|---|---|---|
-| 36 | Pricing and dispatch engine | Zone pricing matrix in `undal_pricing_rules`, operator-tunable; batching offered to riders with an accept route; surge breakdown in the quote; demand forecast from order history | proofs for the matrix; tests for the batch offer state machine |
+| 36 | Pricing and dispatch engine ✅ | Zone pricing matrix in `undal_pricing_rules`, operator-tunable; batching offered to riders with an accept route; surge breakdown in the quote; demand forecast from order history | proofs for the matrix (`prove-fare-matrix`) and the batch offer (`prove-batch-offers`); tests for the batch offer state machine |
 | 37 | Order lifecycle | Modify, partial cancel, schedule, substitution, dispute flow with evidence | state-machine proofs; tests per transition, including the refusals |
 | 38 | Admin: fleet and dispatch | Full-screen live map (SVG vehicles, vendor and customer pins, per-entity side panel), reassign/unassign, batching controls, exception triggers | executed-page tests against rendered DOM; proof for every admin action's audit entry |
 | 39 | Admin: governance and money | RBAC beyond `admin` (finance, dispatch, onboarding, compliance), TOTP, session timeout, read-audit, immutable log, payout engine with review states, exports | proof per role boundary; tests per permission |

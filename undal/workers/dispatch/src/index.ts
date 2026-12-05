@@ -50,6 +50,12 @@ function buildRouter(deps: Deps): Router {
     /* Platform → dispatch. Secret-guarded inside the handler. */
     .post('/assign', dispatch.assign, { authenticated: false })
     .post('/batch/plan', dispatch.batchPlan, { authenticated: false })
+    // R36: a plan becomes an offer, and a rider answers it. The offer is the platform's;
+    // the answer is the rider's own.
+    .post('/batch/offer', dispatch.batchOffer, { authenticated: false })
+    .get('/batch/current', dispatch.batchCurrent, { roles: ['rider'] })
+    .post('/batch/:id/accept', dispatch.batchAccept, { roles: ['rider'] })
+    .post('/batch/:id/reject', dispatch.batchReject, { roles: ['rider'] })
     .post('/offers/sweep', dispatch.sweep, { authenticated: false })
 
     /* Rider → dispatch. */

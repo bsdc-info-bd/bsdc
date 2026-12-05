@@ -207,3 +207,109 @@ describe('quoteFare — storm and boundaries', () => {
     expect(quoteFare(input)).toEqual(quoteFare(input));
   });
 });
+
+/* ------------------------------------------------------------------------- */
+/* R36 — the matrix cell, and surge as an explanation                         */
+/* ------------------------------------------------------------------------- */
+
+describe('quoteFare with a zone cell', () => {
+  const base = {
+    baseFareBdt: 20,
+    travelDistanceKm: 4,
+    trafficDelayMinutes: 0,
+    activeOrdersInZone: 0,
+    activeRidersInZone: 1,
+    weather: 'clear' as const,
+    vehicle: 'motorbike' as const,
+  };
+
+  it('uses the per-km rate it is given, not the compiled constant', () => {
+    // 4 km at 1200 is 4800; at 1400 it is 5600. A zone cannot be priced per-kilometre
+    // without this, and the difference is the whole feature.
+    const plain = quoteFare(base);
+    const bridged = quoteFare({ ...base, poishaPerKm: 1400 });
+
+    expect(plain.distanceFarePoisha).toBe(4800);
+    expect(bridged.distanceFarePoisha).toBe(5600);
+    expect(bridged.subtotalPoisha - plain.subtotalPoisha).toBe(800);
+  });
+
+  it('refuses a per-km rate of zero rather than making distance free', () => {
+    // A 0 rate would deliver any distance for the base fare — a loss that shows up only in
+    // the month's reconciliation, which is exactly the sort of bug a guard is for.
+    expect(() => quoteFare({ ...base, poishaPerKm: 0 })).toThrow(/per-km/i);
+    expect(() => quoteFare({ ...base, poishaPerKm: Number.NaN })).toThrow(/per-km/i);
+  });
+
+  it('applies the rain premium rate from the cell', () => {
+    // The compiled rate is 0.20; a zone in a flood plain may need more, and the difference
+    // must reach the rider rather than sit in a config file.
+    const standard = quoteFare({ ...base, weather: 'rain' });
+    const soaked = quoteFare({ ...base, weather: 'rain', rainPremiumRate: 0.5 });
+
+    expect(soaked.weatherPremiumPoisha).toBeGreaterThan(standard.weatherPremiumPoisha);
+    // 0.5 of the post-surge subtotal plus the base, and the premium is the delta.
+    expect(soaked.weatherPremiumPoisha).toBe(Math.round(soaked.afterSurgePoisha * 0.5));
+  });
+
+  it('ignores a rain rate when it is not raining', () => {
+    // A cell that carries a rate does not mean it is applying: the weather decides.
+    const clear = quoteFare({ ...base, weather: 'clear', rainPremiumRate: 0.9 });
+    expect(clear.weatherPremiumPoisha).toBe(0);
+  });
+});
+
+describe('quoteFare — the surge breakdown', () => {
+  const base = {
+    baseFareBdt: 20,
+    travelDistanceKm: 4,
+    trafficDelayMinutes: 0,
+    activeOrdersInZone: 10,
+    activeRidersInZone: 2,
+    weather: 'clear' as const,
+    vehicle: 'motorbike' as const,
+  };
+
+  it('adds up: pre-surge plus the applied poisha is the post-surge amount', () => {
+    // The identity a customer can check on the receipt. Every rounding dispute starts with
+    // a breakdown that is 1 poisha off its own total.
+    const quote = quoteFare(base);
+    expect(quote.surge.preSurgePoisha + quote.surge.appliedPoisha).toBe(quote.afterSurgePoisha);
+    expect(quote.surge.preSurgePoisha).toBe(quote.subtotalPoisha);
+    expect(quote.surge.multiplier).toBe(quote.surgeMultiplier);
+    expect(quote.surge.band).toBe(quote.surgeBand);
+  });
+
+  it('says why, with the numbers a support agent can repeat', () => {
+    const quote = quoteFare(base);
+    expect(quote.surge.reason).toContain('10 order(s) waiting');
+    expect(quote.surge.reason).toMatch(/SDR 0\.20/);
+    // An SDR of 0.2 is a severe shortage by the brief's bands.
+    expect(quote.surge.reason).toContain('severe shortage of riders');
+  });
+
+  it('says "no surge" when there is nothing to ration, and means it', () => {
+    const quiet = quoteFare({ ...base, activeOrdersInZone: 0, activeRidersInZone: 3 });
+    expect(quiet.surge.multiplier).toBe(1);
+    expect(quiet.surge.appliedPoisha).toBe(0);
+    expect(quiet.surge.reason).toContain('no surge');
+    // Zero orders means no scarcity, not infinite scarcity — the sentence says so rather
+    // than quoting a ratio of zero.
+    expect(quiet.surge.reason).not.toContain('severe');
+  });
+
+  it('names the cap when the cap is what decided the number', () => {
+    // 500 orders and no riders is the maximum shortage; a 1.3x ceiling is the binding
+    // constraint, and the breakdown must say so instead of implying 1.3x is the formula.
+    const capped = quoteFare({ ...base, activeOrdersInZone: 500, activeRidersInZone: 0, surgeCap: 1.3 });
+    expect(capped.surge.multiplier).toBe(1.3);
+    expect(capped.surge.cap).toBe(1.3);
+    expect(capped.surge.reason).toContain('capped at 1.30');
+  });
+
+  it('reports sufficient supply as no surge, with the SDR that shows why', () => {
+    const ample = quoteFare({ ...base, activeOrdersInZone: 2, activeRidersInZone: 8 });
+    expect(ample.surge.multiplier).toBe(1);
+    expect(ample.surge.reason).toContain('SDR 4.00');
+  });
+});
