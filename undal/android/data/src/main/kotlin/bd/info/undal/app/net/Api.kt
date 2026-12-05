@@ -1,7 +1,6 @@
 package bd.info.undal.app.net
 
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -9,10 +8,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.serializer
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * The HTTP client, and the shape of every failure the app can have.
@@ -29,10 +24,16 @@ import okhttp3.RequestBody.Companion.toRequestBody
  *  3. **A 401 is surfaced as [ApiError.Unauthorized]** so one place — not forty call
  *     sites — decides that the session is over.
  *
- * The three public methods are `inline` for the call site (`client.get<T>(path)`), and
- * everything they touch is `@PublishedApi internal`. That is not decoration: an inline
- * body cannot read a `private` member, so the alternative would be passing a serializer
- * by hand at every call site — exactly where a wrong one gets passed.
+ * The four verbs are `inline` for the call site (`client.get<T>(path)`), and everything
+ * they touch is `@PublishedApi internal`. That is not decoration: an inline body cannot
+ * read a `private` member, so the alternative would be passing a serializer by hand at
+ * every call site — exactly where a wrong one gets passed.
+ *
+ * **The engine is a parameter, not a field.** `ApiClient` is built with a [Transport]
+ * rather than an `OkHttpClient`, so the app can be moved from OkHttp to Okronet (OkHttp's
+ * engine behind Cronet, over HTTP/3) without touching this file — the whole of that change
+ * is a different [Transport] in `AppContainer`. R31 did that refactor; the three verbs and
+ * every failure category above are unchanged, which is the evidence it was a refactor.
  */
 interface TokenProvider {
     suspend fun idToken(forceRefresh: Boolean = false): String
@@ -65,7 +66,7 @@ fun <T> ApiResult<T>.valueOrNull(): T? = (this as? ApiResult.Ok)?.value
 class ApiClient(
     private val baseUrl: String,
     private val tokens: TokenProvider,
-    private val client: OkHttpClient = defaultClient(),
+    private val transport: Transport = OkHttpTransport(),
 ) {
     @PublishedApi
     internal val json = Json {
@@ -125,26 +126,30 @@ class ApiClient(
      * Build the request *without* the token.
      *
      * The bearer header is added in [execute], after awaiting the provider, because a
-     * suspend call cannot happen inside this synchronous builder chain.
+     * suspend call cannot happen inside this synchronous builder chain. The `body == null`
+     * case is a verb with no body at all (GET, DELETE); `body == ""` is a POST with an
+     * empty body, which is what a route that reads nothing expects — sending `null` as
+     * JSON there is a body the server has to reject.
      */
     @PublishedApi
-    internal fun build(method: String, path: String, body: String?): Request =
-        Request.Builder()
-            .url(baseUrl.trimEnd('/') + path)
-            .header("Accept", "application/json")
-            .apply {
-                if (body != null) {
-                    if (body.isNotEmpty()) header("Content-Type", "application/json")
-                    method(method, body.toRequestBody(JSON_MEDIA))
-                } else {
-                    method(method, null)
-                }
-            }
-            .build()
+    internal fun build(method: String, path: String, body: String?): WireRequest {
+        val headers = buildMap {
+            put("Accept", "application/json")
+            if (body != null && body.isNotEmpty()) put("Content-Type", "application/json")
+        }
+        return WireRequest(
+            method = method,
+            url = baseUrl.trimEnd('/') + path,
+            headers = headers,
+            // A `null` body is no body; an empty string is a zero-length body. OkHttp
+            // distinguishes them and so does this.
+            body = body?.toByteArray(),
+        )
+    }
 
     @PublishedApi
     internal suspend fun <T> execute(
-        request: Request,
+        request: WireRequest,
         deserializer: DeserializationStrategy<T>,
     ): ApiResult<T> {
         val token = try {
@@ -153,46 +158,54 @@ class ApiClient(
             return ApiResult.Err(ApiError.Offline(io.message ?: "no network"))
         }
 
-        val authorized = request.newBuilder()
-            .header("Authorization", "Bearer $token")
-            .build()
+        val authorized = withToken(request, token)
 
         return try {
-            client.newCall(authorized).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                when {
-                    response.isSuccessful -> decode(body, deserializer)
-                    response.code == 401 || response.code == 403 -> {
-                        // One forced refresh, then give up: an expired ID token is the
-                        // common case and the SDK renews it silently.
-                        val refreshed = runCatching { tokens.idToken(forceRefresh = true) }.getOrNull()
-                        if (refreshed != null && refreshed != token) {
-                            retry(request, refreshed, deserializer)
-                        } else {
-                            ApiResult.Err(envelope(response.code, body))
-                        }
+            val response = transport.call(authorized).execute()
+            when {
+                response.code in 200..299 -> decode(response.body, deserializer)
+                response.code == 401 || response.code == 403 -> {
+                    // One forced refresh, then give up: an expired ID token is the common
+                    // case and the SDK renews it silently.
+                    val refreshed = runCatching { tokens.idToken(forceRefresh = true) }.getOrNull()
+                    if (refreshed != null && refreshed != token) {
+                        retry(request, refreshed, deserializer)
+                    } else {
+                        ApiResult.Err(envelope(response.code, response.body))
                     }
-                    response.code in 400..499 -> ApiResult.Err(envelope(response.code, body))
-                    else -> ApiResult.Err(ApiError.Transient(response.code, body.take(200)))
                 }
+                response.code in 400..499 -> ApiResult.Err(envelope(response.code, response.body))
+                else -> ApiResult.Err(ApiError.Transient(response.code, response.body.take(200)))
             }
         } catch (io: IOException) {
             ApiResult.Err(ApiError.Offline(io.message ?: "no network"))
         }
     }
 
+    /**
+     * A copy of [request] with the bearer header set.
+     *
+     * `map + merge` rather than `map + (…)` because a header map with two `Authorization`
+     * entries is a request the edge rejects as ambiguous, and `+` on a `Map<String, String>`
+     * replaces — which is right, but only by accident of type. Stated so it stays right if
+     * the type ever becomes multi-valued.
+     */
+    private fun withToken(request: WireRequest, token: String): WireRequest {
+        val headers = request.headers.toMutableMap()
+        headers["Authorization"] = "Bearer $token"
+        return request.copy(headers = headers)
+    }
+
     private fun <T> retry(
-        request: Request,
+        request: WireRequest,
         token: String,
         deserializer: DeserializationStrategy<T>,
     ): ApiResult<T> = try {
-        val again = request.newBuilder().header("Authorization", "Bearer $token").build()
-        client.newCall(again).execute().use { response ->
-            if (response.isSuccessful) {
-                decode(response.body?.string().orEmpty(), deserializer)
-            } else {
-                ApiResult.Err(envelope(response.code, response.body?.string().orEmpty()))
-            }
+        val response = transport.call(withToken(request, token)).execute()
+        if (response.code in 200..299) {
+            decode(response.body, deserializer)
+        } else {
+            ApiResult.Err(envelope(response.code, response.body))
         }
     } catch (io: IOException) {
         ApiResult.Err(ApiError.Offline(io.message ?: "no network"))
@@ -232,22 +245,14 @@ class ApiClient(
     }
 
     companion object {
-        @PublishedApi
-        internal val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
-
         /**
-         * Timeouts tuned for a Dhaka mobile network, not a fibre office.
+         * The client the app builds by default.
          *
-         * A 10 s connect timeout is generous on purpose: a rider on a 3G handover in
-         * traffic would otherwise see "checking…" turn into a failure while the request
-         * was still perfectly recoverable.
+         * Kept as a companion factory so `AppContainer` has one line to change when the
+         * engine moves to Cronet, and so a test can construct an `ApiClient` with the
+         * three arguments it actually cares about.
          */
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(true)
-            .build()
+        fun defaultTransport(): Transport = OkHttpTransport(OkHttpTransport.defaultClient())
     }
 }
 

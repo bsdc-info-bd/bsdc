@@ -28,6 +28,9 @@ this blueprint, the blueprint wins — file an amendment here first, then code.
 | `12-launch.md` | Cutover steps with their undo, the read-only launch check, six alerts | Launch night, and every hour after it |
 | `13-feature-registry.md` | Every route, page module and permission — generated from the routers | Reviewing what the product does, by machine |
 | `14-handover.md` | The final audit: what is proven, what is not, and what a successor must not assume | Day one of whoever is next |
+| `15-master-plan.md` | The ten-response upgrade R31–R40, and what is measured vs. scheduled | Before R31; re-read at R40 |
+| `16-android-foundation.md` | The four-module split, the transport seam, the outbox rules | Working on any Android surface |
+| `09a-response-log-archive.md` | Responses 3–13, split out to keep the log inside the budget | Reading the early history |
 | `release-notes.md` | The text Play and the release page publish | Cutting a version |
 
 Implementation artifacts that ship with this blueprint (not docs):

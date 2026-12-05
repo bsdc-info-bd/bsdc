@@ -120,11 +120,29 @@ jobs:
           # red build is the one failure mode this pipeline must not have.
           set +e
           mkdir -p "$RUNNER_TEMP/gradle"
+          test_status=0
+          lint_status=0
+
+          # The three plain-JVM modules first, by name, and separately from the flavours.
+          # They need no Android SDK, no emulator and no AGP test runtime, so a failure
+          # here is a failure in arithmetic or in a queue — not in a screen — and the log
+          # says which without a flavour prefix. It is also the fastest signal: `:core` is
+          # seconds, where a flavour is minutes.
+          for module in core data; do
+            gradle --no-daemon --console=plain ":${module}:test" \
+              > "$RUNNER_TEMP/gradle/module-${module}.log" 2>&1
+            status=$?
+            [ "$status" -ne 0 ] && test_status=$status
+          done
+          # `:ui` is an Android library, so its test task carries a variant name.
+          gradle --no-daemon --console=plain ":ui:testDebugUnitTest" \
+            > "$RUNNER_TEMP/gradle/module-ui.log" 2>&1
+          status=$?
+          [ "$status" -ne 0 ] && test_status=$status
+
           # Every shipped flavour, by name. A loop rather than a matrix job because the
           # Android emulator-free unit tests share one Gradle daemon and one dependency
           # cache; a matrix would download the whole AndroidX tree once per flavour.
-          test_status=0
-          lint_status=0
           for flavour in Customer Rider Vendor; do
             gradle --no-daemon --console=plain "test${flavour}DebugUnitTest" \
               > "$RUNNER_TEMP/gradle/test-${flavour}.log" 2>&1

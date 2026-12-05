@@ -1,4 +1,4 @@
-package bd.info.undal.app
+package bd.info.undal.app.ui
 
 import bd.info.undal.app.ui.theme.RiderPalette
 import bd.info.undal.app.ui.theme.VendorPalette
@@ -21,11 +21,24 @@ import org.junit.Test
  */
 class ThemeTokensTest {
 
+    /**
+     * Find `tokens.css` by walking up from the working directory.
+     *
+     * This test lives in `:ui` so it exercises the module that *owns* the theme. The walk
+     * is why the module boundary did not break it: `:ui`'s working directory is
+     * `android/ui`, one level deeper than `:app`'s, and both are inside the repository —
+     * so the same upward search reaches `packages/shared-ui/src/tokens.css` from either.
+     */
     private fun tokensCss(): File {
         var dir: File? = File(".").absoluteFile
         while (dir != null) {
             val candidate = File(dir, "packages/shared-ui/src/tokens.css")
             if (candidate.exists()) return candidate
+            // Gradle may run a module's tests from the module directory or from the
+            // project root depending on configuration; the second spelling covers the
+            // root case without a second search loop.
+            val fromRoot = File(dir, "undal/packages/shared-ui/src/tokens.css")
+            if (fromRoot.exists()) return fromRoot
             dir = dir.parentFile
         }
         throw AssertionError(

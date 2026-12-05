@@ -79,6 +79,18 @@ jobs:
         # `commit;` inside a file ends that transaction behind psql's back.
         run: node undal/scripts/lint-txn.mjs
 
+      - name: Kotlin brackets, strings and packages (no JDK needed)
+        # There is no compiler in the code job, and the only thing that has ever parsed a
+        # `.kt` file is the Android workflow minutes later. This catches the four shapes
+        # that account for every Kotlin red push so far.
+        run: node undal/scripts/lint-kotlin.mjs
+
+      - name: The Android module graph points one way
+        # Gradle enforces the layering at compile time; this enforces it in ninety
+        # seconds, and catches the two mistakes a build does not: a dependency added to
+        # the wrong module's build file, and an import in a layer that may not have it.
+        run: node undal/scripts/audit-android-modules.mjs
+
       - name: The feature registry matches the routers
         # Generated from `Router.describe()` — 159 routes across 7 Workers. A stale
         # registry is a handover document that describes a previous release.

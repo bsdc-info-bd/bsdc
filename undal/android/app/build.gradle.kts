@@ -120,6 +120,9 @@ android {
             // against nothing.
             kotlin.srcDir("src/main/kotlin")
             manifest.srcFile("src/main/AndroidManifest.xml")
+            // The launch theme now lives in `:ui`, which every flavour depends on. The
+            // theme is declared once there rather than copied into three flavours, and
+            // `ThemeTokensTest` proves its colours still match `tokens.css`.
         }
         getByName("test") { kotlin.srcDir("src/test/kotlin") }
         // Tests for a flavour live beside it and run only for that flavour: the rider
@@ -157,22 +160,23 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
-    implementation(composeBom)
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    debugImplementation("androidx.compose.ui:ui-tooling")
+    // The three shared modules. `:ui` re-exports the Compose BOM and the Compose
+    // artifacts a screen needs, so the flavours declare only what is theirs.
+    implementation(project(":core"))
+    implementation(project(":data"))
+    implementation(project(":ui"))
+
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.core:core-ktx:1.15.0")
 
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.google.truth:truth:1.4.2")
+    testImplementation("com.squareup.okhttp3:okhttp")
 }
