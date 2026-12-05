@@ -13,6 +13,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { NOTIFICATION_TYPES } from '@undal/shared-types';
 import {
@@ -21,8 +22,9 @@ import {
   LOOP_CEILING_MS,
 } from '../../../packages/shared-edge/src/fcm-channels.js';
 
+// Resolved from this file, not `process.cwd()`: CI's working directory is the workspace.
 const KOTLIN = join(
-  process.cwd(),
+  fileURLToPath(new URL('../../../', import.meta.url)),
   'android',
   'core',
   'src',

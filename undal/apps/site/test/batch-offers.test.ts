@@ -18,10 +18,13 @@
  *     `ready`, which is still on the counter.
  */
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const root = (path: string) => join(process.cwd(), '..', path);
+// Paths below are written from the repository root, and are resolved from this file rather
+// than from `process.cwd()`: CI runs this suite with the working directory inside the
+// workspace, so a cwd-relative read passes locally and fails on the runner.
+const root = (path: string) => fileURLToPath(new URL(`../../../../${path}`, import.meta.url));
 
 const migration = readFileSync(root('supabase/migrations/0181_undal_batch_offers.sql'), 'utf8');
 const proof = readFileSync(root('undal/supabase/checks/prove-batch-offers.sql'), 'utf8');

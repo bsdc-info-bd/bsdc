@@ -20,9 +20,12 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const ROOT = process.cwd();
+// `undal/`, resolved from this file. CI runs vitest with the workspace as the working
+// directory, so `process.cwd()` here is not the tree these paths were written against.
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const read = (path: string): string => readFileSync(join(ROOT, path), 'utf8');
 
 const MIGRATION = readFileSync(

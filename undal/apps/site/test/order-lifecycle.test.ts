@@ -14,10 +14,13 @@
  *   - **evidence is append-only**, and its party is derived from the order.
  */
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const root = (path: string) => join(process.cwd(), '..', path);
+// Paths below are written from the repository root, and are resolved from this file rather
+// than from `process.cwd()`: CI runs this suite with the working directory inside the
+// workspace, so a cwd-relative read passes locally and fails on the runner.
+const root = (path: string) => fileURLToPath(new URL(`../../../../${path}`, import.meta.url));
 
 const lifecycle = readFileSync(root('supabase/migrations/0183_undal_order_lifecycle.sql'), 'utf8');
 const schedule = readFileSync(root('supabase/migrations/0184_undal_schedule_and_evidence.sql'), 'utf8');

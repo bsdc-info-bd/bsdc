@@ -17,6 +17,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { roundPoisha } from '../../../packages/shared-math/src/money.js';
 import {
@@ -25,8 +26,12 @@ import {
   TAX_RATE,
 } from '../../../packages/shared-config/src/constants.js';
 
+// Both the fixture and its generator live under `undal/`, resolved from this file rather
+// than from `process.cwd()` — CI runs this suite with the workspace as the directory.
+const UNDAL_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+
 const CSV = join(
-  process.cwd(),
+  UNDAL_ROOT,
   'android',
   'core',
   'src',
@@ -47,7 +52,7 @@ describe('the earnings parity fixture', () => {
     // The generator is the definition of the fixture; this is the assertion that no one
     // has edited the CSV by hand to make a Kotlin test pass.
     expect(() => {
-      execFileSync('node', [join(process.cwd(), 'scripts', 'gen-earnings-parity.mjs'), '--check'], {
+      execFileSync('node', [join(UNDAL_ROOT, 'scripts', 'gen-earnings-parity.mjs'), '--check'], {
         stdio: 'pipe',
       });
     }).not.toThrow();
