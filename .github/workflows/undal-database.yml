@@ -109,6 +109,26 @@ jobs:
           end
           $$;
           grant usage on schema public to anon, authenticated, service_role;
+
+          -- Supabase's `auth` schema is the other thing a bare Postgres lacks, and
+          -- migrations 0177 to 0179 call `auth.uid()` in their policies. A migration
+          -- that names a schema nobody created is a migration that cannot replay, so
+          -- the stub is here rather than in the migrations: a real deployment uses
+          -- Supabase's own, and this one answers exactly as it does — the subject of
+          -- the JWT that PostgREST sets per request, or null when there is none.
+          create schema if not exists auth;
+          create or replace function auth.uid() returns uuid
+            language sql stable
+          as $$
+            select nullif(
+              coalesce(
+                current_setting('request.jwt.claim.sub', true),
+                (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+              ),
+              ''
+            )::uuid
+          $$;
+          grant usage on schema auth to anon, authenticated, service_role;
           SQL
 
       - name: Apply every migration, twice

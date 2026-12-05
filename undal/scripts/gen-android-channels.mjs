@@ -57,6 +57,27 @@ class Channel {
  * Two regexes over a known shape, with an assertion on each. A structural parse would be
  * better; a parser dependency for forty lines of generated output would not be.
  */
+/**
+ * A number the source writes by name, resolved to its literal.
+ *
+ * `fcm-channels.ts` writes `loopCeilingMs: LOOP_CEILING_MS` for the one channel that loops,
+ * because the constant is also what the sender reads. The generator used to `Number()` the
+ * token, which produced `NaNL` — a Kotlin that does not compile, in a file whose whole job is
+ * to be generated correctly. Two spellings, one resolution: a literal, or a `const` in the same
+ * file.
+ */
+function resolveNumber(raw, text, where) {
+  const token = raw.trim();
+  if (/^[0-9][0-9_]*$/.test(token)) return Number(token.replace(/_/g, ''));
+  const declared = new RegExp(
+    `export const ${token} = (?<value>[0-9][0-9_]*);`,
+  ).exec(text);
+  if (declared === null) {
+    throw new Error(`${where} is ${token}, which is neither a number nor a const in the source`);
+  }
+  return Number(declared.groups.value.replace(/_/g, ''));
+}
+
 function readTable(text) {
   const block = /export const CHANNELS[^{]*\{(?<body>[\s\S]*?)\n\};/.exec(text);
   if (block?.groups?.body === undefined) {
@@ -83,7 +104,11 @@ function readTable(text) {
         importance: Number(field('importance')),
         sound: field('sound') === 'true',
         loop: field('loop') === 'true',
-        loopCeilingMs: Number(field('loopCeilingMs').replace(/_/g, '')),
+        loopCeilingMs: resolveNumber(
+          field('loopCeilingMs'),
+          text,
+          `channel ${match.groups.key}'s loopCeilingMs`,
+        ),
         vibration: (vibration?.groups?.list ?? '')
           .split(',')
           .map((part) => part.trim())
@@ -113,7 +138,11 @@ function readTable(text) {
     throw new Error('LOOP_CEILING_MS not found');
   }
 
-  return { channels, assignments, loopCeilingMs: Number(ceiling.groups.value.replace(/_/g, '')) };
+  return {
+    channels,
+    assignments,
+    loopCeilingMs: resolveNumber(ceiling.groups.value, text, 'LOOP_CEILING_MS'),
+  };
 }
 
 /** Kotlin string literal. The Bangla is emitted verbatim; the file is UTF-8. */

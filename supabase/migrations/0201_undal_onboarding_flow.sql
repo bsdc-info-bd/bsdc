@@ -433,7 +433,7 @@ begin
       when coalesce(p_has_camera, false) then
         'This phone is on the list. The face check uses the front camera at the start and end of a shift.'
       else
-        'This phone is on the list, but the face check needs a working front camera. Undal will ask for it at your first shift.'
+        'This phone has no working front camera, and the face check needs one. Tell Undal before you apply; a shift cannot start without it.'
     end);
 end
 $$;

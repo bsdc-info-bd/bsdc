@@ -250,5 +250,6 @@ data class CorrectionAction(val original: String, val corrected: String) {
     val newQuery: String get() = corrected
 }
 
-/** Taka, from poisha, with no decimals — the same formatting the rest of `:core` uses. */
-private fun taka(poisha: Long): String = (kotlin.math.abs(poisha) / 100).toString()
+// Taka comes from `Voucher.kt`'s single `internal fun taka(Long)`. A second private copy
+// here was an overload Kotlin could not choose between — a compile error in the rider
+// build, and the kind of duplicate a compiler catches and a linter cannot.

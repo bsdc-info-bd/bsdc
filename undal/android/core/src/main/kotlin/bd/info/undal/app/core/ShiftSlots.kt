@@ -47,7 +47,7 @@ object ShiftSlots {
         fun bookable(nowMillis: Long): Verdict = when {
             mine -> Verdict.AlreadyBooked
             endsAtMillis <= nowMillis -> Verdict.Finished
-            startsAtMillis - nowMillis < MIN_LEAD_MS -> Verdict.TooSoon((startsAtMillis - nowMillis) / 60_000L)
+            startsAtMillis - nowMillis < MIN_LEAD_MS -> Verdict.TooSoon(((startsAtMillis - nowMillis) / 60_000L).toInt())
             full -> Verdict.Full
             else -> Verdict.Open
         }

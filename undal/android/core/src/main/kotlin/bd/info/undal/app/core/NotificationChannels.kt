@@ -28,7 +28,7 @@ object NotificationChannels {
         importance = 5,
         sound = true,
         loop = true,
-        loopCeilingMs = NaNL,
+        loopCeilingMs = 45000L,
         vibrationPatternMs = listOf(0L, 400L, 200L, 400L),
     )
 

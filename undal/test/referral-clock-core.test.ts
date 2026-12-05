@@ -576,9 +576,7 @@ describe('the cash hand-over and the cuisine catalogue', () => {
   it('asks for the five facts, and treats the screenshots as optional', () => {
     expect(SHEET_KT).toContain('val complete: Boolean get() = hasSelfie && hasTxid && hasSenderNumber && hasSenderName');
     expect(SHEET_KT).toContain('const val MAX_SCREENSHOTS: Int = 3');
-    expect(read('android/app/src/rider/kotlin/bd/info/undal/app/rider/remit/RemitSheet.kt')).toContain(
-      'const val CXID_MIN: Int = 8',
-    );
+    expect(SHEET_KT).toContain('const val CXID_MIN: Int = 8');
   });
 
   it('never invents the collection number or the charge', () => {

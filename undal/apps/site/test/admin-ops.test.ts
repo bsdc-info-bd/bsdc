@@ -213,3 +213,30 @@ describe('the panel page', () => {
     expect(ADMIN_CSS).toContain('.bulkbar');
   });
 });
+
+describe('the statements view (R45)', () => {
+  const statements = read('admin-ops-statements.js');
+  const html = adminPage('en');
+
+  it('is a tab, and its script loads after the money-out queue', () => {
+    expect(html).toContain('data-view="statements"');
+    expect(html).toContain('id="view-statements"');
+    expect(html.indexOf('src="/admin-ops-statements.js"')).toBeGreaterThan(
+      html.indexOf('src="/admin-ops-payouts.js"'),
+    );
+  });
+
+  it('renders one or everything missing, and never loops the upload in the browser', () => {
+    expect(statements).toContain("'/render'");
+    expect(statements).toContain("'/admin/invoices/render-pending'");
+    // One request for the run: fifty Cloudinary uploads from a tab is a timeout, not a job.
+    expect(statements).not.toMatch(/for\s*\([^)]*\)\s*\{[^}]*\/render/s);
+  });
+
+  it('asks whether the lines still add up, and says the difference when they do not', () => {
+    expect(statements).toContain("'/check'");
+    expect(statements).toContain('admin.statements.check.ok');
+    expect(statements).toContain('admin.statements.check.bad');
+    expect(statements).toContain('result.differencePoisha');
+  });
+});

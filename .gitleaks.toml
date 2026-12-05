@@ -75,6 +75,12 @@ regexes = [
   # history, so the *value* is ignored rather than the file: any other secret in that
   # file is still caught.
   '''internal-secret-123''',
+  # RFC 6238's own published test vector. Appendix B of the RFC prints the SHA-1 seed
+  # as the ASCII string `12345678901234567890`; `governance.test.ts` uses its base32
+  # form to check one TOTP step against the RFC's expected six digits. The rule reads
+  # twenty digits of a standard's example as a credential. Ignoring the *value* rather
+  # than the file keeps the scan active for any real key pasted beside it.
+  '''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ''',
 ]
 
 # The one-line, publicly licensed Noto font is canonical base64 of a binary
