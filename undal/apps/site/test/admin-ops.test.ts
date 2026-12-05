@@ -23,6 +23,7 @@ const read = (name: string): string =>
 const commonSource = read('admin-ops-common.js');
 const deskSource = read('admin-ops-client.js');
 const cashSource = read('admin-ops-cash.js');
+const payoutSource = read('admin-ops-payouts.js');
 
 /**
  * A DOM small enough to be honest about: the three scripts are loaded in the order
@@ -55,7 +56,7 @@ function loadScripts() {
       () => Promise.resolve(new Response('{}')),
     );
 
-  for (const source of [commonSource, deskSource, cashSource]) run(source);
+  for (const source of [commonSource, deskSource, cashSource, payoutSource]) run(source);
   return window;
 }
 
@@ -92,13 +93,14 @@ describe('the operator desk scripts', () => {
     // lakh grouping and a day's takings reads as a foreign number.
     expect(deskSource).not.toContain('function money(');
     expect(cashSource).not.toContain('function money(');
+    expect(payoutSource).not.toContain('function money(');
     expect(commonSource).toContain('function money(');
   });
 
   it('never call setInterval', () => {
     // These views change when someone acts on them. A poll would replace the row an
     // operator was about to click.
-    for (const source of [commonSource, deskSource, cashSource]) {
+    for (const source of [commonSource, deskSource, cashSource, payoutSource]) {
       expect(source).not.toContain('window.setInterval');
     }
   });
@@ -106,7 +108,7 @@ describe('the operator desk scripts', () => {
   it('carry no inline handlers and no innerHTML', () => {
     // `innerHTML` with a vendor-supplied store name is how a menu item XSSes the
     // operator's session; every string in these files goes through `textContent`.
-    for (const source of [commonSource, deskSource, cashSource]) {
+    for (const source of [commonSource, deskSource, cashSource, payoutSource]) {
       expect(source).not.toMatch(/\son[a-z]+\s*=\s*["']/);
       expect(source).not.toContain('.innerHTML');
     }
@@ -157,9 +159,9 @@ describe('the money formatter', () => {
 /* -------------------------------------------------------------------------- */
 
 describe('the panel page', () => {
-  it('carries all four R20 views', () => {
+  it('carries all four R20 views and the R39 payouts view', () => {
     const html = adminPage('en');
-    for (const view of ['pricing', 'moderation', 'disputes', 'cash']) {
+    for (const view of ['pricing', 'moderation', 'disputes', 'cash', 'payouts']) {
       expect(html).toContain(`id="view-${view}"`);
       expect(html).toContain(`data-view="${view}"`);
       expect(html).toContain(`id="${view}-title"`);
@@ -186,6 +188,21 @@ describe('the panel page', () => {
     expect(commonAt).toBeGreaterThan(panelAt);
     expect(deskAt).toBeGreaterThan(commonAt);
     expect(cashAt).toBeGreaterThan(deskAt);
+    expect(html.indexOf('src="/admin-ops-payouts.js"')).toBeGreaterThan(cashAt);
+  });
+
+  it('offers no amount field on the payouts view', () => {
+    // A payout's amount is the ledger's. A form with a sum in it is a form that pays a typo,
+    // so the page must never give an operator somewhere to type one.
+    expect(adminPage('en')).not.toMatch(/id="payout-amount"/);
+    expect(payoutSource).not.toMatch(/amountPoisha\s*:/);
+  });
+
+  it('draws only the actions the server said the reader may take', () => {
+    expect(payoutSource).toContain('row.actions');
+    // No local re-derivation of the four-eyes rule: the sentence comes from the Worker.
+    expect(payoutSource).not.toMatch(/requestedBy\s*===/);
+    expect(payoutSource).not.toMatch(/approvedBy\s*===/);
   });
 
   it('styles the preview and the pricing rows', () => {

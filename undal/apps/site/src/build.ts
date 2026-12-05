@@ -262,13 +262,15 @@ writeFileSync(
   readFileSync(fileURLToPath(new URL('./admin-client.js', import.meta.url)), 'utf8'),
 );
 
-// The operator's second half, as a companion to `admin.js`: three files, because
-// one crossed the line budget and the seam between pricing/moderation (what the
-// platform will allow next) and cases/cash (money already moved) is real.
+// The operator's second half, as a companion to `admin.js`: four files, because
+// one crossed the line budget and the seams are real — pricing/moderation (what the
+// platform will allow next), cases/cash (money already moved), and payouts (money
+// going out, which has its own evidence and its own two pairs of eyes).
 for (const [source, output] of [
   ['admin-ops-common.js', 'admin-ops-common.js'],
   ['admin-ops-client.js', 'admin-ops.js'],
   ['admin-ops-cash.js', 'admin-ops-cash.js'],
+  ['admin-ops-payouts.js', 'admin-ops-payouts.js'],
 ] as const) {
   writeFileSync(join(dist, output), readFileSync(fileURLToPath(new URL(`./${source}`, import.meta.url)), 'utf8'));
 }

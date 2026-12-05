@@ -10,6 +10,41 @@
 
 ## Responses
 
+### Response 39 — Governance: who may do which thing, and the money
+
+- **Files:** `0186` (staff roles, `staff_totp_secret`, `confirm_totp`, `staff_mfa_ticket`,
+  `touch_staff_session`, `undal_read_audit` + `log_read`, `undal_payouts`, `raise_payout`,
+  `move_payout`), `prove-governance.sql`, `governance.ts` + `payouts.ts` services, 9 routes,
+  the payouts tab and `admin-ops-payouts.js`. **189 routes**, **98 files / 1904 tests**, **28
+  proofs**.
+- **`Role` and `StaffRole` are different questions.** An operator still signs in as an `admin`
+  account, so `roles: ['admin']` and `is_admin()` are unchanged; the narrow layer is
+  `has_scope()`, and it is what names a refusal. Finance, dispatch, onboarding and compliance
+  hold *lists*, owner and admin hold a wildcard — and a test asserts the SQL table and the
+  TypeScript table agree row for row, because a button the database refuses teaches an
+  operator to distrust both.
+- **Compliance reads everything and changes nothing.** It is the role that must exist for a
+  regulator and must never be able to approve a payout or a store; `is_staff()` (read the
+  board) is deliberately a weaker predicate than `is_admin()` (change it).
+- **The HMAC is the Worker's, the eligibility is the database's.** `staff_totp_secret` is
+  `security definer`, granted to `service_role` only, returns one column, and is never reachable
+  from a read path; `confirm_totp` takes `p_verified` and decides whether that caller *was
+  allowed to have a factor at all*. No second implementation of RFC 6238, and the ±1 step window
+  is tested against the RFC's own vectors.
+- **A session that idle-timed out is refused on touch, not silently extended.** A timeout
+  checked only at sign-in is a timeout that never fires; the refuser is `touch_staff_session`,
+  and the Worker re-reads the ticket to turn "supabase request failed (403)" into a sentence.
+- **The read audit is appended and immutable, and a read that could not be audited fails.**
+  Handing over personal data with no record that it was handed over is the exact failure the
+  table exists to prevent, so `auditRead` refuses rather than logging to console.
+- **A payout is summed from ledger rows and can never be typed in.** The RPC's signature has no
+  amount parameter; the same ledger row cannot enter two live payouts; the requester cannot
+  approve and the approver cannot pay — enforced by four column constraints *and* stated first
+  by `mayDecidePayout`, so the screen refuses with a sentence before Postgres refuses with a
+  constraint name. The payouts page has no amount field, and a test asserts it never grows one.
+- **The page draws the server's buttons.** Each row arrives with the actions *this* reader may
+  take; `admin-ops-payouts.js` renders `row.actions` and never re-derives four eyes locally.
+
 ### Response 38 — The fleet map: what is wrong, not just where everybody is
 
 - **Files:** `0185` (`fleet_anomalies`, `fleet_zone_supply`, `reassign_order`, the widened

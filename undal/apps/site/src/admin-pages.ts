@@ -225,6 +225,9 @@ export function adminPage(locale: Locale): string {
     <button type="button" class="ops__tab" data-view="cash">${escapeHtml(
       t(locale, 'admin.nav.cash'),
     )}</button>
+    <button type="button" class="ops__tab" data-view="payouts">${escapeHtml(
+      t(locale, 'admin.nav.payouts'),
+    )}</button>
     <button type="button" class="ops__tab" data-view="audit">${escapeHtml(
       t(locale, 'admin.nav.audit'),
     )}</button>
@@ -368,6 +371,52 @@ export function adminPage(locale: Locale): string {
     <p class="ops__zero" id="cash-empty" hidden></p>
   </section>
 
+  <!-- A8 — money out --------------------------------------------------- -->
+  <section id="view-payouts" class="ops__view" aria-labelledby="payouts-title" hidden>
+    <div class="ops__viewhead">
+      <div>
+        <h2 id="payouts-title">${escapeHtml(t(locale, 'admin.payouts.title'))}</h2>
+        <p class="ops__sub">${escapeHtml(t(locale, 'admin.payouts.sub'))}</p>
+      </div>
+    </div>
+    <!-- Said once, at the top, rather than discovered as an error on the third click. -->
+    <p class="ops__sub">${escapeHtml(t(locale, 'admin.payouts.foureyes'))}</p>
+
+    <div class="payout__lookup">
+      <label class="filter">
+        <span class="field__label">${escapeHtml(t(locale, 'admin.payouts.kind.label'))}</span>
+        <select class="field__input" id="payout-kind">
+          <option value="rider">${escapeHtml(t(locale, 'admin.payouts.rider'))}</option>
+          <option value="vendor">${escapeHtml(t(locale, 'admin.payouts.vendor'))}</option>
+        </select>
+      </label>
+      <label class="filter">
+        <span class="field__label">${escapeHtml(t(locale, 'admin.payouts.uid.label'))}</span>
+        <input class="field__input" id="payout-uid" type="text" autocomplete="off" spellcheck="false" />
+      </label>
+      <label class="filter">
+        <span class="field__label">${escapeHtml(t(locale, 'admin.payouts.method.label'))}</span>
+        <select class="field__input" id="payout-method">
+          <option value="bkash">bKash</option>
+          <option value="nagad">Nagad</option>
+          <option value="bank">Bank</option>
+        </select>
+      </label>
+      <label class="filter">
+        <span class="field__label">${escapeHtml(t(locale, 'admin.payouts.account.label'))}</span>
+        <input class="field__input" id="payout-account" type="text" autocomplete="off" spellcheck="false" />
+      </label>
+      <button type="button" class="button" id="payout-lookup">${escapeHtml(
+        t(locale, 'admin.payouts.lookup'),
+      )}</button>
+    </div>
+
+    <ul class="queue" id="payout-balance" aria-live="polite"></ul>
+    <p class="ops__zero" id="payout-nothing" hidden></p>
+    <ul class="queue" id="payout-list" aria-live="polite"></ul>
+    <p class="ops__zero" id="payout-empty" hidden></p>
+  </section>
+
   <p id="status" class="status" role="status" aria-live="polite" hidden></p>
 </main>
 
@@ -384,6 +433,9 @@ export function adminPage(locale: Locale): string {
 <script src="/admin-ops-common.js" defer></script>
 <script src="/admin-ops.js" defer></script>
 <script src="/admin-ops-cash.js" defer></script>
+<!-- A8. Money out is its own file: cash-in and cash-out have different evidence, and this
+     one is only loaded when the payouts tab is opened. -->
+<script src="/admin-ops-payouts.js" defer></script>
 </body>
 </html>
 `;
@@ -412,6 +464,13 @@ export const ADMIN_CSS = `/* Operations panel. */
 .ops__tab--link { text-decoration: none; }
 
 .ops__view { padding-top: var(--u-4); }
+/* The payouts lookup: four labelled fields and a button, wrapping on a narrow
+   screen rather than pushing the queue sideways. */
+.payout__lookup {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--u-2);
+  margin: var(--u-3) 0;
+}
+.payout__lookup .filter { flex: 1 1 10rem; min-width: 0; }
 /* Wrap because the head is a title and a control side by side; below the width where
    both fit, the control goes under the title instead of pushing the page sideways. The
    children may shrink (min-width: 0) — a flex item's floor is its content otherwise. */

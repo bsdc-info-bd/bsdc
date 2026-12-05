@@ -143,3 +143,99 @@ export function can(role: Role, capability: Capability): boolean {
 export function rolesWith(capability: Capability): Role[] {
   return ROLES.filter((role) => can(role, capability));
 }
+
+/* -------------------------------------------------------------------------- */
+/* R39: staff roles, narrower than `admin`                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The four narrow staff roles `07` §4.4 A7 asks for, plus the two that are not narrow.
+ *
+ * A `Role` is what an *account* is: customer, vendor, rider, admin. A `StaffRole` is what a
+ * *colleague* is: the finance lead is still an `admin` account (she signs into the panel), and
+ * the panel decides what she may do from this. Keeping the two vocabularies apart is what lets
+ * `is_admin()` stay true for her at the database level while `has_scope('fares.write')` is
+ * false — which is the whole of the RBAC change.
+ */
+export const STAFF_ROLES = ['owner', 'admin', 'finance', 'dispatch', 'onboarding', 'compliance'] as const;
+export type StaffRole = (typeof STAFF_ROLES)[number];
+
+/** Narrow an untrusted string to a staff role. */
+export function isStaffRole(value: unknown): value is StaffRole {
+  return typeof value === 'string' && (STAFF_ROLES as readonly string[]).includes(value);
+}
+
+/**
+ * The scopes each staff role holds.
+ *
+ * **This table is mirrored in `0186`'s `undal.has_scope()`**, and the test that matters asserts
+ * the two agree row for row. They are two implementations of one decision because one runs in
+ * a Worker (to refuse a request) and one in Postgres (to refuse a row) — and a platform where
+ * the page offers a button the database refuses is a platform whose refusals lie.
+ *
+ * `owner` and `admin` hold `*`, which is a wildcard and not a list: adding a scope should not
+ * require remembering to add it to two roles.
+ */
+export const STAFF_SCOPES: Readonly<Record<StaffRole, readonly string[]>> = {
+  owner: ['*'],
+  admin: ['*'],
+  finance: ['payouts.read', 'payouts.approve', 'payouts.pay', 'ledger.read', 'invoices.read'],
+  dispatch: ['fleet.read', 'fleet.reassign', 'orders.read', 'batching.write'],
+  onboarding: ['kyc.decide', 'stores.decide', 'catalog.read', 'menu.review'],
+  compliance: ['audit.read', 'orders.read', 'fleet.read', 'payouts.read', 'ledger.read', 'kyc.read'],
+};
+
+/** Every scope a staff role holds, wildcard expanded by the caller's question, not here. */
+export function scopesFor(role: StaffRole | null): readonly string[] {
+  if (!role) return [];
+  return STAFF_SCOPES[role] ?? [];
+}
+
+/**
+ * Does a staff role hold a scope? `*` matches everything, deliberately.
+ *
+ * A wildcard is a hole in a permission table if it is written by hand, so it is worth saying
+ * why this one is not: `owner` and `admin` are the two roles that already pass every database
+ * `is_admin()` check, so a narrower JS list would be a *second* opinion about what an admin may
+ * do — and the refusing one is the database.
+ */
+export function hasScope(role: StaffRole | null, scope: string): boolean {
+  const held = scopesFor(role);
+  return held.includes('*') || held.includes(scope);
+}
+
+/**
+ * The four-eyes rule, as code: nobody approves their own payout, and nobody pays one they
+ * approved. `0186` enforces it with constraints; this is the sentence a screen shows first.
+ */
+export function mayDecidePayout(
+  actor: { role: StaffRole | null; uid: string },
+  payout: { requestedBy: string; approvedBy: string; status: string },
+  action: 'approve' | 'pay' | 'reject',
+): { ok: boolean; reason: string } {
+  if (action === 'approve' || action === 'reject') {
+    if (!hasScope(actor.role, 'payouts.approve')) {
+      return { ok: false, reason: 'only finance may decide a payout' };
+    }
+    if (payout.status !== 'pending') {
+      // An approved payout is not re-decided and a paid one is history. Offering a button on
+      // either is offering an operator an action whose only outcome is an error.
+      return { ok: false, reason: `this payout is already ${payout.status}` };
+    }
+    if (payout.requestedBy === actor.uid) {
+      return { ok: false, reason: 'you raised this payout; somebody else must approve it' };
+    }
+    return { ok: true, reason: '' };
+  }
+
+  if (!hasScope(actor.role, 'payouts.pay')) {
+    return { ok: false, reason: 'only finance may pay a payout' };
+  }
+  if (payout.status !== 'approved') {
+    return { ok: false, reason: 'a payout must be approved before it is paid' };
+  }
+  if (payout.approvedBy === actor.uid) {
+    return { ok: false, reason: 'you approved this payout; somebody else must pay it' };
+  }
+  return { ok: true, reason: '' };
+}
