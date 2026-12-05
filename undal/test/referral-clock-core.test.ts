@@ -211,3 +211,39 @@ describe('throughput, in SQL and in Kotlin', () => {
     expect(KOTLIN_CAPACITY).toContain('minutesLeft < 0 -> "${-minutesLeft}m late"');
   });
 });
+
+describe('the rider’s money, in SQL and in Kotlin', () => {
+  const PENALTIES = read('../supabase/migrations/0196_undal_rider_penalties.sql');
+  const KOTLIN_MONEY = read('android/core/src/main/kotlin/bd/info/undal/app/core/RiderMoney.kt');
+
+  it('caps a week at a third, in both places', () => {
+    expect(PENALTIES).toContain('v_earned / 3');
+    expect(PENALTIES).toContain('select (undal.rider_week_earned(p_uid, p_week) / 3)::integer');
+  });
+
+  it('writes the ledger row negative and the penalty positive', () => {
+    expect(PENALTIES).toMatch(/kind, amount_poisha, memo\)\s*\n\s*values \(\s*\n\s*p_rider_uid, p_order, 'penalty', -p_amount/);
+  });
+
+  it('needs ten characters to dispute, in SQL and in the app', () => {
+    expect(PENALTIES).toContain("if char_length(btrim(coalesce(p_body, ''))) < 10 then");
+    expect(KOTLIN_MONEY).toContain('body.trim().length >= 10');
+  });
+
+  it('keeps an automatic rule out of an operator’s hands', () => {
+    expect(PENALTIES).toContain("raise exception 'that reason is set by the system, not by a person'");
+  });
+
+  it('excludes a waived penalty from the balance without deleting the row', () => {
+    expect(PENALTIES).toContain("p.status <> 'waived'");
+    expect(PENALTIES).toContain('A waived penalty stops counting; it is not compensated by a second row.');
+  });
+
+  it('never says a negative balance is zero', () => {
+    expect(KOTLIN_MONEY).toContain('to be recovered from next week');
+  });
+
+  it('rounds the cap percentage up, never above a hundred', () => {
+    expect(KOTLIN_MONEY).toContain('kotlin.math.ceil(raw).toInt().coerceIn(0, 100)');
+  });
+});

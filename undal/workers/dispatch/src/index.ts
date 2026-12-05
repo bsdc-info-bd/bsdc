@@ -19,6 +19,7 @@ import { courierRoutes } from './routes/courier.js';
 import { dispatchRoutes } from './routes/dispatch.js';
 import { supportRoutes } from './routes/support.js';
 import { queueRoutes } from './routes/queue.js';
+import { riderMoneyRoutes } from './routes/rider-money.js';
 
 const STARTED_AT = Date.now();
 const VERSION = '0.1.0';
@@ -28,6 +29,7 @@ function buildRouter(deps: Deps): Router {
   const support = supportRoutes(deps);
   const courier = courierRoutes(deps);
   const queue = queueRoutes(deps);
+  const money = riderMoneyRoutes(deps);
   const router = new Router();
 
   router
@@ -70,6 +72,15 @@ function buildRouter(deps: Deps): Router {
     .post('/batch/:id/redispatch', queue.redispatch, { authenticated: false })
     .post('/batch/:id/rewind', queue.rewind, { authenticated: false })
     .get('/me/route', queue.route, { roles: ['rider', 'admin'] })
+
+    /* R44 — the rider's money: the balance, the catalogue a fine came from, and the
+     * rider's own argument against one. Every read is the caller's own uid. */
+    .get('/me/earnings', money.earnings, { roles: ['rider', 'admin'] })
+    .get('/penalty-rules', money.rules, { roles: ['rider', 'admin'] })
+    .post('/penalties/:id/dispute', money.dispute, { roles: ['rider'] })
+    .get('/admin/disputes', money.queue, { roles: ['admin'] })
+    .post('/admin/disputes/:id/decide', money.decide, { roles: ['admin'] })
+    .post('/admin/penalties', money.raise, { roles: ['admin'] })
 
     /* Rider → dispatch. */
     .get('/offers/current', dispatch.current, { roles: ['rider', 'admin'] })
