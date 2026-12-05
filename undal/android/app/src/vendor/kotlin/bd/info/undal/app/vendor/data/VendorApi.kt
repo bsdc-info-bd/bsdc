@@ -332,6 +332,9 @@ interface VendorApiContract {
     suspend fun promos(storeId: String): ApiResult<List<PromoDto>>
     /** Name a voucher. */
     suspend fun setPromoCode(promoId: String, storeId: String, code: String): ApiResult<PromoCodeResult>
+
+    /** R44e: how each code is doing — spent, held, customers, and what is left. */
+    suspend fun voucherLife(storeId: String): ApiResult<VoucherLifePage>
 }
 
 /**
@@ -428,6 +431,9 @@ class VendorApi(private val core: ApiClient) : VendorApiContract {
         code: String,
     ): ApiResult<PromoCodeResult> =
         core.put("/v1/vendor/console/promos/$promoId/code?storeId=$storeId", PromoCodeRequest(code = code))
+
+    override suspend fun voucherLife(storeId: String): ApiResult<VoucherLifePage> =
+        core.get("/v1/vendor/stores/$storeId/vouchers")
 
 
     override suspend fun stores(): ApiResult<List<StoreDto>> =

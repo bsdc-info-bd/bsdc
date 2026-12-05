@@ -163,6 +163,15 @@ export const CheckoutInputSchema = z.object({
   addressId: UuidSchema,
   paymentMethod: PaymentMethodSchema.default('cod'),
   promoId: UuidSchema.nullable().default(null),
+  /**
+   * A voucher the customer typed, `0197`.
+   *
+   * The alternative to `promoId` and never both: a client that holds the id is a screen
+   * that was already told about the offer, and one that sends a code is a customer reading
+   * it off a poster. Sending both is a client that does not know which it has, and the
+   * server refuses rather than picking.
+   */
+  promoCode: z.string().trim().max(24).nullable().optional(),
   /** Optional note to the vendor; never interpreted as an instruction by code. */
   note: z.string().trim().max(300).default(''),
 });

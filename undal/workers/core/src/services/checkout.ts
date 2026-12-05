@@ -42,6 +42,7 @@ import { checkoutBlocker, readCartForCheckout, type CheckoutLine } from './cart.
 import { sha256 } from './tokens.js';
 import { liveZone, type LiveZone } from './brain-v2.js';
 import { getStoreRow } from './store.js';
+import { resolveDiscount } from './promo-pricing.js';
 
 /** How long a quote is honoured. Long enough to read, short enough to mean something. */
 export const QUOTE_TTL_MS = 10 * 60 * 1000;
@@ -243,6 +244,14 @@ export interface PricedCheckout {
    * at all prevents.
    */
   readonly lines: CheckoutLine[];
+  /**
+   * The promotion that was actually applied, if any — R44e.
+   *
+   * Returned because a typed code is resolved *inside* the pricing, and the order row has
+   * to store the id the code turned into. Without this the placement would re-read the
+   * request and the two could disagree.
+   */
+  readonly promoId: string | null;
   readonly economics: ReturnType<typeof computeOrderEconomics>;
   readonly fare: ReturnType<typeof quoteFare>;
   readonly distanceKm: number;
@@ -277,7 +286,7 @@ export interface PricedCheckout {
 export async function priceCheckout(
   db: SupabaseClient,
   uid: string,
-  input: Pick<CheckoutInput, 'addressId' | 'promoId'>,
+  input: Pick<CheckoutInput, 'addressId' | 'promoId'> & { readonly promoCode?: string | null },
   deps: QuoteDeps = {},
 ): Promise<PricedCheckout> {
   const { cart, lines } = await readCartForCheckout(db, uid);
@@ -333,7 +342,8 @@ export async function priceCheckout(
     ...(deps.activeRidersInZone === undefined ? {} : { activeRidersInZone: deps.activeRidersInZone }),
   });
 
-  const discount = await resolveDiscount(db, cart.store_id, input.promoId ?? null, lines);
+  const applied = await resolveDiscount(db, uid, cart.store_id, input, lines);
+  const discount = applied.poisha;
 
   const economics = computeOrderEconomics({
     lines: lines.map((line) => ({ qty: line.qty, unitPricePoisha: line.unitPricePoisha })),
@@ -362,6 +372,7 @@ export async function priceCheckout(
     storeId: cart.store_id,
     address,
     lines,
+    promoId: applied.promoId,
     economics,
     fare,
     distanceKm,
@@ -378,64 +389,11 @@ export async function priceCheckout(
   };
 }
 
-/**
- * A promo, if it is real, in date, and for *this* store.
- *
- * `undal_promos` is a percentage per store against a date window — there is no
- * code to type and no redemption counter, so the interesting failures are the
- * ones a client cannot be trusted about: a promo belonging to another vendor, a
- * window that has closed, a store that has switched it off. All three are
- * refused with a sentence rather than silently charged at full price, because a
- * customer who picked a discount and got none is a refund request.
- *
- * The vendor funds the discount: it comes off the subtotal, which is what
- * commission and tax are computed on, so Undal does not pay for a vendor's
- * promotion.
- */
-async function resolveDiscount(
-  db: SupabaseClient,
-  storeId: string,
-  promoId: string | null,
-  lines: readonly { qty: number; unitPricePoisha: number }[],
-): Promise<number> {
-  if (!promoId) return 0;
-
-  interface PromoRow {
-    id: string;
-    store_id: string;
-    discount_pct: number | string;
-    starts_at: string;
-    ends_at: string;
-    active: boolean;
-  }
-
-  const { data } = await db.select<PromoRow[]>('undal_promos', {
-    columns: 'id,store_id,discount_pct,starts_at,ends_at,active',
-    filter: { id: `eq.${promoId}` },
-    limit: 1,
-  });
-  const promo = data[0];
-  if (!promo || !promo.active) throw notFound('no such offer');
-  if (promo.store_id !== storeId) throw businessRule('that offer is for another store');
-
-  const now = Date.now();
-  if (now < Date.parse(promo.starts_at) || now > Date.parse(promo.ends_at)) {
-    throw businessRule('that offer has ended');
-  }
-
-  const subtotal = lines.reduce((sum, line) => sum + line.qty * line.unitPricePoisha, 0);
-  const discount = Math.round((subtotal * Number(promo.discount_pct)) / 100);
-
-  // Never more than the subtotal: an order that pays the customer is not a
-  // discount, and `computeOrderEconomics` refuses a negative subtotal anyway.
-  return Math.min(discount, subtotal);
-}
-
 /** Price, then store the quote so the confirm screen and support can both see it. */
 export async function createQuote(
   db: SupabaseClient,
   uid: string,
-  input: Pick<CheckoutInput, 'addressId' | 'promoId'>,
+  input: Pick<CheckoutInput, 'addressId' | 'promoId'> & { readonly promoCode?: string | null },
   deps: QuoteDeps = {},
 ): Promise<OrderQuote & { quoteId: string; storeId: string }> {
   const priced = await priceCheckout(db, uid, input, deps);

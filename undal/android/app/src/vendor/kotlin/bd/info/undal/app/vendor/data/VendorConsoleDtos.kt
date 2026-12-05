@@ -183,3 +183,27 @@ data class PromoCodeResult(
     @SerialName("ok") val ok: Boolean = false,
     @SerialName("code") val code: String = "",
 )
+
+/**
+ * One code's performance — R44e, `0197`.
+ *
+ * The four counts are the redemption table's, not the promotion's: `undal_promos` records what
+ * a voucher *is* and the redemptions record what it *did*. Kept apart because a promotion row
+ * is edited by an admin and a count that lived beside the percentage would be editable too.
+ */
+@Serializable
+data class VoucherLifeDto(
+    @SerialName("code") val code: String = "",
+    @SerialName("spent") val spent: Int = 0,
+    @SerialName("reserved") val reserved: Int = 0,
+    @SerialName("released") val released: Int = 0,
+    @SerialName("customers") val customers: Int = 0,
+    @SerialName("totalLimit") val totalLimit: Int = 0,
+    @SerialName("perCustomerLimit") val perCustomerLimit: Int = 0,
+)
+
+@Serializable
+data class VoucherLifePage(
+    @SerialName("vouchers") val vouchers: List<VoucherLifeDto> = emptyList(),
+    @SerialName("count") val count: Int = 0,
+)

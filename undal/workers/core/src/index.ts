@@ -23,6 +23,7 @@ import { substitutionRoutes } from './routes/substitutions.js';
 import { referralRoutes } from './routes/referrals.js';
 import { kitchenClockRoutes } from './routes/kitchen-clock.js';
 import { throughputRoutes } from './routes/throughput.js';
+import { voucherRoutes } from './routes/vouchers.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
 import { vendorConsoleRoutes } from './routes/vendor-console.js';
 import { brainRoutes } from './routes/brain.js';
@@ -44,6 +45,7 @@ function buildRouter(deps: Deps): Router {
   const invites = referralRoutes(deps);
   const clock = kitchenClockRoutes(deps);
   const flow = throughputRoutes(deps);
+  const vouchers = voucherRoutes(deps);
   const fleet = fleetRoutes(deps);
   const gov = governanceRoutes(deps);
   const shopper = customerRoutes(deps);
@@ -183,6 +185,15 @@ function buildRouter(deps: Deps): Router {
     .put('/orders/:id/rider-note', clock.putNote, { roles: ['customer', 'admin'] })
     // R44 — the kitchen's throughput: capacity, pause, and the orders about to be late.
     .get('/vendor/stores/:id/throughput', flow.throughput, { roles: ['vendor', 'admin'] })
+    // R44e — the voucher a customer types (0197). POST for the resolve because a code in a
+    // query string is a code in every log between here and the phone.
+    .post('/vouchers/resolve', vouchers.resolve)
+    .get('/stores/:id/vouchers', vouchers.list, { roles: ['customer', 'admin'] })
+    .post('/vouchers/reserve', vouchers.reserve)
+    .post('/orders/:id/voucher/settle', vouchers.settle)
+    .post('/orders/:id/voucher/release', vouchers.release)
+    .post('/vouchers/sweep', vouchers.sweep, { authenticated: false })
+    .get('/vendor/stores/:id/vouchers', vouchers.life, { roles: ['vendor', 'admin'] })
     .put('/vendor/stores/:id/capacity', flow.setCapacity, { roles: ['vendor', 'admin'] })
     .get('/disputes/:id/file', lifecycle.dispute)
     .post('/disputes/:id/evidence', lifecycle.evidence)

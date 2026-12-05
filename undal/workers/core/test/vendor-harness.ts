@@ -16,6 +16,7 @@ import { substitutionRoutes } from '../src/routes/substitutions.js';
 import { referralRoutes } from '../src/routes/referrals.js';
 import { kitchenClockRoutes } from '../src/routes/kitchen-clock.js';
 import { throughputRoutes } from '../src/routes/throughput.js';
+import { voucherRoutes } from '../src/routes/vouchers.js';
 
 /**
  * Store, menu, category and upload routes against a scripted PostgREST.
@@ -153,6 +154,7 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
   const invites = referralRoutes(deps);
   const clock = kitchenClockRoutes(deps);
   const flow = throughputRoutes(deps);
+  const vouchers = voucherRoutes(deps);
 
   const router = new Router()
     .get('/vendor/stores', vendor.listStores, { roles: ['vendor', 'admin'] })
@@ -202,7 +204,15 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
     .get('/stores/:id/capacity', flow.capacity, { authenticated: false })
     .post('/capacity/sweep', flow.sweep, { authenticated: false })
     .get('/vendor/stores/:id/throughput', flow.throughput, { roles: ['vendor', 'admin'] })
-    .put('/vendor/stores/:id/capacity', flow.setCapacity, { roles: ['vendor', 'admin'] });
+    .put('/vendor/stores/:id/capacity', flow.setCapacity, { roles: ['vendor', 'admin'] })
+    // R44e — vouchers (0197).
+    .post('/vouchers/resolve', vouchers.resolve)
+    .get('/stores/:id/vouchers', vouchers.list, { roles: ['customer', 'admin'] })
+    .post('/vouchers/reserve', vouchers.reserve)
+    .post('/orders/:id/voucher/settle', vouchers.settle)
+    .post('/orders/:id/voucher/release', vouchers.release)
+    .post('/vouchers/sweep', vouchers.sweep, { authenticated: false })
+    .get('/vendor/stores/:id/vouchers', vouchers.life, { roles: ['vendor', 'admin'] });
 
   return createWorker({ name: 'core', version: '0.1.0', router, auth: deps.auth });
 }

@@ -124,6 +124,28 @@ interface CustomerApiContract {
     suspend fun redeemInvitation(
         rawCode: String,
     ): ApiResult<bd.info.undal.app.customer.invite.RedeemResult>
+
+    /* R44e — the voucher a customer types (0197). */
+
+    /** Resolve a code against this basket. The refusal is the useful half. */
+    suspend fun resolveVoucher(
+        storeId: String,
+        code: String,
+        subtotalPoisha: Long,
+    ): ApiResult<VoucherDto>
+
+    /** Everything that applies at this shop, spent ones included and marked. */
+    suspend fun shopVouchers(storeId: String, subtotalPoisha: Long): ApiResult<VoucherList>
+
+    /** Hold a voucher between the confirm screen and the payment step. */
+    suspend fun reserveVoucher(
+        storeId: String,
+        promoId: String,
+        subtotalPoisha: Long,
+    ): ApiResult<ReservationDto>
+
+    /** Spend the order's voucher. Best-effort: the discount is already on the order. */
+    suspend fun settleVoucher(orderId: String): ApiResult<SettleResult>
 }
 
 class CustomerApi(
@@ -141,6 +163,20 @@ class CustomerApi(
 
     /** R44's invitation programme, over `core`: a campaign is a platform fact. */
     private val invites = CustomerInviteApi(core)
+
+    /** R44e's vouchers, over `core`: a promotion is priced by checkout, next to the cart. */
+    private val vouchers = VoucherApi(core)
+
+    override suspend fun resolveVoucher(storeId: String, code: String, subtotalPoisha: Long) =
+        vouchers.resolve(storeId, code, subtotalPoisha)
+
+    override suspend fun shopVouchers(storeId: String, subtotalPoisha: Long) =
+        vouchers.list(storeId, subtotalPoisha)
+
+    override suspend fun reserveVoucher(storeId: String, promoId: String, subtotalPoisha: Long) =
+        vouchers.reserve(storeId, promoId, subtotalPoisha)
+
+    override suspend fun settleVoucher(orderId: String) = vouchers.settle(orderId)
 
     override suspend fun thread(orderId: String) = thread.thread(orderId)
 

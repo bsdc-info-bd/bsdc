@@ -94,6 +94,8 @@ const NoteBody = z.object({ note: z.string().trim().max(280).nullable() });
 const QuoteBody = z.object({
   addressId: z.string().uuid(),
   promoId: z.string().uuid().nullable().default(null),
+  /** R44e: a voucher typed off a poster, resolved at the cart's store. */
+  promoCode: z.string().trim().min(3).max(24).nullable().default(null),
 });
 
 const PlaceBody = CheckoutInputSchema.extend({

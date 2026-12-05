@@ -335,6 +335,8 @@ data class QuoteDto(
 data class QuoteRequest(
     @SerialName("addressId") val addressId: String,
     @SerialName("promoId") val promoId: String? = null,
+    /** R44e: a voucher typed off a poster. Never sent together with [promoId]. */
+    @SerialName("promoCode") val promoCode: String? = null,
 )
 
 /* -------------------------------- addresses -------------------------------- */
@@ -450,6 +452,8 @@ data class PlaceRequest(
     @SerialName("addressId") val addressId: String,
     @SerialName("paymentMethod") val paymentMethod: String = "cod",
     @SerialName("promoId") val promoId: String? = null,
+    /** R44e: the typed code. The server resolves it at the cart's store. */
+    @SerialName("promoCode") val promoCode: String? = null,
     @SerialName("note") val note: String = "",
     /** Generated per checkout screen; makes a double submit one order. */
     @SerialName("clientToken") val clientToken: String,

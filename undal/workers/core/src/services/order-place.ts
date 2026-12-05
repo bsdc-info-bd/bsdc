@@ -106,7 +106,11 @@ export async function placeOrder(
       delivery_pin_hash: pinHash,
       discount_poisha: economics.discountPoisha,
       note: input.note,
-      ...(input.promoId ? { promo_id: input.promoId } : {}),
+      // R44e: the promotion the *pricing* applied, not what the request asked for. A typed
+      // code is resolved inside `priceCheckout`, so the code becomes an id there and this row
+      // stores that id. Storing the request's `promoId` would store nothing for a code, and
+      // `settle_promo` reads this column to know which reservation to spend.
+      ...(priced.promoId ? { promo_id: priced.promoId } : {}),
       ...(input.clientToken ? { client_token: input.clientToken } : {}),
     });
     const row = inserted[0];
@@ -173,6 +177,24 @@ export async function placeOrder(
     actor_uid: uid,
     reason: '',
   });
+
+  /*
+   * The voucher becomes a spend — R44e.
+   *
+   * After the order exists, so a failure above never consumes a customer's only use of a
+   * one-per-customer voucher. Best-effort on purpose: an order that is placed is placed,
+   * and a reservation that failed to settle is a row the sweep releases in an hour. Failing
+   * the placement here would leave the customer with a charge and no order, which is worse
+   * than a voucher that comes back.
+   */
+  if (priced.promoId) {
+    try {
+      await db.rpc<number>('settle_promo', { p_customer: uid, p_order: order.id });
+    } catch {
+      // Swallowed: the reservation is still `reserved` and `sweep_promo_reservations` will
+      // release it. The discount on the order stands either way — it is already priced.
+    }
+  }
 
   // Clearing the cart is what makes "place" idempotent in the human sense: the next tap
   // starts a new basket instead of re-ordering last night's dinner.

@@ -247,3 +247,60 @@ describe('the rider’s money, in SQL and in Kotlin', () => {
     expect(KOTLIN_MONEY).toContain('kotlin.math.ceil(raw).toInt().coerceIn(0, 100)');
   });
 });
+
+describe('the voucher a customer types, in SQL and in Kotlin', () => {
+  const VOUCHERS = read('../supabase/migrations/0197_undal_voucher_redemption.sql');
+  const KOTLIN_VOUCHER = read('android/core/src/main/kotlin/bd/info/undal/app/core/Voucher.kt');
+
+  it('is 3 to 24 characters in the column, the resolver and the app', () => {
+    expect(VOUCHERS).toContain("v_code !~ '^[A-Z0-9-]{3,24}$'");
+    expect(VOUCHERS).toContain('char_length(code) between 3 and 24');
+    expect(KOTLIN_VOUCHER).toContain('const val MIN_LENGTH = 3');
+    expect(KOTLIN_VOUCHER).toContain('const val MAX_LENGTH = 24');
+  });
+
+  it('upper-cases the code in both places, so eid25 and EID25 are one voucher', () => {
+    expect(VOUCHERS).toContain("upper(btrim(coalesce(p_code, '')))");
+    expect(KOTLIN_VOUCHER).toContain('raw.trim().uppercase()');
+  });
+
+  it('states the cap the same way in the function and the preview', () => {
+    // The cap is applied by `least(...)` in SQL and never re-implemented in Kotlin: the app
+    // shows `discountPoisha` from the server, and this asserts the app has no `* pct / 100`.
+    expect(VOUCHERS).toContain('floor(p_subtotal * coalesce(p.discount_pct, 0) / 100.0)::integer');
+    expect(VOUCHERS).toContain('when coalesce(p.max_discount_poisha, 0) > 0 then p.max_discount_poisha');
+    expect(KOTLIN_VOUCHER).not.toMatch(/discountPct\s*\/\s*100/);
+  });
+
+  it('resolves the code at one shop, never globally', () => {
+    expect(VOUCHERS).toContain('where store_id = p_store and code = v_code');
+    expect(VOUCHERS).toContain("raise exception 'that code is not valid here'");
+  });
+
+  it('refuses a code and an id together, in the worker, rather than picking one', () => {
+    expect(read('workers/core/src/services/promo-pricing.ts')).toContain(
+      "'send the voucher code or the offer id, not both'",
+    );
+  });
+
+  it('reserves rather than spends, so an abandoned cart gives the voucher back', () => {
+    expect(VOUCHERS).toMatch(/status\s+text not null default 'reserved'/);
+    expect(VOUCHERS).toContain("interval '1 hour'");
+    // The sentence the sheet shows is the promise the reservation makes; it lives on the
+    // screen's state machine, which is the thing that has to keep saying it.
+    expect(
+      read(
+        'android/app/src/customer/kotlin/bd/info/undal/app/customer/checkout/VoucherViewModel.kt',
+      ),
+    ).toContain('Held for 1 hour');
+  });
+
+  it('floors the total at zero, because a discount can never pay a customer', () => {
+    expect(KOTLIN_VOUCHER).toContain('(totalPoisha - discount).coerceAtLeast(0L)');
+  });
+
+  it('counts a spent voucher in the customer’s list instead of hiding it', () => {
+    expect(VOUCHERS).toContain("'you have already used this one'");
+    expect(KOTLIN_VOUCHER).toContain('already used');
+  });
+});

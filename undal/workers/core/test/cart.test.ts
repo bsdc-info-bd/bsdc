@@ -1,5 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SupabaseClient } from '@undal/shared-edge';
+import { describe, expect, it } from 'vitest';
 import { DEFAULT_MIN_ORDER_POISHA } from '@undal/shared-config';
 import { allocationResidual } from '@undal/shared-math';
 import {
@@ -10,6 +9,23 @@ import {
 } from '../src/services/cart.js';
 import { setCartItem, setLineNote } from '../src/services/cart-write.js';
 import { priceCheckout, quoteDelivery } from '../src/services/checkout.js';
+import {
+  ADDRESS,
+  BORHANI,
+  CART,
+  FOREIGN,
+  OTHER_STORE,
+  STORE,
+  TEHARI,
+  UID,
+  addressRow,
+  db,
+  dish,
+  requests,
+  storeRow,
+  stub,
+  type Stub,
+} from './cart-harness.js';
 
 /**
  * Cart and checkout against a scripted PostgREST.
@@ -21,102 +37,6 @@ import { priceCheckout, quoteDelivery } from '../src/services/checkout.js';
  *   2. that a cart cannot be checked out with a line that is no longer buyable;
  *   3. that a repeated `clientToken` produces one order, not two.
  */
-
-const env = {
-  SUPABASE_URL: 'https://test.supabase.co',
-  SUPABASE_SERVICE_ROLE_KEY: 'service-key',
-  FIREBASE_PROJECT_ID: 'bsdc-bd',
-};
-
-const STORE = '11111111-1111-4111-8111-111111111111';
-const OTHER_STORE = '22222222-2222-4222-8222-222222222222';
-const CART = '33333333-3333-4333-8333-333333333333';
-const TEHARI = '44444444-4444-4444-8444-444444444444';
-const BORHANI = '55555555-5555-4555-8555-555555555555';
-const FOREIGN = '66666666-6666-4666-8666-666666666666';
-const ADDRESS = '77777777-7777-4777-8777-777777777777';
-const UID = 'cust-1';
-
-interface Stub {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
-  match: RegExp;
-  body: unknown;
-  status?: number;
-}
-
-const requests: Array<{ method: string; url: string; body: unknown }> = [];
-
-function stub(responses: Stub[]) {
-  requests.length = 0;
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      const method = (init?.method ?? 'GET').toUpperCase();
-      requests.push({
-        method,
-        url,
-        body: typeof init?.body === 'string' ? JSON.parse(init.body) : null,
-      });
-      const match = responses.find(
-        (entry) => entry.match.test(url) && (entry.method === undefined || entry.method === method),
-      );
-      if (!match) return new Response('[]', { status: 200 });
-      return new Response(JSON.stringify(match.body), { status: match.status ?? 200 });
-    }),
-  );
-}
-
-const db = () =>
-  new SupabaseClient(
-    { url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_ROLE_KEY },
-    { mode: 'service' },
-  );
-
-afterEach(() => vi.unstubAllGlobals());
-
-const storeRow = (overrides: Record<string, unknown> = {}) => ({
-  id: STORE,
-  owner_uid: 'vend-1',
-  type: 'restaurant',
-  status: 'approved',
-  name: 'Rahman Kitchen',
-  description: '',
-  logo_url: '',
-  cover_url: '',
-  lat: 24.8949,
-  lng: 91.8687,
-  address: 'Zindabazar',
-  phone: '01711111111',
-  prep_base_min: 20,
-  schedule: {},
-  on_demand_only: false,
-  avg_rating: 4.5,
-  rating_count: 10,
-  created_at: '2026-01-01T00:00:00.000Z',
-  updated_at: '2026-01-01T00:00:00.000Z',
-  ...overrides,
-});
-
-const addressRow = (overrides: Record<string, unknown> = {}) => ({
-  id: ADDRESS,
-  uid: UID,
-  label: 'home',
-  address: 'House 12, Road 3, Zindabazar, Sylhet',
-  lat: 24.8949,
-  lng: 91.8687,
-  ...overrides,
-});
-
-const dish = (id: string, price: number, overrides: Record<string, unknown> = {}) => ({
-  id,
-  store_id: STORE,
-  name: id === TEHARI ? 'Mutton Tehari' : 'Borhani',
-  image_url: '',
-  price_poisha: price,
-  available: true,
-  ...overrides,
-});
 
 describe('checkoutBlocker', () => {
   // A line as `checkoutBlocker` sees it: the two R35 fields are present because the type
@@ -472,9 +392,13 @@ describe('priceCheckout — the money identity', () => {
             starts_at: '2026-01-01T00:00:00Z',
             ends_at: '2027-01-01T00:00:00Z',
             active: true,
+            paused: false,
           },
         ],
       },
+      // R44e, `0197`: the *database* computes the discount, so the preview and the charge are
+      // one implementation. This fixture is what `promo_discount` returns for 10% of 250 BDT.
+      { method: 'POST', match: /rpc\/promo_discount/, body: 2500 },
     ]);
 
     const priced = await priceCheckout(db(), UID, { addressId: ADDRESS, promoId: 'p1' });
@@ -586,3 +510,116 @@ describe('cart lines with variants', () => {
 /* ------------------------------------------------------------------------- */
 /* R35 — a cart line that carries its whole choice (0178)                     */
 /* ------------------------------------------------------------------------- */
+
+/* ------------------------------------------------------------------------- */
+/* R44e — a voucher a customer typed (0197)                                  */
+/* ------------------------------------------------------------------------- */
+
+describe('a typed voucher code at checkout', () => {
+  function pricedWith(script: Stub[]) {
+    stub([
+      { match: /undal_carts/, body: [{ id: CART, customer_uid: UID, store_id: STORE }] },
+      {
+        match: /undal_cart_items/,
+        body: [{ id: 'a', cart_id: CART, item_id: TEHARI, qty: 1, unit_price_poisha: 25000 }],
+      },
+      { match: /undal_menu_items\?/, body: [dish(TEHARI, 25000)] },
+      { match: /undal_stores\?/, body: [storeRow()] },
+      { match: /undal_addresses/, body: [addressRow()] },
+      ...script,
+    ]);
+    return priceCheckout(db(), UID, { addressId: ADDRESS, promoId: null, promoCode: 'EID25' });
+  }
+
+  it('takes the discount the database resolved, and reports which promo it turned into', async () => {
+    const priced = await pricedWith([
+      {
+        method: 'POST',
+        match: /rpc\/resolve_promo_code/,
+        body: { promoId: 'p1', code: 'EID25', discountPoisha: 2500, line: 'EID25 takes ৳25 off.' },
+      },
+    ]);
+
+    expect(priced.economics.discountPoisha).toBe(2500);
+    expect(priced.economics.subtotalPoisha).toBe(22500);
+    // The order row stores this id, and `settle_promo` reads it to know what to spend.
+    expect(priced.promoId).toBe('p1');
+    expect(allocationResidual(priced.economics)).toBe(0);
+  });
+
+  it('resolves the code at the cart’s store, from the session’s uid', async () => {
+    await pricedWith([
+      {
+        method: 'POST',
+        match: /rpc\/resolve_promo_code/,
+        body: { promoId: 'p1', code: 'EID25', discountPoisha: 2500 },
+      },
+    ]);
+
+    const call_ = requests.find((entry) => /resolve_promo_code/.test(entry.url));
+    const sent = call_?.body as { p_store: string; p_customer: string; p_code: string };
+    expect(sent.p_store).toBe(STORE);
+    expect(sent.p_customer).toBe(UID);
+    // Typed in lower case off a poster; the voucher is the same one.
+    expect(sent.p_code).toBe('EID25');
+  });
+
+  it('refuses an expired voucher with the sentence the customer can act on', async () => {
+    stub([
+      { match: /undal_carts/, body: [{ id: CART, customer_uid: UID, store_id: STORE }] },
+      {
+        match: /undal_cart_items/,
+        body: [{ id: 'a', cart_id: CART, item_id: TEHARI, qty: 1, unit_price_poisha: 25000 }],
+      },
+      { match: /undal_menu_items\?/, body: [dish(TEHARI, 25000)] },
+      { match: /undal_stores\?/, body: [storeRow()] },
+      { match: /undal_addresses/, body: [addressRow()] },
+      {
+        method: 'POST',
+        match: /rpc\/resolve_promo_code/,
+        status: 400,
+        body: { code: 'P0001', message: 'this offer has expired' },
+      },
+    ]);
+
+    await expect(
+      priceCheckout(db(), UID, { addressId: ADDRESS, promoId: null, promoCode: 'OLD25' }),
+    ).rejects.toThrow(/expired/);
+  });
+
+  it('refuses both a code and an id, rather than picking one', async () => {
+    // The cart is read before the voucher is priced, so the refusal needs a real basket to
+    // reach — otherwise the test passes on "the cart is empty" and proves nothing.
+    stub([
+      { match: /undal_carts/, body: [{ id: CART, customer_uid: UID, store_id: STORE }] },
+      {
+        match: /undal_cart_items/,
+        body: [{ id: 'a', cart_id: CART, item_id: TEHARI, qty: 1, unit_price_poisha: 25000 }],
+      },
+      { match: /undal_menu_items\?/, body: [dish(TEHARI, 25000)] },
+      { match: /undal_stores\?/, body: [storeRow()] },
+      { match: /undal_addresses/, body: [addressRow()] },
+    ]);
+    await expect(
+      priceCheckout(db(), UID, { addressId: ADDRESS, promoId: 'p1', promoCode: 'EID25' }),
+    ).rejects.toThrow(/not both/);
+  });
+
+  it('charges full price when no code and no id is sent', async () => {
+    stub([
+      { match: /undal_carts/, body: [{ id: CART, customer_uid: UID, store_id: STORE }] },
+      {
+        match: /undal_cart_items/,
+        body: [{ id: 'a', cart_id: CART, item_id: TEHARI, qty: 1, unit_price_poisha: 25000 }],
+      },
+      { match: /undal_menu_items\?/, body: [dish(TEHARI, 25000)] },
+      { match: /undal_stores\?/, body: [storeRow()] },
+      { match: /undal_addresses/, body: [addressRow()] },
+    ]);
+
+    const priced = await priceCheckout(db(), UID, { addressId: ADDRESS, promoId: null });
+    expect(priced.economics.discountPoisha).toBe(0);
+    expect(priced.promoId).toBeNull();
+    expect(requests.filter((entry) => /resolve_promo_code/.test(entry.url))).toHaveLength(0);
+  });
+});
