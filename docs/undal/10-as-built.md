@@ -22,6 +22,7 @@
 | 14 | The gateway, and three ways a redirect can be wrong | 24 |
 | 15 | SEO and App Links: a promise in two formats | 25 |
 | 16 | Hardening: the rules nobody should have to remember | 26 |
+| 17 | Release: the three numbers that had to agree | 27 |
 
 ---
 
@@ -121,8 +122,6 @@ waiting its turn.
 accept window, which had no caller until this response — and `POST /offers/sweep`. Both are
 counted and neither is fatal: an unreachable dispatch means an offer lives a minute longer.
 
-
-
 ---
 
 ## 3. `notifications.api.undal.bsdc.info.bd` (Response 12)
@@ -140,12 +139,11 @@ above cannot express.
   means **at least one** device accepted it — a wiped tablet must not make a live phone look
   broken. `delivered: 0` is a **200**: the platform did its job.
 * **`{ ok: true }` from `POST /tokens` also reports `revoked`.** A token belongs to the
-  handset, not the account, so re-registering moves it off whoever had it — `revoked: 1` is
-  a normal family-shop sign-in, not an anomaly.
-* **`/send` requires `X-Internal-Secret`** even though every caller holds a service
-  binding: a route that can put data on any user's phone is worth more than the binding's
-  convenience. It is the same `UNDAL_INTERNAL_SECRET` `dispatch` and `realtime` use (05
-  §4.6), and R26's `audit-rate-limits` asserts the check is still there.
+  handset, so re-registering moves it off whoever had it — `revoked: 1` is a normal
+  family-shop sign-in.
+* **`/send` requires `X-Internal-Secret`** even though every caller holds a service binding:
+  a route that can put data on any phone is worth more than the binding's convenience. R26's
+  `audit-rate-limits` asserts the check is still there.
 * **`GET /tokens` truncates to `abcdefgh…wxyz`.** A settings screen needs to recognise a
   device, not to hold a credential it could be tricked into posting back.
 * **`/broadcast` caps at 500 accounts** and answers `{ sent, failed, users, skipped,
@@ -171,31 +169,28 @@ evidence support reads.
 
 ## 4. `tracking.api.undal.bsdc.info.bd` (Response 13)
 
-The five decisions a client or reviewer needs — the delta rule's five reasons, why
-`stored:false` is a 200, the 45 m/s refusal, the ten-minute mirror, and why a
-position is not availability — now live in **`10-tracking.md`**, together with the
-other per-Worker "as built" notes from Responses 10–13. This file had reached the
-700-line budget (§6: docs count too), and the notes had grown past the point where
-they belonged inside a contract table's shadow.
+The five decisions a client needs — the delta rule's five reasons, `stored:false` as a 200,
+the 45 m/s refusal, the ten-minute mirror, and why a position is not availability — live in
+**`10-tracking.md`** with the other per-Worker notes. This file had reached the 700-line
+budget (§6: docs count too).
 
 ---
 
 ## 5. `hybrid-core.api.undal.bsdc.info.bd` (Response 14)
 
-**A sync derives its fan-out from the record, never the request.** `POST /sync/order`
-takes an `orderId` and nothing else; it re-reads the order and fans out the status the
-database reports *now*, which is what makes a replay safe — a retry sends the same push
-twice rather than inventing a transition. The test calls it twice and diffs the plans.
+**A sync derives its fan-out from the record, never the request.** `POST /sync/order` takes
+an `orderId` and nothing else; it re-reads the order and fans out the status the database
+reports *now*, which makes a replay safe — a retry sends the same push twice rather than
+inventing a transition. The test calls it twice and diffs the plans.
 
 **A duplicate push is a nuisance; a missing one is a ruined evening.** No "last
 notified" column, no suppression: suppression needs state that can be wrong after a
 crash, and the failure it introduces is a cancellation nobody heard.
 
 **The policy lives in `shared-config/src/fanout.ts`** as a `Record<OrderStatus, FanOut[]>`,
-so adding a status without deciding who hears about it is a **compile error**. Nobody is
-told more than they need (a vendor does not need "rider 500 m away"); a push is for
-something you must do now (`preparing`/`ready` produce **nothing**); `cancelled` reaches
-everyone still holding a piece of it.
+so a status without a decision is a **compile error**. A push is for something you must do
+now (`preparing`/`ready` produce **nothing**); `cancelled` reaches everyone still holding a
+piece of it.
 
 **`planned` is in the response as well as `fanOut`:** what the policy said before anyone
 was contacted, and what actually reached a phone. When a vendor says "I never got a
@@ -222,26 +217,19 @@ is the minute sweep that reports the poll's cost — `polled`, `withFix`, `stale
 
 ## 6. `undal/android` — the rider app, and the wire Response 7 left dangling (Response 15)
 
-**The gap this response closes.** Response 7 built `POST /assign` on `dispatch.api`,
-guarded by `X-Internal-Secret`, and nothing ever called it: a vendor marking an order
-`ready` produced a `ready` order and no offer, and the only thing that would eventually
-hand it to a rider was the 60 s sweep. `core`'s `ready` route now calls
-`assignOrder()` (`workers/core/src/services/dispatch.ts`) and answers
-`{ order, dispatched }`.
+**The gap this response closes.** Response 7 built `POST /assign` and nothing called it: a
+vendor marking an order `ready` produced no offer, until the 60 s sweep. `core`'s `ready`
+route now calls `assignOrder()` and answers `{ order, dispatched }`.
 
-**A dispatch failure must not fail the kitchen's action.** The transition commits before the
-call; a 500 would make a cook tap again, and the second tap is a no-op. So the service
-classifies instead of throwing, and the four answers are what a support agent needs:
-`dispatched: true` with the rider, `no_rider` (a quiet afternoon, not an outage),
-`unavailable` (missing binding, 5xx, unreadable body, thrown connection), and `no_secret`
-(deployed without `UNDAL_INTERNAL_SECRET`). The last two are covered by the sweep a minute
-later, and both are told to the caller.
+**A dispatch failure must not fail the kitchen's action.** The transition commits first; a
+500 would make a cook tap again, and the second tap is a no-op. The service classifies
+instead: `dispatched`, `no_rider` (a quiet afternoon), `unavailable` (binding, 5xx, thrown
+connection), `no_secret`. The last two are covered by the sweep a minute later.
 
-**`orderNumber` reached the vendor board too.** Response 14 added `UND-YYYY-NNNNNN` to
-the customer's lock-screen payload, but the vendor board's `VendorOrderRow` still had
-only the uuid. Support reading a vendor's screen and a rider's screen saw two names for
-one order — so `decorate()` now emits `orderNumber` alongside `order_number`, and the
-type makes a fixture that forgets it a compile error (it caught one).
+**`orderNumber` reached the vendor board too.** R14 added `UND-YYYY-NNNNNN` to the lock-screen
+payload but `VendorOrderRow` kept the uuid, so support saw two names for one order.
+`decorate()` emits `orderNumber` now, and the type made a fixture that forgot it a compile
+error.
 
 **One module, three flavours, the rider tree under `src/rider`.** One module means the API
 client, the money formatter and the design system cannot drift between apps; the flavour
@@ -573,15 +561,15 @@ zone → citywide → `clear`. Three decisions:
 
 ### Two defects the proof found
 
-`weather_now()` never filtered on `expires_at` — written and never read, so an afternoon
-storm was charged at midnight. `nudge_candidates` joined reviews on `comment`, but the table
-calls it `text`: a call-time failure, because PL/pgSQL is not type-checked at `CREATE`.
+`weather_now()` never filtered on `expires_at`, so an afternoon storm was charged at
+midnight. `nudge_candidates` joined reviews on `comment`; the column is `text` — a call-time
+failure, because PL/pgSQL is not type-checked at `CREATE`.
 
 ### Nudges are facts, or they do not exist
 
 Five kinds, at most three cards, one per kind, each a fact from the customer's own history
-or an active promotion: no `promoted` kind and no column a paid placement could live in.
-Ties break on kind order, so a refresh does not reshuffle a list someone is reading.
+or an active promotion: no `promoted` kind, no column a paid placement could live in. Ties
+break on kind order, so a refresh does not reshuffle a list someone is reading.
 
 ## 12. COD: a lock with no key (Response 22)
 
@@ -590,15 +578,13 @@ remittance to release it. Between them sat nothing — **no rider could file a d
 so the lock screen had a button with no route behind it.
 
 **A shortfall is accepted, not refused.** A rider who sent ৳1,200 of ৳1,850 must be able to
-say so: refusing leaves the shift locked and the money unreportable. The database computes
-`max(0, collected − sent)` and the route answers **200** — a 4xx reads as "something went
-wrong", inviting a retry that files nothing. Sending *more* than you collected is refused:
-cash that does not exist.
+say so: refusing leaves the shift locked and the money unreportable. The route answers
+**200** — a 4xx reads as "something went wrong", inviting a retry that files nothing.
+Sending *more* than you collected is refused: cash that does not exist.
 
-**A shortfall cannot be approved.** Approving ৳1,200 of ৳1,850 settles a customer's money
-inside a status change nobody can audit; forgiving the difference goes through
-`adjust_remittance`, which writes both figures and the reason. A rejection needs a sentence
-and leaves the shift locked.
+**A shortfall cannot be approved.** That would settle a customer's money inside a status
+change nobody can audit; forgiving the difference goes through `adjust_remittance`, which
+writes both figures and the reason. A rejection needs a sentence and leaves the shift locked.
 
 **Proof is checked against our own uploads.** A screenshot outside `undal/cod_proof/` is
 refused, including a KYC document pasted in as a receipt: the TxID check requires a letter,
@@ -615,16 +601,16 @@ under a new name: `create or replace` cannot widen an OUT row.
 ## 13. Invoices: the week was arithmetic, the document was missing (Response 23)
 
 `04` §5 defined both invoices in R3 and `shared-math` implemented them then.
-`undal_invoices` had a status column since `0154` and **no writer**: the formulas were
-right, the app showed a live statement, and no invoice was ever issued.
+`undal_invoices` had a status column since `0154` and **no writer**: the app showed a live
+statement, and no invoice was ever issued.
 
 **The total is summed in SQL, with no parameter for it.** `issue_invoice` has no
 `p_totals` — a Worker posting its own number is a second implementation of what a vendor
 is owed.
 
 **A definition was settled, not duplicated.** The first draft ended a rider week on a
-*Friday*; `invoicePeriodFor` — shipped in R3, read by R16's statement — ends it the day
-**before** issue. The migration enforces the shipped one; the proof pins 23:59:30.
+*Friday*; `invoicePeriodFor` — shipped in R3, read by R16 — ends it the day **before**
+issue. The proof pins 23:59:30.
 
 **`paid` needs a `verified` first.** A payout reachable in one step has no name on the
 check; one that can be un-done can be paid twice. Both are refusals in SQL.
@@ -645,10 +631,9 @@ owner is caught individually, so one bad week cannot abort a run of two hundred.
 Ten Workers, one domain each, and a client that had to know which — until `hybrid.api`,
 which knows a routing table and nothing else: no database, no session, no cron, and **every
 route `anonymous`**. That needed a kernel change, because a public route still resolves a
-token when one is present, and a gateway that verified it would be a second authentication
-implementation whose `401` a client cannot tell from an expired session.
-`RouteOptions.anonymous` skips the lookup, refuses to combine with `authenticated`, and is
-why the gateway can carry a token it never reads.
+token, and a gateway that verified it would be a second auth implementation whose `401` a
+client cannot tell from an expired session. `RouteOptions.anonymous` skips the lookup and
+refuses to combine with `authenticated`.
 
 **307, not 301** — a permanent redirect is cached by every proxy between, and a cached
 route is a domain move nobody can undo. **The fail-safe is only where it is observable:**
@@ -658,10 +643,9 @@ there. **A proxy forwards the body as a stream** and parses only an error, becau
 error is rewritten: compat is per request, never a mode.
 
 **Prefixes match on whole segments:** `startsWith` is how `/v1/orders` captures
-`/v1/orders-archive`. **Two bugs the tests found, both the same shape** — the domain switch
-counted labels off the host (`bsdc.info.bd` is three, `example.com` two), and the
-legacy-token strip list compared camel-case names to lower-cased iteration, forwarding the
-token twice.
+`/v1/orders-archive`. **Two bugs the tests found, the same shape** — the domain switch counted
+labels off the host, and the legacy-token strip list compared camel-case names to lower-cased
+iteration, forwarding the token twice.
 
 ## 15. SEO and App Links: a promise in two formats (R25)
 
@@ -669,13 +653,13 @@ A deep link that fails produces no error anywhere: the browser opens the page an
 thing lost is an install nobody counted — so this round is *files that are wrong quietly*.
 
 **One table, three consumers.** `APP_LINK_PATHS` names each path once: `assetlinks.json`
-turns it into a statement per package, Apple's file into a `pathPrefix` per app, and
-`test/app-links.test.ts` proves the Android manifests agree.
+turns it into a statement per package, Apple's file into a `pathPrefix` per app, and a test
+proves the Android manifests agree.
 
 **Both signing certificates, or none.** Play App Signing re-signs an upload with a key the
 developer never holds, so an upload-only file verifies on a debug build and fails on every
-store install; the deploy refuses fewer than two. An empty array makes Android trust nobody
-while every step reports success, so it is emitted and named.
+store install; the deploy refuses fewer than two. An empty array trusts nobody silently, so
+it is emitted and named.
 
 **The customer flavour had no manifest** — its launcher lived in the *vendor* manifest every
 build merges. **`sitemap.xml` carries the alternates**, and **a CSP split over two lines was
@@ -691,9 +675,25 @@ Six gates run in CI, each a rule that used to be a review-checklist paragraph:
 window rather than refusing a first launch.
 
 **The inventory is the point.** "No unauthenticated writes" needs nine exceptions for
-service calls; "these are fine" would not notice the tenth. Each is written down with its
-mechanism, and the gate asserts that mechanism still exists in that Worker — delete the secret
-check and CI fails, not an incident. `audit-bundle` found three images 404 since R6.
+service calls; "these are fine" would not notice the tenth. The gate asserts each mechanism
+still exists in its Worker — delete the secret check and CI fails, not an incident.
+`audit-bundle` found three images 404 since R6.
 
 **`readJson` threw a plain `Error`**: `text/plain` was a `500` quoting a character of a body
 that can hold a token. Now a `400` with `fields`.
+
+## 17. Release: the three numbers that had to agree (R27)
+
+A version lives in three places — `package.json`, Gradle's `versionName`, and the git tag —
+and nothing compared them. `release-check.mjs` does, in the `code` job, so a mistyped tag
+fails in ninety seconds instead of at the upload.
+
+**A staged rollout is the APK's only rollback.** There is no `wrangler rollback` for an
+install: once a hundred thousand phones have 0.2.0, the fix is 0.2.1 in a review queue. The
+plan caps a first production push at **10%**, and refuses empty notes and a zero-byte AAB.
+
+**Preflight counts names:** the length of a secret, never its value; `undefined` and
+`changeme` are unset; seven fatal names, four degraded — a grey map is not a failed launch.
+
+**What is not here:** `publish-play --upload` exits 2. No JDK, no way to test an OAuth
+exchange, and a signer I cannot run is worse than a documented handoff to `fastlane supply`.

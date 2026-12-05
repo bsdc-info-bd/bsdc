@@ -24,6 +24,8 @@ this blueprint, the blueprint wins — file an amendment here first, then code.
 | `04-ai-math-statemachines.md` | 10-stage ranking, fare/SDR/weather/traffic/batching math, all state machines, invoice math | Writing any pricing, ranking, dispatch, or status logic |
 | `05-cicd-secrets.md` | GitHub Actions matrix, signing, zero-CLI runbook, secrets checklist | Configuring CI, deploying, signing APK/AAB |
 | `06-execution-roadmap.md` | Responses 3–30 scope, dependencies, acceptance gates | Planning the next build response |
+| `11-release-runbook.md` | Tag → deploy → verify → rollback, per layer; the 02:00 page | Any release, any incident |
+| `release-notes.md` | The text Play and the release page publish | Cutting a version |
 
 Implementation artifacts that ship with this blueprint (not docs):
 

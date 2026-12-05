@@ -1,0 +1,154 @@
+# 11 — Release Runbook
+
+> What to do, in order, to put Undal in front of a real customer — and what to do at
+> 02:00 when something is wrong. Written to be followed by someone who did not build it.
+>
+> **One rule above the rest:** every step here is reversible, and the rollback for it is on
+> the same page. A release procedure whose undo lives in somebody's memory is a procedure
+> that gets skipped at the moment it matters.
+
+---
+
+## 1. The release commit is a tag, and the tag is the unit
+
+| Thing | Version source | Tag |
+|---|---|---|
+| Workers + Pages | `undal/package.json` `version` | `undal-vX.Y.Z` |
+| Android (all three flavours) | `versionCode` / `versionName` in `app/build.gradle.kts` | `undal-android-vX.Y.Z` |
+| Database | the migration number, `supabase/migrations/0175_…` | — (forward-only) |
+
+A tag is what gets deployed, not a branch: `undal-deploy.yml` runs on `main`, and a tag
+records the commit that produced the artifacts in a release. Android's tag carries the AAB
+for all three flavours; the Workers' tag carries nothing but the note, because Cloudflare
+keeps its own version history and `wrangler rollback` is the undo.
+
+`versionCode` moves by exactly one per release attempt, including a re-upload after a
+rejection. Play refuses a code that has been used, and finding that out after a 40-minute
+build is a wasted morning.
+
+## 2. Pre-flight (the part that catches 90% of bad releases)
+
+```bash
+cd undal
+npm run lint            # file size, no mock data, tokens, search_path, licences, writes
+npm run typecheck
+npx vitest run          # 1382 tests
+npm run build           # prerenders both locales to apps/site/dist
+node scripts/audit-bundle.mjs   # every local reference resolves; weight budgets
+
+# Against a scratch database, never production:
+export SUPABASE_DB_URL=postgresql://…
+psql "$SUPABASE_DB_URL" -q -c "drop schema if exists undal cascade"
+node ../scripts/db-push.mjs --verify          # every migration, applied twice
+for proof in ../undal/supabase/checks/prove*.sql; do
+  psql "$SUPABASE_DB_URL" -q -v ON_ERROR_STOP=1 --single-transaction -f "$proof" || exit 1
+done                                          # 19/19
+```
+
+A release is **not** ready if the proofs ran against the database you are about to migrate.
+`db-push --verify` applies every migration twice on purpose: a migration that is not
+replay-safe fails on the second run, and a production migration that is not replay-safe
+fails at the worst possible time — halfway, with the schema partially advanced.
+
+## 3. Configuration, before the first byte ships
+
+Everything below comes from Actions secrets (`05-cicd-secrets.md` §3) and nothing is
+committed. The deploy refuses to publish when a required one is missing; the two that are
+*warned* about rather than refused are the App Link fingerprints and the tile URL, because
+the first degrades a link and the second degrades a map — neither breaks the storefront.
+
+| Secret | Absent means |
+|---|---|
+| `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY` | sign-in cannot work; the deploy **fails** |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | nothing loads; the deploy **fails** |
+| `UNDAL_ANDROID_SHA256` (two fingerprints) | links open the browser; publishability step **fails** |
+| `UNDAL_APPLE_TEAM_ID` | iOS links do not verify; loud warning |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | nothing deploys |
+| `ANDROID_KEYSTORE_BASE64` + three passwords | no signed artifact; the job **fails** |
+| `UNDAL_INTERNAL_SECRET` | every service-to-service call is a `403`; `no_secret` is reported |
+
+The two that are easy to forget and impossible to notice: `UNDAL_INTERNAL_SECRET` must be
+the *same* value on every Worker that calls another (one name, one secret, no per-Worker
+copy), and `UNDAL_ANDROID_SHA256` must hold **both** the upload key and Play App Signing's
+— an upload-only file verifies on a debug build and on nothing a customer installs.
+
+## 4. Deploy order
+
+Leaves first, then the things that call them. `undal-deploy.yml` encodes the order; this is
+why it is that order:
+
+1. **Database** — `db-push` applies pending migrations. Nothing below it can run against a
+   schema it does not have, and every migration is additive (a dropped column is a later
+   release's problem, after the code that reads it is gone).
+2. **Workers** — `tracking`, `notifications`, `realtime`, `brain`, `advanced-brain`, `core`,
+   `dispatch`, `hybrid-core`, `admin`, then `hybrid` (the gateway). The gateway is last
+   because it is the only Worker that names the others: deploying it first would route
+   traffic to a version that does not exist yet.
+3. **Pages** — site, customer, admin. Static, so this is the safest step and the one that
+   changes what a search engine sees.
+4. **Android** — by hand, from the tagged release. A Play upload is reviewed, so it is not
+   part of an automated deploy; the tag produces the AAB and a human taps publish.
+
+## 5. Rollback, per layer
+
+| Layer | Undo | Time | What it does not undo |
+|---|---|---|---|
+| Pages | redeploy the previous tag's `dist` | minutes | a cached HTML page at the edge until TTL |
+| Worker | `wrangler rollback <name>` | seconds | a message already handed to a queue |
+| Gateway | roll back `hybrid` **first** on a routing fault | seconds | in-flight requests |
+| Migration | **forward only.** Write `0176` and deploy it. | one release | never a `drop`; the data is gone |
+| Android | halt the staged rollout in Play | minutes | an install already on a phone |
+
+**A migration is never rolled back by reverting the file.** The file has already run in
+production; deleting it changes what a fresh database looks like and nothing about the one
+that is live. The honest undo is a new migration that moves the shape forward, and that is
+a release, which is why migrations are additive in the first place.
+
+**A staged Android rollout is the real rollback.** Play's staged percentages exist so that
+a defect reaches 5% of installs before it reaches all of them; a halt stops the next
+percentage but cannot uninstall. That is the argument for the first stage being 5% and for
+watching crash-free sessions for a day rather than an hour.
+
+## 6. What "healthy" looks like, in the first hour
+
+| Signal | Where | Bad value means |
+|---|---|---|
+| `/health` on all ten Workers | `curl` | a binding is missing; the JSON names which |
+| `X-Request-Id` present on every response | any client | the kernel did not handle the request |
+| 401 rate | logs | a client shipped with the wrong Firebase project |
+| 429 rate | logs | the limiter is doing its job, or a client is looping — check `Retry-After` |
+| `X-App-Check` on responses | logs | a large `NONE` share means the app is not attesting |
+| `undal_notifications.detail` | SQL | `unregistered` climbing means tokens are stale after an update |
+| `prove` on a read replica | SQL | **never** the proofs: they write. Run `db-health` instead |
+
+The four numbers that turn a bad release into a support queue, in order of how often they
+have actually been wrong: the Firebase project id, the Supabase anon key, the internal
+secret's *name*, and one missing migration. Every one of them is checked by a step above.
+
+## 7. The 02:00 page
+
+1. **Is it us?** `curl -sS https://core.api.undal.bsdc.info.bd/v1/health | jq`.
+   A `200` with `ok: true` means the Worker is up and the problem is a route, a client, or a
+   binding it reports as missing.
+2. **What changed?** `gh release list --limit 5` and the deploy log for the last tag. If the
+   page began within an hour of a deploy, roll the gateway and Pages back first — that is
+   under a minute and answers "was it this release" without reading any code.
+3. **Is the database up?** `node scripts/db-health.mjs`. It is read-only on purpose; the
+   proofs write fixtures and are for CI.
+4. **If money is involved** — a COD lock, a remittance, an invoice — stop. `10-as-built.md`
+   §12 and §13 describe the refusals; `adjust_remittance` and `open_dispute` are the two
+   audited doors. A finance fix typed directly into the database is the one action with no
+   rollback and no audit entry.
+5. **When it is fixed**, write the entry in `09-response-log.md` *before* closing the
+   incident. The next person to read it is the person on call next month.
+
+## 8. Handover checklist
+
+- [ ] Every secret in §3 set in the `production` environment, and no secret in a tracked file.
+- [ ] `wrangler rollback` practised once on a Worker nobody minds.
+- [ ] Play: all three flavours exist, the first AAB is on `internal`, and staged rollout is 5%.
+- [ ] App Links verified: `assetlinks.json` lists two fingerprints, and a link on a real
+      phone opens the app rather than the browser.
+- [ ] `/help/`, `/terms/`, `/privacy/`, `/licence/` reachable in both languages.
+- [ ] The 19 proofs green on a database built from nothing this morning.
+- [ ] This page printed and in the same drawer as the phone.

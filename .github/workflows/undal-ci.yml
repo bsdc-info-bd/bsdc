@@ -389,6 +389,12 @@ jobs:
         working-directory: undal
         run: npm run build --if-present
 
+      - name: The tree is releasable
+        # Version agreement across package.json and Gradle, the tag matching the tree when
+        # this is a tag build, and no App Link placeholder surviving into the build.
+        working-directory: undal
+        run: node scripts/release-check.mjs
+
       - name: Prerendered site meets its weight and link budget
         # Catches the defect class a prerenderer cannot see: a template referencing a
         # file the build never wrote. Three brand images were a 404 on the home page

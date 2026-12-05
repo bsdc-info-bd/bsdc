@@ -299,6 +299,27 @@ jobs:
             undal/android/app/build/outputs/bundle/*Release/*.aab
             undal/android/app/build/outputs/mapping/*/mapping.txt
 
+      - name: Plan the Play upload
+        # Proves the *inputs* — package, track, version code, rollout share — on every
+        # tag, before anybody taps publish. `--upload` needs a Play service account and is
+        # deliberately not run here: a Play release is reviewed, so it is a human step.
+        if: startsWith(github.ref, 'refs/tags/undal-android-v')
+        working-directory: undal
+        run: |
+          set -euo pipefail
+          for flavour in customer vendor rider; do
+            aab="android/app/build/outputs/bundle/${flavour}Release/app-${flavour}-release.aab"
+            if [ ! -f "$aab" ]; then
+              # Fall back to whatever Gradle actually named it rather than guessing twice.
+              aab=$(ls android/app/build/outputs/bundle/"${flavour}"Release/*.aab | head -1)
+            fi
+            # Play renders the notes verbatim, so the markdown heading is stripped: a
+            # release note that begins "# Undal 0.1.0" reads as a typo in the store.
+            notes=$(grep -v '^#' ../docs/undal/release-notes.md | grep -v '^$' | head -2 | tr '\n' ' ')
+            node scripts/publish-play.mjs --flavour "$flavour" --aab "$aab" \
+              --track internal --fraction 1 --notes "$notes"
+          done
+
       - name: Publish the tagged release
         if: startsWith(github.ref, 'refs/tags/undal-android-v') && steps.keystore.outputs.path != ''
         env:

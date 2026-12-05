@@ -10,11 +10,10 @@
 
 ## 1. Response 2 — Deep architecture addendum (planning, no production code)
 
-- Screenshot/UX analysis of `brand/undal/` references (customer, partner,
-  rider) → design tokens, color, type, empty-state copy (bn + en).
-- OpenAPI 3.1 for all 10 Workers (generated from `shared-types` Zod schemas).
-- State-machine diagrams (Mermaid) for §4 machines in `04-ai-math-statemachines.md`.
-- Exact Actions workflow YAML (full, not summary) + secrets setup screenshots (text).
+- Screenshot/UX analysis of `brand/undal/` references → tokens, type, empty-state copy
+  (bn + en).
+- OpenAPI 3.1 for all 10 Workers, generated from `shared-types` Zod schemas.
+- Mermaid state machines for §4 of `04`, and the exact Actions YAML + secrets setup.
 - Acceptance: blueprint amended, no app/worker source yet.
 
 ## 1a. Response 3 — Foundation, as delivered
@@ -24,9 +23,9 @@ all deliberate:
 
 | Planned | Delivered | Why |
 |---|---|---|
-| `undal/apps/web` + `admin` skeletons | `undal/apps/site` (public, prerendered) | Both app skeletons are React and need auth and routing to be more than empty shells; Response 4 delivers auth. The public site needs neither, so it could ship as a real page now rather than a placeholder — and the zero-mock rule forbids a placeholder. |
-| `undal/packages/auth` | folded into `shared-edge` (`auth.ts`, `firebase.ts`, `jwt.ts`) | A separate package would hold three files that only Workers import. It lives with the kernel that already owns token verification. |
-| `undal/workers/*` skeletons | `undal/workers/core` only | "Skeletons" for nine Workers that do nothing would be nine empty deployables. `core` is real: catalog routes on the shared kernel. Each later Worker lands when its Response does. |
+| `undal/apps/web` + `admin` skeletons | `undal/apps/site` (prerendered) | Both skeletons are React and need auth and routing to be more than empty shells; R4 delivers auth. The site needs neither, so it shipped as a real page — the zero-mock rule forbids a placeholder. |
+| `undal/packages/auth` | folded into `shared-edge` (`auth`, `firebase`, `jwt`) | A package of three files only Workers import; it lives with the kernel that owns token verification. |
+| `undal/workers/*` skeletons | `undal/workers/core` only | Nine empty deployables is not a foundation. `core` is real — catalog routes on the shared kernel — and each later Worker lands with its response. |
 | first deploy (health only) | `/health` + `/v1/health` + four catalog routes, wired in `undal-deploy.yml` | Same first-deploy goal, with the deploy path actually exercised against a Worker that does something. |
 
 The D1 binding is deferred to Response 13 with the `tracking` Worker that owns
@@ -38,16 +37,15 @@ Status: **complete** (`8f5a39a`, `e612683`).
 
 | Planned | Delivered | Why |
 |---|---|---|
-| Firebase providers | Email/Password, Phone+Password, Google, GitHub, Yahoo | as specified. Phone is a *password* account with a phone identifier: an OTP would need paid SMS, which the brief forbids |
+| Firebase providers | Email/Password, Phone+Password, Google, GitHub, Yahoo | as specified. Phone is a *password* account with a phone identifier: an OTP needs paid SMS, which the brief forbids |
 | Multi-step location | search text, GPS fix, saved-pin | the pin is the address row; Leaflet (150 KB) waits for the customer app, where it lazy-loads |
 | `undal_profiles` | extended: email, `last_seen_at`, `location_source`, `location_set_at` | plus the role guard, which was a live privilege-escalation hole |
 | empty states | `empty.vendors.*`, `empty.outsideArea`, `account.noAddresses` | every one renders a designed state, never a fake row |
 
 **Added beyond the plan, because the schema demanded it:** `undal_addresses` (one lat/lng
-on the profile is data loss for anyone with two), `undal_sign_in_methods` (support needs to
-know which method to suggest), `undal.jwt_role()` (the claim GUC is shadowed by `SET ROLE`),
-and the geofence select widened to signed-in customers so checkout can refuse an unserved
-address *before* payment.
+on the profile loses anyone with two), `undal_sign_in_methods` (support needs to know what to
+suggest), `undal.jwt_role()` (the claim GUC is shadowed by `SET ROLE`), and the geofence read
+widened to customers so checkout refuses an unserved address *before* payment.
 
 ## 1c. Response 5 — Categories & stores, as delivered
 
@@ -66,10 +64,9 @@ Status: **complete**.
 | `DELETE` a menu item | archive (`available = false`) | past orders name the item; a delete would break an invoice or cascade a business record |
 | One uploads endpoint | `POST /me/uploads/sign`, purpose-scoped | a browser asks for exactly the credential it needs, and a 40 MB "KYC document" is refused before a signature exists |
 
-Deviations worth recording: the store draft returns a `scheduleVerdict` **on a 201** rather
-than failing. A vendor who has typed an address, picked five categories and uploaded two
-photos should not lose all of it because Friday's hours are ten minutes short; the store is
-created `pending` and the verdict tells the same screen what to fix.
+Deviations worth recording: the store draft returns a `scheduleVerdict` **on a 201**. A
+vendor who has typed an address, picked five categories and uploaded two photos should not
+lose it because Friday's hours are ten minutes short; the store is created `pending`.
 
 ## 1d. Response 6 — Menus & catalog, as delivered
 
@@ -84,11 +81,10 @@ Status: **complete**.
 | Prerendered category pages | 12 top-level categories × 2 locales, in the sitemap, with the store list hydrated by `/browse.js` | the build cannot reach Postgres, so the *categories* are the crawlable surface and the stores are the live part |
 | Store pages | a single prerendered shell reached by `_redirects` for `/store/:id`, id read from the URL | a store approved a minute ago must work without a rebuild |
 
-Deviation worth recording: closed stores are now **listed**, after the open ones.
-The ranking stage that filters unavailable stores is correct for ordering and
-wrong for membership, and the first version used it for both. The sitemap still
-omits store pages — they are user-generated and a stale entry is a broken search
-result.
+Deviation worth recording: closed stores are now **listed**, after the open ones. The
+ranking stage that filters unavailable stores is right for ordering and wrong for
+membership, and the first version used it for both. The sitemap still omits store pages —
+a stale user-generated entry is a broken search result.
 
 ## 2. Responses 3–30 — build sequence (dependencies in order)
 
@@ -118,14 +114,13 @@ result.
 | 24 | Hybrid gateway | Edge routing, BSDC compat, fail-safe (`hybrid.api`) | 3, 14 |
 | 25 | SEO & App Links ✅ | Prerender, dynamic head, sitemap/robots, assetlinks, domain switch — §1u | 3, 6 |
 | 26 | Hardening ✅ | Rate limits, abuse, RLS audit, licence, bundle weight, legal pages — §1v | 3–25 |
-| 27 | Release | Signed APK/AAB (tag), Play tracks, prod Pages/Workers, runbooks | 15–17, 26 |
+| 27 | Release ✅ | Signed APK/AAB (tag), Play plan, prod Pages/Workers, runbook — §1w | 15–17, 26 |
 | 28 | Verification | Acceptance: math, state machine, empty states, browser tests | 27 |
 | 29 | Launch | LOSDA check, cutover, monitoring, rollback plan | 28 |
 | 30 | Handover | Final audit, docs, feature registry, launch report | 29 |
 
-Each response: max-depth code + tests, commit/push to `arena/df599c3e-bsdc`, CI green,
-merge to `main` only when green. Any deviation from `01`–`05` needs a blueprint amendment
-first.
+Each response: max-depth code + tests, commit/push, CI green, `main` only when green. Any
+deviation from `01`–`05` needs a blueprint amendment first.
 
 ---
 
@@ -147,9 +142,8 @@ first.
 Gate: `prove-cart.sql` asserts nine behaviours including the two that would cost
 real money — a client-set price and a retried checkout.
 
-**Carried forward:** configurable pricing rules and promo codes with redemption
-counters land in Response 8, which is also where the small-order fee and
-commission stop being constants.
+**Carried forward:** pricing rules and promo codes land in Response 8, which is also where
+the small-order fee and commission stop being constants.
 
 ### 1f. Response 8 delivered — vendor order ops
 
@@ -219,10 +213,9 @@ no-op with no duplicate history row. `workers/realtime/test/realtime.test.ts` (4
 asserts the seam: the sweep runs *before* the watchdog reads, so a vendor who
 reconnected this tick is `online` by the time the order is judged.
 
-**Two numbers, one source.** The deadlines live in `shared-math/lifecycle.ts` *and* are
-transcribed into `0164`'s SQL, because the cron path must not need a TypeScript deployment
-to enforce them. `crossCheck()` (via `?explain=1`) and `prove-realtime.sql` §5 make the two a
-contract, and the tick names any disagreement instead of hiding it.
+**Two numbers, one source.** The deadlines live in `shared-math/lifecycle.ts` *and* in
+`0164`'s SQL, because the cron path must not need a TS deployment to enforce them.
+`crossCheck()` (via `?explain=1`) and `prove-realtime.sql` §5 make the two a contract.
 
 **Carried forward:** `undal.expire_unaccepted_orders()` (R8) still has no caller — it
 belongs on this tick, but that would put R11's accept-window on a Worker that does not own
@@ -256,12 +249,11 @@ defects in the schema while being written:
    dispatch needs one query for forty riders, and D1 is not reachable from Postgres.
 
 **A third finding was mine, not the schema's:** `picked_up → delivered` is not an edge in
-§4.1's machine. `complete_delivery()` walks the rider through `on_the_way` via
-`transition_order()`, rather than refusing a delivery over a step nobody watched.
+§4.1. `complete_delivery()` walks the rider through `on_the_way` instead of refusing a
+delivery over a step nobody watched.
 
-**Deliberately unchanged:** `VEHICLE_RADIUS_KM` and `VEHICLE_BATCH_CAPACITY` come from
-`fare.ts` (R2) and were not re-declared; a second copy of "motorbike carries 3" is how a
-platform ends up with two answers.
+**Deliberately unchanged:** `VEHICLE_RADIUS_KM` and `VEHICLE_BATCH_CAPACITY` stay in
+`fare.ts` (R2); a second copy of "motorbike carries 3" is how a platform gets two answers.
 
 **Carried forward:** `POST /assign` is called by `core` when a vendor marks an order
 `ready` — the wiring lands with the rider app in R15, because until a rider can see an offer
@@ -336,9 +328,8 @@ Three findings. The first is the reason the proof file exists in the shape it do
    of the mirror would have made the second half false.
 
 **Deliberately not done:** no WebSocket. The free tier has no Durable Object budget
-for it and the brief's contract is a 2 s poll (`04` §5.2), which is what Response 14
-implements. No per-rider sharding either — one row per rider is the whole reason a
-fleet fits in 100,000 writes a day.
+and the brief's contract is a 2 s poll (`04` §5.2), which R14 implements. No per-rider
+sharding either — one row per rider is why a fleet fits in 100,000 writes a day.
 
 **Carried forward:** `hybrid-core` (Response 14) polls `GET /tracking/order/:id`
 every 2 s and fans out to Customer/Vendor/Admin. `dispatch`'s "order delivered"
@@ -385,9 +376,8 @@ Four findings.
    without one, and keeps a number that a caller supplied (a restore must not be
    renumbered). `prove-bridge.sql` asserts both.
 
-   The lesson is the smaller one: run **all** the proofs, not the new one. The
-   per-file proofs are fast precisely because they are independent, which makes it
-   easy to check the one you touched.
+   The lesson is the smaller one: run **all** the proofs, not the new one — they are
+   fast because they are independent, which makes it easy to check only the one you touched.
 
 **Deliberately not done:** no "last notified" column. Suppression needs state that can
 be wrong after a crash, and the failure it introduces — a cancelled order whose
@@ -445,12 +435,10 @@ Five findings.
    so the ticker never terminated and every offer test timed out after a minute; and
    `advanceTimeBy`'s exclusive boundary, which leaves the frame due at 41 s pending.
 
-   Two of those are the kind a compiler catches in a second and a review cannot catch
-   at all. The response is not "be more careful": GitHub's job logs and artifacts both
-   redirect to a blob host this environment cannot reach, so the job now *annotates*
-   its own `e:` diagnostics and lint errors, and uploads its reports — a red build that
-   cannot be read is a gate that gets disabled. Every fix after the first round came
-   from an annotation, not from a guess.
+   Two are the kind a compiler catches in a second and a review not at all. The response
+   is not "be more careful": GitHub's logs and artifacts redirect to a blob host this
+   environment cannot reach, so the job now *annotates* its own `e:` diagnostics and
+   uploads its reports — a red build nobody can read is a gate that gets disabled.
 
 **Deliberately not done:** no active-delivery screen (R4), no COD lock (R6), no earnings
 (R5). Each reads an endpoint that does not exist yet — `POST /pickup/verify` is there,
@@ -667,23 +655,34 @@ without calling the target, so a `503` there is a probe dressed as a redirect.
 | The index | `seo.ts` | `sitemap.xml` with `hreflang` alternates; `robots.txt` |
 | The deploy | `undal-deploy.yml` | refuses fewer than two fingerprints |
 
-**The defect this round exists for:** `03` §12 promised the two App Link files and the build
-wrote neither, so every shared link opened the browser on a phone with the app installed.
+**The defect this round exists for:** `03` §12 promised two App Link files and the build
+wrote neither, so every shared link opened the browser instead of the app.
 
 ### 1v. Response 26 delivered — hardening
 
 | Piece | Where | What it locks in |
 |---|---|---|
-| Grants | `audit-grants.mjs` | `anon` reads seven storefront tables; no ledger is mutable |
-| Licences | `audit-licence.mjs` | no AGPL, no SSPL, no unlicensed package (115 checked) |
-| Writes | `audit-rate-limits.mjs` | every write has a session, or an inventoried guard |
-| Weight | `audit-bundle.mjs` | every local reference resolves; per-file and total budgets |
+| Grants | `audit-grants.mjs` | `anon` reads seven tables; no ledger is mutable |
+| Licences | `audit-licence.mjs` | no AGPL, no SSPL, no unlicensed package |
+| Writes | `audit-rate-limits.mjs` | every write has a session or an inventoried guard |
+| Weight | `audit-bundle.mjs` | every local reference resolves; weight budgets |
 | Abuse | body limit, App Check | 256 KB counted mid-stream; unattested gets ⅓ |
-| Pages | `legal-pages.ts` | `/help/`, `/terms/`, `/privacy/`, `/licence/` exist at last |
+| Pages | `legal-pages.ts` | `/help/`, `/terms/`, `/privacy/`, `/licence/` exist |
 
 **Four defects this round exists for:** three brand images 404 on the home page, a footer
-linking to four unwritten documents, `readJson` answering `500` to a bad body, and a stolen
-token from `curl` holding the app's budget.
+linking to four unwritten documents, `readJson` answering `500`, and a stolen token.
+
+### 1w. Response 27 delivered — release
+
+| Piece | Where | What it locks in |
+|---|---|---|
+| Versions | `release-check.mjs` | package.json = Gradle = tag; `versionCode` only up |
+| Upload plan | `publish-play.mjs --plan` | three package ids, four edit calls, ≤10% |
+| Preflight | `preflight.mjs` | eleven names; `undefined` is unset; fatal vs rest |
+| Procedure | `11-release-runbook.md` | rollback per layer, and the 02:00 page |
+
+**The rule this round is built around:** every step has its undo on the same page —
+migrations are forward-only, and a staged rollout *is* the APK's rollback.
 
 ## 3. Acceptance gates (every build response)
 
@@ -692,8 +691,9 @@ token from `curl` holding the app's budget.
 3. Empty states verified (fresh-DB queries return `[]`, UI renders copy).
 4. Math and state-machine tests pass with `04` §7's worked examples.
 5. Every file ≤700 lines. No secret in a client bundle. No paid dependency.
-6. Footer: Response Number · Files Delivered · Commit/CI-CD Status.
+6. Footer: Response Number · Files Delivered · Commit / CI-CD Status.
+7. Release: version = tag, `versionCode` only up, first rollout ≤10%.
 
 ---
 
-*Response 26 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*
+*Response 27 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*

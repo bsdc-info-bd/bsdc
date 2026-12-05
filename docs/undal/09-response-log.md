@@ -10,6 +10,27 @@
 
 ## Responses
 
+### Response 27 — Release: every step has its undo on the same page
+
+- **Files:** `scripts/{release-check,publish-play,preflight}.mjs` + 3 `.d.mts`;
+  `apps/site/test/release-scripts.test.ts` (22); `11-release-runbook.md`;
+  `release-notes.md`; both workflows.
+- **The gap:** `03` §13 described a release and nothing checked one. Three numbers can
+  disagree — `package.json`, Gradle's `versionName`, the tag — and only Play notices, after
+  the upload.
+- **`release-check` is the cheapest gate here:** version = tag = Gradle, `versionCode` a
+  positive integer that only rises. It runs in the `code` job, so a mistyped tag fails in
+  ninety seconds rather than at the upload.
+- **The Play plan refuses three real accidents:** a first production push above 10% (no
+  rollback exists for an APK, so the staged rollout *is* the rollback), empty notes (Play
+  would show the previous release's), a zero-byte AAB (a cancelled Gradle task).
+- **Preflight counts names, never prints values**, treats `undefined`/`changeme` as unset,
+  and splits seven fatal from four degraded — a missing tile URL is a grey map, not a
+  failed launch. Here it reports 7 fatal / 5 degraded with nothing set, which is correct.
+- **`--upload` exits 2 on purpose.** There is no JDK in this sandbox and no OAuth dance I
+  can test; the runbook hands that step to `fastlane supply` rather than shipping a
+  signer I could not run.
+
 ### Response 26 — Hardening: six gates for rules nobody should have to remember
 
 - **Files:** `scripts/audit-{grants,licence,rate-limits,bundle}.mjs` + 3 `.d.mts`;
@@ -389,9 +410,8 @@
   `workers/core/test/brain.test.ts` (19); catalogue wiring; `http.ts` `private`.
 - **The ranker was a facade, and this response is the fix.** `rankStores` had ten stages
   since R3 and `listStores` has called it since R6 — with eight of the ten inputs
-  hard-zeroed (`onTimePreps: 0`, `pastOrders: 0`, `interactionScore: 0`, …). It was
-  distance and rating wearing a ten-stage name. Worse, `prep_base_min` stood in for *both*
-  the store's measured prep and the category median, so stage 4 scored a constant 0.5 for
+  hard-zeroed. It was distance and rating wearing a ten-stage name, and `prep_base_min`
+  stood in for *both* the measured prep and the category median, so stage 4 scored 0.5 for
   every kitchen. `undal.brain_store_signals()` now supplies all ten in one round trip.
 - **Affinity is real.** `undal_interactions` + `undal.record_interaction()` record the
   brief's eight events with its weights, decayed linearly to zero at 30 days. Two open
@@ -408,11 +428,10 @@
   replaces the estimate outright — averaging the two produces a number nobody is
   working to. The floor is 10 minutes, because arithmetic that says "5 min" is
   arithmetic no bike can honour.
-- **"Why am I seeing this"** — `GET /brain/explain/:id` scores the store with the
-  same function the list uses, so the explanation cannot describe a ranking that
-  did not happen. It names only the stages doing something, and states reasons that
-  *lower* a position rather than hiding them. There is no paid placement anywhere,
-  so the honest companion to that claim is showing the working.
+- **"Why am I seeing this"** — `GET /brain/explain/:id` scores with the same function the
+  list uses, so the explanation cannot describe a ranking that did not happen. It names
+  only the stages doing something, including reasons that *lower* a position. There is no
+  paid placement, so the honest companion to that claim is showing the working.
 - **Personalised responses say so.** `json()` gained a `private` flag: a ranking
   that reads the caller's own history must not be stored by a shared cache, and
   `max-age=0` does not say that.
@@ -446,20 +465,17 @@ the ETA's weather input with the real feed.
 - **The accept window is a deadline, not a convention.** Every order gets
   `accept_by = created_at + 2 minutes` from a trigger, `undal.vendor_transition_order()`
   refuses a confirm after it, and `undal.expire_unaccepted_orders()` cancels the stragglers
-  as `vendor_device_unreachable` — the reason the customer's screen already had copy for. A
-  vendor cannot run that function: it is service-role only, as a vendor who could would clear
-  a rival's board.
+  as `vendor_device_unreachable` — the reason the customer's screen already had copy for. It
+  is service-role only: a vendor who could run it would clear a rival's board.
 - **A promise cannot be moved upward.** `undal.guard_prep_minutes()` allows a prep time
   only after acceptance, and during `preparing` only a *downward* correction through
   `undal.record_prep_change()`. A late kitchen has one honest move — tell the platform,
   which tells the customer — and the row lands in `undal_order_status_history`, so "we said
   20, it became 30, why?" is answerable months later.
 - **Prep reliability exists before the ranker that needs it.**
-  `undal.vendor_prep_stats()` measures on-time against `prep_minutes` counted from
-  `confirmed`, not from `created_at`: a kitchen should not be charged for the two
-  minutes it was allowed to think. It returns a **null** ratio under five preps
-  rather than zero, because response 9's ranker treats a thin record as neutral
-  (0.5) and a zero would bury a kitchen that has simply not cooked yet.
+  `undal.vendor_prep_stats()` measures on-time from `confirmed`, not `created_at`: a kitchen
+  should not be charged for the two minutes it was allowed to think. It returns a **null**
+  ratio under five preps, because a zero would bury a kitchen that has not cooked yet.
 - **The board** (`/vendor/orders/`, both languages) is the brief's V3 moment: a
   warning-ink bar reading "1:47 left — accept this order", digits in tabular
   numerals, no transition, one timer for the whole board, and an expired ticket
@@ -580,38 +596,25 @@ code field), so there is no redemption counter to race yet.
 
 #### Four bugs this response found, three of them shipped
 
-1. **The category filter never worked.** `listStores` built
-   `id=in.(select store_id from …)`. PostgREST's `in` takes a literal list; it
-   parsed the subquery as a single uuid and answered 400. Every category page —
-   the main way a customer browses — was broken, and the seeded 146 categories
-   were reachable only from the admin tree. Fixed with
-   `undal.store_ids_in_category()` (0159), which is what a database is for.
+1. **The category filter never worked.** `listStores` built `id=in.(select …)`.
+   PostgREST's `in` takes a literal list; it parsed the subquery as one uuid and answered
+   400, so every category page was broken. `undal.store_ids_in_category()` (0159) fixes it.
 2. **Closed stores disappeared from the home screen.** `rankStores` filters to
-   `availabilityStage > 0`, which excludes anything not open and not opening
-   within 30 minutes; `listStores` returned that filtered set as if it were the
-   catalogue. A customer at 23:00 got a blank page with no explanation. A closed
-   kitchen is not an absent one: they are now listed after the open ones, marked
-   `isOpenNow: false` with `opensInMinutes`. The existing test **asserted the
-   bug** — it expected `data === []` — and was rewritten to assert the fix.
-3. **`undal.current_uid()` threw on an empty claim.** It read
-   `nullif(current_setting('request.jwt.claims', true)::jsonb ->> 'sub', '')`:
-   the `nullif` guards the result of the arrow, not the cast, so `''::jsonb`
-   raised `22P02` instead of returning NULL. Every trigger that asks "is a
-   signed-in user driving this?" therefore failed *closed with an error* on a
-   connection with no claims — the migration runner, `prove-*.sql`, service-role
-   writes. 0160 introduces `undal.jwt_claims()`, which treats absent, empty and
-   malformed alike, and rebuilds both readers on it.
-4. **The canonical `hreflang` pair was malformed**: `https:/en//undal.bsdc.info.bd/…`
-   from string-replacing one URL out of the other. Nothing validates a canonical
-   tag, so this would have shipped as an SEO fault rather than an error. Both
-   alternates are now built from the origin and the path, and a test parses every
-   absolute URL on the page with `new URL()`.
+   `availabilityStage > 0` and `listStores` returned that set as the catalogue: a customer
+   at 23:00 got a blank page. Closed kitchens are now listed after the open ones, marked
+   `isOpenNow: false`. The existing test **asserted the bug** and was rewritten.
+3. **`undal.current_uid()` threw on an empty claim.** The `nullif` guarded the arrow's
+   result, not the cast, so `''::jsonb` raised `22P02`. Every "is a signed-in user driving
+   this?" trigger therefore failed *closed with an error* on a claims-less connection.
+   0160 introduces `undal.jwt_claims()`, which treats absent, empty and malformed alike.
+4. **The canonical `hreflang` pair was malformed** — `https:/en//…` from string-replacing
+   one URL out of the other. Nothing validates a canonical tag, so this would have shipped
+   as an SEO fault. Both alternates are built from origin + path, and a test parses every
+   absolute URL with `new URL()`.
 
-Two more things worth noting: `prove-store.sql` now asserts the RPC's contract
-(approved only, capped, rating-ordered, empty array not NULL), and two of its own
-assertions had to be weakened from fixed counts to membership — earlier fixtures
-legitimately shared a category, which is exactly the fragility a fixed count
-hides.
+`prove-store.sql` also asserts the RPC's contract (approved only, capped, rating-ordered,
+empty array not NULL), and two of its assertions weakened from fixed counts to membership —
+earlier fixtures legitimately shared a category, which is what a fixed count hides.
 
 ### Response 5 — Categories & stores
 
@@ -622,22 +625,18 @@ hides.
 - **Undal CI ✅** — run `47332749286`. All four jobs green, including the new
   `prove-store.sql` step against a database built from nothing in that job.
 - **Tests:** 394 passing across the workspace (was 319). `npm run verify` green.
-- **What shipped:** 146 categories (20 top-level) seeded in `0157`, Bengali and English
-  inserted together; `/admin/categories` with two rules the API enforces — a slug is
-  immutable, and a category with vendors or children is **hidden, not deleted**. Store
-  onboarding for restaurant / home kitchen / cloud kitchen; KYC via Cloudinary with URLs
-  only (the browser posts the file, the Worker mints the signature), and the 4-hour /
-  5-day rule evaluated in the browser, the service and again at approval.
+- **What shipped:** 146 categories (20 top-level) seeded in `0157` in both languages;
+  `/admin/categories` where a slug is immutable and a category with vendors or children is
+  **hidden, not deleted**. Store onboarding for restaurant / home kitchen / cloud kitchen;
+  KYC via Cloudinary with URLs only, and the 4-hour / 5-day rule evaluated in the browser,
+  the service and again at approval.
 - **Five defects the proofs caught**, all the same shape — a guard asking the wrong
   question. A vendor could approve their own store because `guard_store_status` keyed on
-  `jwt_role() <> 'service_role'` and the claim is NULL on a direct session, so the AND
-  chain collapsed (it surfaced as a 42883 from a missing signature); it now asks
-  `current_uid() is not null`. The fixed guard then blocked the migration runner, because
-  a superuser's role is also "not service_role". The `0158` cycle guard rejected my own
-  hand-written seed (`dairy-egg` was its own child). The four proofs were not
-  order-independent, so each now removes what it created. And the vendor page's KYC kinds
-  were store types, not `KycKindSchema` — tested now by reading `REQUIRED_DOCS` out of
-  the Worker's source.
+  `jwt_role() <> 'service_role'` and the claim is NULL on a direct session, so the AND chain
+  collapsed; it now asks `current_uid() is not null`. The fixed guard then blocked the
+  migration runner, because a superuser is also "not service_role". The `0158` cycle guard
+  rejected my own seed. The four proofs were not order-independent. And the vendor page's
+  KYC kinds were store types, not `KycKindSchema`.
 
 ### Response 4 — `8f5a39a`, `e612683` on `arena/df599c3e-bsdc`
 
