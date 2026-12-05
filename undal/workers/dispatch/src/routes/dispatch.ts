@@ -417,12 +417,33 @@ export function dispatchRoutes(deps: Deps) {
         { p_now: new Date(deps.now()).toISOString() },
       );
       const expired = rows ?? [];
+
+      // R36/R37: the same tick is the only clock the platform has, so the other two sweeps
+      // that need one run here rather than in a second cron. Both return *work*, not counts.
+      //
+      // Batch offers: an unanswered batch of two orders holds both for sixty seconds, and
+      // nothing else on the platform knows it lapsed.
+      const batches = await deps.service.rpc<number>('expire_batch_offers', {
+        p_now: new Date(deps.now()).toISOString(),
+      });
+      const batchesExpired = typeof batches === 'number' ? batches : Number(batches ?? 0);
+
+      // Scheduled orders: releasing is what turns tomorrow's order into today's dispatch.
+      // Without this the order sits `confirmed` with a slot that has already passed, and the
+      // customer watches a spinner through their delivery window.
+      const released = await deps.service.rpc<Array<string>>('release_scheduled_orders', {
+        p_now: new Date(deps.now()).toISOString(),
+      });
+      const releasedIds = Array.isArray(released) ? released : [];
+
       return json(
         {
           expired: expired.length,
           // Only the orders that are now unassigned need a new offer; the rest
           // belong to a rider whose accept beat the sweep.
           needsRedispatch: expired.map((row) => row.order_id),
+          batchesExpired,
+          released: releasedIds,
         },
         { private: true },
       );

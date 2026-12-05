@@ -159,7 +159,7 @@ and it is read-only: eleven signals, judged `go` (exit 0), `watch` (1) or `stop`
 - [ ] App Links verified: `assetlinks.json` lists two fingerprints, and a link on a real
       phone opens the app rather than the browser.
 - [ ] `/help/`, `/terms/`, `/privacy/`, `/licence/` reachable in both languages.
-- [ ] The **25** proofs green on a database built from nothing this morning, and
+- [ ] The **26** proofs green on a database built from nothing this morning, and
       `node scripts/launch-check.mjs` says `go` against the live database.
 - [ ] `npm run lint` green — ten audits, including `lint-docs` and `lint-txn`.
 - [ ] The suite at **73 files / 1483 tests**, and `feature-registry.mjs --check`.

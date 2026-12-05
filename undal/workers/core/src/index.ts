@@ -14,6 +14,7 @@ import { identityRoutes } from './routes/identity.js';
 import { adminRoutes, vendorRoutes } from './routes/vendor.js';
 import { adminPanelRoutes } from './routes/admin.js';
 import { checkoutRoutes } from './routes/checkout.js';
+import { lifecycleRoutes } from './routes/lifecycle.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
 import { brainRoutes } from './routes/brain.js';
 import { codRoutes } from './routes/cod.js';
@@ -29,6 +30,7 @@ function buildRouter(deps: Deps): Router {
   const admin = adminRoutes(deps);
   const panel = adminPanelRoutes(deps);
   const checkout = checkoutRoutes(deps);
+  const lifecycle = lifecycleRoutes(deps);
   const vendorOrders = vendorOrderRoutes(deps);
   const brain = brainRoutes(deps);
   const cash = codRoutes(deps);
@@ -112,6 +114,14 @@ function buildRouter(deps: Deps): Router {
 
     .post('/orders', checkout.place)
     .get('/orders', checkout.list)
+    // R37: the order a customer changes after placing it.
+    .get('/orders/:id/lifecycle', lifecycle.read)
+    .post('/orders/:id/items', lifecycle.addItem)
+    .post('/orders/:id/cancel-line', lifecycle.cancelLine)
+    .post('/orders/:id/schedule', lifecycle.schedule)
+    .post('/vendor/orders/:id/substitute', lifecycle.substitute, { roles: ['vendor', 'admin'] })
+    .get('/disputes/:id/file', lifecycle.dispute)
+    .post('/disputes/:id/evidence', lifecycle.evidence)
     .get('/orders/:id', checkout.get)
     .post('/orders/:id/pickup', checkout.verify, { roles: ['rider', 'vendor', 'admin'] })
 

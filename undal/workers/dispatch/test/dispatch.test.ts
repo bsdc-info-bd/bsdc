@@ -552,3 +552,52 @@ describe('POST /batch/plan', () => {
     ).rejects.toThrow(/at least one order|give the orders/i);
   });
 });
+
+/**
+ * The minute tick, after R36/R37.
+ *
+ * `realtime` is the platform's only clock, so the sweeps that need one all run on this tick.
+ * The assertions are about *work returned*, not counts: a sweep that expired a batch of two
+ * orders and said nothing leaves two customers waiting for a rider nobody is looking for.
+ */
+describe('the sweep tick', () => {
+  it('expires lapsed batches and releases due scheduled orders', async () => {
+    const bindings = stub({
+      rpc: {
+        expire_stale_offers: [],
+        expire_batch_offers: 2,
+        release_scheduled_orders: ['order-a', 'order-b'],
+      },
+    });
+    const deps = depsFrom(
+      env({ NOTIFICATIONS: bindings.binding, TRACKING: bindings.binding }),
+      db(),
+      { verify: async () => null, loadRole: async () => null } as never,
+      now,
+    );
+    const routes = dispatchRoutes(deps);
+    const response = await routes.sweep(
+      routeContext({ headers: { 'X-Internal-Secret': 'dispatch-secret' } }) as never,
+    );
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body.batchesExpired).toBe(2);
+    expect(body.released).toEqual(['order-a', 'order-b']);
+  });
+
+  it('treats a sweep that returns nothing as nothing, not as an error', async () => {
+    // Most minutes have no work. A tick that failed on an empty answer would page somebody
+    // every minute of a quiet night.
+    const bindings = stub({ rpc: { expire_stale_offers: [], expire_batch_offers: 0, release_scheduled_orders: [] } });
+    const deps = depsFrom(
+      env({ NOTIFICATIONS: bindings.binding, TRACKING: bindings.binding }),
+      db(),
+      { verify: async () => null, loadRole: async () => null } as never,
+      now,
+    );
+    const response = await dispatchRoutes(deps).sweep(
+      routeContext({ headers: { 'X-Internal-Secret': 'dispatch-secret' } }) as never,
+    );
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({ expired: 0, batchesExpired: 0, released: [] });
+  });
+});

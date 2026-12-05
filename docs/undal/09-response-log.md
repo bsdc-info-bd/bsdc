@@ -10,6 +10,45 @@
 
 ## Responses
 
+### Response 37 — The order a customer changes after placing it
+
+- **Files:** `0183` (columns, `reprice_order`, `modification_window`, `add_order_item`,
+  `cancel_order_item`), `0184` (`schedule_order`, `release_scheduled_orders`,
+  `delivery_expectation`, `substitute_order_item`, `undal_dispute_evidence`, `file_dispute_evidence`,
+  `dispute_file`), `prove-order-lifecycle.sql`, `lifecycle.ts` + `arbitration.ts` + `evidence.ts`
+  services, 7 routes, the dispatch tick's two new sweeps. **177 routes**, **92 files / 1792
+  tests**, **26 proofs**.
+- **Money is re-derived from the lines, never adjusted by a delta.** `reprice_order` is the only
+  place an order's money changes after placement, and it sums `(qty - cancelled_qty) × price`
+  — a cancelled quantity's money was refunded, and charging it again is the bug that makes a
+  refund look like a discount. Commission and tax come through `setting_number`, so a *paused*
+  rule stops applying; delivery, the small fee and the rider bonus are untouched, because the
+  rider's trip did not change.
+- **The window is a function of status, not five `if`s in the Worker.** `modification_window`
+  says customer before prep, vendor until pickup, nobody after — and the proof drives all
+  three, including the case where a customer tries to add to a cooking order.
+- **An add-on is priced by the menu.** The RPC's signature has no price parameter, which is the
+  strongest form of that rule. A dish with required choices is refused: adding the base dish
+  without its options is charging for something nobody chose.
+- **A partial cancel refunds that line's share and nothing else**, records it in
+  `refunded_poisha`, and cancels the order when nothing is left to deliver. Both bounds —
+  `cancelled_qty <= qty` and `refunded_poisha <= total_poisha` — are column checks, because a
+  service-role write bypasses RLS and a function is optional.
+- **Scheduling releases at prep time, not at the delivery time.** Releasing on `scheduled_for`
+  puts a rider at a kitchen that has not begun cooking; releasing twice dispatches the same
+  order twice. The release clears the slot in the same statement that returns the ids, and the
+  proof asserts the second call returns nothing.
+- **Substitution is cancel-and-add, not a price edit.** The receipt shows both dishes, the
+  difference is arithmetic, and the customer is told in one sentence whether the swap costs
+  them more, less, or nothing.
+- **Dispute evidence is append-only, and its party is derived from the order.** A vendor who
+  could file "as the customer" could construct a dispute in which the customer appears to
+  agree; the kitchen ticket is the kitchen's to file. The table stores an R2 object *key*, not
+  a signed URL, because a dispute is read six weeks later.
+- **The minute tick now runs three sweeps.** Batch offers expire, scheduled orders release,
+  and stale offers expire — all in `dispatch`'s `/offers/sweep`, because `realtime` is the
+  platform's only clock and a second cron is a second clock.
+
 ### Response 36 — The fare a customer is shown, and the batch a rider is offered
 
 - **Files:** `0180` (fare matrix, `fare_rules`, `save_fare_matrix`, `fare_matrix_preview`),
