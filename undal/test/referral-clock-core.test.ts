@@ -385,3 +385,58 @@ describe('onboarding, in SQL and in Kotlin', () => {
     expect(KOTLIN_ONBOARDING).toContain('kotlin.math.floor(done * 100.0 / required.size)');
   });
 });
+
+describe('discovery, in SQL and in Kotlin', () => {
+  const DISCOVERY = read('../supabase/migrations/0199_undal_discovery.sql');
+  const KOTLIN_SEARCH = read('android/core/src/main/kotlin/bd/info/undal/app/core/Discovery.kt');
+
+  it('converts taka to poisha once, in the parser', () => {
+    // "under 300" is 30000 poisha. The app never multiplies: it renders what the server sent.
+    expect(DISCOVERY).toContain("(v_match[1])::integer * 100");
+    expect(KOTLIN_SEARCH).not.toMatch(/maxPricePoisha\s*\*\s*100/);
+  });
+
+  it('recognises the same filler words in the parser and the echo', () => {
+    expect(DISCOVERY).toContain('near me|nearby|near by|kache');
+    expect(DISCOVERY).toContain('cheapest|cheap|sasta|shosta');
+    expect(KOTLIN_SEARCH).toContain('if (nearMe) add("near you")');
+    expect(KOTLIN_SEARCH).toContain('add("cheapest first")');
+  });
+
+  it('offers a correction only when nothing was found', () => {
+    const block = DISCOVERY.slice(
+      DISCOVERY.indexOf('if v_count = 0 and v_term'),
+      DISCOVERY.indexOf('-- Suggestions: the most popular dishes'),
+    );
+    expect(block).toContain('if v_count = 0 and v_term');
+    // 0.35 is the threshold, and it is a floor rather than a preference.
+    expect(block).toContain('similarity(s.name, v_term) >= 0.35');
+  });
+
+  it('keeps the search log free of identifiers', () => {
+    const table = DISCOVERY.slice(
+      DISCOVERY.indexOf('create table if not exists undal.undal_search_log'),
+      DISCOVERY.indexOf('comment on table undal.undal_search_log'),
+    );
+    expect(table).not.toContain('uid');
+    expect(table).not.toContain(' lat ');
+    expect(KOTLIN_SEARCH).not.toContain('customerUid');
+  });
+
+  it('debounces on one number, shared by the field and the suggestions', () => {
+    expect(KOTLIN_SEARCH).toContain('const val DEBOUNCE_MS = 250L');
+    expect(
+      read('android/app/src/customer/kotlin/bd/info/undal/app/customer/browse/SearchViewModel.kt'),
+    ).toContain('delay(SearchRules.DEBOUNCE_MS)');
+  });
+
+  it('runs a filter-only query, because "under 300" is not text', () => {
+    expect(KOTLIN_SEARCH).toContain('trimmed.length >= MIN_TERM || trimmed.any { it.isDigit() }');
+    expect(DISCOVERY).toContain("if v_term = '' and v_max is null and v_min is null and v_area is null");
+  });
+
+  it('caps suggestions at eight in the UI and the SQL', () => {
+    expect(KOTLIN_SEARCH).toContain('const val SUGGESTIONS_MAX = 8');
+    expect(DISCOVERY).toContain('least(coalesce(p_limit, 8), 12)');
+  });
+});

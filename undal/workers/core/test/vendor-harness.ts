@@ -18,6 +18,7 @@ import { kitchenClockRoutes } from '../src/routes/kitchen-clock.js';
 import { throughputRoutes } from '../src/routes/throughput.js';
 import { voucherRoutes } from '../src/routes/vouchers.js';
 import { onboardingRoutes } from '../src/routes/onboarding.js';
+import { discoveryRoutes } from '../src/routes/discovery.js';
 
 /**
  * Store, menu, category and upload routes against a scripted PostgREST.
@@ -157,6 +158,7 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
   const flow = throughputRoutes(deps);
   const vouchers = voucherRoutes(deps);
   const onboarding = onboardingRoutes(deps);
+  const discover_ = discoveryRoutes(deps);
 
   const router = new Router()
     .get('/vendor/stores', vendor.listStores, { roles: ['vendor', 'admin'] })
@@ -225,7 +227,11 @@ export function buildApp(options: { uid?: string; role?: Role | null; script: Sc
     .post('/onboarding/rider/submit', onboarding.submitRider)
     .post('/onboarding/onboard', onboarding.onboard)
     .post('/admin/applications/:id/decide', onboarding.decide, { roles: ['admin'] })
-    .get('/admin/kyc/queue', onboarding.queue, { roles: ['admin'] });
+    .get('/admin/kyc/queue', onboarding.queue, { roles: ['admin'] })
+    // R44g — discovery (0199).
+    .get('/discover', discover_.search, { authenticated: false })
+    .get('/discover/suggest', discover_.suggest, { authenticated: false })
+    .get('/admin/search-gaps', discover_.gaps, { roles: ['admin'] });
 
   return createWorker({ name: 'core', version: '0.1.0', router, auth: deps.auth });
 }

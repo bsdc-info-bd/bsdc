@@ -25,6 +25,7 @@ import { kitchenClockRoutes } from './routes/kitchen-clock.js';
 import { throughputRoutes } from './routes/throughput.js';
 import { voucherRoutes } from './routes/vouchers.js';
 import { onboardingRoutes } from './routes/onboarding.js';
+import { discoveryRoutes } from './routes/discovery.js';
 import { vendorOrderRoutes } from './routes/vendor-orders.js';
 import { vendorConsoleRoutes } from './routes/vendor-console.js';
 import { brainRoutes } from './routes/brain.js';
@@ -48,6 +49,7 @@ function buildRouter(deps: Deps): Router {
   const flow = throughputRoutes(deps);
   const vouchers = voucherRoutes(deps);
   const onboarding = onboardingRoutes(deps);
+  const discover_ = discoveryRoutes(deps);
   const fleet = fleetRoutes(deps);
   const gov = governanceRoutes(deps);
   const shopper = customerRoutes(deps);
@@ -207,6 +209,10 @@ function buildRouter(deps: Deps): Router {
     .post('/onboarding/onboard', onboarding.onboard)
     .post('/admin/applications/:id/decide', onboarding.decide, { roles: ['admin'] })
     .get('/admin/kyc/queue', onboarding.queue, { roles: ['admin'] })
+    // R44g — discovery: the search that parses what people type (0199).
+    .get('/discover', discover_.search, { authenticated: false })
+    .get('/discover/suggest', discover_.suggest, { authenticated: false })
+    .get('/admin/search-gaps', discover_.gaps, { roles: ['admin'] })
     .put('/vendor/stores/:id/capacity', flow.setCapacity, { roles: ['vendor', 'admin'] })
     .get('/disputes/:id/file', lifecycle.dispute)
     .post('/disputes/:id/evidence', lifecycle.evidence)
