@@ -267,6 +267,21 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-map.sql
 
+      - name: Prove the operator desk (pricing units, KYC finality, COD lock)
+        # Response 20's promises, and the first one is a unit:
+        #   * `fare.base_bdt` is BDT and every other money key is poisha, so a rule
+        #     saved with the wrong field is refused rather than out by 100x;
+        #   * a pricing preview writes nothing and its surge column is recorded as a
+        #     no-op above the engine's own 2.2 ceiling, so an operator is not told a
+        #     raised cap will cost customers more;
+        #   * a second KYC decision is refused (23505) and a bulk run keeps the ids
+        #     that worked while reporting the ones that did not;
+        #   * a rider holding cash cannot start a shift (42501), which is the whole
+        #     reason the reconciliation screen exists.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-admin-ops.sql
+
       - name: Prove the Undal policies behave like PostgREST
         # Emulates a request per role with JWT claims, exactly as BSDC's
         # rls-proof.sql does, so a policy that "reads correctly" cannot pass.

@@ -32,6 +32,24 @@ import {
   type ZoneTemplate,
 } from '../services/command-map.js';
 import { getOrderDetail, intervene, listAudit, refund } from '../services/admin-actions.js';
+import {
+  bulkDecideKyc,
+  decideKycSubmission,
+  kycQueue,
+  menuFlags,
+  pricingPreview,
+  pricingSettings,
+  savePricingSetting,
+  unlistMenuItem,
+} from '../services/admin-ops-desk.js';
+import {
+  advanceDispute,
+  decideRemittance,
+  listDisputes,
+  pendingRemittances,
+  riderCash,
+  savePromo,
+} from '../services/admin-cash.js';
 
 /**
  * The capabilities this panel actually enforces.
@@ -51,6 +69,20 @@ export const CAPABILITIES = {
     'catalog.manage',
     'store.decide',
     'kyc.decide',
+    // R20. A distinct capability per screen rather than one `admin.all`, because
+    // `07` §4.4 is five screens and the first thing an owner asks for is a shift
+    // lead who can moderate KYC but cannot change the surge cap. Hiding a form is
+    // not authorization; the router's `roles: ['admin']` and the database's
+    // `is_admin()` check stay — the capability decides what is *drawn*.
+    'pricing.read',
+    'pricing.write',
+    'moderation.read',
+    'moderation.decide',
+    'dispute.read',
+    'dispute.move',
+    'cash.read',
+    'cash.verify',
+    'promo.write',
   ],
   vendor: ['catalog.manage'],
   rider: [],
@@ -108,6 +140,65 @@ const PolygonInput = z
 const ZoneInput = z.object({
   name: z.string().trim().min(2, 'a zone needs a name').max(80),
   polygon: PolygonInput,
+  active: z.boolean().optional(),
+});
+
+/**
+ * A pricing value, as the panel sends it: `{ poisha }`, `{ bdt }` or `{ value }`.
+ *
+ * Deliberately `record` rather than a union of three shapes: the *unit* belongs to
+ * the key, not the request, and a schema that accepted `{ poisha }` for the base
+ * fare would be a schema that permits a fare twenty-five times too small. The
+ * service reads the key's kind from `pricing_view()` and refuses a mismatch.
+ */
+const PricingValue = z.record(z.string(), z.union([z.number(), z.string()]));
+
+const PricingInput = z.object({
+  value: PricingValue,
+  active: z.boolean().optional(),
+});
+
+const PricingPreviewInput = z.object({
+  value: PricingValue,
+  distanceKm: z.number().min(0).max(40).optional(),
+  subtotalPoisha: z.number().int().min(0).max(100_000_000).optional(),
+  vehicle: z.enum(['motorbike', 'bicycle']).optional(),
+  activeOrders: z.number().int().min(0).max(10_000).optional(),
+  activeRiders: z.number().int().min(0).max(10_000).optional(),
+});
+
+const KycDecisionInput = z.object({
+  decision: z.enum(['approved', 'rejected']),
+  reason: z.string().trim().max(500).default(''),
+});
+
+const KycBulkInput = z.object({
+  ids: z.array(z.string().uuid()).min(1, 'nothing to decide').max(100, 'at most 100 at a time'),
+  decision: z.enum(['approved', 'rejected']),
+  reason: z.string().trim().max(500).default(''),
+});
+
+const UnlistInput = z.object({
+  reason: z.string().trim().min(8, 'say why, so the vendor can act on it').max(300),
+});
+
+const DisputeMoveInput = z.object({
+  status: z.enum(['investigating', 'resolved', 'closed']),
+  resolution: z.string().trim().max(1000).default(''),
+});
+
+const RemittanceInput = z.object({
+  decision: z.enum(['approved', 'rejected']),
+  reason: z.string().trim().max(500).default(''),
+});
+
+const PromoInputBody = z.object({
+  id: z.string().uuid().nullish(),
+  storeId: z.string().uuid(),
+  discountPct: z.number().positive().max(60),
+  startsAt: z.string().min(10),
+  endsAt: z.string().min(10),
+  maxDiscountPoisha: z.number().int().min(100).nullable().optional(),
   active: z.boolean().optional(),
 });
 
@@ -263,6 +354,238 @@ export function adminPanelRoutes(deps: Deps) {
     deleteZone: async (context: RouteContext) => {
       const { role } = caller(context);
       return json(await deleteZone(deps.service, role, param(context, 'id')));
+    },
+
+    /* ---- A5: pricing ---------------------------------------------------- */
+
+    /**
+     * Every pricing rule, its live value, and where it came from.
+     *
+     * The same call the panel makes on load; `source` is per row because one screen
+     * has to distinguish "no rule" from "a rule you paused", and both mean the
+     * engine is using the compiled default.
+     */
+    pricing: async (context: RouteContext) => {
+      const { role } = caller(context);
+      return json({ data: await pricingSettings(deps.service) });
+    },
+
+    savePricing: async (context: RouteContext) => {
+      const { role } = caller(context);
+      const parsed = PricingInput.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest(
+          parsed.error.issues[0]?.message ?? 'the pricing change is incomplete',
+          parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+        );
+      }
+      return json(
+        await savePricingSetting(deps.service, role as Role, {
+          key: param(context, 'key'),
+          value: parsed.data.value,
+          ...(parsed.data.active === undefined ? {} : { active: parsed.data.active }),
+        }),
+      );
+    },
+
+    /**
+     * A preview writes nothing, so it is a POST purely because it carries a body.
+     *
+     * That matters: an operator who opens the preview and closes the tab has changed
+     * no fare. A GET would be more honest about the semantics and could not carry
+     * the proposed value without putting it in a URL that lands in every access log.
+     */
+    previewPricing: async (context: RouteContext) => {
+      const { role } = caller(context);
+      const parsed = PricingPreviewInput.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest(
+          parsed.error.issues[0]?.message ?? 'the sample is incomplete',
+          parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+        );
+      }
+      return json(
+        await pricingPreview(deps.service, role as Role, {
+          key: param(context, 'key'),
+          value: parsed.data.value,
+          ...(parsed.data.distanceKm === undefined ? {} : { distanceKm: parsed.data.distanceKm }),
+          ...(parsed.data.subtotalPoisha === undefined
+            ? {}
+            : { subtotalPoisha: parsed.data.subtotalPoisha }),
+          ...(parsed.data.vehicle === undefined ? {} : { vehicle: parsed.data.vehicle }),
+          ...(parsed.data.activeOrders === undefined
+            ? {}
+            : { activeOrders: parsed.data.activeOrders }),
+          ...(parsed.data.activeRiders === undefined
+            ? {}
+            : { activeRiders: parsed.data.activeRiders }),
+        }),
+      );
+    },
+
+    /* ---- A4: moderation ------------------------------------------------- */
+
+    kycQueue: async (context: RouteContext) => {
+      const { role } = caller(context);
+      const status = param(context, 'status');
+      const wanted =
+        status && ['pending', 'approved', 'rejected'].includes(status)
+          ? (status as 'pending' | 'approved' | 'rejected')
+          : status
+            ? null
+            : 'pending';
+      return json({ data: await kycQueue(deps.service, role as Role, wanted) });
+    },
+
+    decideKyc: async (context: RouteContext) => {
+      const { role } = caller(context);
+      const parsed = KycDecisionInput.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest(
+          parsed.error.issues[0]?.message ?? 'the decision is invalid',
+          parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+        );
+      }
+      return json(
+        await decideKycSubmission(deps.service, role as Role, {
+          id: param(context, 'id'),
+          decision: parsed.data.decision,
+          reason: parsed.data.reason,
+        }),
+      );
+    },
+
+    decideKycBulk: async (context: RouteContext) => {
+      const { role } = caller(context);
+      const parsed = KycBulkInput.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest(
+          parsed.error.issues[0]?.message ?? 'the bulk decision is invalid',
+          parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+        );
+      }
+      return json(
+        await bulkDecideKyc(deps.service, role as Role, {
+          ids: parsed.data.ids,
+          decision: parsed.data.decision,
+          reason: parsed.data.reason,
+        }),
+      );
+    },
+
+    menuFlags: async (context: RouteContext) => {
+      const { role } = caller(context);
+      return json({ data: await menuFlags(deps.service, role as Role) });
+    },
+
+    unlistItem: async (context: RouteContext) => {
+      const { role } = caller(context);
+      const parsed = UnlistInput.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest(
+          parsed.error.issues[0]?.message ?? 'the reason is too short',
+          parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+        );
+      }
+      return json(
+        await unlistMenuItem(deps.service, role as Role, {
+          itemId: param(context, 'id'),
+          reason: parsed.data.reason,
+        }),
+      );
+    },
+
+    /* ---- A7's dispute half ---------------------------------------------- */
+
+    disputes: async (context: RouteContext) => {
+      const { role } = caller(context);
+      const url = new URL(context.request.url);
+      return json({
+        data: await listDisputes(deps.service, role as Role, {
+          status: url.searchParams.get('status'),
+          before: url.searchParams.get('before'),
+          limit: Number(url.searchParams.get('limit') ?? 50) || 50,
+        }),
+      });
+    },
+
+    moveDispute: async (context: RouteContext) => {
+      const { role } = caller(context);
+      const parsed = DisputeMoveInput.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest(
+          parsed.error.issues[0]?.message ?? 'the move is invalid',
+          parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+        );
+      }
+      return json(
+        await advanceDispute(deps.service, role as Role, {
+          id: param(context, 'id'),
+          status: parsed.data.status,
+          resolution: parsed.data.resolution,
+        }),
+      );
+    },
+
+    /* ---- A6: cash ------------------------------------------------------- */
+
+    remittances: async (context: RouteContext) => {
+      const { role } = caller(context);
+      return json({ data: await pendingRemittances(deps.service, role as Role) });
+    },
+
+    decideRemittance: async (context: RouteContext) => {
+      const { role } = caller(context);
+      const parsed = RemittanceInput.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest(
+          parsed.error.issues[0]?.message ?? 'the decision is invalid',
+          parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+        );
+      }
+      return json(
+        await decideRemittance(deps.service, role as Role, {
+          id: param(context, 'id'),
+          decision: parsed.data.decision,
+          reason: parsed.data.reason,
+        }),
+      );
+    },
+
+    /**
+     * A rider's own outstanding cash, so the app can explain the lock before the
+     * shift button is drawn. A rider may read their own; an admin may read anyone's.
+     */
+    riderCash: async (context: RouteContext) => {
+      const { uid, role } = caller(context);
+      const wanted = param(context, 'uid');
+      if (role !== 'admin' && wanted !== uid) throw forbidden('that is not your cash');
+      return json(await riderCash(deps.service, wanted));
+    },
+
+    /* ---- promotions ----------------------------------------------------- */
+
+    savePromo: async (context: RouteContext) => {
+      const { role } = caller(context);
+      const parsed = PromoInputBody.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest(
+          parsed.error.issues[0]?.message ?? 'the promotion is incomplete',
+          parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+        );
+      }
+      return json(
+        await savePromo(deps.service, role as Role, {
+          id: parsed.data.id ?? null,
+          storeId: parsed.data.storeId,
+          discountPct: parsed.data.discountPct,
+          startsAt: parsed.data.startsAt,
+          endsAt: parsed.data.endsAt,
+          maxDiscountPoisha: parsed.data.maxDiscountPoisha ?? null,
+          active: parsed.data.active ?? true,
+        }),
+        { status: parsed.data.id ? 200 : 201 },
+      );
     },
 
     /** What this account may do, so the page can hide what it cannot. */

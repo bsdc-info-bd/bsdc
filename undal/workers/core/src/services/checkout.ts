@@ -27,7 +27,7 @@ import {
   notFound,
   type SupabaseClient,
 } from '@undal/shared-edge';
-import { MAX_QUOTED_DISTANCE_KM } from '@undal/shared-config';
+import { MAX_QUOTED_DISTANCE_KM, SURGE_CAP } from '@undal/shared-config';
 import { computeOrderEconomics, quoteFare } from '@undal/shared-math';
 import type { CheckoutInput, OrderQuote, OrderStatus, PaymentMethod } from '@undal/shared-types';
 import { haversineKm } from './catalog.js';
@@ -41,12 +41,36 @@ export const QUOTE_TTL_MS = 10 * 60 * 1000;
 export const QR_TTL_MS = 30 * 60 * 1000;
 
 export interface QuoteDeps {
-  /** Base fare in BDT, from `undal_pricing_rules` or the default. */
+  /** Base fare in BDT, for a caller that already read the live rule. */
   readonly baseFareBdt?: number;
+  /** The surge ceiling, for a caller that already read the live rule. */
+  readonly surgeCap?: number;
   /** Live demand, when the brain is reachable. Absent means "no surge". */
   readonly activeOrdersInZone?: number;
   readonly activeRidersInZone?: number;
   readonly now?: Date;
+}
+
+/**
+ * The fare rules as an operator has set them, or the compiled defaults.
+ *
+ * `fare.base_bdt` is **BDT** and every other money key is **poisha**; that split is
+ * the one thing in this file most likely to be got wrong, so the two reads name
+ * their unit and `setting_number` returns a bare number rather than a jsonb the
+ * caller has to unwrap. A rule that has been switched off is not returned by the
+ * reader at all, which is what "paused" is for — the default comes back instead.
+ */
+async function liveFareRules(db: SupabaseClient): Promise<{ baseFareBdt: number; surgeCap: number }> {
+  const [base, cap] = await Promise.all([
+    db.rpc<number | string | null>('setting_number', { p_key: 'fare.base_bdt', p_default: 20 }),
+    db.rpc<number | string | null>('setting_number', { p_key: 'fare.surge_cap', p_default: SURGE_CAP }),
+  ]);
+  // PostgREST hands every `numeric` back as a string; `Number` is the coercion.
+  const asNumber = (value: unknown, fallback: number): number => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+  };
+  return { baseFareBdt: asNumber(base, 20), surgeCap: asNumber(cap, SURGE_CAP) };
 }
 
 interface AddressRow {
@@ -90,6 +114,7 @@ export function quoteDelivery(input: {
   addressLat: number;
   addressLng: number;
   baseFareBdt?: number;
+  surgeCap?: number;
   activeOrdersInZone?: number;
   activeRidersInZone?: number;
 }) {
@@ -108,6 +133,10 @@ export function quoteDelivery(input: {
     distanceKm: Math.round(tripKm * 10) / 10,
     fare: quoteFare({
       baseFareBdt: input.baseFareBdt ?? 20,
+      // A cap an operator has widened reaches the engine, or A5's surge field is
+      // decoration: the panel would show 3x and the rider would still be capped at
+      // the compiled 2.2.
+      surgeCap: input.surgeCap ?? SURGE_CAP,
       travelDistanceKm: tripKm,
       trafficDelayMinutes: 0,
       activeOrdersInZone: input.activeOrdersInZone ?? 0,
@@ -149,12 +178,18 @@ export async function priceCheckout(
   if (store.status !== 'approved') throw conflict('this store is not taking orders right now');
 
   const address = await loadAddress(db, uid, input.addressId);
+  // Read the live rules on every quote. A `QuoteDeps` override exists for tests and
+  // for a caller that has already paid for the read; otherwise the panel's numbers
+  // are what the customer is charged, which is the entire point of A5.
+  const live =
+    deps.baseFareBdt === undefined || deps.surgeCap === undefined ? await liveFareRules(db) : null;
   const { distanceKm, fare } = quoteDelivery({
     storeLat: store.lat,
     storeLng: store.lng,
     addressLat: address.lat,
     addressLng: address.lng,
-    ...(deps.baseFareBdt === undefined ? {} : { baseFareBdt: deps.baseFareBdt }),
+    baseFareBdt: deps.baseFareBdt ?? live?.baseFareBdt ?? 20,
+    surgeCap: deps.surgeCap ?? live?.surgeCap ?? SURGE_CAP,
     ...(deps.activeOrdersInZone === undefined ? {} : { activeOrdersInZone: deps.activeOrdersInZone }),
     ...(deps.activeRidersInZone === undefined ? {} : { activeRidersInZone: deps.activeRidersInZone }),
   });

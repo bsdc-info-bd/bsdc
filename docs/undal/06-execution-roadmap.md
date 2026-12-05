@@ -594,6 +594,29 @@ reads `undal_order_status_history`, which is the same events with a timestamp an
 cause, and composes the sentence server-side so the inbox and the tracking screen cannot
 describe one event two ways.
 
+### 1p. Response 20 delivered — the operator's desk (A4–A7)
+
+| Piece | Where | What it locks in |
+|---|---|---|
+| Pricing | `0172`, `services/admin-ops-desk.ts` | eleven keys, `source` = rule/paused/default, preview writes nothing |
+| Fares | `services/checkout.ts` | the quote reads `fare.base_bdt` and `fare.surge_cap` every time |
+| Moderation | `admin_kyc_queue`, `admin_menu_flags` | oldest-first KYC, zero-price and big-change items |
+| Cash | `cod_outstanding`, `decide_remittance` | a rider holding cash cannot start a shift |
+| Cases | `open_dispute`, `resolve_dispute` | forward-only, note required, refund settles the open case |
+| Promos | `save_promo`, `promo_discount` | 1–60%, a ceiling, `least(pct, cap, subtotal)` |
+| Tests | 38 desk + 10 fare + 15 page | units, load order, PostgREST string coercion |
+| Proof | `prove-admin-ops.sql` | eight sections, run in `undal-ci.yml` |
+
+**A5's screen is decoration unless the checkout reads it**, and that was the actual defect
+this response found: `priceCheckout` had `baseFareBdt ?? 20` compiled into it, so a rule
+saved from the panel changed nothing a customer paid. It now asks `undal.setting_number`
+for both fare keys on every quote and passes the cap into `quoteFare`.
+
+**The compiled surge cap never binds.** Writing the test for that read showed that 2.2 is
+exactly `surgeMultiplierFor`'s maximum, so *raising* the cap is a no-op and only tightening
+it moves a fare. Recorded in `10` §10 and pinned by a test, because a preview that shows a
+raised cap costing customers more would be lying to the operator who sets it.
+
 ## 3. Acceptance gates (every build response)
 
 1. `undal-ci.yml` green (file-size, typecheck, lint, tests, DB prove, licence).
@@ -605,4 +628,4 @@ describe one event two ways.
 
 ---
 
-*Response 1 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*
+*Response 20 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*

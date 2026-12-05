@@ -186,7 +186,10 @@
 
   /* --------------------------------- tabs --------------------------------- */
 
-  var TABS = ['overview', 'tower', 'audit'];
+  // The four R20 views are lazily loaded by `admin-ops-client.js`, which is a
+  // second script: the panel's own file stays under its line budget, and a panel
+  // that never opens the pricing tab never fetches the pricing table.
+  var TABS = ['overview', 'tower', 'pricing', 'moderation', 'disputes', 'cash', 'audit'];
   var loaded = {};
 
   function wireTabs() {
@@ -214,6 +217,11 @@
     if (view === 'overview') refreshOverview();
     if (view === 'tower' && !loaded.tower) refreshTower();
     if (view === 'audit' && !loaded.audit) refreshAudit();
+    // The R20 views are owned by the companion script; if it failed to load, the
+    // tab still switches and the section says nothing rather than breaking the page.
+    if (window.UndalAdminOps && ['pricing', 'moderation', 'disputes', 'cash'].indexOf(view) !== -1) {
+      window.UndalAdminOps.load(view);
+    }
   }
 
   /* -------------------------------- overview ------------------------------- */

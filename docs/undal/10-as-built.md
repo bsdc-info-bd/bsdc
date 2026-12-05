@@ -570,3 +570,88 @@ value yet) and every projection returned `NaN`. The test caught it because the e
 sits at the bottom now. The formatter's own tests pin the BD-specific parts: Bengali
 digits, **integer poisha to lakh-grouped taka** (`১,২৪,০৫০`), a signed refund, and a
 missing total shown as `—` rather than `৳০`.
+
+## 10. The operator's desk: what the platform allows next, and money already moved (Response 20)
+
+`07` §4.4 A4–A7 — KYC and menu moderation, pricing, remittances, disputes — plus
+promotions. Four screens that had a database and no way in, and one thread running
+through all of them: **every one is a number or a decision that has already been made
+somewhere else**, and the desk's job is to show it back honestly.
+
+### One migration, five surfaces
+
+`0172` is one file because the surfaces share a shape. Readers first:
+
+- **`setting_json(key, default)`**, **`setting_poisha(key, default)`**,
+  **`setting_number(key, default)`** — a rule is honoured only while `active`, and a
+  row that is paused falls back to the **compiled default**, not to zero. `paused` and
+  `default` are the same fare and different states, which is why `pricing_view()`
+  returns `source` rather than just a value.
+- **`pricing_view()`** — all eleven keys, including the ones with no row, because "no
+  rule" is not "no setting". Each carries `kind`, `value`, `effect` and `source`.
+- **`pricing_preview(key, value, km, subtotal, …)`** — prices a sample order under a
+  proposed rule and returns both sides with the delta. Arithmetic mirrors `quoteFare`
+  deliberately; a preview computed differently is a preview that lies.
+
+The unit split is the defect this round was written to prevent. `fare.base_bdt` is
+**BDT** (the engine's input); every other money key is **poisha**. So the fare key
+carries `{"bdt": N}` and the rest carry `{"poisha": N}`, the schema refuses the wrong
+one, and the Worker test reads the unit from `pricing_view()` rather than trusting the
+client to have got it right.
+
+### The fare an operator sets is the fare a customer is charged
+
+A5's screen is decoration unless `checkout.ts` reads it. `priceCheckout` now asks
+`undal.setting_number` for `fare.base_bdt` and `fare.surge_cap` on every quote, coerces
+both (PostgREST returns `numeric` as a **string**), and passes the cap into `quoteFare`.
+
+Writing the test for that exposed something worth recording: **the compiled cap of 2.2
+sits exactly on `surgeMultiplierFor`'s maximum** (1.5 at a ratio of 0, plus 0.7 of the
+shortage term). Raising the cap above 2.2 is therefore a no-op; only tightening it
+changes a fare. The panel shows a widened cap as having no effect, and the test says so.
+
+### Moderation: a queue that is oldest-first for a reason
+
+`admin_kyc_queue` sorts by `submitted_at` ascending and returns `waiting_seconds`. A
+document submitted Friday night and still pending Sunday is a rider who cannot earn,
+and a newest-first queue hides exactly the person the platform is failing.
+
+`kyc_decide` takes a reason, refuses a second decision (`23505`) rather than
+overwriting the first, and reports `stillPending` so a bulk run can say how many
+documents a rider has left. `kyc_bulk_decide` runs each id in its own sub-transaction
+and returns `{approved, failed, results, refusals}` — one bad id must not roll back
+forty good ones.
+
+Menu moderation looks *after* the vendor, not before: `admin_menu_flags` surfaces a
+zero price (a dropped keystroke) and a price that moved by more than half in a day.
+`admin_unlist_item` requires a reason of at least eight characters, because a vendor
+reading "removed" learns nothing.
+
+### Cash: the lock is the point
+
+`cod_outstanding(uid)` returns `{locked_shifts, cash_poisha, pending_remittances,
+blocked}` and `start_rider_shift` was redefined to refuse a rider holding cash. That
+redefinition is the whole feature: a reconciliation screen that shows a balance while
+the rider keeps collecting is a report, not a control.
+
+### The split, again — and what the load order cost
+
+`admin-ops-desk.ts` (728) and `admin-ops-client.js` (747) both crossed the budget. The
+TypeScript split is by concern: `admin-ops-desk` owns pricing/KYC/menu — *what the
+platform allows next* — and `admin-cash` owns disputes/remittances/promos — *money
+already moved*. Shared coercion went to `admin-desk-shared.ts`, types to
+`admin-desk-types.ts`; the first split run aborted on a guessed type location, which is
+why the types are now extracted rather than moved.
+
+The browser split had a worse failure mode. Three files with no bundler, loaded by
+three `<script>` tags, and `admin-ops-cash.js` originally wrapped
+`window.UndalAdminOps.load` and delegated. That works until the order changes. The fix
+is a registry in `admin-ops-common.js`: each file registers the views it owns, and the
+panel calls one dispatcher. `apps/site/test/admin-ops.test.ts` loads all three in tag
+order against a bare `window` and asserts the registry has all four views — a
+reordered `<script>` list is now a red build instead of a pricing tab that silently
+never loads.
+
+Two more assertions live there because the desk shows money to the person accountable
+for it: poisha renders as lakh-grouped Bengali taka (`৳১,২৪,০৫০`), a missing total is
+`—` and not `৳০`, and no file in the trio uses `innerHTML` or an inline handler.

@@ -199,6 +199,17 @@ writeFileSync(
   readFileSync(fileURLToPath(new URL('./admin-client.js', import.meta.url)), 'utf8'),
 );
 
+// The operator's second half, as a companion to `admin.js`: three files, because
+// one crossed the line budget and the seam between pricing/moderation (what the
+// platform will allow next) and cases/cash (money already moved) is real.
+for (const [source, output] of [
+  ['admin-ops-common.js', 'admin-ops-common.js'],
+  ['admin-ops-client.js', 'admin-ops.js'],
+  ['admin-ops-cash.js', 'admin-ops-cash.js'],
+] as const) {
+  writeFileSync(join(dist, output), readFileSync(fileURLToPath(new URL(`./${source}`, import.meta.url)), 'utf8'));
+}
+
 // The command map, in five files: the two that are pure (geometry, formatting) are
 // loadable by a test with no DOM, and the three that touch it are split by what they
 // draw. Emitted in dependency order, because they are plain `<script>` tags and

@@ -608,21 +608,26 @@ record, `planned`/`fanOut` reported separately, the 2 s cadence is the client's.
 
 ## 9. Worker 8 — `admin.api.undal.bsdc.info.bd` (`undal-admin`)
 
-Super Admin RBAC, audit, geofence, pricing, KYC/menu moderation, COD/payout
-invoice approval, disputes.
-
-**As built (R18):** the panel lives in `core.api` under `/admin/*` (§3, `10` §8);
-a ninth worker would have duplicated the client and the role check.
+Super Admin RBAC, audit, geofence, pricing, KYC/menu moderation, COD/payout, disputes.
+**As built (R18):** the panel lives in `core.api` under `/admin/*` (§3, `10` §8).
 
 | Method | Path | Auth | Request → Response |
 |---|---|---|---|
-| GET/POST/PATCH | `/zones` | admin | Polygon CRUD (`{ name, polygon, active }`) — R19 |
-| GET/POST/PATCH | `/pricing-rules` | admin | `{ key, value }` (R20) |
-| POST | `/kyc/:id/decide` | admin | `{ decision, reason }` → `KycSubmission` (FCM data-only) |
-| GET/POST | `/invoices[/:id/decide]` | admin | list / `{ decision: "verified"\|"paid"\|"rejected" }` → `Invoice` |
-| GET/POST | `/remittances[/:id/decide]` | admin | `{ decision }` → `CodRemittance` (unlocks shift) |
+| GET/POST/PATCH | `/zones` | admin | Polygon CRUD — R19 |
+| GET/PUT | `/pricing[/:key]` | admin | 11 keys with `value`, `effect`, `source`; PUT `{ value, active }` — R20 |
+| POST | `/pricing/:key/preview` | admin | `{ value, km?, subtotal? }` → current/proposed/delta |
+| GET | `/kyc/queue` | admin | `?status=` → oldest first, with `waitingSeconds` |
+| POST | `/kyc/:id/decide`, `/kyc/bulk` | admin | `{ stillPending }`; bulk: `{ approved, failed }`, max 100 |
+| GET/POST | `/menu/flags`, `/menu/:id/unlist` | admin | `zero_price` \| `big_change`; reason required |
+| GET | `/disputes` | admin | `?status=&before=&limit=`, newest first |
+| POST | `/disputes/:id/move` | admin | forward-only, note required |
+| GET/POST | `/remittances[/:id/decide]` | admin | pending COD; unlocks the shift |
+| GET | `/riders/:uid/cash` | rider | `cod_outstanding()`: cash, blocked |
+| PUT | `/promos` | admin | 1–60%, a ceiling; a closed window is refused |
+| POST | `/invoices/:id/decide` | admin | `verified` \| `paid` \| `rejected` → `Invoice` |
 
-All admin mutations write `undal_audit_log` atomically; 0170 makes it append-only.
+The R20 handler is `/kyc/:id/decide`; the legacy `/admin/kyc` pair stays for the
+vendor app. Mutations audit atomically (0170: append-only).
 
 ---
 
@@ -654,8 +659,8 @@ Edge routing & BSDC cross-domain compatibility gateway. No DB. No business logic
 | * | `/route/*` | — | 307 → target Worker/Pages URL (domain transition, fail-safe routing) |
 | * | `/compat/*` | — | BSDC ↔ Undal header/body compat shim (versioned) |
 
-Fail-safe: if target is down, return `503 { error: { code: "UPSTREAM_DOWN" } }`
-with `Retry-After: 5`. Never proxy request bodies (no body buffering on free tier).
+Fail-safe: if the target is down, `503 { error: { code: "UPSTREAM_DOWN" } }` with
+`Retry-After: 5`. Never proxy request bodies (no body buffering on free tier).
 
 ---
 
@@ -665,34 +670,30 @@ with `Retry-After: 5`. Never proxy request bodies (no body buffering on free tie
 
 - **Routes:** `/` (home, prerendered), `/store/:id`, `/checkout`, `/orders`,
   `/vendor/*`, `/rider/*`, `/auth/*`, `/profile/*`. iOS riders use `/rider/*`.
-- **SEO:** prerendered (no empty SPA shell), per-store head, `/sitemap.xml`,
-  `/robots.txt`, `/rss.xml` via Pages Functions. Domain via `UNDAL_PUBLIC_DOMAIN`
-  (subdomain → custom-domain switch, no rebuild).
+- **SEO:** prerendered (no empty SPA shell), per-store head, sitemap, RSS via Pages
+  Functions. Domain via `UNDAL_PUBLIC_DOMAIN` (custom-domain switch, no rebuild).
 - **App Links:** `/assetlinks.json` + `/apple-app-site-association` (deep links).
 - **Functions:** `/api/health`, `/api/media/upload` (imgbb proxy),
   `/api/media/cloudinary` (private docs), `/sitemap.xml`, `/robots.txt`.
-- **Empty states:** every list renders §5 of `02-data-architecture.md`.
+- **Empty states:** every list renders `02` §5.
 
 ### 12.2 `undal-admin-bsdc` — `admin.undal.bsdc.info.bd` (Super Admin Panel)
 
 - **Routes:** `/` (overview), `/map`, `/orders`, `/pricing`, `/kyc`, `/invoices`,
-  `/remittances`, `/disputes`, `/audit`, `/analytics`.
-- **Command map:** `/admin/map/` (R19), **without** a map library — tiles are CSS
-  backgrounds, marks are SVG on a Web Mercator projection, so fleet, cluster, fence
-  and inspector all work with tiles unavailable. Click entity → slide-over. Polygon
-  drawing + nine templates. Responsive 50px → 200px+ → ultrawide.
-- **Functions:** `/api/health`, `/api/admin/proxy` (forwards to `admin.api` with an
-  admin token), `/robots.txt` (disallow all).
+  `/remittances`, `/disputes`, `/audit`, `/analytics`. **R20** adds `pricing`,
+  `moderation`, `disputes`, `cash` in three scripts sharing one dispatcher.
+- **Command map:** `/admin/map/` (R19), **without** a map library — CSS-background tiles,
+  SVG marks on a Web Mercator projection, so fleet, cluster, fence and inspector all
+  work with tiles unavailable. Click entity → slide-over. Nine zone templates.
+- **Functions:** `/api/health`, `/api/admin/proxy` (forwards to `admin.api`), `/robots.txt`.
 
 ---
 
 ## 13. Contract test matrix (CI)
 
-Every endpoint above has a contract test in its Worker's `test/` folder: 200 + schema
-match; invalid → 400; unauthenticated → 401; wrong role → 403; illegal transition →
-409; business rule → 422. Runs in `undal-ci.yml` (vitest); zero-mock rule, no endpoint
-without a test.
+Every endpoint above has a contract test in its Worker's `test/`: schema match,
+400 / 401 / 403 / 409 / 422 as the table implies, run in `undal-ci.yml`.
 
 ---
 
-*Response 19 of 30 · Commit / CI-CD status: `README.md` §7.*
+*Response 20 of 30 · Commit / CI-CD status: `README.md` §7.*

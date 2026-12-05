@@ -178,7 +178,28 @@ function buildRouter(deps: Deps): Router {
     .get('/admin/map', panel.map, { roles: ['admin'] })
     .get('/admin/zones/templates', panel.templates, { roles: ['admin'] })
     .put('/admin/zones/:id', panel.saveZone, { roles: ['admin'] })
-    .delete('/admin/zones/:id', panel.deleteZone, { roles: ['admin'] });
+    .delete('/admin/zones/:id', panel.deleteZone, { roles: ['admin'] })
+    // A5 — pricing. The preview is a POST because it carries a proposed value, and
+    // it writes nothing; that is the whole reason an operator can preview freely.
+    .get('/admin/pricing', panel.pricing, { roles: ['admin'] })
+    .put('/admin/pricing/:key', panel.savePricing, { roles: ['admin'] })
+    .post('/admin/pricing/:key/preview', panel.previewPricing, { roles: ['admin'] })
+    // A4 — moderation. One decision writes one audit row; bulk writes one per
+    // success and reports the refusals instead of failing the block.
+    .get('/admin/kyc/queue', panel.kycQueue, { roles: ['admin'] })
+    .post('/admin/kyc/:id/decide', panel.decideKyc, { roles: ['admin'] })
+    .post('/admin/kyc/bulk', panel.decideKycBulk, { roles: ['admin'] })
+    .get('/admin/menu/flags', panel.menuFlags, { roles: ['admin'] })
+    .post('/admin/menu/:id/unlist', panel.unlistItem, { roles: ['admin'] })
+    // A7's dispute half, and A6's cash.
+    .get('/admin/disputes', panel.disputes, { roles: ['admin'] })
+    .post('/admin/disputes/:id/move', panel.moveDispute, { roles: ['admin'] })
+    .get('/admin/remittances', panel.remittances, { roles: ['admin'] })
+    .post('/admin/remittances/:id/decide', panel.decideRemittance, { roles: ['admin'] })
+    // A rider's own outstanding cash, so the app can explain the lock before the
+    // shift button is drawn. The service checks the uid; the router admits both.
+    .get('/riders/:uid/cash', panel.riderCash, { roles: ['rider', 'admin'] })
+    .put('/admin/promos', panel.savePromo, { roles: ['admin'] });
 
   return router;
 }

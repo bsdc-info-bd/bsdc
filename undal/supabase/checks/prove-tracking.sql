@@ -268,10 +268,19 @@ end
 $$;
 
 -- Back on shift, the same mirror is visible — this is the whole reason it exists.
+--
+-- Response 20 made the cash lock above *real*: `start_rider_shift` now refuses a
+-- rider holding an unremitted shift (42501), which is the whole point of the COD
+-- screen. This block is about the position mirror, not the cash rule, so it settles
+-- the frozen shift the way the remittance decision would and starts clean.
 do $$
 declare
   v_lat double precision;
 begin
+  update undal.undal_rider_shifts
+     set status = 'approved'
+   where rider_uid = 'tr-rider' and status = 'locked_pending_remittance';
+
   perform undal.start_rider_shift('tr-rider');
 
   select s.lat into v_lat

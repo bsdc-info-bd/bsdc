@@ -41,6 +41,58 @@ function strings(locale: Locale): Record<string, string> {
     'admin.nav.tower',
     'admin.nav.audit',
     'admin.nav.map',
+    'admin.nav.pricing',
+    'admin.nav.moderation',
+    'admin.nav.disputes',
+    'admin.nav.cash',
+    'admin.pricing.title',
+    'admin.pricing.sub',
+    'admin.pricing.preview.title',
+    'admin.pricing.source.rule',
+    'admin.pricing.source.paused',
+    'admin.pricing.source.default',
+    'admin.pricing.preview.none',
+    'admin.pricing.preview.save',
+    'admin.pricing.preview.dismiss',
+    'admin.pricing.value',
+    'admin.pricing.money.hint',
+    'admin.pricing.saved',
+    'admin.moderation.title',
+    'admin.moderation.sub',
+    'admin.moderation.approve',
+    'admin.moderation.reject',
+    'admin.moderation.reason',
+    'admin.moderation.reason.hint',
+    'admin.moderation.selected',
+    'admin.moderation.waiting',
+    'admin.moderation.bulk.done',
+    'admin.moderation.bulk.partial',
+    'admin.moderation.docs',
+    'admin.menu.title',
+    'admin.menu.sub',
+    'admin.menu.unlist',
+    'admin.menu.zero',
+    'admin.menu.change',
+    'admin.disputes.title',
+    'admin.disputes.sub',
+    'admin.disputes.filter',
+    'admin.disputes.all',
+    'admin.disputes.open',
+    'admin.disputes.investigating',
+    'admin.disputes.resolved',
+    'admin.disputes.move',
+    'admin.disputes.refunded',
+    'admin.disputes.note',
+    'admin.disputes.note.hint',
+    'admin.cash.title',
+    'admin.cash.sub',
+    'admin.cash.amount',
+    'admin.cash.txid',
+    'admin.cash.sender',
+    'admin.cash.verify',
+    'admin.cash.reject',
+    'admin.cash.approved',
+    'admin.cash.empty',
     'admin.overview.title',
     'admin.overview.window',
     'admin.kpi.orders',
@@ -161,6 +213,18 @@ export function adminPage(locale: Locale): string {
     <button type="button" class="ops__tab" data-view="tower">${escapeHtml(
       t(locale, 'admin.nav.tower'),
     )}</button>
+    <button type="button" class="ops__tab" data-view="pricing">${escapeHtml(
+      t(locale, 'admin.nav.pricing'),
+    )}</button>
+    <button type="button" class="ops__tab" data-view="moderation">${escapeHtml(
+      t(locale, 'admin.nav.moderation'),
+    )}</button>
+    <button type="button" class="ops__tab" data-view="disputes">${escapeHtml(
+      t(locale, 'admin.nav.disputes'),
+    )}</button>
+    <button type="button" class="ops__tab" data-view="cash">${escapeHtml(
+      t(locale, 'admin.nav.cash'),
+    )}</button>
     <button type="button" class="ops__tab" data-view="audit">${escapeHtml(
       t(locale, 'admin.nav.audit'),
     )}</button>
@@ -224,6 +288,86 @@ export function adminPage(locale: Locale): string {
     )}</button>
   </section>
 
+  <!-- A5 — pricing ------------------------------------------------------ -->
+  <section id="view-pricing" class="ops__view" aria-labelledby="pricing-title" hidden>
+    <div class="ops__viewhead">
+      <div>
+        <h2 id="pricing-title">${escapeHtml(t(locale, 'admin.pricing.title'))}</h2>
+        <p class="ops__sub">${escapeHtml(t(locale, 'admin.pricing.sub'))}</p>
+      </div>
+    </div>
+    <!-- The preview panel is deliberately above the table: the question an
+         operator has is "what does this do", and a form that saves before it
+         answers is a form that makes them guess. -->
+    <div class="preview" id="preview" hidden>
+      <h3 class="preview__title">${escapeHtml(t(locale, 'admin.pricing.preview.title'))}</h3>
+      <p class="preview__sample" id="preview-sample"></p>
+      <dl class="preview__grid" id="preview-grid"></dl>
+      <p class="preview__verdict" id="preview-verdict" aria-live="polite"></p>
+    </div>
+    <ul class="pricing" id="pricing-list" aria-live="polite"></ul>
+    <p class="ops__zero" id="pricing-empty" hidden></p>
+  </section>
+
+  <!-- A4 — moderation ---------------------------------------------------- -->
+  <section id="view-moderation" class="ops__view" aria-labelledby="moderation-title" hidden>
+    <div class="ops__viewhead">
+      <div>
+        <h2 id="moderation-title">${escapeHtml(t(locale, 'admin.moderation.title'))}</h2>
+        <p class="ops__sub">${escapeHtml(t(locale, 'admin.moderation.sub'))}</p>
+      </div>
+      <div class="bulkbar" id="bulkbar" hidden>
+        <span class="bulkbar__count" id="bulk-count"></span>
+        <button type="button" class="button" id="bulk-approve">${escapeHtml(
+          t(locale, 'admin.moderation.approve'),
+        )}</button>
+        <button type="button" class="button button--quiet" id="bulk-reject">${escapeHtml(
+          t(locale, 'admin.moderation.reject'),
+        )}</button>
+      </div>
+    </div>
+    <ul class="queue" id="kyc-list" aria-live="polite"></ul>
+    <p class="ops__zero" id="kyc-empty" hidden></p>
+
+    <h3 class="ops__subhead">${escapeHtml(t(locale, 'admin.menu.title'))}</h3>
+    <p class="ops__sub">${escapeHtml(t(locale, 'admin.menu.sub'))}</p>
+    <ul class="queue" id="menu-list" aria-live="polite"></ul>
+    <p class="ops__zero" id="menu-empty" hidden></p>
+  </section>
+
+  <!-- A7's dispute half -------------------------------------------------- -->
+  <section id="view-disputes" class="ops__view" aria-labelledby="disputes-title" hidden>
+    <div class="ops__viewhead">
+      <div>
+        <h2 id="disputes-title">${escapeHtml(t(locale, 'admin.disputes.title'))}</h2>
+        <p class="ops__sub">${escapeHtml(t(locale, 'admin.disputes.sub'))}</p>
+      </div>
+      <label class="filter">
+        <span class="field__label">${escapeHtml(t(locale, 'admin.disputes.filter'))}</span>
+        <select class="field__input" id="dispute-filter">
+          <option value="">${escapeHtml(t(locale, 'admin.disputes.all'))}</option>
+          <option value="open">${escapeHtml(t(locale, 'admin.disputes.open'))}</option>
+          <option value="investigating">${escapeHtml(t(locale, 'admin.disputes.investigating'))}</option>
+          <option value="resolved">${escapeHtml(t(locale, 'admin.disputes.resolved'))}</option>
+        </select>
+      </label>
+    </div>
+    <ul class="queue" id="dispute-list" aria-live="polite"></ul>
+    <p class="ops__zero" id="dispute-empty" hidden></p>
+  </section>
+
+  <!-- A6 — cash ---------------------------------------------------------- -->
+  <section id="view-cash" class="ops__view" aria-labelledby="cash-title" hidden>
+    <div class="ops__viewhead">
+      <div>
+        <h2 id="cash-title">${escapeHtml(t(locale, 'admin.cash.title'))}</h2>
+        <p class="ops__sub">${escapeHtml(t(locale, 'admin.cash.sub'))}</p>
+      </div>
+    </div>
+    <ul class="queue" id="cash-list" aria-live="polite"></ul>
+    <p class="ops__zero" id="cash-empty" hidden></p>
+  </section>
+
   <p id="status" class="status" role="status" aria-live="polite" hidden></p>
 </main>
 
@@ -235,6 +379,11 @@ export function adminPage(locale: Locale): string {
 
 <script type="application/json" id="undal-page-config">${json}</script>
 <script src="/admin.js" defer></script>
+<!-- A4, A5, A6 and A7's case list, in their own file: the panel's own script is at
+     its line budget, and these four views are only fetched when opened. -->
+<script src="/admin-ops-common.js" defer></script>
+<script src="/admin-ops.js" defer></script>
+<script src="/admin-ops-cash.js" defer></script>
 </body>
 </html>
 `;
@@ -335,6 +484,61 @@ export const ADMIN_CSS = `/* Operations panel. */
   font-family: var(--u-font-mono, ui-monospace, monospace); font-size: .75rem;
   color: var(--u-ink-soft); margin: 0; overflow-wrap: anywhere;
 }
+
+/* A5's pricing table: one row per rule, with the source shown. */
+.pricing { list-style: none; margin: var(--u-4) 0 0; padding: 0; display: grid; gap: var(--u-2); }
+.pricing__row {
+  background: var(--u-surface); border: 1px solid var(--u-line);
+  border-radius: var(--u-r-md); padding: var(--u-3);
+  display: grid; grid-template-columns: 1fr auto; gap: var(--u-2) var(--u-3);
+  align-items: center;
+}
+.pricing__row[data-source='paused'] { border-style: dashed; }
+.pricing__label { font-weight: 600; }
+.pricing__key {
+  font-family: var(--u-font-mono, ui-monospace, monospace);
+  color: var(--u-ink-soft); font-size: .75rem;
+}
+.pricing__value { font-variant-numeric: tabular-nums; font-weight: 700; text-align: end; }
+.pricing__source { font-size: .75rem; color: var(--u-ink-soft); }
+.pricing__source[data-source='rule'] { color: var(--u-success); }
+.pricing__row[data-source='paused'] .pricing__source { color: var(--u-warning-ink); }
+.pricing__actions { display: flex; gap: var(--u-2); justify-content: flex-end; grid-column: 1 / -1; }
+
+.preview {
+  background: var(--u-surface); border: 1px solid var(--u-accent);
+  border-radius: var(--u-r-md); padding: var(--u-3); margin-top: var(--u-3);
+}
+.preview__title { margin: 0; font-size: .9375rem; }
+.preview__sample { margin: var(--u-1) 0 var(--u-2); color: var(--u-ink-soft); font-size: .8125rem; }
+.preview__grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--u-2); margin: 0;
+}
+.preview__grid dt { color: var(--u-ink-soft); font-size: .75rem; }
+.preview__grid dd {
+  margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 1rem;
+}
+.preview__grid dd[data-delta='up'] { color: var(--u-warning-ink); }
+.preview__grid dd[data-delta='down'] { color: var(--u-success); }
+.preview__verdict { margin: var(--u-2) 0 0; font-size: .875rem; }
+
+.bulkbar {
+  display: flex; align-items: center; gap: var(--u-2); flex-wrap: wrap;
+  padding: var(--u-2) var(--u-3); border-radius: var(--u-r-pill);
+  background: var(--u-warning-bg); color: var(--u-warning-ink);
+}
+.bulkbar__count { font-variant-numeric: tabular-nums; font-weight: 600; }
+.ops__subhead { font-family: var(--u-font-display); font-size: 1rem; margin: var(--u-5) 0 0; }
+
+/* A check per row, so a bulk decision is a set the operator built by hand. */
+.queue__pick {
+  display: flex; align-items: center; gap: var(--u-2);
+  grid-column: 1 / -1; border-top: 1px dashed var(--u-line); padding-top: var(--u-2);
+}
+.queue__pick input { width: 1.25rem; height: 1.25rem; accent-color: var(--u-accent); }
+.queue__actions { display: flex; gap: var(--u-2); grid-column: 1 / -1; flex-wrap: wrap; }
+.filter { display: grid; gap: var(--u-1); min-width: 10rem; }
 
 /* The slide-over. Full-bleed on a phone, a side panel above 40rem. */
 .slide {
