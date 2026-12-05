@@ -58,6 +58,15 @@ reset role;
 reset request.jwt.claims;
 
 -- ---------------------------------------------------------------------------
+-- The fixtures are deleted at the end of this file.
+--
+-- This proof runs before `prove-rls.sql`, which asserts "anon sees exactly one approved
+-- store" on a fresh database. The rows below therefore must not survive the run: the two
+-- kitchens are removed by the guard, and a leftover approved shop would make the *next*
+-- proof in the pipeline fail for a reason that has nothing to do with RLS. That was a
+-- real CI failure, not a hypothetical — CI caught it on the commit that added this file,
+-- because the sandbox's own replay ran the same proofs in the same order and did not.
+--
 -- Fixtures: two kitchens, one rider, one customer, one stranger.
 -- ---------------------------------------------------------------------------
 insert into undal.undal_profiles (uid, role) values
@@ -317,7 +326,55 @@ begin
   perform undal.recompute_store_rating(null);
   perform undal.recompute_rider_rating(null);
   perform pg_temp.expect(true, 'unknown and null ids are no-ops');
+
+  -- A client cannot delete a review: there is no delete policy, so RLS filters the row
+  -- away before the trigger runs. That is what keeps the recompute off a client session
+  -- — the one path where 0158's guard would (correctly) refuse the store update.
+  perform pg_temp.expect_denied(
+    $q$delete from undal.undal_reviews
+        where order_id = 'f0b00000-0000-4000-8000-000000000004'$q$,
+    '*',
+    'no client may delete a review');
 end
 $$;
 
 \echo 'reviews proof passed: guard, ownership, roll-up, rounding, rider, vendor guard'
+
+-- ---------------------------------------------------------------------------
+-- The claim that makes the roll-up possible, and the one that would break it.
+--
+-- The `set_config` calls above are local to their `do` blocks, but a future edit that
+-- drops the `true` would leave a **session-level** claim behind, and the cleanup below
+-- would then run as `rv-vendor` — a signed-in user, whom 0158's guard correctly refuses
+-- to let write `avg_rating`. CI proved exactly that: the deletes failed with
+-- `ratings are computed, not set`, from `recompute_store_rating` inside the review's
+-- delete trigger. This reset is the belt to that braces, and it is the difference
+-- between the platform's own write and a client's.
+--
+-- It also pins a boundary worth stating: **no client may delete a review.** The policy
+-- on `undal_reviews` is select-and-insert only, so `delete` is filtered to zero rows
+-- before the trigger ever runs — which is why a roll-up that a client cannot reach is
+-- safe, and why the platform's own deletions are the only ones that recompute.
+-- ---------------------------------------------------------------------------
+reset request.jwt.claims;
+
+-- ---------------------------------------------------------------------------
+-- Leave the database as we found it.
+--
+-- Orders first: `undal_reviews.order_id` and `undal_order_status_history.order_id`
+-- cascade from the order, and the rider row goes after the reviews that name it.
+-- Then the kitchens. A proof that leaves fixtures behind is a proof that changes the
+-- meaning of every proof after it.
+-- ---------------------------------------------------------------------------
+delete from undal.undal_orders
+ where customer_uid in ('rv-customer', 'rv-stranger')
+    or id::text like 'f0b00000-%';
+delete from undal.undal_stores
+ where id in ('f0a00000-0000-4000-8000-000000000001',
+              'f0a00000-0000-4000-8000-000000000002');
+-- `undal_riders` is a separate identity row from `undal_profiles`, and the rating
+-- recompute writes to *it*, so it is a fixture of this proof as much as the kitchens.
+delete from undal.undal_riders
+ where uid in ('rv-rider', 'rv-ghost');
+delete from undal.undal_profiles
+ where uid in ('rv-vendor', 'rv-rival', 'rv-customer', 'rv-stranger', 'rv-rider', 'rv-ghost');

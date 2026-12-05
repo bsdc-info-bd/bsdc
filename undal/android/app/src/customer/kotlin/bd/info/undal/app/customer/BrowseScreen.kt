@@ -280,8 +280,10 @@ fun StoreScreen(
                             Spacer(Modifier.height(8.dp))
                             Surface(shape = RoundedCornerShape(8.dp), color = CustomerPalette.warningBg) {
                                 Text(
-                                    text = "Closed now · " +
-                                        (BrowseRules.closedLine(page.store) ?: "takeaway only"),
+                                    text = BrowseRules.closedLine(
+                                        page.store.isOpenNow,
+                                        page.store.opensInMinutes,
+                                    ) ?: "Closed now",
                                     color = CustomerPalette.warningInk,
                                     fontSize = 13.sp,
                                     modifier = Modifier.padding(10.dp),

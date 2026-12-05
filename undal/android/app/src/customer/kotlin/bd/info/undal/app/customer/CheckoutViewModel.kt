@@ -1,9 +1,9 @@
 package bd.info.undal.app.customer
 
+import bd.info.undal.app.customer.cart.CartState
 import bd.info.undal.app.customer.cart.CheckoutState
 import bd.info.undal.app.customer.cart.QuoteRules
 import bd.info.undal.app.customer.data.AddressDto
-import bd.info.undal.app.customer.data.CartDto
 import bd.info.undal.app.customer.data.CustomerApiContract
 import bd.info.undal.app.customer.data.PlaceRequest
 import bd.info.undal.app.customer.data.CartItemRequest
@@ -31,8 +31,8 @@ class CheckoutViewModel(
     private val api: CustomerApiContract,
     private val scope: CoroutineScope,
 ) {
-    private val _cart = MutableStateFlow(CartUi())
-    val cart: StateFlow<CartUi> = _cart.asStateFlow()
+    private val _cart = MutableStateFlow(CartState())
+    val cart: StateFlow<CartState> = _cart.asStateFlow()
 
     private val _checkout = MutableStateFlow(CheckoutState())
     val checkout: StateFlow<CheckoutState> = _checkout.asStateFlow()
@@ -49,7 +49,7 @@ class CheckoutViewModel(
         _cart.value = _cart.value.copy(loading = _cart.value.cart == null)
         scope.launch {
             when (val result = api.cart()) {
-                is ApiResult.Ok -> _cart.value = CartUi(cart = result.value, loading = false)
+                is ApiResult.Ok -> _cart.value = CartState(cart = result.value, loading = false)
                 is ApiResult.Err -> _cart.value = _cart.value.copy(
                     loading = false,
                     error = result.error.customerCopy(),
@@ -71,7 +71,7 @@ class CheckoutViewModel(
 
         scope.launch {
             when (val result = api.setItem(itemId, qty)) {
-                is ApiResult.Ok -> _cart.value = CartUi(cart = result.value, loading = false)
+                is ApiResult.Ok -> _cart.value = CartState(cart = result.value, loading = false)
                 is ApiResult.Err -> {
                     // Snap back: the number under the finger was never true.
                     _cart.value = _cart.value.copy(
@@ -88,7 +88,7 @@ class CheckoutViewModel(
         scope.launch {
             when (val result = api.clearCart()) {
                 is ApiResult.Ok -> {
-                    _cart.value = CartUi(cart = result.value, loading = false)
+                    _cart.value = CartState(cart = result.value, loading = false)
                     _checkout.value = CheckoutState()
                 }
                 is ApiResult.Err -> _cart.value = _cart.value.copy(error = result.error.customerCopy())
@@ -250,25 +250,6 @@ class CheckoutViewModel(
 
     private fun newClientToken(): String =
         java.util.UUID.randomUUID().toString().replace("-", "").take(32)
-}
-
-/** The cart screen's state, as a flow value. */
-data class CartUi(
-    val cart: CartDto? = null,
-    val loading: Boolean = true,
-    val busyItemId: String? = null,
-    val error: String? = null,
-    val pending: Map<String, Int> = emptyMap(),
-) {
-    /** The state object the screen renders, derived rather than duplicated. */
-    val screen: bd.info.undal.app.customer.cart.CartState
-        get() = bd.info.undal.app.customer.cart.CartState(
-            cart = cart,
-            loading = loading,
-            busyItemId = busyItemId,
-            error = error,
-            pending = pending,
-        )
 }
 
 /** A quote that expired between the tap and the server's answer. */

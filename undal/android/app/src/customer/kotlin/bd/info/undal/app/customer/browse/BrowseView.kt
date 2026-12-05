@@ -44,12 +44,25 @@ object BrowseRules {
         else -> null
     }
 
-    /** The line where a closed shop's hours go. */
-    fun closedLine(store: StoreCardDto): String? {
-        if (store.isOpenNow) return null
-        val opens = store.opensInMinutes
-        return if (opens != null) "Opens in ${Hours.spokenDuration(opens)}" else "Closed now"
+    /**
+     * The line where a closed shop's hours go.
+     *
+     * Takes the two fields it reads rather than a `StoreCardDto`: the store page has a
+     * `StoreDetailDto`, which is a different type carrying the same two facts. Asking for
+     * the fields keeps one sentence for both screens; asking for the card type forced a
+     * conversion the compiler refused, which is how this was found.
+     */
+    fun closedLine(isOpenNow: Boolean, opensInMinutes: Int?): String? {
+        if (isOpenNow) return null
+        return if (opensInMinutes != null) {
+            "Opens in ${Hours.spokenDuration(opensInMinutes)}"
+        } else {
+            "Closed now"
+        }
     }
+
+    /** Convenience for the card, which is the common caller. */
+    fun closedLine(store: StoreCardDto): String? = closedLine(store.isOpenNow, store.opensInMinutes)
 
     /**
      * Which empty state, if any.

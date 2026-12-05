@@ -100,7 +100,7 @@ private fun CustomerApp(container: AppContainer) {
     val page by browseVm.page.collectAsState()
     val totalNearby by browseVm.totalNearby.collectAsState()
 
-    val cartUi by cartVm.cart.collectAsState()
+    val cartState by cartVm.cart.collectAsState()
     val checkout by cartVm.checkout.collectAsState()
 
     val groups by ordersVm.groups.collectAsState()
@@ -112,8 +112,6 @@ private fun CustomerApp(container: AppContainer) {
 
     val addresses by addressVm.addresses.collectAsState()
     val form by addressVm.form.collectAsState()
-
-    val cartState = cartUi.screen
 
     LaunchedEffect(Unit) {
         browseVm.load()
@@ -251,7 +249,7 @@ private fun CustomerApp(container: AppContainer) {
                 selectedCategoryId = categoryId,
                 loading = browseLoading,
                 error = browseError,
-                cart = cartUi.cart,
+                cart = cartState.cart,
                 onQuery = browseVm::onQuery,
                 onCategory = browseVm::onCategory,
                 onOpenStore = { id ->
