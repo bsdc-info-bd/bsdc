@@ -1,5 +1,6 @@
 package bd.info.undal.app.customer.orders
 
+import bd.info.undal.app.core.Money
 import bd.info.undal.app.core.MoneyFormat
 import bd.info.undal.app.core.OrderCopy
 import bd.info.undal.app.customer.data.OrderDto
@@ -69,6 +70,25 @@ data class TrackState(
 
     /** The receipt's headline number; the screen must not hide it even when cancelled. */
     val totalLabel: String get() = order?.let { MoneyFormat.format(it.total) } ?: "—"
+
+    /** The saving, when a voucher was used — a receipt that omits it is a receipt a
+     *  customer cannot check (`GET /orders/:id` returned `discountPoisha: 0` until R42). */
+    val discountLabel: String?
+        get() = order?.takeIf { it.discountPoisha > 0 }?.let { MoneyFormat.format(Money(it.discountPoisha)) }
+
+    /**
+     * The four digits the rider will ask for, shown only while that is true.
+     *
+     * `null` before pickup and after delivery: a PIN on a screen a customer leaves open
+     * at a café table is a PIN somebody else reads.
+     */
+    val pinToReadOut: String?
+        get() = order?.deliveryPin?.takeIf { pin ->
+            pin.isNotBlank() && status in setOf("rider_assigned", "picked_up", "on_the_way")
+        }
+
+    /** The sentence above the digits, in the customer's own terms. */
+    val pinHint: String? get() = pinToReadOut?.let { "Read these four digits to your rider: $it" }
 
     companion object {
         /** Two seconds without a fix is enough to stop pretending the dot is live. */

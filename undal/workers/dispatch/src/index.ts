@@ -15,6 +15,7 @@
 import { createWorker, healthResponse, json, Router } from '@undal/shared-edge';
 import { createDeps, type Deps } from './deps.js';
 import type { Env } from './env.js';
+import { courierRoutes } from './routes/courier.js';
 import { dispatchRoutes } from './routes/dispatch.js';
 
 const STARTED_AT = Date.now();
@@ -22,6 +23,7 @@ const VERSION = '0.1.0';
 
 function buildRouter(deps: Deps): Router {
   const dispatch = dispatchRoutes(deps);
+  const courier = courierRoutes(deps);
   const router = new Router();
 
   router
@@ -64,7 +66,19 @@ function buildRouter(deps: Deps): Router {
     .post('/offers/:id/reject', dispatch.reject, { roles: ['rider', 'admin'] })
 
     .post('/pickup/verify', dispatch.pickupVerify, { roles: ['rider', 'admin'] })
-    .post('/dropoff/verify', dispatch.dropoffVerify, { roles: ['rider', 'admin'] });
+    .post('/dropoff/verify', dispatch.dropoffVerify, { roles: ['rider', 'admin'] })
+
+    /* R42: proof of delivery, and the week a rider books.
+     *
+     * The PIN is a conversation and the proof is a row, so they are two routes: a rider
+     * who mistypes must retry without having filed anything, and a phone that files a
+     * photo twice must get its own row back rather than a duplicate.
+     */
+    .get('/delivery/:orderId/proof-rules', courier.proofRules, { roles: ['rider', 'admin'] })
+    .post('/delivery/:orderId/pin', courier.checkPin, { roles: ['rider', 'admin'] })
+    .post('/delivery/:orderId/proof', courier.recordProof, { roles: ['rider', 'admin'] })
+    .get('/shifts', courier.shifts, { roles: ['rider', 'admin'] })
+    .post('/shifts/:id/book', courier.bookShift, { roles: ['rider', 'admin'] });
 
   return router;
 }

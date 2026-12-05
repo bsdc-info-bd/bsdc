@@ -16,6 +16,13 @@ import bd.info.undal.app.rider.data.RejectResponse
 import bd.info.undal.app.rider.data.RemitResponse
 import bd.info.undal.app.rider.data.RiderApiContract
 import bd.info.undal.app.rider.data.ShiftResponse
+import bd.info.undal.app.rider.data.BookingDto
+import bd.info.undal.app.rider.data.DropoffDto
+import bd.info.undal.app.rider.data.PinCheckDto
+import bd.info.undal.app.rider.data.ProofFiledDto
+import bd.info.undal.app.rider.data.ProofRequest
+import bd.info.undal.app.rider.data.ProofRulesDto
+import bd.info.undal.app.rider.data.ShiftSlotsPage
 import bd.info.undal.app.rider.earnings.EarningsPhase
 import bd.info.undal.app.rider.earnings.EarningsViewModel
 import bd.info.undal.app.rider.earnings.earningsStateFrom
@@ -72,6 +79,18 @@ class EarningsViewModelTest {
             ApiResult.Ok(PickupResponse())
         override suspend fun remit(shiftId: String, amountPoisha: Long, note: String): ApiResult<RemitResponse> =
             ApiResult.Ok(RemitResponse())
+        override suspend fun proofRules(orderId: String): ApiResult<ProofRulesDto> =
+            ApiResult.Ok(ProofRulesDto())
+        override suspend fun checkPin(orderId: String, pin: String): ApiResult<PinCheckDto> =
+            ApiResult.Ok(PinCheckDto(ok = true))
+        override suspend fun recordProof(orderId: String, proof: ProofRequest): ApiResult<ProofFiledDto> =
+            ApiResult.Ok(ProofFiledDto(ok = true))
+        override suspend fun shifts(days: Int): ApiResult<ShiftSlotsPage> =
+            ApiResult.Ok(ShiftSlotsPage())
+        override suspend fun bookShift(slotId: String): ApiResult<BookingDto> =
+            ApiResult.Ok(BookingDto(ok = true))
+        override suspend fun dropoff(orderId: String, proof: ProofRequest?): ApiResult<DropoffDto> =
+            ApiResult.Ok(DropoffDto(ok = true))
     }
 
     @Test

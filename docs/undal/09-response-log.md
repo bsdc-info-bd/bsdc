@@ -10,6 +10,42 @@
 
 ## Responses
 
+### Response 42 — Courier: the delivery is provable, the shift is booked
+
+- **Files:** `0189` (`undal_delivery_proofs`, `undal_delivery_secrets` with RLS and no policy,
+  `undal_shift_slots`/`undal_shift_bookings`, `undal_support_messages`, `delivery_pin_threshold`,
+  `delivery_proof_rules`, `record_delivery_proof`, `check_delivery_pin`, `customer_delivery_pin`,
+  `guard_delivery_proof` trigger, `book_shift_slot`, `shift_slots_for`, `rider_reliability`,
+  `post_support_message`, `support_thread`), `prove-courier.sql` (5 claims),
+  `dispatch/routes/courier.ts` (5 routes) + the widened `/dropoff/verify`,
+  `core/services/tokens.ts` (`mintDeliveryPin`), `order-place.ts` + `order-detail.ts`
+  (`discount_poisha`, `kitchen_note`, `delivery_pin_hash`), `:core` `DeliveryProof`/`ShiftSlots`/
+  `WallClock`, rider `DropoffViewModel` + `DropoffScreen`, `ShiftsViewModel` + `ShiftsScreen`,
+  customer `TrackState.pinToReadOut`/`discountLabel`.
+  **211 routes**, **109 files / 2100 tests**, **31 proofs**.
+- **A delivery cannot be completed without evidence, and the rule is a trigger.** `delivered` is
+  reachable from `complete_delivery`, from an admin intervention and from a manual update; a
+  check inside any one of them is a check the other two bypass. `guard_delivery_proof` refuses the
+  edge for every writer, and asks for the PIN above ৳2,000 and a photo when the address or the note
+  says "leave it". The threshold is one number in SQL and one in `:core`, compared by test.
+- **A PIN is a conversation, not a row.** `check_delivery_pin` returns a boolean and counts the
+  misses; five and a human finishes the delivery. Filing a *failed* check as a proof would have
+  been idempotent-per-order and permanently un-completable, which is why the check and the proof
+  are two calls.
+- **The digits live in a table with RLS and no policy.** A hash alone verifies but can never show
+  the customer their own PIN after a reinstall, so the plaintext exists in a table no query can
+  select; the only reader is `customer_delivery_pin`, which checks identity and refuses before
+  pickup. Same arrangement as `undal_staff.totp_secret`.
+- **A receipt now carries its discount.** `getOrderDetail` hard-coded `discountPoisha: 0` while
+  the number lived only on the quote, so every promo'd receipt omitted the saving. `0189`
+  snapshots it at placement; a promo edited next month cannot rewrite last month's receipt. The
+  voucher's *code* is a named gap: `undal_promos` has no code column and inventing one with no
+  writer would be a placeholder.
+- **A shift slot is a capacity, locked before it is counted.** `book_shift_slot` takes the slot
+  row `for update`, so two riders tapping the last place cannot both get it; a repeated tap
+  returns the same booking. `shift_slots_for` counts places in SQL, because an app that counts
+  its own will offer a full shift.
+
 ### Response 41 — Reliability and insight: the platform keeps its promises
 
 - **Files:** `0188` (`undal_outbox` + `enqueue`/`claim_outbox`/`settle_outbox`/`outbox_health`/
@@ -19,7 +55,7 @@
   `realtime/services/outbox.ts` (breaker + drain), `realtime/services/tick-outbox.ts`,
   `core/services/analytics.ts` + `routes/analytics.ts`, the `/admin/insight/` screen (page + two
   controllers), `reconciliation.read` on the compliance role in `0186` *and* `roles.ts`.
-  **206 routes**, **106 files / 2046 tests**, **30 proofs**.
+  **206 routes**, **106 files / 2046 tests**, **30 proofs** (at the time).
 - **A delivery intent is written by a trigger, in the fact's own transaction.** `placeOrder`
   called the notifications Worker *after* the insert; a restart in between left an order no
   kitchen ever heard about and nothing recorded that it should have. The trigger writes the

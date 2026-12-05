@@ -139,8 +139,26 @@ const PickupBody = z.object({
   qrToken: z.string().min(1).max(200),
 });
 
+/**
+ * `POST /dropoff/verify` — R42 widened this body.
+ *
+ * `proof` is optional so a rider whose app has not been updated still completes a cheap
+ * delivery (the trigger allows `none` for one), but when it is present it is filed
+ * *before* the ledger: the sequence is evidence, then transition, then money. A body
+ * that carried the proof untouched until after `complete_delivery` would fail the guard
+ * with a 422 that no amount of retrying could fix.
+ */
 const DropoffBody = z.object({
   orderId: z.string().uuid(),
+  proof: z
+    .object({
+      kind: z.enum(['photo', 'pin', 'signature', 'none']),
+      photoUrl: z.string().url().or(z.literal('')).default(''),
+      signatureUrl: z.string().url().or(z.literal('')).default(''),
+      pinOk: z.boolean().default(false),
+      note: z.string().max(200).default(''),
+    })
+    .optional(),
 });
 
 export function dispatchRoutes(deps: Deps) {
@@ -468,6 +486,19 @@ export function dispatchRoutes(deps: Deps) {
       }
 
       try {
+        // Evidence first. The guard trigger refuses `delivered` without a proof row, and
+        // it is the trigger that decides what counts — not this route.
+        if (parsed.data.proof) {
+          await deps.service.rpc<string>('record_delivery_proof', {
+            p_order_id: parsed.data.orderId,
+            p_rider_uid: riderUid,
+            p_kind: parsed.data.proof.kind,
+            p_photo_url: parsed.data.proof.photoUrl,
+            p_signature_url: parsed.data.proof.signatureUrl,
+            p_pin_ok: parsed.data.proof.pinOk,
+            p_note: parsed.data.proof.note,
+          });
+        }
         const result = await completeDelivery(deps.service, {
           orderId: parsed.data.orderId,
           riderUid,

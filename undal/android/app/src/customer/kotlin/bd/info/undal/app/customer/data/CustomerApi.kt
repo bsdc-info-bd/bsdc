@@ -399,8 +399,20 @@ data class OrderDto(
     @SerialName("cancelReason") val cancelReason: String? = null,
     @SerialName("riderPhone") val riderPhone: String? = null,
     @SerialName("vendorPhone") val vendorPhone: String? = null,
+    /**
+     * R42: the four digits the rider will ask for at the door.
+     *
+     * Empty until the order is out for delivery — the server refuses to answer earlier —
+     * and empty for every order placed before the PIN existed.
+     */
+    @SerialName("deliveryPin") val deliveryPin: String = "",
+    /** R42: the customer's own note, so the tracking screen can show it back to them. */
+    @SerialName("kitchenNote") val kitchenNote: String = "",
 ) {
     val total: Money get() = Money(totalPoisha)
+
+    /** True when the rider will ask for four digits at the door. */
+    val needsPin: Boolean get() = deliveryPin.isNotBlank()
 }
 
 @Serializable

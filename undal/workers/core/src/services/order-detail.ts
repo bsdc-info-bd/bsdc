@@ -41,9 +41,9 @@ import type {
  * commission, because the customer pays `total_poisha` and nothing else.
  */
 export const ORDER_DETAIL_COLUMNS =
-  'id,customer_uid,store_id,rider_id,status,subtotal_poisha,small_fee_poisha,' +
+  'id,customer_uid,store_id,rider_id,status,subtotal_poisha,discount_poisha,small_fee_poisha,' +
   'delivery_fee_poisha,total_poisha,payment_method,delivery_address,delivery_lat,' +
-  'delivery_lng,prep_minutes,cancel_reason,order_number,created_at,updated_at';
+  'delivery_lng,prep_minutes,cancel_reason,order_number,created_at,updated_at,promo_id,note';
 
 export interface OrderDetailRow {
   id: string;
@@ -52,6 +52,8 @@ export interface OrderDetailRow {
   rider_id: string | null;
   status: OrderStatus;
   subtotal_poisha: number;
+  /** R42: snapshotted at placement. Absent on a row written before 0189 — hence `?`. */
+  discount_poisha?: number;
   small_fee_poisha: number;
   delivery_fee_poisha: number;
   total_poisha: number;
@@ -64,6 +66,10 @@ export interface OrderDetailRow {
   order_number: string;
   created_at: string;
   updated_at: string;
+  /** R42: the voucher, so the receipt can name what took ৳40 off. */
+  promo_id?: string | null;
+  /** R42: the customer's note — the door, the gate, the "no cutlery". */
+  note?: string | null;
 }
 
 interface OrderItemRow {
@@ -276,7 +282,12 @@ export async function getOrderDetail(
       lineTotalPoisha: line.line_total_poisha,
     })),
     subtotalPoisha: order.subtotal_poisha,
-    discountPoisha: 0,
+    // R42: this was hard-coded `0` while the discount lived only on the quote, which is
+    // why every receipt omitted a promo'd order's saving entirely. It is now the snapshot
+    // the order row keeps. Naming the *voucher* is a documented gap: `undal_promos` has no
+    // code column, so a receipt can say how much came off but not which code did it.
+    discountPoisha: order.discount_poisha ?? 0,
+    kitchenNote: order.note ?? '',
     smallOrderFeePoisha: order.small_fee_poisha,
     deliveryFeePoisha: order.delivery_fee_poisha,
     paymentMethod: order.payment_method,
@@ -291,6 +302,10 @@ export async function getOrderDetail(
     cancelReason: order.cancel_reason,
     riderPhone,
     vendorPhone: store?.phone ?? null,
+    // The service returns detail without the PIN: it is a customer-only secret and the
+    // admin slide-over that also calls this has no business seeing it. The customer
+    // route attaches it from `undal.customer_delivery_pin`, which checks identity.
+    deliveryPin: '',
   };
 }
 

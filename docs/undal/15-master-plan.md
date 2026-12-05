@@ -16,9 +16,9 @@
 | Surface | Lines at R30 | Lines at R41 | Note |
 |---|---|---|---|
 | TypeScript + JS, excluding tests | **32,298** | **47,366** | Workers, packages, site, 16 gate scripts |
-| Test code | **21,087** | **29,399** | 106 files / 2,046 tests, every one runs in CI |
+| Test code | **21,087** | **29,399** | 109 files / 2,100 tests, every one runs in CI |
 | SQL (migrations + proofs) | **9,930** | **27,189** | 34 Undal migrations, 30 proofs, replaying from empty on PG 16 |
-| Kotlin | **11,562** | **17,179** | 92 files, rider + vendor + customer flavours |
+| Kotlin | **11,562** | **20,019** | 104 files, rider + vendor + customer flavours |
 | Documentation | **~11,000** | **6,915** (Undal set) | 20 documents, renumbered and split at R33 |
 
 **Total shipped: ~128,000 lines**, of which ~75,000 are code and the rest proof, test and

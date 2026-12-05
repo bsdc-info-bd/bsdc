@@ -31,3 +31,28 @@ export async function sha256(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
+
+/**
+ * A delivery PIN: four digits, uniformly distributed.
+ *
+ * Generated with rejection sampling rather than `bytes[0] % 10000`. A modulo over a
+ * 0..255 byte biases the low digits badly, and a PIN whose distribution is skewed is a
+ * PIN an attacker guesses faster than one in ten thousand. Drawing a 32-bit word and
+ * rejecting anything above the largest multiple of 10,000 is two lines and exact.
+ *
+ * The digits are read aloud by a customer to a rider standing at a gate, which is why it
+ * is four and not six: six survives a phone call and four survives a doorway with a bag
+ * in one hand, and the order's own threshold decides when one is needed at all.
+ */
+export function mintDeliveryPin(): string {
+  const buffer = new Uint32Array(1);
+  // 4,294,967,295 / 10,000 = 429,496.7295, so 4,294,960,000 is the largest exact
+  // multiple. Anything above it would over-represent the first 9,296 values.
+  const ceiling = 4_294_960_000;
+  let value = 0;
+  do {
+    crypto.getRandomValues(buffer);
+    value = buffer[0] ?? 0;
+  } while (value >= ceiling);
+  return String(value % 10_000).padStart(4, '0');
+}

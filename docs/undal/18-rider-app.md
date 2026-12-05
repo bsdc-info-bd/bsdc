@@ -153,6 +153,44 @@ zero-mock gate would refuse anyway). **R39 settles the route.**
    exist; the real names are `warningBg` and `inkSoft`. Caught by reading the palette rather
    than by a compiler, which this sandbox does not have.
 
+## 6a. R42: the delivery is provable and the week is booked
+
+Two screens, both of which exist because a rule lives in the database and a rider standing at
+a door cannot discover it by being refused.
+
+### The proof of delivery (`rider/dropoff/`)
+
+`DropoffViewModel` asks `GET /delivery/:id/proof-rules` and renders **the server's** list: a
+PIN above ৳2,000, a photo when the address or the note says "leave it", a signature at a
+reception desk, or nothing for a cheap handover. `DeliveryProof` in `:core` mirrors that table
+so the first frame is right with no signal — and `delivery-proof-parity.test.ts` extracts the
+threshold and the contactless pattern from `0189` and fails if either language drifts.
+
+Three decisions that are the screen's rather than the server's:
+
+- **The PIN is checked, then the proof is filed.** One call would make a mistyped digit either
+  a failed proof (which is idempotent per order, so permanently un-completable) or a lost
+  attempt. Two calls make the second digit a retry.
+- **The commit is a swipe at 100%.** A tap is what a thumb does taking the phone out of a
+  pocket; the ledger cannot be un-written.
+- **A refusal and a network failure are different sentences.** `Refused` is not retryable —
+  the same bytes will fail again. `Offline` says *nothing has been sent*, because the proof is
+  idempotent and a rider in a lift needs to know to walk outside.
+
+### The bookable week (`rider/shifts/`)
+
+`ShiftsViewModel` lists `GET /shifts` with `places_left` counted by the database, and refuses
+locally three things the server would also refuse: a full row, a row starting inside the
+30-minute lead time, and a row that clashes with one the rider already holds. A repeated tap
+does not book twice, and a server `409` shows the database's own sentence ("that shift is
+full") rather than "error".
+
+### Wired, end to end
+
+`RiderApi` gained six calls — `proofRules`, `checkPin`, `recordProof`, `shifts`, `bookShift`
+and `dropoff` — and the shell gained two tabs (Book, Deliver). The shell is now four tabs plus
+the offer card, which is the last comfortable size for a bottom bar on a 360 dp phone.
+
 ## 7. Test counts
 
 **78 files / 1550 tests**, all green; typecheck clean; 14 lint gates. The Kotlin half of R33

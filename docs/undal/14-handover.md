@@ -44,11 +44,11 @@ node scripts/launch-check.mjs --dsn "$UNDAL_DB_URL"
 
 | Gate | Value | Fails when |
 |---|---|---|
-| Test suite | **106 files, 2046 tests** | any test fails |
-| Database proofs | **30**, on a pristine replay | any proof fails, or a migration does not replay |
+| Test suite | **109 files, 2100 tests** | any test fails |
+| Database proofs | **31**, on a pristine replay | any proof fails, or a migration does not replay |
 | Source + docs budget | 340 files, **≤700 lines each** | one file crosses 700 |
 | Lint scripts | **12** | see §1 |
-| Route registry | **206 routes, 7 Workers** | the doc and the routers disagree |
+| Route registry | **211 routes, 7 Workers** | the doc and the routers disagree |
 
 The number that matters most is the one that is not in this table: **how many of those
 tests would fail if the feature were removed.** §4 is the honest accounting of the ones
@@ -182,6 +182,26 @@ exactly this reason.
    watch; that is intended, and the CI step must not read it as a crash.
 10. No TypeScript syntax in `scripts/*.mjs` — bare `node` runs them. Types go in a
     hand-written `.d.mts` beside the script.
+
+---
+
+## 5a. R42's rules, out of the way
+
+1. **A delivery is never completed without a proof row**, and the refusal is a trigger, not a
+   route. `guard_delivery_proof` judges only `on_the_way → delivered`; every other update passes.
+2. **The PIN's plaintext is in `undal_delivery_secrets`, which has RLS and no policy.** Read it
+   through `undal.customer_delivery_pin` or not at all. A new query there will return zero rows
+   and look like a bug.
+3. **The PIN threshold is one number in two places** (`undal.delivery_pin_threshold()` and
+   `DeliveryProof.PIN_THRESHOLD_POISHA`) and `delivery-proof-parity.test.ts` reads both.
+4. **`record_delivery_proof` is idempotent per order.** A "correction" is an update somebody has
+   to justify, not a second row — the unique index refuses it.
+5. **`book_shift_slot` takes the slot row's lock before counting.** Do not re-implement a
+   capacity check outside it; two riders tapping at the same second is the case it exists for.
+6. **A receipt's discount is a snapshot** (`undal_orders.discount_poisha`), written at placement.
+   Never recompute it from `undal_promos`; a promo edited today must not rewrite last month.
+7. **`post_support_message` derives the sender's role** from the order. A caller cannot post as
+   support, and adding a fifth role means adding a branch there rather than a parameter.
 
 ---
 

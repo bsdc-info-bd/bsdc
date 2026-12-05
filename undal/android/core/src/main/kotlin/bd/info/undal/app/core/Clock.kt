@@ -55,3 +55,53 @@ object Duration {
     fun acceptBarUrgent(secondsRemaining: Int): String =
         "${mmss(secondsRemaining)} left — the customer is waiting"
 }
+
+/**
+ * Absolute instants as a rider reads them — R42.
+ *
+ * `java.time` is available on API 26 and up, which is the app's `minSdk`, but this module
+ * is also compiled into unit tests that run on the JVM and into nothing else, so sticking
+ * to `java.util.Calendar` would be defensible and sticking to arithmetic would not: Dhaka
+ * is a fixed +06:00 with no daylight saving, and that is a fact about Bangladesh rather
+ * than a claim about `java.time`. The offset constant is asserted in `WallClockTest`
+ * against the platform's own zone data, so a future change is a failing test rather than a
+ * shift that renders an hour wrong.
+ */
+object WallClock {
+
+    /** Bangladesh Standard Time, all year, everywhere. */
+    const val DHAKA_OFFSET_MS: Long = 6 * 60 * 60 * 1000L
+
+    private const val DAY_MS: Long = 24 * 60 * 60 * 1000L
+
+    /** Minutes since epoch in Dhaka — the folding primitive every renderer here uses. */
+    fun minutesOfDay(millis: Long): Int {
+        val shifted = millis + DHAKA_OFFSET_MS
+        val dayMs = ((shifted % DAY_MS) + DAY_MS) % DAY_MS
+        return (dayMs / 60_000L).toInt()
+    }
+
+    /** `18:00`, in 24-hour form: a rider reads a shift as 18:00, not 6:00 pm. */
+    fun timeOf(millis: Long): String {
+        val minutes = minutesOfDay(millis)
+        return "${(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}"
+    }
+
+    /** The day a shift belongs to, as `YYYY-MM-DD` in Dhaka. */
+    fun dateOf(millis: Long): String {
+        val days = Math.floorDiv(millis + DHAKA_OFFSET_MS, DAY_MS)
+        // Civil-from-days, the inverse of Howard Hinnant's `days_from_civil`. Used instead
+        // of a Calendar so the result is a pure function of the instant.
+        val z = days + 719_468
+        val era = Math.floorDiv(z, 146_097)
+        val doe = z - era * 146_097
+        val yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365
+        val y0 = yoe + era * 400
+        val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        val mp = (5 * doy + 2) / 153
+        val d = doy - (153 * mp + 2) / 5 + 1
+        val m = if (mp < 10) mp + 3 else mp - 9
+        val y = if (m <= 2) y0 + 1 else y0
+        return "${y.toString().padStart(4, '0')}-${m.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}"
+    }
+}

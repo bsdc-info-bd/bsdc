@@ -247,6 +247,13 @@ export const OrderDetailSchema = OrderCardSchema.extend({
   items: z.array(OrderItemSchema),
   subtotalPoisha: PoishaSchema,
   discountPoisha: PoishaSchema,
+  /**
+   * The kitchen's note on this order — the bag, the cutlery, the allergy.
+   *
+   * R42: it was written by the vendor app's prep sheet since R34 and no customer read ever
+   * returned it, so a rider could not see "no cutlery" on the handover screen.
+   */
+  kitchenNote: z.string().default(''),
   smallOrderFeePoisha: PoishaSchema,
   deliveryFeePoisha: PoishaSchema,
   paymentMethod: PaymentMethodSchema,
@@ -259,8 +266,47 @@ export const OrderDetailSchema = OrderCardSchema.extend({
   /** Masked until pickup: a customer cannot call a rider before there is one. */
   riderPhone: z.string().nullable(),
   vendorPhone: z.string().nullable(),
+  /**
+   * The four digits the rider will ask for — R42.
+   *
+   * Empty until the order is out for delivery, and empty on any order that predates the
+   * PIN. Sent on `GET /orders/:id` because the tracking screen is where a customer looks
+   * for it; sent *only* there, because it is a shared secret between two people.
+   */
+  deliveryPin: z.string().default(''),
 });
 export type OrderDetail = z.infer<typeof OrderDetailSchema>;
+
+/**
+ * What a rider hands over as evidence of a delivery — R42.
+ *
+ * Four kinds, and the server decides which are acceptable for an order rather than the
+ * app: a PIN is required above a value threshold, and a leave-at address needs a photo.
+ * `await` is the two-second contract the apps render while the photo uploads; it is not
+ * part of this payload, which is written only once the evidence exists.
+ */
+export const DeliveryProofSchema = z.object({
+  /** `photo`, `pin`, `signature`, or `none` when the platform required nothing. */
+  kind: z.enum(['photo', 'pin', 'signature', 'none']),
+  photoUrl: z.string().url().or(z.literal('')).default(''),
+  signatureUrl: z.string().url().or(z.literal('')).default(''),
+  /** True only after the customer's four digits matched. The digits are never sent here. */
+  pinOk: z.boolean().default(false),
+  note: z.string().max(200).default(''),
+});
+export type DeliveryProof = z.infer<typeof DeliveryProofSchema>;
+
+/** What a delivery proof is allowed to be, for one order. Answered by `core`, obeyed by the app. */
+export const DeliveryProofRulesSchema = z.object({
+  orderId: UuidSchema,
+  pinRequired: z.boolean(),
+  photoRequired: z.boolean(),
+  /** Which kinds this order accepts, in the order the app should offer them. */
+  allowed: z.array(z.enum(['photo', 'pin', 'signature', 'none'])),
+  /** The value that made a PIN required, so the screen can say why. */
+  totalPoisha: PoishaSchema,
+});
+export type DeliveryProofRules = z.infer<typeof DeliveryProofRulesSchema>;
 
 export const TransitionInputSchema = z.object({
   toStatus: OrderStatusSchema,

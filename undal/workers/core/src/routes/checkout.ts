@@ -46,6 +46,30 @@ import {
   submitReview,
 } from '../services/reviews.js';
 
+/**
+ * The customer's own PIN, or `''` when the platform will not show it yet.
+ *
+ * A refusal is not an error here: "not yet" is the normal answer for most of an order's
+ * life, and a tracking screen that failed to load because the PIN was not ready would be
+ * a screen that breaks at the moment it matters. Every other failure is also swallowed
+ * for the same reason — the PIN is an addition to a receipt, not the receipt.
+ */
+async function readDeliveryPin(
+  deps: Deps,
+  uid: string,
+  orderId: string,
+): Promise<string> {
+  try {
+    const pin = await deps.service.rpc<string>('customer_delivery_pin', {
+      p_order_id: orderId,
+      p_uid: uid,
+    });
+    return typeof pin === 'string' ? pin : '';
+  } catch {
+    return '';
+  }
+}
+
 function uidOf(context: RouteContext): string {
   const uid = context.auth?.uid;
   if (!uid) throw forbidden('sign in first');
@@ -180,6 +204,9 @@ export function checkoutRoutes(deps: Deps) {
         {
           order: result.order,
           qrToken: result.qrToken,
+          // R42: the four digits, once. A retry gets an empty string for the same reason
+          // the QR is empty — the customer already has it on the screen it came from.
+          deliveryPin: result.deliveryPin,
           reused: result.reused,
         },
         { status: result.reused ? 200 : 201 },
@@ -204,8 +231,17 @@ export function checkoutRoutes(deps: Deps) {
      * render — the whole `OrderDetailSchema` was unreachable. It answers the detail
      * now, and `getOrder` is still used internally where a row is what is wanted.
      */
-    get: async (context: RouteContext) =>
-      json(await getOrderDetail(deps.service, uidOf(context), param(context, 'id'))),
+    get: async (context: RouteContext) => {
+      const uid = uidOf(context);
+      const orderId = param(context, 'id');
+      const detail = await getOrderDetail(deps.service, uid, orderId);
+      // R42: the four digits the rider will ask for. Read through the database function
+      // rather than selected from the table, because that function is what refuses to
+      // answer before the food is on its way — a PIN shown at `placed` is a PIN read out
+      // to whoever rings the bell.
+      const deliveryPin = await readDeliveryPin(deps, uid, orderId);
+      return json({ ...detail, deliveryPin });
+    },
 
     /* -------------------------------- reviews ------------------------------ */
 

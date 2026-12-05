@@ -147,6 +147,28 @@ interface RiderApiContract {
     suspend fun verifyPickup(orderId: String, qrToken: String): ApiResult<PickupResponse>
     /** R33: a remittance, against the shift's expected cash. */
     suspend fun remit(shiftId: String, amountPoisha: Long, note: String): ApiResult<RemitResponse>
+
+    /* R42 — proof of delivery and the bookable week. */
+
+    /** What this order will accept as evidence, from the database's own rules. */
+    suspend fun proofRules(orderId: String): ApiResult<ProofRulesDto>
+    /** Is this the customer's four digits? A `false` is a second try, not an error. */
+    suspend fun checkPin(orderId: String, pin: String): ApiResult<PinCheckDto>
+    /** File the photo, the signature or the confirmed PIN. Idempotent on the order. */
+    suspend fun recordProof(orderId: String, proof: ProofRequest): ApiResult<ProofFiledDto>
+    /** The bookable week, with places left counted by the database. */
+    suspend fun shifts(days: Int = 7): ApiResult<ShiftSlotsPage>
+    /** Claim a place. A full slot is a `Refused` with the database's sentence. */
+    suspend fun bookShift(slotId: String): ApiResult<BookingDto>
+    /**
+     * Deliver: file the proof, then the ledger.
+     *
+     * One call rather than two, because the two must not be separable: a proof filed and
+     * no delivery is a photo of a bag on somebody's doorstep with the order still open,
+     * and a delivery with no proof is refused by the trigger anyway. The server does both
+     * in that order, and a retry is safe — the proof is idempotent.
+     */
+    suspend fun dropoff(orderId: String, proof: ProofRequest?): ApiResult<DropoffDto>
 }
 
 /**
@@ -227,6 +249,29 @@ class RiderApi(
         core.post<RemitRequest, RemitResponse>(
             "/v1/me/cod/shifts/$shiftId/remit",
             RemitRequest(amountPoisha = amountPoisha, note = note),
+        )
+
+    /* R42 — all five live on dispatch, beside `/pickup/verify` and `/dropoff/verify`. */
+
+    override suspend fun proofRules(orderId: String): ApiResult<ProofRulesDto> =
+        dispatch.get("/v1/delivery/$orderId/proof-rules")
+
+    override suspend fun checkPin(orderId: String, pin: String): ApiResult<PinCheckDto> =
+        dispatch.post<PinRequest, PinCheckDto>("/v1/delivery/$orderId/pin", PinRequest(pin = pin))
+
+    override suspend fun recordProof(orderId: String, proof: ProofRequest): ApiResult<ProofFiledDto> =
+        dispatch.post<ProofRequest, ProofFiledDto>("/v1/delivery/$orderId/proof", proof)
+
+    override suspend fun shifts(days: Int): ApiResult<ShiftSlotsPage> =
+        dispatch.get("/v1/shifts?days=$days")
+
+    override suspend fun bookShift(slotId: String): ApiResult<BookingDto> =
+        dispatch.postEmpty("/v1/shifts/$slotId/book")
+
+    override suspend fun dropoff(orderId: String, proof: ProofRequest?): ApiResult<DropoffDto> =
+        dispatch.post<DropoffRequest, DropoffDto>(
+            "/v1/dropoff/verify",
+            DropoffRequest(orderId = orderId, proof = proof),
         )
 }
 
@@ -311,4 +356,106 @@ data class RemitResponse(
     @SerialName("ok") val ok: Boolean = false,
     @SerialName("id") val id: String = "",
     @SerialName("duePoisha") val duePoisha: Long = 0,
+)
+
+/* ------------------------------------------------------------------------- */
+/* R42 — proof of delivery, shifts                                          */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * What one order accepts as evidence, as `undal.delivery_proof_rules()` answers it.
+ *
+ * `allowed` is a list of wire tokens (`pin`, `photo`, `signature`, `none`) rather than an
+ * enum, because the server may add a fifth kind before this app ships and an unknown token
+ * must be ignored rather than fail the decode of the whole response. The screen maps the
+ * tokens it knows and drops the rest.
+ */
+@Serializable
+data class ProofRulesDto(
+    @SerialName("orderId") val orderId: String = "",
+    @SerialName("totalPoisha") val totalPoisha: Long = 0,
+    @SerialName("pinRequired") val pinRequired: Boolean = false,
+    @SerialName("photoRequired") val photoRequired: Boolean = false,
+    @SerialName("allowed") val allowed: List<String> = emptyList(),
+)
+
+@Serializable
+data class PinRequest(
+    @SerialName("pin") val pin: String,
+)
+
+@Serializable
+data class PinCheckDto(
+    @SerialName("ok") val ok: Boolean = false,
+)
+
+/** The body `POST /delivery/:id/proof` takes; the same shape `POST /dropoff/verify` accepts. */
+@Serializable
+data class ProofRequest(
+    @SerialName("kind") val kind: String,
+    @SerialName("photoUrl") val photoUrl: String = "",
+    @SerialName("signatureUrl") val signatureUrl: String = "",
+    @SerialName("pinOk") val pinOk: Boolean = false,
+    @SerialName("note") val note: String = "",
+)
+
+@Serializable
+data class ProofFiledDto(
+    @SerialName("ok") val ok: Boolean = false,
+    @SerialName("id") val id: String = "",
+)
+
+/**
+ * One bookable window.
+ *
+ * `placesLeft` comes from the server rather than being `capacity - booked` here: the two
+ * are equal today and counting in two places is how they stop being equal. The Kotlin
+ * `ShiftSlots.Slot` carries the same arithmetic for the first frame, before this arrives.
+ */
+@Serializable
+data class ShiftSlotDto(
+    @SerialName("id") val id: String,
+    @SerialName("zone_name") val zoneName: String = "",
+    @SerialName("starts_at") val startsAt: String = "",
+    @SerialName("ends_at") val endsAt: String = "",
+    @SerialName("capacity") val capacity: Int = 0,
+    @SerialName("booked") val booked: Int = 0,
+    @SerialName("places_left") val placesLeft: Int = 0,
+    @SerialName("bonus_poisha") val bonusPoisha: Long = 0,
+    @SerialName("mine") val mine: Boolean = false,
+)
+
+@Serializable
+data class ShiftSlotsPage(
+    @SerialName("slots") val slots: List<ShiftSlotDto> = emptyList(),
+)
+
+@Serializable
+data class BookingDto(
+    @SerialName("ok") val ok: Boolean = false,
+    @SerialName("bookingId") val bookingId: String = "",
+)
+
+/** `POST /dropoff/verify`. `proof` is optional so a cheap handover still completes. */
+@Serializable
+data class DropoffRequest(
+    @SerialName("orderId") val orderId: String,
+    @SerialName("proof") val proof: ProofRequest? = null,
+)
+
+/**
+ * The three numbers the end-of-delivery screen shows.
+ *
+ * `codCollectedPoisha` is the one that matters to the rider at the door: it is what they
+ * are now carrying for the platform, and it is added to the cash they owe at end of shift.
+ */
+@Serializable
+data class DropoffDto(
+    @SerialName("ok") val ok: Boolean = false,
+    @SerialName("orderId") val orderId: String = "",
+    @SerialName("status") val status: String = "",
+    @SerialName("codCollectedPoisha") val codCollectedPoisha: Long = 0,
+    /** `riderPaidPoisha` on the wire — the delivery fee, the bonus and the fee share. */
+    @SerialName("riderPaidPoisha") val riderPaidPoisha: Long = 0,
+    @SerialName("vendorNetPoisha") val vendorNetPoisha: Long = 0,
 )

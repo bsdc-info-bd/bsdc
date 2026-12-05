@@ -162,4 +162,52 @@ class OrderCopyAndTrackTest {
             assertThat(OrderCopy.statusHeadline(status)).doesNotContain("_")
         }
     }
+
+    /* --------------------------------------------------- R42: receipt + PIN */
+
+    private fun receipt(
+        status: String = "on_the_way",
+        discountPoisha: Long = 0,
+        deliveryPin: String = "",
+    ) = OrderDto(
+        id = "order-1",
+        number = "UND-2026-000123",
+        status = status,
+        storeName = "Bismillah Biryani",
+        itemCount = 3,
+        totalPoisha = 64_500,
+        discountPoisha = discountPoisha,
+        deliveryPin = deliveryPin,
+    )
+
+    @Test
+    fun `a voucher is on the receipt, because an order that omits it cannot be checked`() {
+        val state = TrackState(order = receipt(discountPoisha = 4_000))
+        assertThat(state.discountLabel).isEqualTo("৳40")
+    }
+
+    @Test
+    fun `no voucher means no line at all, not a zero`() {
+        assertThat(TrackState(order = receipt()).discountLabel).isNull()
+    }
+
+    @Test
+    fun `the four digits appear only while the food is with a rider`() {
+        for (status in listOf("rider_assigned", "picked_up", "on_the_way")) {
+            val state = TrackState(order = receipt(status = status, deliveryPin = "4821"))
+            assertThat(state.pinToReadOut).isEqualTo("4821")
+            assertThat(state.pinHint).contains("4821")
+        }
+        // Before a rider has it, the PIN is not on the screen — and a customer who screenshots
+        // an order at `placed` must not be holding the code that completes it.
+        assertThat(TrackState(order = receipt(status = "placed", deliveryPin = "4821")).pinToReadOut).isNull()
+        assertThat(TrackState(order = receipt(status = "delivered", deliveryPin = "4821")).pinToReadOut).isNull()
+    }
+
+    @Test
+    fun `an order with no PIN never renders a hint`() {
+        val state = TrackState(order = receipt(status = "on_the_way", deliveryPin = ""))
+        assertThat(state.pinToReadOut).isNull()
+        assertThat(state.pinHint).isNull()
+    }
 }

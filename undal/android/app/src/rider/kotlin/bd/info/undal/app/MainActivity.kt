@@ -10,6 +10,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,24 +18,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import bd.info.undal.app.rider.dropoff.DropoffScreen
+import bd.info.undal.app.rider.dropoff.DropoffViewModel
 import bd.info.undal.app.rider.offer.OfferScreen
+import bd.info.undal.app.rider.offer.OfferUiState
 import bd.info.undal.app.rider.offer.OfferViewModel
+import bd.info.undal.app.rider.shifts.ShiftsScreen
+import bd.info.undal.app.rider.shifts.ShiftsViewModel
 import bd.info.undal.app.rider.shift.ShiftPhase
 import bd.info.undal.app.rider.shift.ShiftScreen
 import bd.info.undal.app.rider.shift.ShiftViewModel
 import bd.info.undal.app.ui.theme.UndalRiderTheme
 
 /**
- * The rider app's shell, for Response 15.
+ * The rider app's shell.
  *
- * Two tabs — Shift and Offer — because those are the two screens this response builds;
- * the active delivery (R4), earnings (R5) and the COD lock (R6) arrive with the
- * endpoints they read, and a tab that showed a mock of them would be the one thing the
- * brief forbids.
+ * Four destinations now: **Shift** (go online), **Book** (the week, R42), **Offer** (the
+ * 60-second card) and **Deliver** (the proof of delivery, R42). Each is a tab the rider
+ * reaches one-handed; the end-of-delivery screen is deliberately *not* a tab but a state
+ * of the Offer tab, because a rider who has accepted an order is on that order until it is
+ * delivered and a fifth tab would let them wander off it.
  *
- * Navigation is a `when` over an enum rather than a navigation library: two
- * destinations do not justify a graph, and a graph added now would be replaced twice
- * before Response 20.
+ * Navigation is a `when` over an enum rather than a navigation library: four destinations
+ * still do not justify a graph, and a graph whose back stack nobody wrote is how a rider
+ * ends up on the earnings screen mid-delivery.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,9 +60,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val label: String) {
-    SHIFT("Shift"),
-    OFFER("Offer"),
+private enum class Tab(val label: String, val glyph: String) {
+    SHIFT("Shift", "⇄"),
+    BOOK("Book", "▦"),
+    OFFER("Offer", "৳"),
+    DELIVER("Deliver", "✓"),
 }
 
 @Composable
@@ -63,10 +72,14 @@ private fun RiderApp(container: AppContainer) {
     val scope = rememberCoroutineScope()
     val offerVm = remember { OfferViewModel(container.riderApi, scope) }
     val shiftVm = remember { ShiftViewModel(container.riderApi, scope) }
+    val shiftsVm = remember { ShiftsViewModel(container.riderApi, scope) }
+    val dropoffVm = remember { DropoffViewModel(container.riderApi, scope) }
 
     var tab by remember { mutableStateOf(Tab.SHIFT) }
     val shiftState by shiftVm.state.collectAsState()
     val offerState by offerVm.state.collectAsState()
+    val shiftsState by shiftsVm.state.collectAsState()
+    val dropoffState by dropoffVm.state.collectAsState()
 
     // A countdown that outlives its screen is a battery complaint, and a rider who
     // backgrounds the app must not come back to a card that expired silently.
@@ -83,10 +96,12 @@ private fun RiderApp(container: AppContainer) {
                         onClick = {
                             tab = destination
                             // Re-read rather than replay a cached card: an offer is only
-                            // true for sixty seconds.
+                            // true for sixty seconds, and a bookable slot is a fact with a
+                            // capacity that somebody else can take.
                             if (destination == Tab.OFFER) offerVm.refresh()
+                            if (destination == Tab.BOOK) shiftsVm.load()
                         },
-                        icon = { Text(if (destination == Tab.SHIFT) "⇄" else "৳") },
+                        icon = { Text(destination.glyph) },
                         label = { Text(destination.label) },
                     )
                 }
@@ -109,6 +124,38 @@ private fun RiderApp(container: AppContainer) {
                 onDismiss = shiftVm::clearMessage,
                 modifier = body,
             )
+
+            Tab.BOOK -> ShiftsScreen(
+                state = shiftsState,
+                onBook = shiftsVm::book,
+                onRetry = { shiftsVm.load() },
+                onDismiss = shiftsVm::clearMessage,
+                modifier = body,
+            )
+
+            // Deliver is bound to whatever order the offer tab last matched, because the
+            // rider has exactly one bag in hand. The rules are re-read on entry so a
+            // ৳2,000 order accepted at noon is not completed at 9 pm against a rule the
+            // phone remembered from the morning.
+            Tab.DELIVER -> {
+                val accepted = offerState as? OfferUiState.Accepted
+                LaunchedEffect(accepted?.orderId, tab) {
+                    if (tab == Tab.DELIVER && accepted != null) {
+                        dropoffVm.load(accepted.orderId)
+                    }
+                }
+                DropoffScreen(
+                    state = dropoffState,
+                    onDigit = dropoffVm::typePin,
+                    onBackspace = dropoffVm::backspacePin,
+                    onSwipe = dropoffVm::swipe,
+                    onCommit = dropoffVm::commit,
+                    onChooseKind = dropoffVm::chooseKind,
+                    onRetry = { dropoffVm.retry() },
+                    onDismiss = dropoffVm::dismissMessage,
+                    modifier = body,
+                )
+            }
 
             Tab.OFFER -> OfferScreen(
                 state = offerState,

@@ -32,7 +32,7 @@ import {
   type PlaceInput,
   type QuoteDeps,
 } from './checkout.js';
-import { mintQrToken, sha256 } from './tokens.js';
+import { mintDeliveryPin, mintQrToken, sha256 } from './tokens.js';
 
 /** How long a rider has to scan the pickup QR before it is stale. */
 export const QR_TTL_MS = 6 * 60 * 60 * 1000;
@@ -41,6 +41,15 @@ export interface PlaceResult {
   readonly order: OrderRow;
   /** The raw QR token, returned exactly once — it is not stored. */
   readonly qrToken: string;
+  /**
+   * The four digits the customer will read to the rider — R42.
+   *
+   * Returned exactly once, like the QR, and for the same reason: only a hash and an
+   * encrypted-at-rest copy exist afterwards, and the customer's own screen re-reads it
+   * through `undal.customer_delivery_pin`, which refuses until the food is on its way.
+   * Empty on a reuse, because the customer already has it.
+   */
+  readonly deliveryPin: string;
   readonly reused: boolean;
 }
 
@@ -55,7 +64,7 @@ export async function placeOrder(
     if (existing) {
       // A retry. The token is not re-issued: the vendor's screen already has it, and
       // handing out a second QR for the same order would let two riders collect one bag.
-      return { order: existing, qrToken: '', reused: true };
+      return { order: existing, qrToken: '', deliveryPin: '', reused: true };
     }
   }
 
@@ -68,6 +77,12 @@ export async function placeOrder(
 
   const qrToken = mintQrToken();
   const qrHash = await sha256(qrToken);
+
+  // R42. Minted for every order rather than only the expensive ones: the threshold that
+  // *requires* it is a decision made at the door, and an order that needs a PIN but has
+  // none cannot finish. A cheap order simply never asks.
+  const deliveryPin = mintDeliveryPin();
+  const pinHash = await sha256(deliveryPin);
 
   let order: OrderRow;
   try {
@@ -88,6 +103,8 @@ export async function placeOrder(
       delivery_lng: priced.address.lng,
       qr_token_hash: qrHash,
       qr_expires_at: new Date(Date.now() + QR_TTL_MS).toISOString(),
+      delivery_pin_hash: pinHash,
+      discount_poisha: economics.discountPoisha,
       note: input.note,
       ...(input.promoId ? { promo_id: input.promoId } : {}),
       ...(input.clientToken ? { client_token: input.clientToken } : {}),
@@ -105,7 +122,7 @@ export async function placeOrder(
     // would surface as a 500 instead of the customer's own order.
     if (input.clientToken && isDuplicateKey(error)) {
       const existing = await findByToken(db, uid, input.clientToken);
-      if (existing) return { order: existing, qrToken: '', reused: true };
+      if (existing) return { order: existing, qrToken: '', deliveryPin: '', reused: true };
     }
     throw error;
   }
@@ -161,7 +178,7 @@ export async function placeOrder(
   // starts a new basket instead of re-ordering last night's dinner.
   await clearCartAfterOrder(db, uid);
 
-  return { order, qrToken, reused: false };
+  return { order, qrToken, deliveryPin, reused: false };
 }
 
 async function clearCartAfterOrder(db: SupabaseClient, uid: string): Promise<void> {

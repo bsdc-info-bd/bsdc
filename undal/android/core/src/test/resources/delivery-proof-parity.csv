@@ -1,0 +1,16 @@
+# Proof-of-delivery rules, generated from the worked examples in
+# apps/site/test/delivery-proof-parity.test.ts, which recomputes each row from
+# 0189's threshold and contactless pattern. The Kotlin half is
+# DeliveryProofParityTest; the two meet here.
+#
+# totalPoisha|address|note|pinRequired|photoRequired|allowed|actionLabel
+15000|House 12, Road 5, Dhanmondi||false|false|photo,signature,none|Complete delivery
+199999|House 12, Road 5, Dhanmondi||false|false|photo,signature,none|Complete delivery
+200000|House 12, Road 5, Dhanmondi||true|false|pin,signature|Ask for the PIN
+400000|House 12, Road 5, Dhanmondi||true|false|pin,signature|Ask for the PIN
+15000|House 12, Road 5 — leave it at the door||false|true|photo,signature|Photograph the drop-off
+15000|House 12, Road 5|Please leave with the guard|false|true|photo,signature|Photograph the drop-off
+500000|Tower B, reception desk||true|true|pin,signature,photo|Ask for the PIN
+15000|Gulshan 2, Road 11||false|false|photo,signature,none|Complete delivery
+200000|Tower B, reception desk||true|true|pin,signature,photo|Ask for the PIN
+200000|Dhanmondi|Leave it at the gate to Tower C|true|true|pin,signature,photo|Ask for the PIN
