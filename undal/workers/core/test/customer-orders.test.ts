@@ -11,6 +11,7 @@ import {
   timelineNote,
   type OrderDetailRow,
 } from '../src/services/order-detail.js';
+import type { HistoryRow } from '../src/services/order-detail.js';
 
 /**
  * The customer's order detail and reviews — Response 17.
@@ -111,7 +112,6 @@ async function call(app: ReturnType<typeof buildApp>, path: string, init: Reques
         ...(init.headers ?? {}),
       },
     }),
-    env as never,
   );
 }
 
@@ -149,7 +149,12 @@ const ITEMS = [
   { item_id: null, name: 'Borhani', qty: 1, unit_price_poisha: 10_000, line_total_poisha: 10_000 },
 ];
 
-const HISTORY = [
+/**
+ * The history rows the detail reads. Typed as the service's own row shape so a status
+ * token the switch does not know becomes a compile error here, not a blank line on a
+ * timeline.
+ */
+const HISTORY: HistoryRow[] = [
   { from_status: null, to_status: 'placed', actor_uid: CUSTOMER, reason: '', created_at: '2026-12-04T10:00:00Z' },
   { from_status: 'placed', to_status: 'confirmed', actor_uid: 'vend-1', reason: '', created_at: '2026-12-04T10:01:00Z' },
   { from_status: 'confirmed', to_status: 'preparing', actor_uid: 'vend-1', reason: '30', created_at: '2026-12-04T10:02:00Z' },

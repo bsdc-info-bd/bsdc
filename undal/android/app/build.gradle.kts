@@ -35,6 +35,19 @@ val apiBase: String = run {
     "https://core.api.undal.bsdc.info.bd"
 }
 
+val trackingBase: String = run {
+    val fromEnv = System.getenv("UNDAL_TRACKING_API_BASE")
+    if (!fromEnv.isNullOrBlank()) return@run fromEnv
+    val local = rootProject.file("local.properties")
+    if (local.exists()) {
+        val props = Properties()
+        local.inputStream().use { props.load(it) }
+        val value = props.getProperty("undal.tracking.api.base")
+        if (!value.isNullOrBlank()) return@run value
+    }
+    "https://tracking.api.undal.bsdc.info.bd"
+}
+
 android {
     namespace = "bd.info.undal.app"
     compileSdk = 35
@@ -47,6 +60,10 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_BASE", "\"$apiBase\"")
+        // The customer app reads the rider's position from `tracking`, a separate
+        // deployment with its own database role and rate limit. Declared for every
+        // flavour because it is a build fact, not a screen's concern.
+        buildConfigField("String", "TRACKING_API_BASE", "\"$trackingBase\"")
     }
 
     flavorDimensions += "role"
@@ -108,6 +125,7 @@ android {
         // Tests for a flavour live beside it and run only for that flavour: the rider
         // ViewModels are not on the customer flavour's classpath at all.
         getByName("testRider") { kotlin.srcDir("src/testRider/kotlin") }
+        getByName("testCustomer") { kotlin.srcDir("src/testCustomer/kotlin") }
         getByName("testVendor") { kotlin.srcDir("src/testVendor/kotlin") }
         getByName("customer") { kotlin.srcDir("src/customer/kotlin") }
         getByName("vendor") { kotlin.srcDir("src/vendor/kotlin") }

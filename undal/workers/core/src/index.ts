@@ -95,6 +95,7 @@ function buildRouter(deps: Deps): Router {
     /* Response 17: what the customer can say about an order they received. The
      * database guard (0169) is the authority on every rule here. */
     .get('/reviews/reviewable', checkout.reviewable)
+    .get('/inbox', checkout.inbox)
     .post('/reviews', checkout.review)
     .get('/orders/:id/review', checkout.reviewFor)
 

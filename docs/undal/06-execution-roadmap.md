@@ -550,6 +550,50 @@ brief forbids. No `customer` APK: it has no launcher yet.
 (open since R14); the release keystore and Play tracks land in Response 27; the statement
 PDF (`pdf_url`, `pdf_public_id`) is Response 12's admin tooling, not this screen.
 
+### 1o. Response 17 delivered — Customer app (Android) + order detail + reviews
+
+| Item | Where | Note |
+|---|---|---|
+| Flavour | `android/app/src/customer/` | own `MainActivity`, `AppContainer`; **two** origins (`core`, `tracking`) |
+| C1–C3 browse | `customer/browse/BrowseRules.kt` | ranked list, closed shops dimmed not hidden, two empty states |
+| C4/C6 cart | `customer/cart/CartState.kt` | optimistic quantity, server's blocker, stale banner keeps the total |
+| C7 checkout | `customer/cart/CheckoutState.kt` | COD default; address, closed shop and expired quote are three sentences |
+| C8 tracking | `customer/orders/TrackView.kt` | 2 s rider silence, 2 min vendor silence, cancellation names the cause |
+| C9/C10 history | `customer/orders/HistoryView.kt` | live pinned above past; review prompt on the card |
+| C11/C12 you | `customer/AddressScreen.kt`, `GET /inbox` | pin mandatory; inbox grouped server-side |
+| Detail | `workers/core/src/services/order-detail.ts` | `OrderDetailSchema`, finally produced |
+| Reviews | `0169_undal_reviews.sql`, `services/reviews.ts` | recomputed rating, guard trigger, `security definer` |
+| Inbox | `workers/core/src/services/inbox.ts` | order history, **not** the FCM delivery log |
+| Tests | `src/testCustomer`, 29 TS | six classes named in `undal-android.yml` |
+| Proof | `prove-reviews.sql` | guard, ownership, roll-up, rounding, rider, vendor guard |
+
+**`OrderDetailSchema` was unreachable for fourteen responses.** `GET /orders/:id` answered
+the raw `OrderRow` that `ORDER_COLUMNS` selects — a vendor's column list, which
+deliberately withholds commission and also happens to omit the order number, the rider and
+the promise. `ORDER_DETAIL_COLUMNS` is the customer's own order and carries all three.
+Three decisions are worth the space: the rider's phone is `null` until `picked_up` and is
+not even **read** before then; the ETA counts down while cooking and answers `null` from
+`ready` on, because the road belongs to the tracking Worker; and a
+`vendor_device_unreachable` cancellation says the kitchen could not be reached, rather
+than blaming a shop that never saw the order.
+
+**The rating is recomputed, never incremented.** `avg_rating` had been 0.00 for every shop
+since 0154 — the table existed, no route wrote to it, and every Brain ranking sorted by a
+constant that nobody noticed because a constant sorts *consistently*. `+1` on an average
+drifts permanently the first time a review is deleted, and there is no way afterwards to
+say which review is missing; the trigger recounts instead, so deletion is self-healing.
+`security definer` is not a shortcut here: 0158 forbids a vendor writing their own rating,
+and a customer reviewing a shop must still move it. The guard trigger rewrites
+`store_id`/`rider_id` from the order, so a customer cannot aim a review at a rival.
+
+**The inbox is not the notification log.** `undal_notifications` is an FCM delivery record
+— a message id, an attempt count, a 300-character error body. It has no title and no body,
+because it was built to answer "is this phone reachable", so a screen rendered from it
+would have invented its words — the one thing this platform does not do. `GET /inbox`
+reads `undal_order_status_history`, which is the same events with a timestamp and a
+cause, and composes the sentence server-side so the inbox and the tracking screen cannot
+describe one event two ways.
+
 ## 3. Acceptance gates (every build response)
 
 1. `undal-ci.yml` green (file-size, typecheck, lint, tests, DB prove, licence).

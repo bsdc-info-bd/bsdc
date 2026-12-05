@@ -328,3 +328,56 @@ decline returns to *waiting* rather than guessing what is next. `POST /assign`'s
 the rider's dot; a screen that showed "offline" because the request failed would be a
 lie the rider acts on. Ending a shift with cash in hand shows the amount, not "done" —
 `codDuePoisha` is the number R6's lock is built on.
+
+## 7. `customer` — order detail, reviews and the inbox (Response 17)
+
+**`GET /orders/:id` now answers `OrderDetail`.** It answered the raw `OrderRow` that
+`ORDER_COLUMNS` selects for the vendor board — a kitchen's column list, which withholds
+`commission_poisha` (correctly) and also happens to omit `order_number`, `rider_id` and
+`prep_minutes`, so the customer had no receipt number and no rider. The customer's read
+uses `ORDER_DETAIL_COLUMNS`: still no commission — the customer pays `total_poisha` and
+nothing else — plus the three columns a tracking screen cannot be built without.
+
+Three decisions, each of which would otherwise be wrong on a phone:
+
+- **`riderPhone` is `null` until `picked_up`, and is not even read before then.** The
+  number lives on `undal_profiles`, so reading it eagerly would put a stranger's number in
+  memory for an order nobody has collected. Before pickup the customer has nothing to ask
+  the rider anyway.
+- **`etaMinutes` counts down while cooking and answers `null` from `ready` on.** The
+  remaining time is then the road, which only `tracking` can measure — an estimate from
+  here would contradict the map two seconds later. A kitchen that overran floors at `0`,
+  never negative.
+- **`vendor_device_unreachable` says the kitchen could not be reached.** The most common
+  support call in this market is "why was I cancelled"; blaming a shop that never saw the
+  order is worse than saying nothing. `timelineNote` and `cancelNote` live in the Worker
+  so support's audit view and the customer's screen cannot describe one event two ways.
+
+**Reviews: the rating is recomputed, never incremented.** `undal_reviews` existed since
+0154 with no route, so `undal_stores.avg_rating` was `0.00` for every shop and the Brain
+had been ranking by a constant — which looks fine, because a constant sorts consistently.
+`+1` on an average drifts permanently the first time a review is deleted and nobody can
+say afterwards which review is missing; the trigger recounts instead, so deletion is
+self-healing. `security definer` is not a shortcut: 0158 forbids a vendor writing their own
+rating, and a customer reviewing a shop must still move it.
+
+The guard trigger refuses a review for an order that is not `delivered` or `refunded`
+(`23514`), for an order that is not yours (`42501`), and **rewrites** `store_id`,
+`rider_id` and `customer_uid` from the order — so a crafted insert cannot aim a five-star
+review at a rival. `GET /reviews/reviewable` makes "have I reviewed this yet" answerable
+before the form is shown, and `POST /reviews` turns the guard's SQLSTATE into a `409` with
+a sentence rather than a unique violation the client has to decode.
+
+**The inbox is not the notification log.** `undal_notifications` is an FCM delivery record:
+message id, attempt count, a 300-character error body. It has no title and no body, because
+it was built to answer "is this phone reachable". A screen rendered from it would have had
+to invent its words. `GET /inbox` reads `undal_order_status_history` — the same events,
+with a timestamp and a cause — and **derives** read state from the order's own liveness
+rather than storing a flag, so there is no write on open and no flag to drift.
+
+**Two Android consequences worth recording.** The customer flavour is the first with two
+origins (`core` for the shop, `tracking` for the rider's position: a stream of megabytes
+beside a stream of bytes, with separate roles and rate limits). And `testCustomer` had to
+be declared in `app/build.gradle.kts` — without it the source set compiles nothing and six
+test classes pass against an empty classpath, which is exactly the failure R15 recorded one
+layer up.

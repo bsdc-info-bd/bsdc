@@ -147,6 +147,25 @@ object Hours {
         else Day(open = true, from = "10:00", to = "22:00")
     }
 
+    /**
+     * A duration in minutes, spoken the way a customer reads a sign on a shut shop.
+     *
+     * "Opens in 40 minutes" for a short wait, "Opens in 1 h 20 m" beyond an hour, and
+     * "Opens tomorrow" past a day — because "Opens in 11 h 20 m" at 9 pm is a number
+     * nobody converts into a day, while "tomorrow" is the word they already think in.
+     */
+    fun spokenDuration(minutes: Int): String = when {
+        minutes <= 0 -> "soon"
+        minutes < 60 -> "$minutes minutes"
+        minutes < 24 * 60 -> {
+            val hours = minutes / 60
+            val rest = minutes % 60
+            if (rest == 0) "$hours h" else "$hours h $rest m"
+        }
+        else -> "tomorrow"
+    }
+
+
     /** Bilingual day names, in the reading order above. */
     fun label(day: String): String = when (day) {
         "sat" -> "Saturday"

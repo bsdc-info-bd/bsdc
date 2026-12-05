@@ -37,6 +37,7 @@ import {
   placeOrder,
   verifyQr,
 } from '../services/checkout.js';
+import { getInbox } from '../services/inbox.js';
 import { getOrderDetail } from '../services/order-detail.js';
 import {
   listReviewableOrders,
@@ -216,6 +217,21 @@ export function checkoutRoutes(deps: Deps) {
       }
       const review = await submitReview(deps.service, uidOf(context), parsed.data);
       return json(review, { status: 201 });
+    },
+
+    /**
+     * The customer's inbox — their orders' status history, newest first.
+     *
+     * Not built on `undal_notifications`, which is an FCM delivery log with no human
+     * copy in it; the history is the same events with words.
+     */
+    inbox: async (context: RouteContext) => {
+      const limit = Number(context.url.searchParams.get('limit') ?? 30);
+      return json({
+        data: await getInbox(deps.service, uidOf(context), {
+          limit: Number.isFinite(limit) ? limit : 30,
+        }),
+      });
     },
 
     /** The review for one order, or `{ review: null }` — never a 404 the form must catch. */

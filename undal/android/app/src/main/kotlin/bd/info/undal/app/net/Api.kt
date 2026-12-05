@@ -104,6 +104,20 @@ class ApiClient(
             serializer<Res>(),
         )
 
+    /**
+     * PUT, with a body.
+     *
+     * The cart's write is `PUT /cart/items` with `{itemId, qty}` and it **replaces** the
+     * line's quantity rather than adding to it. That distinction matters on a handset:
+     * a customer tapping `+` three times and retrying a failed request must not end up
+     * with six of something, which an `add`-style POST would give them.
+     */
+    suspend inline fun <reified Req, reified Res> put(path: String, payload: Req): ApiResult<Res> =
+        execute(
+            build("PUT", path, json.encodeToString(serializer<Req>(), payload)),
+            serializer<Res>(),
+        )
+
     suspend inline fun <reified Res> delete(path: String): ApiResult<Res> =
         execute(build("DELETE", path, null), serializer<Res>())
 

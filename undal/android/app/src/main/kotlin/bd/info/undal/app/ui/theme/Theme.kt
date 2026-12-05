@@ -21,6 +21,33 @@ import androidx.compose.ui.unit.sp
  * `ThemeTokensTest` parses the CSS at test time and fails if the two disagree — the
  * duplication is checked rather than trusted.
  */
+object CustomerPalette {
+    /**
+     * The customer's role colour: `--u-customer` in `tokens.css`.
+     *
+     * The design note in `07` §1 is explicit that role identity may never rely on hue
+     * alone — partner and rider are two units apart per channel — so this palette
+     * carries the burgundy *accent* for money and urgency and uses the customer ink for
+     * chrome. A total is burgundy; a button is ink.
+     */
+    val role = Color(0xFF23302E)
+
+    /** Burgundy: `--u-accent`, 10.27:1 on paper. Money and urgency, never decoration. */
+    val accent = Color(0xFF721A26)
+    val surface = Color(0xFFF7F6F2)
+    val surfaceAlt = Color(0xFFFFFFFF)
+    val surfaceSunken = Color(0xFFEFEEE8)
+    val ink = Color(0xFF23302E)
+    val inkSoft = Color(0xFF5B6360)
+    val inkFaint = Color(0xFF8A918E)
+    val line = Color(0xFFE2E0D9)
+    val lineStrong = Color(0xFFCFCEC6)
+    val ok = Color(0xFF1F6B4F)
+    val danger = Color(0xFFA32035)
+    val warningInk = Color(0xFF6B4A00)
+    val warningBg = Color(0xFFFFF4D6)
+}
+
 object VendorPalette {
     /**
      * The vendor's role colour: `--u-partner` in `tokens.css`, not an invented one.
@@ -94,6 +121,54 @@ object RiderType {
         fontSize = 32.sp,
         letterSpacing = 0.sp,
     )
+}
+
+private val CustomerColors = lightColorScheme(
+    primary = CustomerPalette.role,
+    onPrimary = Color.White,
+    secondary = CustomerPalette.accent,
+    onSecondary = Color.White,
+    background = CustomerPalette.surface,
+    onBackground = CustomerPalette.ink,
+    surface = CustomerPalette.surfaceAlt,
+    onSurface = CustomerPalette.ink,
+    surfaceVariant = CustomerPalette.surfaceSunken,
+    onSurfaceVariant = CustomerPalette.inkSoft,
+    error = CustomerPalette.danger,
+    outline = CustomerPalette.lineStrong,
+)
+
+/**
+ * The customer's type.
+ *
+ * `total` is the one number on the checkout screen that must never be misread, so it is
+ * monospace, tabular and large; `price` is the same face at row size. The split exists
+ * because a menu price and an order total are different promises.
+ */
+object CustomerType {
+    val total = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Bold,
+        fontSize = 30.sp,
+        letterSpacing = 0.sp,
+    )
+    val price = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        letterSpacing = 0.sp,
+    )
+    val orderNumber = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        letterSpacing = 0.sp,
+    )
+}
+
+@Composable
+fun UndalCustomerTheme(content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = CustomerColors, typography = Typography(), content = content)
 }
 
 private val VendorColors = lightColorScheme(

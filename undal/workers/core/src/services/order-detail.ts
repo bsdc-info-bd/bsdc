@@ -74,7 +74,14 @@ interface OrderItemRow {
   line_total_poisha: number;
 }
 
-interface HistoryRow {
+/**
+ * One row of `undal_order_status_history`.
+ *
+ * Exported because the tests build them: a status token this file's `timelineNote`
+ * switch does not handle should be a compile error in the test, not a silent blank line
+ * on a customer's screen.
+ */
+export interface HistoryRow {
   from_status: OrderStatus | null;
   to_status: OrderStatus;
   actor_uid: string;

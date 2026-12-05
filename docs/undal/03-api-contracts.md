@@ -19,9 +19,8 @@
 | `X-Request-Id` | Client-generated UUID (echoed in errors/logs) |
 | `X-Undal-Role` | **Never trusted** — role comes from the verified token + `undal_profiles` |
 
-Roles: `customer`, `vendor`, `rider`, `admin`. A token without an
-`undal_profiles` row gets `403 PROFILE_REQUIRED` (must complete onboarding).
-Admin routes additionally require `undal.is_admin()` (role = admin).
+Roles: `customer`, `vendor`, `rider`, `admin`. A token with no `undal_profiles` row gets
+`403 PROFILE_REQUIRED`; admin routes also require `undal.is_admin()`.
 
 ### 1.2 Pagination, filtering, sorting
 
@@ -83,7 +82,7 @@ Catalog, 100+ categories/subcategories, stores, menus, carts, orders, checkout.
 | GET | `/brain/explain/:id` | — | → `{ storeId, score, distanceKm, reasons[] }` — the stages that moved this store's position, scored by the same function as the list |
 | GET | `/vendor/orders` | vendor(owner) | `?storeId&status=a,b&all=1` → `{ data: VendorOrderCard[], count }` (oldest first; each card carries `secondsToAccept`, `acceptExpired`, `nextAction`) |
 | GET | `/vendor/orders/:id` | vendor(owner) | → `VendorOrderCard` (403 for another store's order) |
-| GET | `/vendor/orders/:id/prep` | vendor(owner) | → `{ suggested, current, itemCount, min: 5, max: 200 }` (the brief's smart default) |
+| GET | `/vendor/orders/:id/prep` | vendor(owner) | → `{ suggested, current, itemCount, min: 5, max: 200 }` |
 | POST | `/vendor/orders/:id/accept` | vendor(owner) | → `VendorOrderCard` (409 once the 2-minute window has closed) |
 | POST | `/vendor/orders/:id/start` | vendor(owner) | `{ prepMinutes }` → `VendorOrderCard` (the promise; 5–200, required) |
 | POST | `/vendor/orders/:id/ready` | vendor(owner) | → `{ order, dispatched }` — 10 §6 |
@@ -102,17 +101,18 @@ Catalog, 100+ categories/subcategories, stores, menus, carts, orders, checkout.
 | GET | `/admin/stores/:id/menu` | admin | → `{ data: MenuItem[] }` (exactly what a customer sees) |
 | GET | `/admin/kyc` | admin | → `{ data: PendingKyc[] }` |
 | POST | `/admin/kyc/:id/decision` | admin | `{ decision: 'approved' \| 'rejected', reason }` → `KycRow` (a rejection needs a reason of 10+ characters) |
-| GET | `/cart` | customer | → `Cart` (empty → `lines: []` with `canCheckout: false` and a `blockedReason` sentence, never 404) |
-| PUT | `/cart/items` | customer | `{ itemId, qty }` → `Cart` (`qty: 0` removes; price comes from the menu in the database, never from the client) |
+| GET | `/cart` | customer | → `Cart`; empty → `canCheckout: false` + a `blockedReason`; never 404 |
+| PUT | `/cart/items` | customer | `{ itemId, qty }` → `Cart` (`qty: 0` removes; the price comes from the database, never the client) |
 | DELETE | `/cart/items/:itemId` | customer | → `Cart` |
-| DELETE | `/cart` | customer | → `Cart` (empty; the store is released so a new kitchen can be started) |
-| POST | `/checkout/quote` | customer | `{ addressId, promoId? }` → `Quote` (priced cart + `expiresAt`, 10-minute TTL) |
-| POST | `/orders` | customer | `{ storeId, items[], addressId, paymentMethod, promoId?, note?, clientToken }` → `201 Order` + `qrToken`; `200` with `qrToken: ''` when `clientToken` was already used; `409` with the new quote when a price moved |
+| DELETE | `/cart` | customer | → `Cart` empty; the store is released |
+| POST | `/checkout/quote` | customer | `{ addressId, promoId? }` → `Quote` (priced cart + `expiresAt`, 15-minute TTL) |
+| POST | `/orders` | customer | `{ storeId, items[], addressId, paymentMethod, promoId?, note?, clientToken }` → `201 Order` + `qrToken`; `200` with `qrToken: ''` when `clientToken` was used; `409` + the new quote when a price moved |
 | GET | `/orders` | customer/vendor/rider | `?status?&cursor` → `{ data: OrderCard[], nextCursor }` (scoped by role) |
-| GET | `/orders/:id` | participant | → `OrderDetail` (header + items + history + rider/vendor) |
-| POST | `/orders/:id/transition` | participant | `{ toStatus, reason? }` → `Order` (state machine enforced; see `04` §5) |
-| POST | `/orders/:id/review` | customer | `{ stars, text }` → `Review` (only after `delivered`) |
-| GET | `/health` | — | `{ ok: true, worker: "core", version }` |
+| GET | `/orders/:id` | participant | → `OrderDetail` (header + items + history + rider/vendor) — `10-as-built.md` §5 |
+| POST | `/orders/:id/transition` | participant | `{ toStatus, reason? }` → `Order` (state machine; `04` §5) |
+| POST | `/reviews` | customer | `{ orderId, stars 1–5, text? }` → `201 Review`; `409` already reviewed, `400` before delivery |
+| GET | `/reviews/reviewable`, `/inbox`, `/orders/:id/review` | customer | the R17 reads (`10-as-built.md` §5) |
+| GET | `/health` | — | `{ ok: true, worker, version }` |
 
 Checkout math (server-side, poisha): `subtotal = Σ(qty × unit_price)`;
 `small_fee = subtotal > 10000 ? 2500 : 0` (25 BDT); `delivery_fee` from
@@ -696,4 +696,4 @@ in `undal-ci.yml` (vitest). No endpoint ships without a test (zero-mock rule).
 
 ---
 
-*Response 1 of 30 · See `docs/undal/README.md` §7 for Commit / CI-CD Status.*
+*Response 17 of 30 · Commit / CI-CD status: `README.md` §7.*
