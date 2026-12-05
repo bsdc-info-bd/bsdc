@@ -10,7 +10,31 @@
 
 ## Responses
 
-### Response 32 — Data-only FCM: the matrix, and a loop that stops itself
+### Response 33 — The rider app: earnings, QR pickup, maps, remittance
+
+- **Files:** `Earnings.kt` + `EarningsTest`, `EarningsParityTest`; `MapsHandoff.kt` +
+  test; `EarningsViewModel`/`Screen`, `PickupViewModel`, `RemitViewModel`; `RiderApi`
+  grew a third client and seven DTOs; `gen-earnings-parity.mjs` + fixture.
+  **78 files / 1550 tests**; fourteen lint gates. Full account in `18-rider-app.md`.
+- **The money rules now exist twice, with a proof.** The phone must compute the running
+  total because a Worker cannot run offline; the fixture is generated from `shared-math`
+  and both languages recompute every row, so a single poisha of drift is a red build.
+- **The rounding is the row that matters:** 10 poisha at 5% is exactly 0.5, and
+  `roundToLong` is half-even while `Math.round` is half-up. The Kotlin writes the rounding
+  out longhand for that reason.
+- **A negative period throws in TypeScript and renders on the phone** — the difference is
+  a tested decision (`isIssueable`), not an accident of one language having exceptions.
+- **The QR has three refusals and each asks for a different action.** A consumed code, an
+  expired one and one for another bag are three sentences, because "invalid code" costs a
+  minute at every counter with more than one bag.
+- **An offline scan does not consume the token**, and the copy says so; sending a rider
+  back to the vendor for a new code is the expensive mistake.
+- **`0.0,0.0` is the Gulf of Guinea.** Maps handoff refuses any destination outside a loose
+  Bangladesh envelope, which catches null-island defaults and swapped lat/lng pairs.
+- **`GET /me/earnings` does not exist yet** — the screen renders the 404 as "no earnings
+  settled", and R39 settles the route. Listed as a gap, not hidden behind a stub.
+
+: the matrix, and a loop that stops itself
 
 - **Files:** `fcm-channels.ts` (channels, collapse keys, loop plans, the ten-state matrix),
   `gen-android-channels.mjs` → `:core` `NotificationChannels.kt`, `LoopController.kt`, three

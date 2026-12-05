@@ -41,6 +41,12 @@ class ShiftViewModelTest {
         override suspend fun goOnline(): ApiResult<ShiftResponse> = online()
         override suspend fun goOffline(): ApiResult<PurgeResponse> = offline()
         override suspend fun endShift(): ApiResult<EndShiftResponse> = end()
+        override suspend fun earnings(): ApiResult<EarningsPage> = ApiResult.Ok(EarningsPage())
+        override suspend fun cod(): ApiResult<CodPage> = ApiResult.Ok(CodPage())
+        override suspend fun verifyPickup(orderId: String, qrToken: String): ApiResult<PickupResponse> =
+            ApiResult.Ok(PickupResponse())
+        override suspend fun remit(shiftId: String, amountPoisha: Long, note: String): ApiResult<RemitResponse> =
+            ApiResult.Ok(RemitResponse())
     }
 
     @Test

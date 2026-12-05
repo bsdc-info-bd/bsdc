@@ -70,6 +70,12 @@ class OfferViewModelTest {
             ApiResult.Ok(PurgeResponse(purged = true))
         override suspend fun endShift(): ApiResult<EndShiftResponse> =
             ApiResult.Ok(EndShiftResponse(purged = true))
+        override suspend fun earnings(): ApiResult<EarningsPage> = ApiResult.Ok(EarningsPage())
+        override suspend fun cod(): ApiResult<CodPage> = ApiResult.Ok(CodPage())
+        override suspend fun verifyPickup(orderId: String, qrToken: String): ApiResult<PickupResponse> =
+            ApiResult.Ok(PickupResponse())
+        override suspend fun remit(shiftId: String, amountPoisha: Long, note: String): ApiResult<RemitResponse> =
+            ApiResult.Ok(RemitResponse())
     }
 
     /**

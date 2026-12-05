@@ -32,6 +32,7 @@ this blueprint, the blueprint wins — file an amendment here first, then code.
 | `16-android-foundation.md` | The four-module split, the transport seam, the outbox rules | Working on any Android surface |
 | `09a-response-log-archive.md` | Responses 3–13, split out to keep the log inside the budget | Reading the early history |
 | `17-fcm-doze-matrix.md` | Data-only FCM across ten device states: four proved, six named as claims | Notification or push work |
+| `18-rider-app.md` | Earnings parity, the QR refusals, maps handoff, remittance | Rider-facing work |
 | `release-notes.md` | The text Play and the release page publish | Cutting a version |
 
 Implementation artifacts that ship with this blueprint (not docs):

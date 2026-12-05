@@ -18,9 +18,9 @@ Everything below is one sequence, in the order a defect should be found:
 
 ```bash
 cd undal
-npm run lint          # 13 gates: budget, no-mock, tokens, search_path, transactions, docs,
-                      # Kotlin, the Android module graph, the generated channel table,
-                      # narrow layout, licences, rate limits, alerts
+npm run lint          # 14 gates: budget, no-mock, tokens, search_path, transactions, docs,
+                      # Kotlin, the Android module graph, the generated channel table, the
+                      # earnings parity fixture, narrow layout, licences, rate limits, alerts
 npm run typecheck     # every workspace
 npx vitest run        # the suite
 npm run build         # site + Workers
@@ -44,7 +44,7 @@ node scripts/launch-check.mjs --dsn "$UNDAL_DB_URL"
 
 | Gate | Value | Fails when |
 |---|---|---|
-| Test suite | **77 files, 1544 tests** | any test fails |
+| Test suite | **78 files, 1550 tests** | any test fails |
 | Database proofs | **20**, on a pristine replay | any proof fails, or a migration does not replay |
 | Source + docs budget | 340 files, **≤700 lines each** | one file crosses 700 |
 | Lint scripts | **12** | see §1 |

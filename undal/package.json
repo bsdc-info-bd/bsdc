@@ -12,7 +12,7 @@
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "lint": "node scripts/file-size.mjs && node scripts/no-mock.mjs && node scripts/lint-tokens.mjs && node scripts/lint-search-path.mjs && node scripts/lint-txn.mjs && node scripts/lint-docs.mjs && node scripts/lint-kotlin.mjs && node scripts/audit-android-modules.mjs && node scripts/gen-android-channels.mjs --check && node scripts/audit-narrow.mjs && node scripts/audit-licence.mjs && node scripts/audit-rate-limits.mjs && node scripts/audit-monitoring.mjs",
+    "lint": "node scripts/file-size.mjs && node scripts/no-mock.mjs && node scripts/lint-tokens.mjs && node scripts/lint-search-path.mjs && node scripts/lint-txn.mjs && node scripts/lint-docs.mjs && node scripts/lint-kotlin.mjs && node scripts/audit-android-modules.mjs && node scripts/gen-android-channels.mjs --check && node scripts/gen-earnings-parity.mjs --check && node scripts/audit-narrow.mjs && node scripts/audit-licence.mjs && node scripts/audit-rate-limits.mjs && node scripts/audit-monitoring.mjs",
     "build": "npm run build --workspaces --if-present",
     "verify": "npm run lint && npm run typecheck && npm run test",
     "verification": "node scripts/file-size.mjs && npm run typecheck && npm run lint && npx vitest run apps/site/test/spec-agreement.test.ts apps/site/test/empty-states.test.ts apps/site/test/browse-behaviour.test.ts",

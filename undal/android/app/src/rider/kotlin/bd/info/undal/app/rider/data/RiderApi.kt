@@ -138,6 +138,15 @@ interface RiderApiContract {
     suspend fun goOnline(): ApiResult<ShiftResponse>
     suspend fun goOffline(): ApiResult<PurgeResponse>
     suspend fun endShift(): ApiResult<EndShiftResponse>
+
+    /** R33: today's settled orders, from which the running total is summed. */
+    suspend fun earnings(): ApiResult<EarningsPage>
+    /** R33: the cash the rider still owes for the open shift. */
+    suspend fun cod(): ApiResult<CodPage>
+    /** R33: the QR pickup handshake. Refused by the server if the token is stale. */
+    suspend fun verifyPickup(orderId: String, qrToken: String): ApiResult<PickupResponse>
+    /** R33: a remittance, against the shift's expected cash. */
+    suspend fun remit(shiftId: String, amountPoisha: Long, note: String): ApiResult<RemitResponse>
 }
 
 /**
@@ -148,6 +157,7 @@ interface RiderApiContract {
  * for half of them. The two origins come from `BuildConfig` via the app container.
  */
 class RiderApi(
+    private val core: ApiClient,
     private val dispatch: ApiClient,
     private val tracking: ApiClient,
 ) : RiderApiContract {
@@ -186,4 +196,119 @@ class RiderApi(
 
     override suspend fun endShift(): ApiResult<EndShiftResponse> =
         tracking.postEmpty<EndShiftResponse>("/v1/tracking/end-shift")
+
+    /**
+     * The earnings page.
+     *
+     * `GET /v1/me/earnings` does not exist yet — the registry lists `/me/invoices`, which
+     * is the *issued* Friday statement, and the running total needs the orders since then.
+     * Until R39 settles the route, this call is written against the shape the screen needs
+     * and answers `Refused(404)` on the real platform, which the screen renders as "no
+     * earnings yet" rather than as an error. That is a deliberate, visible gap: it is
+     * listed in `18-rider-app.md` §7 rather than hidden behind a stub that always succeeds.
+     */
+    override suspend fun earnings(): ApiResult<EarningsPage> =
+        core.get<EarningsPage>("/v1/me/earnings")
+
+    override suspend fun cod(): ApiResult<CodPage> =
+        core.get<CodPage>("/v1/me/cod")
+
+    override suspend fun verifyPickup(orderId: String, qrToken: String): ApiResult<PickupResponse> =
+        dispatch.post<PickupRequest, PickupResponse>(
+            "/v1/pickup/verify",
+            PickupRequest(orderId = orderId, qrToken = qrToken),
+        )
+
+    override suspend fun remit(
+        shiftId: String,
+        amountPoisha: Long,
+        note: String,
+    ): ApiResult<RemitResponse> =
+        core.post<RemitRequest, RemitResponse>(
+            "/v1/me/cod/shifts/$shiftId/remit",
+            RemitRequest(amountPoisha = amountPoisha, note = note),
+        )
 }
+
+/* ------------------------------------------------------------------------- */
+/* R33 — earnings, cash, pickup                                             */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * One settled order as the earnings screen lists it.
+ *
+ * Deliberately the same five buckets as `Earnings.OrderEarning`: the screen converts this
+ * to that, and the conversion is the only place the wire names meet the domain names. The
+ * defaults are zero rather than absent so a Worker that has not yet added a field cannot
+ * fail a decode on a phone that has.
+ */
+@Serializable
+data class EarningRowDto(
+    @SerialName("order_id") val orderId: String,
+    @SerialName("delivery_poisha") val deliveryPoisha: Long = 0,
+    @SerialName("bonus_poisha") val bonusPoisha: Long = 0,
+    @SerialName("small_fee_share_poisha") val smallFeeSharePoisha: Long = 0,
+    @SerialName("penalty_poisha") val penaltyPoisha: Long = 0,
+    @SerialName("adjustment_poisha") val adjustmentPoisha: Long = 0,
+    @SerialName("settled_at") val settledAt: String = "",
+)
+
+/** `GET /v1/me/earnings`, with the period it covers stated so the screen need not guess. */
+@Serializable
+data class EarningsPage(
+    @SerialName("rows") val rows: List<EarningRowDto> = emptyList(),
+    @SerialName("period_start") val periodStart: String = "",
+    @SerialName("period_end") val periodEnd: String = "",
+    @SerialName("order_count") val orderCount: Int = 0,
+)
+
+/** One COD line: what was collected, on which order, and when. */
+@Serializable
+data class CodRowDto(
+    @SerialName("order_id") val orderId: String,
+    @SerialName("collected_poisha") val collectedPoisha: Long = 0,
+    @SerialName("collected_at") val collectedAt: String = "",
+)
+
+/** `GET /v1/me/cod`. `shift_id` is what a remittance is submitted against. */
+@Serializable
+data class CodPage(
+    @SerialName("shift_id") val shiftId: String = "",
+    @SerialName("rows") val rows: List<CodRowDto> = emptyList(),
+    @SerialName("due_poisha") val duePoisha: Long = 0,
+    @SerialName("remitted_poisha") val remittedPoisha: Long = 0,
+)
+
+@Serializable
+data class PickupRequest(
+    @SerialName("order_id") val orderId: String,
+    @SerialName("qr_token") val qrToken: String,
+)
+
+/**
+ * `POST /pickup/verify`.
+ *
+ * `ok` false with a `reason` is the interesting case: the token was already consumed, or
+ * it expired, or it belongs to another order. The screen must tell the rider which — "the
+ * vendor already scanned this" and "that QR is for a different order" need different
+ * actions, and both are common at a counter with a queue behind you.
+ */
+@Serializable
+data class PickupResponse(
+    @SerialName("ok") val ok: Boolean = false,
+    @SerialName("reason") val reason: String = "",
+    @SerialName("orderId") val orderId: String = "",
+)
+
+@Serializable
+data class RemitRequest(
+    @SerialName("amount_poisha") val amountPoisha: Long,
+    @SerialName("note") val note: String = "",
+)
+
+@Serializable
+data class RemitResponse(
+    @SerialName("ok") val ok: Boolean = false,
+    @SerialName("id") val id: String = "",
+    @SerialName("duePoisha") val duePoisha: Long = 0,
+)

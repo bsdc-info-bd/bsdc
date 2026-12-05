@@ -30,6 +30,11 @@ class AppContainer(
 
             return AppContainer(
                 riderApi = RiderApi(
+                    // R33 added the `core` client: `/me/cod`, `/me/earnings` and the
+                    // remittance run on the core Worker, not on dispatch or tracking.
+                    // Building it here keeps the three origins in one place — the day a
+                    // Worker moves, this is the file that changes.
+                    core = ApiClient(core, tokens),
                     dispatch = ApiClient(dispatch, tokens),
                     tracking = ApiClient(tracking, tokens),
                 ),
