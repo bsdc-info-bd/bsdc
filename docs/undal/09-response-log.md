@@ -12,15 +12,15 @@
 
 ### Response 19 — Admin command map (A2: fences, stale fleet, 60 s)
 
-- **Commit:** `HEAD` of `arena/df599c3e-bsdc` — see `README.md` §7 for the hash and
-  the Undal CI run. 171 migrations, **15/15** proofs on a pristine database, 1085 tests.
+- **Commit:** `4b8f03a`. **Undal CI** ✅ `47494384873` (171 migrations including 0171,
+  **15/15** proofs, 1085 tests) · **CI** ✅ `47494384797` — all 20 jobs, so the
+  `Quality (main-site)` item deferred since R18 is closed · **Android** ✅ `47494384768`.
 - **Files:** `0171_undal_command_map.sql`, `prove-map.sql`, `shared-math/geofence.ts`,
   `services/command-map.ts` + `routes/admin.ts` (4 routes) + 21 tests, and the page in five
-  files so the two pure ones — projection and money — load with no DOM (52 tests).
-- **One rule, two implementations.** The polygon rule now lives in Postgres and in the
-  browser (no bundler, so no import). The test runs a square, a reversed winding, a
-  concave "C" and a cross through both; divergence is a red build, not a fence in the
-  wrong place.
+  files so the pure ones — projection, money — load with no DOM (52 tests).
+- **One rule, two implementations.** The polygon rule lives in Postgres and in the browser
+  (no bundler, so no import). The test runs a square, a reversed winding, a concave "C" and
+  a cross through both: divergence is a red build, not a fence in the wrong place.
 - **The projection was wrong the first time.** It fitted a 10:7 box in *degrees* and
   then projected `y` through Mercator, stretching x by `1/cos 24.9°` = 1.104. Caught as
   a centre at 350.01 instead of 350; on screen it is a fence 10% wider than the stored
