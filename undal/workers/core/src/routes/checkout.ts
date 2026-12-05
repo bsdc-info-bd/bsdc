@@ -37,6 +37,12 @@ import {
   placeOrder,
   verifyQr,
 } from '../services/checkout.js';
+import { getOrderDetail } from '../services/order-detail.js';
+import {
+  listReviewableOrders,
+  reviewForOrder,
+  submitReview,
+} from '../services/reviews.js';
 
 function uidOf(context: RouteContext): string {
   const uid = context.auth?.uid;
@@ -68,6 +74,19 @@ const PlaceBody = CheckoutInputSchema.extend({
 
 const VerifyBody = z.object({
   token: z.string().trim().min(8).max(64),
+});
+
+/**
+ * A review.
+ *
+ * `stars` is 1..5 with no default: a default would let a client that forgot the field
+ * file a one-star review. `text` is optional and may be empty — a rating with no words
+ * is a legitimate review, and demanding prose is how a review screen gets abandoned.
+ */
+const ReviewBody = z.object({
+  orderId: z.string().uuid(),
+  stars: z.number().int().min(1).max(5),
+  text: z.string().trim().max(1000).default(''),
 });
 
 export function checkoutRoutes(deps: Deps) {
@@ -156,8 +175,54 @@ export function checkoutRoutes(deps: Deps) {
       });
     },
 
+    /**
+     * One order, as the customer's screen needs it.
+     *
+     * This used to answer the raw `OrderRow`. That row has no items, no timeline, no
+     * order number and no rider, so a tracking screen built on it had nothing to
+     * render — the whole `OrderDetailSchema` was unreachable. It answers the detail
+     * now, and `getOrder` is still used internally where a row is what is wanted.
+     */
     get: async (context: RouteContext) =>
-      json(await getOrder(deps.service, uidOf(context), param(context, 'id'))),
+      json(await getOrderDetail(deps.service, uidOf(context), param(context, 'id'))),
+
+    /* -------------------------------- reviews ------------------------------ */
+
+    /**
+     * The orders this customer may review, with any review already filed.
+     *
+     * A separate read from `GET /orders` because a review screen is opened rarely and
+     * asks a different question: not "what did I order" but "what can I still say
+     * something about". Answering it in the history call would put a `reviewable`
+     * flag on every card for the benefit of one screen.
+     */
+    reviewable: async (context: RouteContext) => {
+      const limit = Number(context.url.searchParams.get('limit') ?? 20);
+      return json({
+        data: await listReviewableOrders(deps.service, uidOf(context), {
+          limit: Number.isFinite(limit) ? limit : 20,
+        }),
+      });
+    },
+
+    /** File a review. The database's guard is the authority; this maps it to a sentence. */
+    review: async (context: RouteContext) => {
+      const parsed = ReviewBody.safeParse(await body(context));
+      if (!parsed.success) {
+        throw badRequest(
+          'the review is incomplete',
+          parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+        );
+      }
+      const review = await submitReview(deps.service, uidOf(context), parsed.data);
+      return json(review, { status: 201 });
+    },
+
+    /** The review for one order, or `{ review: null }` — never a 404 the form must catch. */
+    reviewFor: async (context: RouteContext) => {
+      const uid = uidOf(context);
+      return json({ review: await reviewForOrder(deps.service, uid, param(context, 'id')) });
+    },
 
     /**
      * Verify a pickup handshake.

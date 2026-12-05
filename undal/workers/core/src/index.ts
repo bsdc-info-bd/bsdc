@@ -92,6 +92,12 @@ function buildRouter(deps: Deps): Router {
     .get('/orders/:id', checkout.get)
     .post('/orders/:id/pickup', checkout.verify, { roles: ['rider', 'vendor', 'admin'] })
 
+    /* Response 17: what the customer can say about an order they received. The
+     * database guard (0169) is the authority on every rule here. */
+    .get('/reviews/reviewable', checkout.reviewable)
+    .post('/reviews', checkout.review)
+    .get('/orders/:id/review', checkout.reviewFor)
+
     .get('/admin/users', identity.listUsers, { roles: ['admin'] })
     .post('/admin/users/:uid/role', identity.setRole, { roles: ['admin'] })
 
