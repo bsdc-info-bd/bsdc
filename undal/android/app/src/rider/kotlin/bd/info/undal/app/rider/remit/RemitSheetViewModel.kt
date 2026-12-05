@@ -3,6 +3,7 @@ package bd.info.undal.app.rider.remit
 import bd.info.undal.app.net.ApiError
 import bd.info.undal.app.net.ApiResult
 import bd.info.undal.app.rider.data.RiderOnboardingFlowApiContract
+import bd.info.undal.app.rider.data.RemitClaim
 import bd.info.undal.app.rider.data.RiderApiContract
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow

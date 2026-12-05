@@ -1,5 +1,7 @@
 package bd.info.undal.app.customer.data
 
+import bd.info.undal.app.net.ApiClient
+import bd.info.undal.app.net.ApiResult
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 

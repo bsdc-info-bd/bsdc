@@ -4,6 +4,10 @@ import bd.info.undal.app.core.RejectReason
 import bd.info.undal.app.net.ApiError
 import bd.info.undal.app.net.ApiResult
 import bd.info.undal.app.rider.data.AcceptResponse
+import bd.info.undal.app.rider.data.CodPage
+import bd.info.undal.app.rider.data.EarningsPage
+import bd.info.undal.app.rider.data.PickupResponse
+import bd.info.undal.app.rider.data.RemitResponse
 import bd.info.undal.app.rider.data.OfferDto
 import bd.info.undal.app.rider.data.EndShiftResponse
 import bd.info.undal.app.rider.data.PurgeResponse
