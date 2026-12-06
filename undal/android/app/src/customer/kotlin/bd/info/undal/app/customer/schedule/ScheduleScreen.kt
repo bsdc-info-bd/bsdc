@@ -20,7 +20,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -30,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import bd.info.undal.app.core.ScheduleSlot
 import bd.info.undal.app.ui.theme.CustomerPalette
+import kotlinx.coroutines.delay
 
 /**
  * C9 — the delivery-window picker.
@@ -53,6 +58,9 @@ import bd.info.undal.app.ui.theme.CustomerPalette
  *  * **As soon as possible is always reachable**, because `0184` makes clearing a window a
  *    real request and a customer who scheduled by mistake must be able to undo it without
  *    cancelling. It is a text button, not a competitor to the primary action.
+ *  * **Nothing on this screen goes stale.** Every availability answer is computed from
+ *    [nowMillis], which ticks once a minute, so a sheet left open across 18:00 closes the
+ *    dinner window on its own instead of offering it and being refused at the tap.
  */
 @Composable
 fun ScheduleScreen(
@@ -62,8 +70,18 @@ fun ScheduleScreen(
     onAsSoonAsPossible: () -> Unit,
     onDismissError: () -> Unit,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Surface(color = CustomerPalette.surface, modifier = Modifier.fillMaxWidth()) {
+    // A minute is the resolution the rules work at (`GRACE_MS`), and a customer who has the
+    // sheet open for an hour is a customer who should see the grid close behind them.
+    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(state.orderId) {
+        while (true) {
+            delay(CLOCK_TICK_MS)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+    Surface(color = CustomerPalette.surface, modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -83,10 +101,10 @@ fun ScheduleScreen(
             when (state.phase) {
                 SchedulePhase.PLANNED -> ConfirmedCard(state, onAsSoonAsPossible)
                 else -> {
-                    DayGroups(state, onChoose)
-                    SummaryBar(state)
+                    DayGroups(state, onChoose, nowMillis)
+                    SummaryBar(state, nowMillis)
                     state.error?.let { ErrorLine(it, onDismissError) }
-                    ConfirmButton(state, onConfirm)
+                    ConfirmButton(state, nowMillis, onConfirm)
                     if (state.isScheduled) {
                         TextButton(onClick = onAsSoonAsPossible) {
                             Text(
@@ -100,6 +118,9 @@ fun ScheduleScreen(
         }
     }
 }
+
+/** How often availability is recomputed while the sheet is open. */
+private const val CLOCK_TICK_MS = 60_000L
 
 @Composable
 private fun Header(state: ScheduleUiState, onBack: () -> Unit) {
@@ -127,7 +148,11 @@ private fun Header(state: ScheduleUiState, onBack: () -> Unit) {
 
 /** One day per block: the day, then its three windows as rows. */
 @Composable
-private fun DayGroups(state: ScheduleUiState, onChoose: (ScheduleSlot.Slot) -> Unit) {
+private fun DayGroups(
+    state: ScheduleUiState,
+    nowMillis: Long,
+    onChoose: (ScheduleSlot.Slot) -> Unit,
+) {
     val days = state.slots.groupBy { it.dayOffset }.toSortedMap()
     days.forEach { (offset, slots) ->
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -138,12 +163,12 @@ private fun DayGroups(state: ScheduleUiState, onChoose: (ScheduleSlot.Slot) -> U
                 color = CustomerPalette.inkSoft,
             )
             slots.forEach { slot ->
+                val reason = state.reason(slot, nowMillis)
                 SlotRow(
                     slot = slot,
-                    selected = state.chosenOrPreferred?.let {
-                        it.startsAtMillis == slot.startsAtMillis
-                    } == true,
-                    recommended = state.preferred?.startsAtMillis == slot.startsAtMillis,
+                    reason = reason,
+                    selected = state.chosenOrPreferred(nowMillis)?.startsAtMillis == slot.startsAtMillis,
+                    recommended = state.preferred(nowMillis)?.startsAtMillis == slot.startsAtMillis,
                     onClick = { onChoose(slot) },
                 )
             }
@@ -163,11 +188,13 @@ private fun heading(slot: ScheduleSlot.Slot, offset: Int): String {
 @Composable
 private fun SlotRow(
     slot: ScheduleSlot.Slot,
+    /** Why the row is closed right now, or null. Passed in so the row cannot re-derive it. */
+    reason: String?,
     selected: Boolean,
     recommended: Boolean,
     onClick: () -> Unit,
 ) {
-    val enabled = slot.available
+    val enabled = reason == null
     val border = when {
         selected -> CustomerPalette.role
         enabled -> CustomerPalette.line
@@ -190,7 +217,7 @@ private fun SlotRow(
                 contentDescription = "${slot.segment.label}, ${slot.window()}"
                 // A disabled window's reason is read by a screen reader, not only seen: the
                 // colour difference alone is not an explanation.
-                if (!enabled && slot.note != null) stateDescription = slot.note
+                if (!enabled && reason != null) stateDescription = reason
                 if (selected) stateDescription = "Chosen"
             }
             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -204,7 +231,7 @@ private fun SlotRow(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = ink,
             )
-            val note = slot.note ?: if (recommended && enabled) "Earliest available" else null
+            val note = reason ?: if (recommended && enabled) "Earliest available" else null
             if (note != null) {
                 Text(
                     text = note,
@@ -224,11 +251,11 @@ private fun SlotRow(
 }
 
 @Composable
-private fun SummaryBar(state: ScheduleUiState) {
-    val summary = state.summary
+private fun SummaryBar(state: ScheduleUiState, nowMillis: Long) {
+    val summary = state.summary(nowMillis)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            text = summary ?: state.blocker.orEmpty(),
+            text = summary ?: state.blocker(nowMillis).orEmpty(),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = if (summary != null) CustomerPalette.ink else CustomerPalette.inkSoft,
@@ -236,7 +263,7 @@ private fun SummaryBar(state: ScheduleUiState) {
         // The quote is a promise about the kitchen, so say when the kitchen starts. The
         // number is the same lead the picker used; this line makes it visible rather than
         // leaving it as an invisible rule that refuses the row a customer wanted.
-        state.chosenOrPreferred?.let { slot ->
+        state.chosenOrPreferred(nowMillis)?.let { _ ->
             Text(
                 text = "The kitchen needs ${ScheduleSlot.LEAD_MS / ScheduleSlot.HOUR_MS} hours' " +
                     "notice, so earlier windows may be closed.",
@@ -268,11 +295,11 @@ private fun ErrorLine(message: String, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun ConfirmButton(state: ScheduleUiState, onConfirm: () -> Unit) {
+private fun ConfirmButton(state: ScheduleUiState, nowMillis: Long, onConfirm: () -> Unit) {
     val sending = state.phase == SchedulePhase.SENDING
     Button(
         onClick = onConfirm,
-        enabled = state.canConfirm,
+        enabled = state.canConfirm(nowMillis),
         modifier = Modifier.fillMaxWidth(),
         colors = ButtonDefaults.buttonColors(
             containerColor = CustomerPalette.role,

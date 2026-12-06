@@ -49,7 +49,14 @@ data class ScheduleUiState(
     val slots: List<ScheduleSlot.Slot> = emptyList(),
     /** The slot the customer has chosen. Null until they tap one, or until [preferred]. */
     val chosen: ScheduleSlot.Slot? = null,
-    /** When this state was last built, so the refusal rules answer against a live clock. */
+    /**
+     * When this state was last built.
+     *
+     * Kept for `describe`'s "in 4 hours" and for rebuilding the grid after a refusal, and
+     * deliberately *not* what availability is judged against: a screen passes its own
+     * ticking clock to [reason] instead, so a sheet left open past 18:00 closes the dinner
+     * window rather than offering one that will be refused at the tap.
+     */
     val builtAtMillis: Long = 0,
     /** Set from the server's answer: when the kitchen must start for the promise to hold. */
     val releasesAtMillis: Long? = null,
@@ -58,41 +65,57 @@ data class ScheduleUiState(
     /** A refusal or failure, in the customer's words. */
     val error: String? = null,
 ) {
-    /** The windows a customer may pick, in menu order. */
-    val openSlots: List<ScheduleSlot.Slot> get() = slots.filter { it.available }
+    /**
+     * The windows a customer may pick, in menu order.
+     *
+     * Filtered against [nowMillis] rather than [ScheduleSlot.Slot.available], because that
+     * flag was true when the week was drawn and a sheet can sit open for an hour. The flag
+     * still records *why* a window was closed at draw time; the clock decides whether it
+     * still is.
+     */
+    fun openSlots(nowMillis: Long): List<ScheduleSlot.Slot> =
+        slots.filter { ScheduleSlot.refusal(it, nowMillis) == null }
+
+    /**
+     * Why a window cannot be taken now, or null when it can.
+     *
+     * [ScheduleSlot.refusal] first and the drawn [ScheduleSlot.Slot.note] second: the note
+     * carries the one rule the clock cannot answer — a day beyond the booking horizon — and
+     * the refusal carries the two that it can.
+     */
+    fun reason(slot: ScheduleSlot.Slot, nowMillis: Long): String? =
+        ScheduleSlot.refusal(slot, nowMillis) ?: slot.note
 
     /** The soonest window that can still be cooked, which the picker highlights. */
-    val preferred: ScheduleSlot.Slot? get() = ScheduleSlot.recommended(slots, builtAtMillis)
+    fun preferred(nowMillis: Long): ScheduleSlot.Slot? =
+        slots.firstOrNull { ScheduleSlot.refusal(it, nowMillis) == null }
 
     /**
      * What *Book this window* is called, or the reason it is disabled.
      *
-     * The chosen slot wins over [preferred]: a customer who deliberately picked Saturday
-     * must not be silently overridden by the recommendation.
+     * The chosen slot wins over the recommendation: a customer who deliberately picked
+     * Saturday must not be silently overridden by the recommendation.
      */
-    val chosenOrPreferred: ScheduleSlot.Slot? get() = chosen ?: preferred
+    fun chosenOrPreferred(nowMillis: Long): ScheduleSlot.Slot? = chosen ?: preferred(nowMillis)
 
     /** The one sentence under the confirm button. */
-    val summary: String?
-        get() = chosenOrPreferred?.let { ScheduleSlot.describe(it, builtAtMillis) }
+    fun summary(nowMillis: Long): String? =
+        chosenOrPreferred(nowMillis)?.let { ScheduleSlot.describe(it, nowMillis) }
 
-    val canConfirm: Boolean
-        get() = phase == SchedulePhase.PLANNING &&
-            chosenOrPreferred != null &&
-            ScheduleSlot.refusal(chosenOrPreferred!!, builtAtMillis) == null
+    fun canConfirm(nowMillis: Long): Boolean =
+        phase == SchedulePhase.PLANNING && chosenOrPreferred(nowMillis) != null
 
     /** The one sentence that decides whether the button is enabled. */
-    val blocker: String?
-        get() = when {
-            phase == SchedulePhase.SENDING -> "Booking your window…"
-            phase == SchedulePhase.PLANNED -> "Window booked."
-            phase == SchedulePhase.FAILED -> "Could not book that window. Try again."
-            slots.isEmpty() -> "No windows are open right now."
-            chosenOrPreferred == null -> "Every window is too soon. Pick a later day."
-            else -> ScheduleSlot.refusal(chosenOrPreferred!!, builtAtMillis)
-        }
+    fun blocker(nowMillis: Long): String? = when {
+        phase == SchedulePhase.SENDING -> "Booking your window…"
+        phase == SchedulePhase.PLANNED -> "Window booked."
+        phase == SchedulePhase.FAILED -> "Could not book that window. Try again."
+        slots.isEmpty() -> "No windows are open right now."
+        chosenOrPreferred(nowMillis) == null -> "Every window is too soon. Pick a later day."
+        else -> ScheduleSlot.refusal(chosenOrPreferred(nowMillis)!!, nowMillis)
+    }
 
-    /** True when the order is on a window already, so the sheet offers [asSoonAsPossible]. */
+    /** True when the order is on a window already, so the sheet offers `asSoonAsPossible`. */
     val isScheduled: Boolean get() = releasesAtMillis != null || confirmation != null
 }
 
@@ -173,11 +196,11 @@ class ScheduleViewModel(
     fun confirm() {
         val current = _state.value
         if (current.phase == SchedulePhase.SENDING) return
-        val slot = current.chosenOrPreferred ?: run {
-            _state.value = current.copy(error = current.blocker)
+        val at = now()
+        val slot = current.chosenOrPreferred(at) ?: run {
+            _state.value = current.copy(error = current.blocker(at))
             return
         }
-        val at = now()
         val refusal = ScheduleSlot.refusal(slot, at)
         if (refusal != null) {
             _state.value = current.copy(
