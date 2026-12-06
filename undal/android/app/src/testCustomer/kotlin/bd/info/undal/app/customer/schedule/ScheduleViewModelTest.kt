@@ -174,7 +174,7 @@ class ScheduleViewModelTest {
     }
 
     @Test
-    fun `a window that passes while the sheet is open is not the window that gets booked`() = runTest {
+    fun `a window that passes while the sheet is open is refused, not silently replaced`() = runTest {
         var clock = at(14, 50)
         val api = FakeSchedule()
         val model = ScheduleViewModel(api, this) { clock }
@@ -187,62 +187,76 @@ class ScheduleViewModelTest {
         assertEquals("Today · Dinner · 18:00–22:00", dinner.label())
         model.choose(dinner)
 
-        // Three hours and twelve minutes of leaving the sheet open. Dinner has begun, so the
-        // row that was offered is gone — and the request that goes out must be for a window
-        // that still exists, never the one the grid drew as livable.
+        // Three hours of leaving the sheet open. Dinner has begun, so confirming must refuse
+        // — and must NOT quietly book tomorrow's lunch instead. A platform that promises a
+        // delivery the customer never asked for is worse than one that says "pick another".
         clock = at(18, 2)
         model.confirm()
         advanceUntilIdle()
 
+        assertEquals(0, api.scheduled)
+        assertEquals(SchedulePhase.PLANNING, model.state.value.phase)
+        assertEquals(ScheduleSlot.STARTED, model.state.value.error)
+        assertNull(model.state.value.chosen)
+        // The recommendation is live again, so the next tap has something honest to book.
+        assertEquals(
+            "Tomorrow · Lunch · 12:00–15:00",
+            model.state.value.preferred(at(18, 2))!!.label(),
+        )
+        assertTrue(model.state.value.canConfirm(at(18, 2)))
+
+        // And that next tap does book it, at the right instant: 12:00 Dhaka is 06:00Z.
+        model.confirm()
+        advanceUntilIdle()
         assertEquals(1, api.scheduled)
-        // Tomorrow's dinner, 18:00 in Dhaka, is 12:00Z — not the 18:00 the grid had shown.
-        assertEquals("2026-12-06T12:00:00Z", api.lastWhenIso)
+        assertEquals("2026-12-06T06:00:00Z", api.lastWhenIso)
         assertEquals(SchedulePhase.PLANNED, model.state.value.phase)
     }
 
     @Test
     fun `tapping a row that has just passed says so instead of accepting it`() = runTest {
-        var clock = at(17, 50)
+        var clock = at(11, 0)
         val model = ScheduleViewModel(FakeSchedule(), this) { clock }
         model.open("o-1")
         advanceUntilIdle()
-        val dinner = model.state.value.slots
-            .first { it.dayOffset == 0 && it.segment == ScheduleSlot.Segment.DINNER }
-
-        // Just past six: the window has passed, and the clock is outside the one-minute grace
-        // the database allows for a fast phone. `choose` re-asks against the *current* clock,
-        // so a row drawn as open cannot be tapped into a request the server would refuse.
-        clock = at(18, 5)
-        model.choose(dinner)
-
-        assertNull(model.state.value.chosen)
-        assertEquals("That window has just passed. Pick another.", model.state.value.error)
-        // The grid was rebuilt against the new clock, so the passed row now carries its reason.
-        val redrawn = model.state.value.slots.first { it.startsAtMillis == dinner.startsAtMillis }
-        assertEquals(
-            "This window has already started. Pick a later one.",
-            model.state.value.reason(redrawn, at(18, 5)),
-        )
-    }
-
-    @Test
-    fun `a row tapped inside the clock-skew grace is still refused`() = runTest {
-        var clock = at(17, 59)
-        val model = ScheduleViewModel(FakeSchedule(), this) { clock }
-        model.open("o-1")
-        advanceUntilIdle()
+        // Dinner is seven hours out at eleven o'clock, so the row really was drawn open.
         val dinner = model.state.value.slots
             .first { it.dayOffset == 0 && it.segment == ScheduleSlot.Segment.DINNER }
         assertTrue(dinner.available)
 
-        // Forty seconds late. `refusal` would accept this as phone skew, but the row was
-        // drawn as bookable and the customer is being told it is not — which is only honest
-        // if the screen also re-derives the recommendation, and it does not get to book it.
-        clock = at(17, 59) + 40_000L
+        // Seven hours later. The row the customer is looking at says it is bookable; the
+        // clock says it began five minutes ago, so `choose` refuses and says which rule.
+        clock = at(18, 5)
         model.choose(dinner)
 
         assertNull(model.state.value.chosen)
-        assertEquals("That window has just passed. Pick another.", model.state.value.error)
+        assertEquals(ScheduleSlot.STARTED, model.state.value.error)
+        // The grid was rebuilt against the new clock, so the passed row carries its reason.
+        val redrawn = model.state.value.slots.first { it.startsAtMillis == dinner.startsAtMillis }
+        assertEquals(ScheduleSlot.STARTED, model.state.value.reason(redrawn, at(18, 5)))
+    }
+
+    @Test
+    fun `a row still to come but inside the kitchen's notice is refused with the notice sentence`() = runTest {
+        var clock = at(11, 0)
+        val model = ScheduleViewModel(FakeSchedule(), this) { clock }
+        model.open("o-1")
+        advanceUntilIdle()
+        // The afternoon is four hours out, so it clears the three-hour lead and is open.
+        val afternoon = model.state.value.slots
+            .first { it.dayOffset == 0 && it.segment == ScheduleSlot.Segment.AFTERNOON }
+        assertTrue(afternoon.available)
+
+        // Two hours later it is two hours out: not passed, but no longer cookable. The two
+        // refusals must not wear one message — "that window has passed" would be a lie.
+        clock = at(13, 0)
+        model.choose(afternoon)
+
+        assertNull(model.state.value.chosen)
+        assertEquals(
+            "Too soon to cook — pick a window at least 3 hours ahead.",
+            model.state.value.error,
+        )
     }
 
     @Test
@@ -270,10 +284,7 @@ class ScheduleViewModelTest {
         // And the window the sheet *was* offering is now refused against the same clock, which
         // is the answer the button's enabled state is drawn from.
         val dinner = model.state.value.slots.first { it.startsAtMillis == at(18, 0) }
-        assertEquals(
-            "This window has already started. Pick a later one.",
-            model.state.value.reason(dinner, later),
-        )
+        assertEquals(ScheduleSlot.STARTED, model.state.value.reason(dinner, later))
         assertTrue(model.state.value.slots.none { it.available && it.startsAtMillis == at(18, 0) })
     }
 

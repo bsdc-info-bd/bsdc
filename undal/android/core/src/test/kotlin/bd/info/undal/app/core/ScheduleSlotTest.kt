@@ -75,7 +75,7 @@ class ScheduleSlotTest {
         assertThat(ScheduleSlot.refusal(slot(now - 9_000), now))
             .isEqualTo("Too soon to cook — pick a window at least 3 hours ahead.")
         assertThat(ScheduleSlot.refusal(slot(now - 90_000), now))
-            .isEqualTo("This window has already started. Pick a later one.")
+            .isEqualTo(ScheduleSlot.STARTED)
     }
 
     @Test

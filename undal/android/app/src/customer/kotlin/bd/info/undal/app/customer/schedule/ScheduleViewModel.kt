@@ -64,6 +64,8 @@ data class ScheduleUiState(
     val confirmation: String? = null,
     /** A refusal or failure, in the customer's words. */
     val error: String? = null,
+    /** Set when the order was read and already carried a window. Drives [isScheduled]. */
+    val hadWindow: Boolean = false,
 ) {
     /**
      * The windows a customer may pick, in menu order.
@@ -102,8 +104,19 @@ data class ScheduleUiState(
     fun summary(nowMillis: Long): String? =
         chosenOrPreferred(nowMillis)?.let { ScheduleSlot.describe(it, nowMillis) }
 
-    fun canConfirm(nowMillis: Long): Boolean =
-        phase == SchedulePhase.PLANNING && chosenOrPreferred(nowMillis) != null
+    /**
+     * Whether the button is live.
+     *
+     * `started` as well as `refusal`, so the button and the row agree: `refusal` tolerates a
+     * minute of clock skew, and a button that stays lit for a window the grid is already
+     * telling the customer has begun is a button that lies. `confirm()` would still refuse
+     * it, which is the safety net — but a net under a live button is a bad screen.
+     */
+    fun canConfirm(nowMillis: Long): Boolean {
+        if (phase != SchedulePhase.PLANNING) return false
+        val slot = chosenOrPreferred(nowMillis) ?: return false
+        return slot.startsAtMillis >= nowMillis && ScheduleSlot.refusal(slot, nowMillis) == null
+    }
 
     /** The one sentence that decides whether the button is enabled. */
     fun blocker(nowMillis: Long): String? = when {
@@ -112,11 +125,21 @@ data class ScheduleUiState(
         phase == SchedulePhase.FAILED -> "Could not book that window. Try again."
         slots.isEmpty() -> "No windows are open right now."
         chosenOrPreferred(nowMillis) == null -> "Every window is too soon. Pick a later day."
+        chosenOrPreferred(nowMillis)!!.startsAtMillis < nowMillis -> ScheduleSlot.STARTED
         else -> ScheduleSlot.refusal(chosenOrPreferred(nowMillis)!!, nowMillis)
     }
 
-    /** True when the order is on a window already, so the sheet offers `asSoonAsPossible`. */
-    val isScheduled: Boolean get() = releasesAtMillis != null || confirmation != null
+    /**
+     * True when the order is on a window already, so the sheet offers `asSoonAsPossible`.
+     *
+     * Three ways to be true, and the third is the one that was missing: the server just
+     * confirmed a booking, the server just cleared one... or the order arrived *already*
+     * scheduled. Without [hadWindow] a customer who opened the sheet on an order booked for
+     * dinner saw no way back to "as soon as possible" — the one action `0184` added
+     * specifically so a mistaken schedule could be undone.
+     */
+    val isScheduled: Boolean
+        get() = releasesAtMillis != null || confirmation != null || hadWindow
 }
 
 class ScheduleViewModel(
@@ -140,6 +163,9 @@ class ScheduleViewModel(
      * choose a slot, and the server decides.
      */
     fun open(orderId: String) {
+        // Read once, before the launch: the state is drawn from this instant, and a
+        // coroutine that re-read the clock would rebuild the grid against a different one
+        // than `builtAtMillis` records.
         val at = now()
         _state.value = ScheduleUiState(
             phase = SchedulePhase.PLANNING,
@@ -164,22 +190,47 @@ class ScheduleViewModel(
         _state.value = _state.value.copy(
             slots = slots,
             builtAtMillis = at,
+            hadWindow = existing != null,
             // An order already on a window opens on *that* window, so a customer changing
             // 19:00 to 20:00 does not have to find it again.
             chosen = slots.firstOrNull { existing != null && it.startsAtMillis == existing },
         )
     }
 
-    /** Pick a window. A disabled window does nothing, rather than being silently booked. */
+    /**
+     * Pick a window.
+     *
+     * Three refusals, and the middle one is the subtle one:
+     *
+     *  * a row that was **drawn closed** does nothing — it was never offered;
+     *  * a row that has **started**, even inside the database's one-minute skew grace, is
+     *    refused. `refusal` tolerates a fast phone clock so the server does not reject a
+     *    good request; that tolerance must not be spent letting a customer book a window
+     *    the picker is simultaneously telling them has begun;
+     *  * a row whose `refusal` is non-null for notice or horizon is refused with the reason.
+     */
     fun choose(slot: ScheduleSlot.Slot) {
         if (!slot.available) return
-        if (ScheduleSlot.refusal(slot, now()) != null) {
+        val at = now()
+        val started = slot.startsAtMillis < at
+        val refusal = ScheduleSlot.refusal(slot, at)
+        if (started || refusal != null) {
             // The picker was drawn minutes ago; the clock has moved. Say so instead of
             // accepting a window the server will refuse with a `22007`.
+            //
+            // `chosen` is *cleared* here and the grid is rebuilt from the same read of the
+            // clock. Keeping the old choice would leave the screen holding a `Slot` from a
+            // list it has just replaced: the row would no longer be drawn as selected, and
+            // the summary under the button would describe a window that is gone.
             _state.value = _state.value.copy(
-                error = "That window has just passed. Pick another.",
-                builtAtMillis = now(),
-                slots = ScheduleSlot.week(now(), ScheduleSlot.DHAKA_OFFSET_MS),
+                // Two different refusals wearing one message would be a lie: a row that has
+                // begun has passed, and a row still in the future is too soon to cook. Both
+                // sentences come from `ScheduleSlot`, so the banner and the row's note are
+                // never two wordings of one fact.
+                error = if (started) ScheduleSlot.STARTED else refusal,
+                builtAtMillis = at,
+                chosen = null,
+                slots = ScheduleSlot.week(at, ScheduleSlot.DHAKA_OFFSET_MS),
             )
             return
         }
@@ -201,11 +252,25 @@ class ScheduleViewModel(
             _state.value = current.copy(error = current.blocker(at))
             return
         }
+
+        /*
+         * Refuse a window that has begun, and **do not re-target to the recommendation**.
+         *
+         * That was the bug this check exists to prevent: `chosenOrPreferred` falls back to
+         * the recommendation only when nothing is chosen, so a chosen-but-dead window must
+         * be refused rather than quietly replaced. Booking 12:00 tomorrow because the
+         * customer's 18:00 today elapsed would be the platform promising a delivery they
+         * never asked for — and a promise the kitchen cooks.
+         */
+        val started = slot.startsAtMillis < at
         val refusal = ScheduleSlot.refusal(slot, at)
-        if (refusal != null) {
+        if (started || refusal != null) {
             _state.value = current.copy(
-                error = refusal,
+                error = if (started) ScheduleSlot.STARTED else refusal,
                 builtAtMillis = at,
+                // Cleared so the recommendation takes over and the button has something
+                // live to book on the next tap, while the row that died is redrawn closed.
+                chosen = null,
                 slots = ScheduleSlot.week(at, ScheduleSlot.DHAKA_OFFSET_MS),
             )
             return

@@ -52,6 +52,16 @@ object ScheduleSlot {
      */
     const val GRACE_MS = 60_000L
 
+    /**
+     * The one sentence for a window whose start has gone by.
+     *
+     * A constant and not four copies of a string: the row's note, the banner after a stale
+     * tap, the button's blocker and the confirmation all have to agree, and the way that
+     * stops being true is a sentence retyped in each place. If the wording changes it
+     * changes here.
+     */
+    const val STARTED = "This window has already started. Pick a later one."
+
     /** One bookable window: a name, and the hour it opens (local time). */
     enum class Segment(val label: String, val fromHour: Int, val toHour: Int) {
         /** 12:00–15:00. */
@@ -250,7 +260,7 @@ object ScheduleSlot {
      * accept an order four minutes away, and the kitchen would not.
      */
     private fun refusalOf(startsAtMillis: Long, nowMillis: Long): String? = when {
-        startsAtMillis < nowMillis - GRACE_MS -> "This window has already started. Pick a later one."
+        startsAtMillis < nowMillis - GRACE_MS -> STARTED
         startsAtMillis > nowMillis + MAX_DAYS * DAY_MS -> "Bookings open $MAX_DAYS days ahead."
         startsAtMillis - nowMillis < LEAD_MS ->
             "Too soon to cook — pick a window at least $LEAD_HOURS hours ahead."
