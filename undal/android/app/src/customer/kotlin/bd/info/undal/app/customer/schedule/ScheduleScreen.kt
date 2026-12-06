@@ -101,7 +101,7 @@ fun ScheduleScreen(
             when (state.phase) {
                 SchedulePhase.PLANNED -> ConfirmedCard(state, onAsSoonAsPossible)
                 else -> {
-                    DayGroups(state, onChoose, nowMillis)
+                    DayGroups(state, nowMillis, onChoose)
                     SummaryBar(state, nowMillis)
                     state.error?.let { ErrorLine(it, onDismissError) }
                     ConfirmButton(state, nowMillis, onConfirm)
@@ -260,13 +260,14 @@ private fun SummaryBar(state: ScheduleUiState, nowMillis: Long) {
             fontWeight = FontWeight.Medium,
             color = if (summary != null) CustomerPalette.ink else CustomerPalette.inkSoft,
         )
-        // The quote is a promise about the kitchen, so say when the kitchen starts. The
-        // number is the same lead the picker used; this line makes it visible rather than
-        // leaving it as an invisible rule that refuses the row a customer wanted.
+        // The lead time is a rule of the platform, so the sentence about it comes from
+        // `:core` rather than from a division this screen performs on a constant it does not
+        // own. `LEAD_HOURS` is public precisely so a screen does not have to be trusted with
+        // the milliseconds.
         state.chosenOrPreferred(nowMillis)?.let { _ ->
             Text(
-                text = "The kitchen needs ${ScheduleSlot.LEAD_MS / ScheduleSlot.HOUR_MS} hours' " +
-                    "notice, so earlier windows may be closed.",
+                text = "The kitchen needs ${ScheduleSlot.LEAD_HOURS} hours' notice, so earlier " +
+                    "windows may be closed.",
                 style = MaterialTheme.typography.bodySmall,
                 color = CustomerPalette.inkFaint,
             )

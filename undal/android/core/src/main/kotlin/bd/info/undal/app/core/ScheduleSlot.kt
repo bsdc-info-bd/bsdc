@@ -147,7 +147,17 @@ object ScheduleSlot {
      * customer at a time the kitchen has already been unable to meet. A shorter lead would be
      * a number this file made up and `prep_promise` would contradict.
      */
-    const val LEAD_MS = 3 * HOUR_MS
+    /**
+     * The same lead in whole hours, for the sentence a screen repeats.
+     *
+     * Public because `HOUR_MS` is `internal`: a Compose file in `:app` that divided the
+     * milliseconds itself would be a second copy of the number, and the copy is what drifts
+     * when `prep_promise`'s ceiling changes. Declared *before* [LEAD_MS] for the same reason
+     * the arithmetic constants are at the top of this object.
+     */
+    const val LEAD_HOURS = 3
+
+    const val LEAD_MS = LEAD_HOURS * HOUR_MS
 
     /** The slot a picker should highlight: the soonest one that can actually be booked. */
     fun recommended(slots: List<Slot>, nowMillis: Long): Slot? =
@@ -243,7 +253,7 @@ object ScheduleSlot {
         startsAtMillis < nowMillis - GRACE_MS -> "This window has already started. Pick a later one."
         startsAtMillis > nowMillis + MAX_DAYS * DAY_MS -> "Bookings open $MAX_DAYS days ahead."
         startsAtMillis - nowMillis < LEAD_MS ->
-            "Too soon to cook — pick a window at least ${LEAD_MS / HOUR_MS} hours ahead."
+            "Too soon to cook — pick a window at least $LEAD_HOURS hours ahead."
         else -> null
     }
 
