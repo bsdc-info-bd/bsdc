@@ -129,6 +129,28 @@ jobs:
         working-directory: undal/workers/${{ matrix.worker }}
         run: npm run build --if-present
 
+      # A service binding naming a Worker that does not exist fails the whole
+      # deploy, and wrangler reports it far from the line that caused it. The
+      # check is local and instant: every `service = ` in this Worker's config
+      # must name a Worker this repository can actually build.
+      - name: Check every service binding resolves
+        working-directory: undal/workers/${{ matrix.worker }}
+        run: |
+          set -euo pipefail
+          names=$(for f in ../*/wrangler.toml; do
+            grep -m1 '^name' "$f" | sed 's/.*= *"\(.*\)"/\1/'
+          done | sort)
+          missing=0
+          while IFS= read -r target; do
+            [ -z "$target" ] && continue
+            if ! printf '%s\n' "$names" | grep -qx "$target"; then
+              echo "::error title=Unresolvable service binding::${{ matrix.worker }} binds a service \`$target\`, but no Worker in this repository is named that. Cloudflare rejects the deploy."
+              missing=1
+            fi
+          done <<< "$(sed -n '/^\[\[services\]\]/,/^$/p' wrangler.toml | grep 'service = ' | sed 's/.*service = "\(.*\)"/\1/')"
+          if [ "$missing" -ne 0 ]; then exit 1; fi
+          echo "every service binding in ${{ matrix.worker }} resolves to a Worker in this tree"
+
       - name: Deploy
         working-directory: undal/workers/${{ matrix.worker }}
         env:
@@ -242,6 +264,61 @@ jobs:
         working-directory: undal
         run: npm install --no-audit --no-fund
 
+      # Undal is part of bsdc, so it is entitled to bsdc's public web configuration
+      # rather than a second copy of it. Every value here is a *public* Firebase
+      # identifier compiled into a static page — none of it is a credential — and a
+      # duplicate would only be a duplicate that can disagree after a project move.
+      #
+      # Resolution order: Undal's own secret if it exists, otherwise the bsdc one.
+      # The fallback lives in one step, before the build, so the name that ends up
+      # in the bundle is decided in one place and the build never sees two spellings.
+      - name: Resolve the public Firebase configuration
+        id: firebase
+        env:
+          # Undal's own names first; bsdc's VITE_FB_* as the fallback.
+          UNDAL_PROJECT: ${{ secrets.FIREBASE_PROJECT_ID }}
+          UNDAL_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          UNDAL_AUTH: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
+          UNDAL_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          UNDAL_SENDER: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
+          UNDAL_APP: ${{ secrets.FIREBASE_APP_ID }}
+          BSDC_PROJECT: ${{ secrets.VITE_FB_PROJECT_ID }}
+          BSDC_KEY: ${{ secrets.VITE_FB_API_KEY }}
+          BSDC_AUTH: ${{ secrets.VITE_FB_AUTH_DOMAIN }}
+          BSDC_BUCKET: ${{ secrets.VITE_FB_STORAGE_BUCKET }}
+          BSDC_SENDER: ${{ secrets.VITE_FB_MSG_SENDER_ID }}
+          BSDC_APP: ${{ secrets.VITE_FB_APP_ID }}
+        run: |
+          set -euo pipefail
+          # Prefer Undal's own secret; otherwise take bsdc's. Never prints a value,
+          # only which of the two answered, so a log never carries configuration.
+          pick() {
+            local label="$1" own="$2" fallback="$3"
+            if [ -n "${own:-}" ]; then
+              printf '%s' "${own}"
+              echo "  ${label}: undal" >&2
+            else
+              printf '%s' "${fallback:-}"
+              echo "  ${label}: bsdc" >&2
+            fi
+          }
+          echo "public Firebase configuration:" >&2
+          {
+            echo "project=$(pick project "${UNDAL_PROJECT:-}" "${BSDC_PROJECT:-}")"
+            echo "api_key=$(pick api_key "${UNDAL_KEY:-}" "${BSDC_KEY:-}")"
+            echo "auth_domain=$(pick auth_domain "${UNDAL_AUTH:-}" "${BSDC_AUTH:-}")"
+            echo "storage_bucket=$(pick storage_bucket "${UNDAL_BUCKET:-}" "${BSDC_BUCKET:-}")"
+            echo "sender_id=$(pick sender_id "${UNDAL_SENDER:-}" "${BSDC_SENDER:-}")"
+            echo "app_id=$(pick app_id "${UNDAL_APP:-}" "${BSDC_APP:-}")"
+          } >> "$GITHUB_OUTPUT"
+
+          project=$(pick project "${UNDAL_PROJECT:-}" "${BSDC_PROJECT:-}" 2>/dev/null)
+          key=$(pick api_key "${UNDAL_KEY:-}" "${BSDC_KEY:-}" 2>/dev/null)
+          if [ -z "$project" ] || [ -z "$key" ]; then
+            echo "::error title=No public Firebase config::neither FIREBASE_PROJECT_ID/FIREBASE_API_KEY nor bsdc's VITE_FB_PROJECT_ID/VITE_FB_API_KEY is set, so the site cannot build its auth pages."
+            exit 1
+          fi
+
       - name: Build
         working-directory: undal/apps/${{ matrix.project.dir }}
         env:
@@ -251,17 +328,17 @@ jobs:
           VITE_UNDAL_ADMIN_DOMAIN: ${{ secrets.UNDAL_ADMIN_DOMAIN }}
           VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          VITE_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          VITE_FIREBASE_API_KEY: ${{ steps.firebase.outputs.api_key }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ steps.firebase.outputs.auth_domain }}
+          VITE_FIREBASE_PROJECT_ID: ${{ steps.firebase.outputs.project }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ steps.firebase.outputs.storage_bucket }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ steps.firebase.outputs.sender_id }}
+          VITE_FIREBASE_APP_ID: ${{ steps.firebase.outputs.app_id }}
           # The prerendered site reads these directly (it has no Vite). The API
           # key is a public identifier, not a secret; it is still read from the
           # secret store so a project migration is not a code change.
-          UNDAL_FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
-          UNDAL_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          UNDAL_FIREBASE_PROJECT_ID: ${{ steps.firebase.outputs.project }}
+          UNDAL_FIREBASE_API_KEY: ${{ steps.firebase.outputs.api_key }}
           # Only the deploy refuses to publish without Firebase. CI builds the
           # same pages with placeholders to prove the builder works, and has no
           # secrets to give it.

@@ -43,8 +43,14 @@ export interface Env {
    */
   readonly UNDAL_INTERNAL_SECRET?: string;
 
-  /** Service bindings (see wrangler.toml). Optional so tests can omit them. */
-  readonly BRAIN?: Fetcher;
+  /**
+   * Service bindings (see wrangler.toml). Optional so tests can omit them.
+   *
+   * Only what the Worker actually binds. `BRAIN` used to be listed here for a
+   * ranker Worker that was never written — the brain runs in `services/brain.ts`
+   * inside this Worker — and a binding Cloudflare cannot resolve fails the whole
+   * deploy, so the type is gone with the binding.
+   */
   readonly DISPATCH?: Fetcher;
 }
 
