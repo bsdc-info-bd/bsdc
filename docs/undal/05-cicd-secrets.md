@@ -31,11 +31,11 @@ for tagged Android releases, as in BSDC `android.yml`).
 | Task | Tablet action | What Actions runs |
 |---|---|---|
 | Edit code | GitHub web editor (or Arena Agent) → commit → push | `undal-ci.yml` (all gates) |
-| Deploy Workers + Pages | Push to `main` (or Actions → Run workflow) | `undal-deploy.yml`: `wrangler deploy` ×10 + `wrangler pages deploy` ×2, then `/health` smoke tests |
+| Deploy Workers + Pages | Push to `main` (or Actions → Run workflow) | `undal-deploy.yml`: discover and deploy the Workers and Pages present in the tree, then smoke-test the live endpoints |
 | Migrate database | Push migration file → push | `undal-database.yml`: prove on empty PG → `supabase db push` (production) |
 | Build debug APK | Push to `undal/android/**` | `undal-android.yml`: `./gradlew assembleDebug` → artifact |
 | Release signed APK/AAB | Create tag `undal-android-v1.0.0` (web UI) | `undal-android.yml`: keystore from Secrets → `assembleRelease` + `bundleRelease` → artifacts + Play upload (if `PLAY_SERVICE_ACCOUNT_JSON` set) |
-| Switch domain | Change `UNDAL_PUBLIC_DOMAIN` secret (web UI) → re-run deploy | `undal-deploy.yml` rebinds Pages custom domain + `_redirects`; App Links updated; no code change |
+| Switch domain | Update the Cloudflare custom domain and client origins before redeploying | The edge smoke tests exercise the Worker domains and the production Pages deployment URL |
 | Rotate secret | Change secret (web UI) → re-run relevant workflow | New value picked up on next run; no local step |
 
 **Never required:** local Node, local Wrangler, local Gradle, local Supabase
@@ -87,12 +87,12 @@ signing secret is missing (no unsigned "release" artifacts).
 
 | Secret | Used by | Notes |
 |---|---|---|
-| `CLOUDFLARE_API_TOKEN` * | deploy, android (no) | Workers + Pages deploy token (Edit Cloudflare Workers) |
+| `CLOUDFLARE_API_TOKEN` * | Pages; Workers fallback | Cloudflare Pages:Edit on the target account; Workers permissions too only if used for both |
+| `CLOUDFLARE_WORKERS_API_TOKEN` | Workers and D1 | Preferred for Workers Scripts:Edit, D1:Edit and the BSDC zone permissions for Worker custom domains |
 | `CLOUDFLARE_ACCOUNT_ID` * | deploy | Account ID from dashboard |
-| `CLOUDFLARE_ZONE_ID` | deploy (routes) | Zone for `*.undal.bsdc.info.bd` custom domains |
-| `UNDAL_PUBLIC_DOMAIN` * | deploy, web build | e.g. `undal.bsdc.info.bd` (switchable without rebuild) |
+| `UNDAL_PUBLIC_DOMAIN` | Pages web build | e.g. `undal.bsdc.info.bd`; manage the custom domain and DNS in Cloudflare |
 | `UNDAL_ADMIN_DOMAIN` * | deploy, admin build | e.g. `admin.undal.bsdc.info.bd` |
-| `UNDAL_HYBRID_DOMAIN` | hybrid worker | `hybrid.api.undal.badc.info.bd` (or `bsdc` — one-secret switch) |
+| `UNDAL_HYBRID_DOMAIN` | hybrid worker | Optional upstream hostname suffix, e.g. `bsdc.info.bd` (not a URL); does not move the gateway’s own custom domain |
 
 ### 4.2 Supabase (shared BSDC project)
 
@@ -111,6 +111,7 @@ signing secret is missing (no unsigned "release" artifacts).
 | `FIREBASE_PROJECT_ID` * | notifications, apps | e.g. `bsdc-bd` (shared) |
 | `FIREBASE_CLIENT_EMAIL` * | notifications | Service Account client email |
 | `FIREBASE_PRIVATE_KEY` * | notifications | Service Account private key (FCM v1 signer) |
+| `FIREBASE_SERVICE_ACCOUNT_BSDC_BD` | notifications fallback | Reuse BSDC’s service account if the explicit email and key are absent and the Firebase project IDs match |
 | `FIREBASE_API_KEY` * | apps (public) | Web API key (`VITE_FIREBASE_*`) |
 | `FIREBASE_AUTH_DOMAIN` | apps | e.g. `bsdc-bd.firebaseapp.com` |
 | `FIREBASE_STORAGE_BUCKET` | apps | e.g. `bsdc-bd.appspot.com` |
@@ -159,34 +160,19 @@ bought with a JWT signed by `FIREBASE_PRIVATE_KEY`. Consequences worth knowing:
 | `UNDAL_CRON_SECRET` | realtime, tracking workers | Authenticates `/watchdog/tick`, `/tracking/sweep` — the sweep deletes every stale D1 row. Pushed as `CRON_SECRET`; see the note below. |
 | `UNDAL_INTERNAL_SECRET` | dispatch, realtime, notifications | Authenticates `/assign`, `/batch/plan`, `/offers/sweep`, and `/send`. **Same name in Actions and in the Worker** — no indirection. Service-to-service auth generally prefers service bindings; the secret covers the route that a binding alone is not enough for. |
 
-**Response 12 removed the `UNDAL_INTERNAL_SECRET` indirection.** Through R11 this
-secret was pushed as `DISPATCH_SECRET`, and each Worker's `wrangler.toml` carried an
-empty placeholder var with the Actions name so that `undal-deploy.yml`'s
-"push every quoted name" step would find it. That worked, and it was a trap: the
-value travelled under one name and was read under another, and the only symptom of
-a mistake was a 403 with no clue (see §4.6's older note, now only about
-`UNDAL_CRON_SECRET`). Response 12 needs the *same* secret in three Workers —
-`realtime` presents it, `dispatch` verifies it, `notifications` verifies it — and
-three copies of a rename is three chances to get it wrong. So the secret is now
-`UNDAL_INTERNAL_SECRET` end to end, and the placeholder lines are gone.
-
-**`hybrid-core` binds to every other Worker.** It is the only one with three
-service bindings at once (`TRACKING`, `NOTIFICATIONS`, `DISPATCH`), which is why the
-`UNDAL_INTERNAL_SECRET` name change mattered: a Worker that presents one secret to
-three neighbours is three chances to present the wrong name.
-
-`UNDAL_CRON_SECRET` → `CRON_SECRET` still works the old way. `undal-deploy.yml` only
-pushes a name that the Worker's `wrangler.toml` mentions as a quoted `"NAME"` or a
-`binding = "NAME"` line, so that Worker keeps its empty placeholder. If a service
-route returns `FORBIDDEN` with "no … secret configured", the secret was never
-pushed — check the placeholder line is still present.
+The Worker deployment has an explicit secret policy per Worker. Required bindings
+are checked before upload. Configured values are deployed with the code using
+Wrangler’s `--secrets-file`; omitted values leave existing Worker secrets intact.
+`UNDAL_CRON_SECRET` is injected as `CRON_SECRET` on realtime, tracking and hybrid-core.
+`UNDAL_INTERNAL_SECRET` is shared under the same name by every Worker that sends or
+validates internal requests. Do not add empty placeholder vars for secrets to Wrangler.
 
 ### 4.7 D1 (`undal-tracking`)
 
 | Item | Where it lives | Notes |
 |---|---|---|
-| `database_id` | `undal/workers/tracking/wrangler.toml` | **Not a secret**, and committed on purpose: a Worker deployed without it has an unbound DB and answers 500 on every point. Written by `wrangler d1 create` (Response 3's manual step), pasted in once. |
-| Schema | `undal/workers/tracking/schema.sql` | Applied by `undal-database.yml` before deploy, and by CI on every push. Never applied by the Worker itself. |
+| `database_id` | `undal/workers/tracking/wrangler.toml` | The checked-in placeholder is replaced on the runner: pin `UNDAL_D1_TRACKING_DATABASE_ID` for a specific database, otherwise find or create `undal-tracking` in the target account. |
+| Schema | `undal/workers/tracking/schema.sql` | Applied idempotently by both the edge and database deploy jobs; CI also proves the schema in SQLite. Never applied by the Worker itself. |
 | Backups | D1's own 30-day time-travel | A purge is intentionally irreversible to the *rider*, but a mistaken fleet-wide delete is recoverable for 30 days. Worth knowing before adding an admin "purge zone". |
 
 **There is no D1 secret.** The Worker reaches it through the `DB` binding, which is

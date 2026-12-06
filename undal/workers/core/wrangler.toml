@@ -6,8 +6,9 @@
 name = "undal-core"
 main = "src/index.ts"
 compatibility_date = "2024-11-01"
-nodejs_compat = true
+compatibility_flags = ["nodejs_compat"]
 workers_dev = false
+preview_urls = false
 
 # Route. The zone is configured once in the Cloudflare dashboard; the hostname
 # is deliberately not a secret here because a wrong route fails at deploy time
@@ -35,14 +36,7 @@ SUPABASE_SCHEMA = "undal"
 # read, and `wrangler deploy` refused the Worker outright because Cloudflare will
 # not accept a service binding whose target does not exist.
 #
-# `UNDAL_INTERNAL_SECRET` guards that call and is a secret, not a var: it is the
-# same name `undal-deploy.yml` pushes for `dispatch` and `tracking`, so a rotation
-# is one Actions secret and one `wrangler secret put`, and no Worker is left
-# holding a stale copy under a different name.
-#
-# The name must stay in this file: `undal-deploy.yml` pushes a secret only when
-# its name appears in `wrangler.toml`, so deleting these lines would silently stop
-# the push and leave `ready` answering `no_secret` in production.
+# `UNDAL_INTERNAL_SECRET` guards the call and is supplied by the deploy workflow.
 [[services]]
 binding = "DISPATCH"
 service = "undal-dispatch"

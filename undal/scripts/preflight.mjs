@@ -2,10 +2,9 @@
 /**
  * Before a deploy, does this tree have everything the deploy will need?
  *
- * `undal-deploy.yml` refuses to publish without the Firebase project and API key, and its
- * "App Links are publishable" step refuses a bad `assetlinks.json`. Both are correct and
- * both happen *after* a build. This runs the same checks against the environment and the
- * built output, so the failure is one line on a laptop instead of six minutes of CI, and
+ * The production site build requires the Firebase project and API key, and rejects
+ * malformed or partial Android signing configuration. This inspects the environment and
+ * built output before an operator starts a deploy,
  * so the answer to "is production configured?" is a command rather than a rumour.
  *
  * Three severities, and the distinction is the point:
@@ -141,7 +140,7 @@ export function inspectBuild(dist = join(ROOT, 'apps', 'site', 'dist')) {
     }
     if (parsed !== null) {
       const statements = Array.isArray(parsed) ? parsed : [];
-      const fingerprints = statements.flatMap((entry) => entry?.target?.sha256_cert_fingerprints ?? []);
+      const fingerprints = [...new Set(statements.flatMap((entry) => entry?.target?.sha256_cert_fingerprints ?? []))];
       checks.push(
         fingerprints.length >= 2
           ? { name: 'assetlinks fingerprints', severity: 'ok', detail: `${fingerprints.length} present` }

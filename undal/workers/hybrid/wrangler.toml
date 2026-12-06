@@ -9,8 +9,9 @@
 name = "undal-hybrid"
 main = "src/index.ts"
 compatibility_date = "2024-11-01"
-nodejs_compat = true
+compatibility_flags = ["nodejs_compat"]
 workers_dev = false
+preview_urls = false
 
 routes = [
   { pattern = "hybrid.api.undal.bsdc.info.bd", custom_domain = true }
@@ -22,9 +23,7 @@ enabled = true
 [vars]
 UNDAL_WORKER = "hybrid"
 UNDAL_VERSION = "0.1.0"
-# The routing table's domain. Empty means "use the built-in origins", which is what
-# a preview deploy wants.
-UNDAL_HYBRID_DOMAIN = ""
+# The optional UNDAL_HYBRID_DOMAIN secret overrides the built-in target origins.
 # JSON: {"core":"https://core.preview.example"}. Invalid JSON is reported on
 # `/health` as a missing dependency rather than crashing every request.
 UNDAL_ROUTE_OVERRIDES = ""

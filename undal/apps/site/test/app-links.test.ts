@@ -18,6 +18,7 @@ import {
   appleAppSiteAssociation,
   assetLinks,
   normalizeFingerprints,
+  validateAndroidLinks,
 } from '../src/app-links.js';
 import { localeUrl, robotsTxt, sitemap } from '../src/seo.js';
 
@@ -48,6 +49,20 @@ describe('normalizeFingerprints', () => {
   });
 });
 
+describe('production Android App Links policy', () => {
+  it('allows a web-only build unless Android App Links are required', () => {
+    expect(() => validateAndroidLinks([], false)).not.toThrow();
+    expect(() => validateAndroidLinks([], true)).toThrow('two distinct');
+  });
+
+  it('rejects partial configuration and duplicate fingerprints', () => {
+    const { valid } = normalizeFingerprints([FP_A, FP_A.toLowerCase()]);
+    expect(valid).toEqual([FP_A]);
+    expect(() => validateAndroidLinks(valid, false)).toThrow('two distinct');
+    expect(() => validateAndroidLinks([FP_A, FP_B], true)).not.toThrow();
+  });
+});
+
 describe('assetLinks', () => {
   it('emits one statement per package, each carrying every fingerprint', () => {
     const statements = assetLinks(input) as Array<{
@@ -62,10 +77,7 @@ describe('assetLinks', () => {
   });
 
   it('writes an empty array rather than inventing a certificate when none is configured', () => {
-    const statements = assetLinks({ ...input, fingerprints: [] }) as Array<{
-      target: { sha256_cert_fingerprints: string[] };
-    }>;
-    expect(statements[0]?.target.sha256_cert_fingerprints).toEqual([]);
+    expect(assetLinks({ ...input, fingerprints: [] })).toEqual([]);
   });
 
   it('never claims to handle every URL on the host', () => {
@@ -98,13 +110,9 @@ describe('appleAppSiteAssociation', () => {
     expect(rider?.components.map((c) => c['/'])).toEqual(['/order/*', '/rider/*']);
   });
 
-  it('leaves a visible placeholder when the team id is not configured', () => {
-    const file = appleAppSiteAssociation({ ...input, appleTeamId: '' }) as {
-      applinks: { apps: string[] };
-    };
-    // Not a silent empty string: an appID of `.bd.info.undal.app` would be a file that
-    // validates and trusts nothing, which is the hardest kind of outage to find.
-    expect(file.applinks.apps[0]).toContain('__APPLE_TEAM_ID__');
+  it('makes no iOS association when signing is unconfigured and rejects malformed configuration', () => {
+    expect(appleAppSiteAssociation({ ...input, appleTeamId: '' })).toEqual({ applinks: { apps: [], details: [] } });
+    expect(() => appleAppSiteAssociation({ ...input, appleTeamId: 'bad' })).toThrow('Invalid UNDAL_APPLE_TEAM_ID');
   });
 });
 

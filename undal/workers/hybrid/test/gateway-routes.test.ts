@@ -51,7 +51,7 @@ function stubFetch(handler: (entry: Forwarded) => Response) {
 }
 
 const call = (path: string, init: RequestInit = {}) =>
-  worker.fetch(new Request(`https://hybrid.api.undal.badc.info.bd${path}`, init), env());
+  worker.fetch(new Request(`https://hybrid.api.undal.bsdc.info.bd${path}`, init), env());
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -70,7 +70,7 @@ describe('/health and /version', () => {
 
   it('reports a malformed override map as a missing dependency rather than failing', async () => {
     const response = await worker.fetch(
-      new Request('https://hybrid.api.undal.badc.info.bd/health'),
+      new Request('https://hybrid.api.undal.bsdc.info.bd/health'),
       env({ UNDAL_ROUTE_OVERRIDES: '{' }),
     );
     const body = (await response.json()) as { ok: boolean; dependencies: Record<string, string> };
@@ -117,7 +117,7 @@ describe('/route/*', () => {
 
   it('honours a routing override without a rebuild', async () => {
     const response = await worker.fetch(
-      new Request('https://hybrid.api.undal.badc.info.bd/route/v1/stores'),
+      new Request('https://hybrid.api.undal.bsdc.info.bd/route/v1/stores'),
       env({ UNDAL_ROUTE_OVERRIDES: '{"core":"https://core.preview.test"}' }),
     );
     expect(response.headers.get('Location')).toBe('https://core.preview.test/v1/stores');
@@ -234,7 +234,7 @@ describe('/compat/verify', () => {
   it('describes routing without forwarding anything', async () => {
     stubFetch(() => new Response('never'));
     const response = await worker.fetch(
-      new Request('https://hybrid.api.undal.badc.info.bd/compat/verify', {
+      new Request('https://hybrid.api.undal.bsdc.info.bd/compat/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: '/orders' }),
@@ -256,7 +256,7 @@ describe('/compat/verify', () => {
 
   it('refuses a request with no path', async () => {
     const response = await worker.fetch(
-      new Request('https://hybrid.api.undal.badc.info.bd/compat/verify', {
+      new Request('https://hybrid.api.undal.bsdc.info.bd/compat/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),

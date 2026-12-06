@@ -62,7 +62,11 @@ if (!name) fail('No database name', 'pass --name, e.g. --name undal-tracking');
 /* An operator-pinned id short-circuits everything.                            */
 /* -------------------------------------------------------------------------- */
 
-if (/^[0-9a-f-]{36}$/i.test(explicitId) && !/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(explicitId)) {
+const validId = (value) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value) &&
+  value !== '00000000-0000-0000-0000-000000000000';
+
+if (explicitId) {
+  if (!validId(explicitId)) fail('Invalid D1 pin', 'Set a real D1 database UUID, or remove the pin to resolve by name.');
   console.log(`d1: using the pinned database id for ${name} (${pin ? '--pin' : 'D1_DATABASE_ID'})`);
   emit(explicitId, 'pinned');
   process.exit(0);
@@ -132,7 +136,7 @@ if (existing) {
   source = 'created';
 }
 
-if (!/^[0-9a-f-]{36}$/i.test(id || '')) {
+if (!validId(id || '')) {
   fail('D1 returned no id', `Cloudflare accepted the request for ${name} but returned no uuid.`);
 }
 

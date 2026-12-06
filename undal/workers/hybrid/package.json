@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "hybrid.api.undal.badc.info.bd — edge routing and the BSDC ↔ Undal compat shim.",
+  "description": "hybrid.api.undal.bsdc.info.bd — edge routing and the BSDC ↔ Undal compat shim.",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

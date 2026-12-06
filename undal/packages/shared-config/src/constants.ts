@@ -205,12 +205,12 @@ export const WORKER_ORIGINS = {
   hybridCore: 'https://hybrid-core.api.undal.bsdc.info.bd',
   admin: 'https://admin.api.undal.bsdc.info.bd',
   advancedBrain: 'https://advanced-brain-ai.api.undal.bsdc.info.bd',
-  hybrid: 'https://hybrid.api.undal.badc.info.bd',
+  hybrid: 'https://hybrid.api.undal.bsdc.info.bd',
 } as const;
 
 export type WorkerName = keyof typeof WORKER_ORIGINS;
 
-/** The ten Workers, in the order they are deployed (leaves first). */
+/** The ten Workers in the architecture. The deploy plan reads actual bindings from Wrangler. */
 export const WORKER_DEPLOY_ORDER: readonly WorkerName[] = [
   'tracking',
   'notifications',
@@ -228,7 +228,7 @@ export const WORKER_DEPLOY_ORDER: readonly WorkerName[] = [
  * The host suffix every built-in Worker origin ends with.
  *
  * `WORKER_ORIGINS` is `<worker>.api.undal.bsdc.info.bd`. `UNDAL_HYBRID_DOMAIN`
- * carries the part that moves (`badc.info.bd` ↔ `bsdc.info.bd`, 05 §2), so the
+ * can override the upstream domain (05 §2), so the
  * gateway replaces only the domain and keeps `api.undal` — deriving the split by
  * counting labels would need the public suffix list, and `bsdc.info.bd` is three
  * labels where `example.com` is two.

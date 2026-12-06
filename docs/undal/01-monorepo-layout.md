@@ -54,7 +54,7 @@ bsdc/                                    # existing BSDC monorepo (untouched)
     │   ├── hybrid-core/                 # hybrid-core.api.undal.bsdc.info.bd
     │   ├── admin/                       # admin.api.undal.bsdc.info.bd
     │   ├── advanced-brain/              # advanced-brain-ai.api.undal.bsdc.info.bd
-    │   └── hybrid/                      # hybrid.api.undal.badc.info.bd (gateway)
+    │   └── hybrid/                      # hybrid.api.undal.bsdc.info.bd (gateway)
     ├── packages/
     │   ├── shared-types/                # Zod schemas + TS types (single source)
     │   ├── shared-math/                 # fare/ranking/invoice math (tested)
@@ -209,14 +209,9 @@ Package: `bd.info.undal.app` (customer), `bd.info.undal.vendor`,
 | 7 | `workers/hybrid-core` | `undal-hybrid-core` | `hybrid-core.api.undal.bsdc.info.bd` | Supabase, D1, Firebase, all workers (fan-out) |
 | 8 | `workers/admin` | `undal-admin` | `admin.api.undal.bsdc.info.bd` | Supabase (service role), D1 (read), Cloudinary |
 | 9 | `workers/advanced-brain` | `undal-advanced-brain` | `advanced-brain-ai.api.undal.bsdc.info.bd` | Supabase, OSRM (fetch), `BRAIN` |
-| 10 | `workers/hybrid` | `undal-hybrid` | `hybrid.api.undal.badc.info.bd`¹ | Router only (no DB) |
+| 10 | `workers/hybrid` | `undal-hybrid` | `hybrid.api.undal.bsdc.info.bd` | Router only (no DB) |
 | — | `apps/web` | `undal-mn-bsdc` (Pages) | `undal.bsdc.info.bd` | Pages Functions (media proxy, SEO) |
 | — | `apps/admin` | `undal-admin-bsdc` (Pages) | `admin.undal.bsdc.info.bd` | Pages Functions (admin proxy, SEO) |
-
-¹ `badc` is as specified in the master prompt. Treat as a **configurable
-route** (see `05-cicd-secrets.md` → `UNDAL_HYBRID_DOMAIN`): if the intended
-domain is `bsdc`, change one secret + one `wrangler.toml` route — no code
-change. The gateway must handle both during transition.
 
 Service bindings (Worker → Worker, zero public hop, zero extra latency) are
 preferred over public `fetch()` between Undal workers. Public URLs exist for

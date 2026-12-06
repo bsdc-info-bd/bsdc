@@ -37,9 +37,10 @@ function buildRouter(deps: Deps): Router {
             SUPABASE_SERVICE_ROLE_KEY: deps.env.SUPABASE_SERVICE_ROLE_KEY,
             FIREBASE_PROJECT_ID: deps.env.FIREBASE_PROJECT_ID,
             // The presence of the key, never the key. `healthResponse` only records
-            // bound/missing, but the value is passed here, so it must be a boolean.
-            FIREBASE_SERVICE_ACCOUNT: deps.signer !== null,
+            // bound/missing; a disabled signer must appear as missing.
+            FIREBASE_SERVICE_ACCOUNT: deps.signer ?? undefined,
             UNDAL_INTERNAL_SECRET: deps.env.UNDAL_INTERNAL_SECRET,
+            REALTIME: deps.env.REALTIME,
           },
           startedAt: STARTED_AT,
         }),

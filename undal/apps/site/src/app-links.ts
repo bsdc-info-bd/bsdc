@@ -9,17 +9,9 @@
  *
  * Three rules shape this module.
  *
- * **A file that lies is worse than a file that is absent.** A `sha256_cert_fingerprints`
- * array that is empty but well-formed makes Android trust *nobody* while every
- * deploy reports success. When the fingerprints are not configured the writer emits
- * `[]` for the relations and says so in the build log, so the failure surfaces as
- * "the link did not open the app" instead of "the file 404s" — which is at least the
- * symptom an engineer can search for.
- *
- * **Both signing certificates, always.** Play App Signing re-signs an upload with a
- * key the developer never holds. The upload key alone passes on a debug build and
- * fails on every install from the store, which is the worst possible test matrix:
- * green where you look, broken where the customers are.
+ * **An unconfigured build makes no claims.** Publish empty associations when the
+ * mobile app has no signing configuration yet. When Android App Links are enabled,
+ * require distinct fingerprints for the upload/sideload and Play app signing keys.
  *
  * **The two formats are generated from one table.** `APP_LINK_PATHS` names each path
  * once. Android gets one statement per (path, package); Apple gets one
@@ -27,7 +19,6 @@
  * "deep links work" end up disagreeing about `/store`.
  */
 import {
-  APPLE_TEAM_ID_PLACEHOLDER,
   APP_LINK_PATHS,
   DEEP_LINK_PACKAGES,
 } from '@undal/shared-config';
@@ -62,9 +53,18 @@ export function normalizeFingerprints(raw: readonly string[]): {
   for (const entry of raw) {
     const trimmed = entry.trim().toUpperCase();
     if (trimmed === '') continue;
-    (FINGERPRINT.test(trimmed) ? valid : rejected).push(trimmed);
+    if (!FINGERPRINT.test(trimmed)) rejected.push(trimmed);
+    else if (!valid.includes(trimmed)) valid.push(trimmed);
   }
   return { valid, rejected };
+}
+
+/** Called before publishing a site build. An absent value is web-only unless required. */
+export function validateAndroidLinks(fingerprints: readonly string[], required: boolean): void {
+  if ((required || fingerprints.length > 0) && fingerprints.length < 2) {
+    throw new Error('UNDAL_ANDROID_SHA256 must contain two distinct SHA-256 fingerprints ' +
+      '(upload/sideload and Play app signing).');
+  }
 }
 
 /**
@@ -81,6 +81,7 @@ export function normalizeFingerprints(raw: readonly string[]): {
  */
 export function assetLinks(input: AppLinkInput): unknown[] {
   const { valid } = normalizeFingerprints(input.fingerprints);
+  if (valid.length === 0) return [];
 
   return DEEP_LINK_PACKAGES.flatMap((pkg) => {
     const paths = APP_LINK_PATHS.filter((entry) => entry.flavours.includes(pkg.flavour));
@@ -123,7 +124,9 @@ export function androidPathPrefixes(flavour: string): readonly string[] {
  * empty screen.
  */
 export function appleAppSiteAssociation(input: AppLinkInput): unknown {
-  const team = input.appleTeamId.trim() || APPLE_TEAM_ID_PLACEHOLDER;
+  const team = input.appleTeamId.trim();
+  if (team === '') return { applinks: { apps: [], details: [] } };
+  if (!/^[A-Z0-9]{10}$/.test(team)) throw new Error('Invalid UNDAL_APPLE_TEAM_ID.');
 
   const appIDs = DEEP_LINK_PACKAGES.map(
     (pkg) => `${team}.${input.appleBundlePrefix}${pkg.flavour === 'customer' ? '' : `.${pkg.flavour}`}`,
