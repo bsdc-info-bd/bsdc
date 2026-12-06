@@ -272,6 +272,15 @@ export const OrderDetailSchema = OrderCardSchema.extend({
   prepMinutes: z.number().int().min(0).max(200).nullable(),
   timeline: z.array(OrderTimelineEntrySchema),
   cancelReason: CancelReasonSchema.nullable(),
+  /**
+   * `0184`'s delivery window, ISO 8601, or null for as soon as possible.
+   *
+   * Null is the ordinary case and means "the kitchen starts when the order arrives", not
+   * "unknown" — every screen that draws an ETA is right to when it is null and wrong to
+   * when it is not. It was absent from this schema *and* from `ORDER_DETAIL_COLUMNS`, so
+   * the whole scheduling feature was invisible from the customer app that chose the window.
+   */
+  scheduledFor: z.string().datetime().nullable().default(null),
   /** Masked until pickup: a customer cannot call a rider before there is one. */
   riderPhone: z.string().nullable(),
   vendorPhone: z.string().nullable(),

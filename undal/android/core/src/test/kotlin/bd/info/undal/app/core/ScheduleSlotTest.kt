@@ -132,14 +132,32 @@ class ScheduleSlotTest {
     fun `the confirmation line says how far away the window is`() {
         val now = dhaka(2026, 12, 5, 11, 0)
         val week = ScheduleSlot.week(now, ScheduleSlot.DHAKA_OFFSET_MS)
+        val afternoon = week.first { it.dayOffset == 0 && it.segment == ScheduleSlot.Segment.AFTERNOON }
         val lunchTomorrow = week.first { it.dayOffset == 1 && it.segment == ScheduleSlot.Segment.LUNCH }
         val dinnerTomorrow = week.first { it.dayOffset == 1 && it.segment == ScheduleSlot.Segment.DINNER }
 
-        // Seven hours to noon tomorrow: hours, not "420 minutes".
+        // Four hours to the afternoon: hours, not "240 minutes".
+        assertThat(ScheduleSlot.describe(afternoon, now))
+            .isEqualTo("Today · Afternoon · 15:00–18:00 — in 4 hours")
+
+        // Beyond a day the sentence switches to days — at 25 hours a customer who reads
+        // "in 25 hours" has to do the division themselves, and the whole point of the line
+        // is that they do not have to.
         assertThat(ScheduleSlot.describe(lunchTomorrow, now))
-            .isEqualTo("Tomorrow · Lunch · 12:00–15:00 — in 25 hours")
+            .isEqualTo("Tomorrow · Lunch · 12:00–15:00 — in 1 day")
         assertThat(ScheduleSlot.describe(dinnerTomorrow, now))
-            .isEqualTo("Tomorrow · Dinner · 18:00–22:00 — in 31 hours")
+            .isEqualTo("Tomorrow · Dinner · 18:00–22:00 — in 1 day")
+    }
+
+    @Test
+    fun `a window four days out is counted in days`() {
+        val now = dhaka(2026, 12, 5, 11, 0)
+        val later = ScheduleSlot.week(now, ScheduleSlot.DHAKA_OFFSET_MS)
+            .first { it.dayOffset == 4 && it.segment == ScheduleSlot.Segment.DINNER }
+
+        // 2026-12-09 at 18:00 is 103 hours away: "in 4 days", not "in 103 hours".
+        assertThat(ScheduleSlot.describe(later, now))
+            .isEqualTo("Wed 9 Dec · Dinner · 18:00–22:00 — in 4 days")
     }
 
     @Test

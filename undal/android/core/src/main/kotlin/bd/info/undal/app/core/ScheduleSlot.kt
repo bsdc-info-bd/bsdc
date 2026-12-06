@@ -29,6 +29,17 @@ package bd.info.undal.app.core
  */
 object ScheduleSlot {
 
+    /*
+     * The arithmetic constants come first, and it is not cosmetic: a Kotlin object
+     * initialises its properties in declaration order, so `LEAD_MS = 3 * HOUR_MS` written
+     * above `HOUR_MS` compiles to a read of a field that is still zero — and the compiler
+     * refuses it outright ("Variable 'HOUR_MS' must be initialized"), which is how this
+     * was caught rather than shipped as a zero-hour lead time.
+     */
+    private const val MINUTE_MS = 60_000L
+    internal const val HOUR_MS = 60 * MINUTE_MS
+    internal const val DAY_MS = 24 * HOUR_MS
+
     /** `undal.max_schedule_days()` — a kitchen plans a week, not a quarter. */
     const val MAX_DAYS = 7
 
@@ -186,10 +197,6 @@ object ScheduleSlot {
     }
 
     /* ------------------------------- arithmetic ------------------------------ */
-
-    private const val MINUTE_MS = 60_000L
-    internal const val HOUR_MS = 60 * MINUTE_MS
-    internal const val DAY_MS = 24 * HOUR_MS
 
     /** Midnight of the day `nowMillis` falls on, in the caller's offset. */
     fun dayStart(nowMillis: Long, tzOffsetMillis: Long): Long {
