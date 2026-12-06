@@ -317,11 +317,15 @@ jobs:
 
       - name: Apply the D1 tracking schema
         env:
+          # D1 is a Workers resource, so the Workers-scoped token is the one that
+          # carries D1:Edit. Same preference as `undal-deploy.yml`.
+          CLOUDFLARE_WORKERS_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_WORKERS_API_TOKEN:-${CLOUDFLARE_API_TOKEN:-}}"
           if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "::error title=Missing secret::CLOUDFLARE_API_TOKEN is not configured (see docs/undal/05-cicd-secrets.md §4.1)."
+            echo "::error title=Missing secret::neither CLOUDFLARE_WORKERS_API_TOKEN nor CLOUDFLARE_API_TOKEN is configured (see docs/undal/05-cicd-secrets.md §4.1)."
             exit 1
           fi
           config=undal/workers/tracking/wrangler.toml
