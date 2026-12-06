@@ -210,7 +210,8 @@ jobs:
           set -uo pipefail
           shopt -s nullglob
           shown=0
-          for xml in undal/android/app/build/test-results/**/*.xml; do
+          for xml in undal/android/app/build/test-results/**/*.xml \
+                     undal/android/ui/build/test-results/**/*.xml; do
             while IFS= read -r line; do
               [ "$shown" -ge 40 ] && break
               echo "::error title=Unit test failure::$(printf '%s' "$line" | head -c 400)"
@@ -228,6 +229,8 @@ jobs:
           path: |
             undal/android/app/build/reports/**
             undal/android/app/build/test-results/**
+            undal/android/ui/build/reports/**
+            undal/android/ui/build/test-results/**
             undal/android/build/reports/**
 
       - name: Debug APKs
@@ -281,15 +284,36 @@ jobs:
               echo "proved: $name ran on $flavour"
             done
 
-            # The shared tests run on every flavour; ThemeTokensTest is the one that
-            # reads the repository's CSS, so it is the one that proves the working
-            # directory is right — and the vendor palette assertions live in it too.
-            if ! grep -rqs 'classname="[^"]*ThemeTokensTest"' "$report"; then
-              echo "::error title=Missing shared test::ThemeTokensTest is not in the $flavour test report."
+          done
+
+          # ThemeTokensTest reads `packages/shared-ui/src/tokens.css` and pins both the
+          # rider and the vendor palettes, so it is the check that proves the working
+          # directory is the repository rather than a module inside it.
+          #
+          # It lives in `:ui` — the module that *owns* the theme — and `:ui` is an Android
+          # library with no `role` dimension, so its report is `ui/build/test-results/
+          # testDebugUnitTest`, not a flavour report under `app/`. Asserting it in the
+          # flavour loop asked the wrong module for a file it never writes, which is a gate
+          # that fails on a green build. The pairing below keeps both halves honest: the
+          # test ran, and it did not drift back into a source set that would not compile it.
+          ui_report=undal/android/ui/build/test-results/testDebugUnitTest
+          if [ ! -d "$ui_report" ]; then
+            echo "::error title=No ui test report::$ui_report does not exist — :ui:testDebugUnitTest ran no tests."
+            exit 1
+          fi
+          if ! grep -rqs 'classname="[^"]*ThemeTokensTest"' "$ui_report"; then
+            echo "::error title=Missing shared test::ThemeTokensTest is not in the :ui test report."
+            exit 1
+          fi
+          echo "proved: ThemeTokensTest ran in :ui (and read tokens.css)"
+
+          for drift in undal/android/app/build/test-results/*/; do
+            if grep -rqs 'classname="[^"]*ThemeTokensTest"' "$drift"; then
+              echo "::error title=Mislocated test::ThemeTokensTest appears in ${drift} — it belongs to :ui, and a copy in a flavour source set is not on :ui's classpath."
               exit 1
             fi
-            echo "proved: ThemeTokensTest ran on $flavour (and read tokens.css)"
           done
+          echo "proved: ThemeTokensTest is not duplicated into a flavour source set"
 
       - name: Signed Release APK + AAB
         if: steps.detect.outputs.present == 'true' && steps.keystore.outputs.path != ''
