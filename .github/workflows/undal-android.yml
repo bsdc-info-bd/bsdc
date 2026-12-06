@@ -123,20 +123,75 @@ jobs:
           test_status=0
           lint_status=0
 
+          # One Gradle run — and, when its log names no defect in the tree, one more.
+          #
+          # This job has failed in 76 seconds with nine empty log files: no compiler
+          # error, no failing task, no Gradle output at all, on a commit whose identical
+          # push run passed. A tree that cannot compile prints `e:` within seconds and a
+          # failing assertion prints `FAILED`, so a log containing neither is not evidence
+          # about the source. Retrying lets a network hiccup fail this job only if it
+          # hiccups twice; a log that does name something real is never retried, so a
+          # genuine red build still costs exactly one run.
+          REAL_DEFECT='(^e: |: Error: |: error: |[A-Za-z]+ FAILED|There were failing tests)'
+          NETWORKISH='(Could not resolve|Could not GET|Could not download|Connection reset|Read timed out|timed out|502 Bad Gateway|503 Service|504 Gateway|Received status code)'
+
+          # A run that proves nothing is worse than a run that was skipped, so the
+          # "did anything happen" check is separate from the "did anything fail" one.
+          assert_log_ran() {
+            local log="$1"
+            if [ ! -s "$log" ]; then
+              echo "::error title=Gradle produced no output::$(basename "$log") is empty — the build never started, so nothing about this tree was proved."
+              return 1
+            fi
+            if ! grep -qE '(^> Task |BUILD SUCCESSFUL|BUILD FAILED|^Welcome to Gradle)' "$log"; then
+              echo "::error title=Gradle produced no task output::$(basename "$log") has $(wc -l < "$log") line(s) and no Gradle task line — treating this as a failure to run, not a pass."
+              return 1
+            fi
+            return 0
+          }
+
+          try_gradle() {
+            local log="$1"; shift
+            gradle --no-daemon --console=plain "$@" > "$log" 2>&1
+            local status=$?
+            [ "$status" -eq 0 ] && { assert_log_ran "$log"; return $?; }
+
+            if grep -qE "$REAL_DEFECT" "$log" && ! grep -qE "$NETWORKISH" "$log"; then
+              return "$status"
+            fi
+
+            {
+              echo "### retrying \`$(basename "$log")\`"
+              echo
+              echo 'The first attempt named no compiler error, failing task or test, so it is'
+              echo 'retried once. Its output follows in case the second attempt fails too.'
+              echo
+              echo '```'
+              tail -60 "$log" || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            echo "::warning title=Retrying $(basename "$log")::first attempt exited ${status} with no diagnosable error; retrying once."
+            tail -40 "$log" || true
+
+            gradle --no-daemon --console=plain "$@" > "$log" 2>&1
+            status=$?
+            [ "$status" -eq 0 ] && { assert_log_ran "$log"; return $?; }
+            return "$status"
+          }
+
           # The three plain-JVM modules first, by name, and separately from the flavours.
           # They need no Android SDK, no emulator and no AGP test runtime, so a failure
           # here is a failure in arithmetic or in a queue — not in a screen — and the log
           # says which without a flavour prefix. It is also the fastest signal: `:core` is
           # seconds, where a flavour is minutes.
           for module in core data; do
-            gradle --no-daemon --console=plain ":${module}:test" \
-              > "$RUNNER_TEMP/gradle/module-${module}.log" 2>&1
+            try_gradle "$RUNNER_TEMP/gradle/module-${module}.log" ":${module}:test"
             status=$?
             [ "$status" -ne 0 ] && test_status=$status
           done
           # `:ui` is an Android library, so its test task carries a variant name.
-          gradle --no-daemon --console=plain ":ui:testDebugUnitTest" \
-            > "$RUNNER_TEMP/gradle/module-ui.log" 2>&1
+          try_gradle "$RUNNER_TEMP/gradle/module-ui.log" ":ui:testDebugUnitTest"
           status=$?
           [ "$status" -ne 0 ] && test_status=$status
 
@@ -144,12 +199,10 @@ jobs:
           # Android emulator-free unit tests share one Gradle daemon and one dependency
           # cache; a matrix would download the whole AndroidX tree once per flavour.
           for flavour in Customer Rider Vendor; do
-            gradle --no-daemon --console=plain "test${flavour}DebugUnitTest" \
-              > "$RUNNER_TEMP/gradle/test-${flavour}.log" 2>&1
+            try_gradle "$RUNNER_TEMP/gradle/test-${flavour}.log" "test${flavour}DebugUnitTest"
             status=$?
             [ "$status" -ne 0 ] && test_status=$status
-            gradle --no-daemon --console=plain "lint${flavour}Debug" \
-              > "$RUNNER_TEMP/gradle/lint-${flavour}.log" 2>&1
+            try_gradle "$RUNNER_TEMP/gradle/lint-${flavour}.log" "lint${flavour}Debug"
             status=$?
             [ "$status" -ne 0 ] && lint_status=$status
           done
