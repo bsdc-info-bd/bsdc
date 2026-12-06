@@ -79,7 +79,7 @@ your area yet.") — never fabricated rows.
 | Worker | `undal-hybrid-core` | `hybrid-core.api.undal.bsdc.info.bd` |
 | Worker | `undal-admin` | `admin.api.undal.bsdc.info.bd` |
 | Worker | `undal-advanced-brain` | `advanced-brain-ai.api.undal.bsdc.info.bd` |
-| Worker | `undal-hybrid` | `hybrid.api.undal.badc.info.bd` (configurable) |
+| Worker | `undal-hybrid` | `hybrid.api.undal.bsdc.info.bd` (configurable) |
 
 ---
 

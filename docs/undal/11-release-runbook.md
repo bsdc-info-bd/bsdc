@@ -52,16 +52,16 @@ fails at the worst possible time — halfway, with the schema partially advanced
 
 ## 3. Configuration, before the first byte ships
 
-Everything below comes from Actions secrets (`05-cicd-secrets.md` §3) and nothing is
-committed. The deploy refuses to publish when a required one is missing; the two that are
-*warned* about rather than refused are the App Link fingerprints and the tile URL, because
-the first degrades a link and the second degrades a map — neither breaks the storefront.
+Configure production credentials in Actions (`05-cicd-secrets.md` §4), not in Git.
+Mobile signing settings are separate from the storefront: before the mobile rollout the
+website can publish with empty associations and a warning. For an Android rollout, set
+the Actions variable `UNDAL_REQUIRE_ANDROID_APP_LINKS=1` so missing fingerprints block publication.
 
 | Secret | Absent means |
 |---|---|
 | `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY` | sign-in cannot work; the deploy **fails** |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | nothing loads; the deploy **fails** |
-| `UNDAL_ANDROID_SHA256` (two fingerprints) | links open the browser; publishability step **fails** |
+| `UNDAL_ANDROID_SHA256` (two distinct fingerprints) | web-only with a warning when absent; fails when required, partial, or malformed |
 | `UNDAL_APPLE_TEAM_ID` | iOS links do not verify; loud warning |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | nothing deploys |
 | `ANDROID_KEYSTORE_BASE64` + three passwords | no signed artifact; the job **fails** |
@@ -70,24 +70,31 @@ the first degrades a link and the second degrades a map — neither breaks the s
 The two that are easy to forget and impossible to notice: `UNDAL_INTERNAL_SECRET` must be
 the *same* value on every Worker that calls another (one name, one secret, no per-Worker
 copy), and `UNDAL_ANDROID_SHA256` must hold **both** the upload key and Play App Signing's
-— an upload-only file verifies on a debug build and on nothing a customer installs.
+— an upload/sideload key alone cannot verify a Play-signed install.
 
 ## 4. Deploy order
 
-Leaves first, then the things that call them. `undal-deploy.yml` encodes the order; this is
-why it is that order:
-
-1. **Database** — `db-push` applies pending migrations. Nothing below it can run against a
-   schema it does not have, and every migration is additive (a dropped column is a later
-   release's problem, after the code that reads it is gone).
-2. **Workers** — `tracking`, `notifications`, `realtime`, `brain`, `advanced-brain`, `core`,
-   `dispatch`, `hybrid-core`, `admin`, then `hybrid` (the gateway). The gateway is last
-   because it is the only Worker that names the others: deploying it first would route
-   traffic to a version that does not exist yet.
-3. **Pages** — site, customer, admin. Static, so this is the safest step and the one that
-   changes what a search engine sees.
+1. **Database** — run `Undal Database` first when an edge release needs pending
+   Supabase migrations. `Undal Deploy` explicitly resolves tracking's D1 binding and
+   applies the idempotent D1 schema before a real Worker upload.
+2. **Workers** — the plan validates actual Wrangler configs. On a fresh account,
+   missing service-binding targets are created as private 503 responders (no routes,
+   previews, or cron); only then are full scripts deployed with their real bindings and
+   secrets. Existing scripts are not bootstrapped over. The gateway is deployed last,
+   and `/health` checks the expected Worker and bindings on each custom domain.
+3. **Pages** — independently builds each provisioned app in the tree, creates a missing
+   project with `main` as its production branch, then verifies the exact production
+   deployment URL (and the site's two association files). Set up any additional Pages
+   custom domains and DNS in Cloudflare. A site with missing production Firebase
+   configuration does not publish.
 4. **Android** — by hand, from the tagged release. A Play upload is reviewed, so it is not
    part of an automated deploy; the tag produces the AAB and a human taps publish.
+
+For a retry, open **Actions → Undal Deploy → Run workflow**, select `main`, then
+choose `all`, `workers`, `pages` or `hybrid`. A new custom domain may need time for DNS
+and TLS. If the retries expire, check that its Worker Custom Domain is active and the
+certificate covers the exact hostname; do not bypass TLS or treat a successful upload
+as a successful smoke test.
 
 ## 5. Rollback, per layer
 

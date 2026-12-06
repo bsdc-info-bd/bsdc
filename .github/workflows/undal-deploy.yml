@@ -1,20 +1,6 @@
 name: Undal Deploy
 
-# Deploys the Undal edge: 10 Cloudflare Workers + 2 Cloudflare Pages projects.
-#
-# Zero-CLI by design: merging to main is the deploy button, and a manual
-# dispatch (with an optional single target) is the retry button. Nothing here
-# needs a terminal on the developer's tablet.
-#
-# Every deployable is discovered from the tree rather than hardcoded, so the
-# matrix cannot drift from the blueprint (docs/undal/01-monorepo-layout.md §3).
-# A deployable that does not exist yet is reported as a notice, not a failure:
-# in Response 1 the architecture and schema ship, and Workers arrive in
-# Responses 3+. A deployable that exists and fails to deploy is a hard failure.
-#
-# Order matters. Workers are deployed in dependency order so that a service
-# binding never points at a version that does not exist yet.
-
+# Production only. Pull requests exercise the same plans and bundles in Undal CI.
 on:
   push:
     branches: [main]
@@ -22,11 +8,14 @@ on:
       - 'undal/workers/**'
       - 'undal/apps/**'
       - 'undal/packages/**'
+      - 'undal/package.json'
+      - 'undal/scripts/deploy-edge.py'
+      - 'undal/scripts/ensure-d1.mjs'
       - '.github/workflows/undal-deploy.yml'
   workflow_dispatch:
     inputs:
       target:
-        description: 'Deploy one target, or everything'
+        description: 'Deploy one group, or everything (select the main branch)'
         type: choice
         options: [all, workers, pages, hybrid]
         default: all
@@ -40,335 +29,84 @@ concurrency:
 
 env:
   NODE_VERSION: '22'
-  WRANGLER_VERSION: '3'
+  TARGET: ${{ inputs.target || 'all' }}
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # Plan: which deployables exist in this tree, in dependency order.
-  # ---------------------------------------------------------------------------
   plan:
     name: Plan deployables
     runs-on: ubuntu-latest
     outputs:
       workers: ${{ steps.plan.outputs.workers }}
       pages: ${{ steps.plan.outputs.pages }}
-      any: ${{ steps.plan.outputs.any }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Discover Workers and Pages projects
-        id: plan
+      - name: Require the production branch
         run: |
-          set -euo pipefail
-          # Dependency order: leaves first.
-          order="tracking notifications realtime brain advanced-brain core dispatch hybrid-core admin hybrid"
-          workers="[]"
-          for name in $order; do
-            if [ -f "undal/workers/$name/wrangler.toml" ]; then
-              workers=$(node -e "console.log(JSON.stringify([...JSON.parse(process.argv[1]), process.argv[2]]))" "$workers" "$name")
-            else
-              echo "::notice title=Not built yet::undal/workers/$name has no wrangler.toml (arrives in a later response)."
-            fi
-          done
-
-          pages="[]"
-          # The public marketing site is the first Pages project to exist.
-          for entry in "site:undal-site" "web:undal-mn-bsdc" "admin:undal-admin-bsdc"; do
-            dir="${entry%%:*}"
-            name="${entry##*:}"
-            if [ -f "undal/apps/$dir/package.json" ]; then
-              pages=$(node -e "console.log(JSON.stringify([...JSON.parse(process.argv[1]), {dir: process.argv[2], name: process.argv[3]}]))" "$pages" "$dir" "$name")
-            else
-              echo "::notice title=Not built yet::undal/apps/$dir has no package.json (arrives in a later response)."
-            fi
-          done
-
-          echo "workers=$workers" >> "$GITHUB_OUTPUT"
-          echo "pages=$pages" >> "$GITHUB_OUTPUT"
-          if [ "$workers" = "[]" ] && [ "$pages" = "[]" ]; then
-            echo "any=false" >> "$GITHUB_OUTPUT"
-            echo "Nothing to deploy in this tree yet."
-          else
-            echo "any=true" >> "$GITHUB_OUTPUT"
-            echo "Workers: $workers"
-            echo "Pages: $pages"
+          if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
+            echo '::error title=Use main::Production deploys must be run from main.'
+            exit 1
           fi
+      - uses: actions/checkout@v6
+      - name: Discover and validate deployables
+        id: plan
+        run: python3 undal/scripts/deploy-edge.py plan --target "$TARGET"
 
-  # ---------------------------------------------------------------------------
-  # Workers
-  # ---------------------------------------------------------------------------
   workers:
-    name: Deploy Worker ${{ matrix.worker }}
+    name: Deploy and verify Workers
     runs-on: ubuntu-latest
     needs: plan
-    if: needs.plan.outputs.any == 'true' && needs.plan.outputs.workers != '[]' && inputs.target != 'pages'
+    if: needs.plan.outputs.workers == 'true'
     environment: production
-    strategy:
-      fail-fast: false
-      # Serial, not parallel: each Worker may bind to the one before it.
-      max-parallel: 1
-      matrix:
-        worker: ${{ fromJSON(needs.plan.outputs.workers) }}
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION }}
-
-      # One install at the workspace root. `undal` is an npm workspace, so each
-      # package shares a single lockfile-less resolution; `npm ci` in a package
-      # directory would either fail (no per-package lockfile) or install a second,
-      # divergent tree. Installing at the root also makes the `@undal/*` imports
-      # resolve, which is what the Worker's own typecheck needs.
       - name: Install workspace
         working-directory: undal
         run: npm install --no-audit --no-fund
-
-      - name: Build (typecheck)
-        working-directory: undal/workers/${{ matrix.worker }}
-        run: npm run build --if-present
-
-      # A D1 binding cannot be deployed while its id is the all-zero placeholder, and
-      # the id cannot be known before the database exists. This resolves it the same
-      # way `undal-database.yml` does — pinned, else found by name, else created — and
-      # writes it into the config this job deploys.
-      - name: Resolve D1 database ids
-        if: hashFiles('wrangler.toml') != ''
+      - name: Typecheck and bundle Workers
+        working-directory: undal
+        run: |
+          npm run typecheck
+          python3 scripts/deploy-edge.py dry-run --target "$TARGET"
+      - name: Apply D1 schema, bootstrap service bindings, deploy and smoke-test
         env:
           CLOUDFLARE_WORKERS_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        working-directory: undal/workers/${{ matrix.worker }}
-        run: |
-          set -euo pipefail
-          # One entry per `[[d1_databases]]` block: name and binding.
-          mapfile -t names < <(sed -n '/^\[\[d1_databases\]\]/,/^$/p' wrangler.toml \
-            | grep 'database_name = ' | sed 's/.*= *"\(.*\)"/\1/')
-          if [ "${#names[@]}" -eq 0 ]; then
-            echo "no D1 binding in ${{ matrix.worker }}"
-            exit 0
-          fi
-          for db in "${names[@]}"; do
-            pin=""
-            case "$db" in
-              undal-tracking) pin="${{ secrets.UNDAL_D1_TRACKING_DATABASE_ID }}" ;;
-            esac
-            node ../../../scripts/ensure-d1.mjs --name "$db" --location apac \
-              --pin "$pin" --write-config wrangler.toml
-          done
-
-      # A service binding naming a Worker that does not exist fails the whole
-      # deploy, and wrangler reports it far from the line that caused it. The
-      # check is local and instant: every `service = ` in this Worker's config
-      # must name a Worker this repository can actually build.
-      - name: Check every service binding resolves
-        working-directory: undal/workers/${{ matrix.worker }}
-        run: |
-          set -euo pipefail
-          names=$(for f in ../*/wrangler.toml; do
-            grep -m1 '^name' "$f" | sed 's/.*= *"\(.*\)"/\1/'
-          done | sort)
-          missing=0
-          while IFS= read -r target; do
-            [ -z "$target" ] && continue
-            if ! printf '%s\n' "$names" | grep -qx "$target"; then
-              echo "::error title=Unresolvable service binding::${{ matrix.worker }} binds a service \`$target\`, but no Worker in this repository is named that. Cloudflare rejects the deploy."
-              missing=1
-            fi
-          done <<< "$(sed -n '/^\[\[services\]\]/,/^$/p' wrangler.toml | grep 'service = ' | sed 's/.*service = "\(.*\)"/\1/')"
-          if [ "$missing" -ne 0 ]; then exit 1; fi
-          echo "every service binding in ${{ matrix.worker }} resolves to a Worker in this tree"
-
-      - name: Deploy
-        working-directory: undal/workers/${{ matrix.worker }}
-        env:
-          # bsdc keeps a Workers-scoped token separately from the general one, and
-          # `wrangler deploy` needs Workers:Edit. Preferring the narrower token here
-          # matches what bsdc's own Worker deploy does, so one grant covers both
-          # products rather than Undal needing a second token of its own.
-          CLOUDFLARE_WORKERS_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          # Secrets are never written to wrangler.toml; they are pushed as
-          # Worker secrets from the Actions secret store.
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          UNDAL_D1_TRACKING_DATABASE_ID: ${{ secrets.UNDAL_D1_TRACKING_DATABASE_ID }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID || secrets.VITE_FB_PROJECT_ID }}
           FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
           FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
+          FIREBASE_SERVICE_ACCOUNT_BSDC_BD: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BSDC_BD }}
           IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
           CLOUDINARY_UPLOAD_PRESET: ${{ secrets.CLOUDINARY_UPLOAD_PRESET }}
           CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
           CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
-          OSRM_BASE_URL: ${{ secrets.OSRM_BASE_URL }}
           UNDAL_CRON_SECRET: ${{ secrets.UNDAL_CRON_SECRET }}
           UNDAL_INTERNAL_SECRET: ${{ secrets.UNDAL_INTERNAL_SECRET }}
           UNDAL_HYBRID_DOMAIN: ${{ secrets.UNDAL_HYBRID_DOMAIN }}
-        run: |
-          set -euo pipefail
-          # The narrower token wins when it exists; the general one is the fallback.
-          TOKEN="${CLOUDFLARE_WORKERS_API_TOKEN:-${CLOUDFLARE_API_TOKEN:-}}"
-          if [ -z "$TOKEN" ]; then
-            echo "::error title=Missing secret::neither CLOUDFLARE_WORKERS_API_TOKEN nor CLOUDFLARE_API_TOKEN is configured (docs/undal/05-cicd-secrets.md §4.1)."
-            exit 1
-          fi
+        run: python3 undal/scripts/deploy-edge.py workers --target "$TARGET"
 
-          # Ask Cloudflare before asking wrangler. A token that cannot read the
-          # account's scripts cannot deploy one either, and the wrangler message for
-          # that is a wall of upload output around a one-line cause. This prints the
-          # HTTP status and what to grant instead.
-          code=$(curl -sS -o /tmp/cf-scripts.json -w '%{http_code}' \
-            -H "Authorization: Bearer $TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts" \
-            || echo 000)
-          if [ "$code" = "403" ] || [ "$code" = "401" ]; then
-            echo "::error title=Token cannot deploy Workers::Cloudflare answered ${code} when listing Workers with this token. Grant it Workers Scripts:Edit on account ${CLOUDFLARE_ACCOUNT_ID} — the Pages-only token deploys Pages but not Workers. bsdc's CLOUDFLARE_WORKERS_API_TOKEN already carries it."
-            exit 1
-          fi
-          if [ "$code" != "200" ]; then
-            echo "::error title=Cloudflare unreachable::listing Workers returned HTTP ${code}; the deploy did not run."
-            exit 1
-          fi
-
-          # Every Worker declares a `custom_domain` route. A custom domain can only be
-          # created inside a zone the account holds, so a domain that is not in the
-          # account fails the deploy — and it failed with no message at all, because the
-          # output of the deploy went to the step log and the log is not retrievable.
-          # The zone is checked here, by name, and named when it is missing.
-          pattern=$(sed -n 's/.*pattern = "\([^"]*\)".*/\1/p' wrangler.toml | head -1)
-          if [ -n "$pattern" ]; then
-            # The zone is the half of the hostname after `api.undal.`. It is taken from
-            # the hostname rather than guessed from the right, because `bsdc.info.bd`
-            # is two labels before the TLD and a rule of thumb would ask for `info.bd`.
-            zone=$(printf '%s' "$pattern" | sed -n 's/.*\.undal\.\(.*\)$/\1/p')
-            if [ -z "$zone" ]; then
-              echo "::error title=Unparseable route::${pattern} is not of the form <worker>.api.undal.<zone>."
-              exit 1
-            fi
-            zcode=$(curl -sS -o /tmp/cf-zone.json -w '%{http_code}' \
-              -H "Authorization: Bearer $TOKEN" \
-              "https://api.cloudflare.com/client/v4/zones?name=${zone}" || echo 000)
-            if [ "$zcode" = "403" ] || [ "$zcode" = "401" ]; then
-              echo "::error title=Token cannot read zones::Cloudflare answered ${zcode} when listing zone ${zone}. Grant this token Zone:Read alongside Workers Scripts:Edit — a custom domain cannot be created without it."
-              exit 1
-            fi
-            if [ "$zcode" = "200" ] && ! node -e "
-              const z = JSON.parse(require('fs').readFileSync('/tmp/cf-zone.json','utf8'));
-              process.exit((z.result||[]).length ? 0 : 1);
-            "; then
-              echo "::error title=Zone not on this account::${pattern} is a custom domain in zone ${zone}, and this account holds no zone by that name. Add ${zone} to Cloudflare, or correct the route."
-              exit 1
-            fi
-            echo "zone ${zone}: present"
-          fi
-
-          export CLOUDFLARE_API_TOKEN="$TOKEN"
-
-          # Captured and re-emitted: the deploy's own output is the only thing that says
-          # which field Cloudflare refused, and a failed step with an empty annotation
-          # sent this pipeline looking in the wrong place twice.
-          set +e
-          npx --yes wrangler@${WRANGLER_VERSION} deploy 2>&1 | tee /tmp/wrangler-deploy.log
-          status=${PIPESTATUS[0]}
-          set -e
-          if [ "$status" -ne 0 ]; then
-            echo "=== wrangler deploy failed for ${{ matrix.worker }} (exit ${status}) ==="
-            tail -60 /tmp/wrangler-deploy.log || true
-            # One annotation, at GitHub's ten-annotation ceiling for a step.
-            diag=$(grep -iE 'error|✘|failed|invalid|not found|denied|unauthori' /tmp/wrangler-deploy.log \
-              | grep -v 'Deprecat\|update available' | head -20 | tr '\n' ' ' | head -c 3000 || true)
-            if [ -n "$diag" ]; then
-              echo "::error title=Deploy failed: ${{ matrix.worker }}::${diag}"
-            else
-              echo "::error title=Deploy failed: ${{ matrix.worker }}::exit ${status} with no diagnostic line. See the tail above."
-            fi
-            exit "$status"
-          fi
-
-      - name: Push Worker secrets
-        working-directory: undal/workers/${{ matrix.worker }}
-        env:
-          CLOUDFLARE_WORKERS_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
-          FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
-          FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
-          IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}
-          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
-          CLOUDINARY_UPLOAD_PRESET: ${{ secrets.CLOUDINARY_UPLOAD_PRESET }}
-          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
-          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
-          OSRM_BASE_URL: ${{ secrets.OSRM_BASE_URL }}
-          UNDAL_CRON_SECRET: ${{ secrets.UNDAL_CRON_SECRET }}
-          UNDAL_INTERNAL_SECRET: ${{ secrets.UNDAL_INTERNAL_SECRET }}
-          UNDAL_HYBRID_DOMAIN: ${{ secrets.UNDAL_HYBRID_DOMAIN }}
-        run: |
-          set -euo pipefail
-          export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_WORKERS_API_TOKEN:-${CLOUDFLARE_API_TOKEN:-}}"
-          # Only the secrets this Worker actually declared are pushed; an empty
-          # value is skipped rather than written as an empty string.
-          for name in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY FIREBASE_PROJECT_ID \
-                      FIREBASE_CLIENT_EMAIL FIREBASE_PRIVATE_KEY IMGBB_API_KEY \
-                      CLOUDINARY_CLOUD_NAME CLOUDINARY_UPLOAD_PRESET CLOUDINARY_API_KEY \
-                      CLOUDINARY_API_SECRET OSRM_BASE_URL UNDAL_CRON_SECRET \
-                      UNDAL_INTERNAL_SECRET UNDAL_HYBRID_DOMAIN; do
-            value="${!name:-}"
-            if [ -z "$value" ]; then continue; fi
-            if ! grep -q "\"$name\"" wrangler.toml && ! grep -q "binding = \"$name\"" wrangler.toml; then
-              continue
-            fi
-            printf '%s' "$value" | npx --yes wrangler@${WRANGLER_VERSION} secret put "$name" --name "$(node -p "require('fs').readFileSync('wrangler.toml','utf8').match(/name\s*=\s*\"([^\"]+)\"/)[1]")"
-            echo "pushed secret $name"
-          done
-
-      - name: Smoke-test /health
-        run: |
-          set -euo pipefail
-          domain=$(node -p "
-            const fs=require('fs');
-            const toml=fs.readFileSync('undal/workers/${{ matrix.worker }}/wrangler.toml','utf8');
-            const m=toml.match(/pattern\s*=\s*\"([^\"]+)\"/);
-            m ? m[1].replace(/^https?:\/\//,'').replace(/\/\*$/,'') : ''
-          ")
-          if [ -z "$domain" ]; then
-            echo "::notice title=No route::This Worker has no custom-domain route; skipping smoke test."
-            exit 0
-          fi
-          for attempt in 1 2 3 4 5; do
-            if curl -fsS "https://$domain/health" | grep -q '"ok"'; then
-              echo "health ok at https://$domain/health"
-              exit 0
-            fi
-            sleep 6
-          done
-          echo "::error title=Health check failed::https://$domain/health did not report ok."
-          exit 1
-
-  # ---------------------------------------------------------------------------
-  # Pages
-  # ---------------------------------------------------------------------------
   pages:
     name: Deploy Pages ${{ matrix.project.name }}
     runs-on: ubuntu-latest
     needs: plan
-    if: needs.plan.outputs.any == 'true' && needs.plan.outputs.pages != '[]' && inputs.target != 'workers'
+    if: needs.plan.outputs.pages != '[]'
     environment: production
     strategy:
       fail-fast: false
       matrix:
         project: ${{ fromJSON(needs.plan.outputs.pages) }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION }}
-
       - name: Install workspace
         working-directory: undal
         run: npm install --no-audit --no-fund
@@ -454,61 +192,21 @@ jobs:
           UNDAL_REQUIRE_FIREBASE: ${{ matrix.project.dir == 'site' && '1' || '0' }}
           # App Links: the fingerprints belong to a signing key, not to the
           # repository, so they arrive here. One per line, colon-separated, and
-          # **two** are expected — the upload key and Play App Signing's, because a
-          # debug build verifies against the first and a store install against the
-          # second, so shipping one passes exactly where nobody tests.
+          # two distinct fingerprints are required when Android App Links are enabled.
+          UNDAL_REQUIRE_ANDROID_APP_LINKS: ${{ vars.UNDAL_REQUIRE_ANDROID_APP_LINKS }}
           UNDAL_ANDROID_SHA256: ${{ secrets.UNDAL_ANDROID_SHA256 }}
           UNDAL_APPLE_TEAM_ID: ${{ secrets.UNDAL_APPLE_TEAM_ID }}
           UNDAL_APPLE_BUNDLE_PREFIX: ${{ secrets.UNDAL_APPLE_BUNDLE_PREFIX }}
-        run: npm run build --if-present
+        run: npm run build
 
-      - name: App Links are publishable
-        # A `well-known` file that is absent, empty, or not JSON fails silently on a
-        # device: the link opens the browser and nobody reports it. These three
-        # checks are the only place the mistake is visible before a customer taps.
-        if: matrix.project.dir == 'site'
-        run: |
-          set -euo pipefail
-          dist="undal/apps/${PROJECT_DIR}/dist/.well-known"
-          for file in assetlinks.json apple-app-site-association; do
-            path="$dist/$file"
-            test -s "$path" || { echo "::error title=No App Links::$path was not written"; exit 1; }
-            node -e "JSON.parse(require('fs').readFileSync('$path','utf8'))" \
-              || { echo "::error title=Bad App Links::$path is not JSON"; exit 1; }
-          done
-          node -e "
-            const fs = require('fs');
-            const links = JSON.parse(fs.readFileSync('$dist/assetlinks.json', 'utf8'));
-            const prints = links.flatMap((s) => s.target.sha256_cert_fingerprints);
-            if (prints.length < 2) {
-              console.error('::error title=Unverified App Links::assetlinks.json trusts ' + prints.length + ' certificate(s); an install from Play verifies against a different key than a debug build. Set UNDAL_ANDROID_SHA256 to both.');
-              process.exit(1);
-            }
-          "
-          grep -q 'apple-app-site-association' "undal/apps/${PROJECT_DIR}/dist/_headers" \
-            || { echo "::error title=Wrong content type::_headers does not declare the association file"; exit 1; }
-        env:
-          PROJECT_DIR: ${{ matrix.project.dir }}
 
-      - name: Deploy to Cloudflare Pages
+      - name: Deploy and verify Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          dist=$(node -p "const p=require('./undal/apps/${{ matrix.project.dir }}/package.json'); 'dist'")
-          if [ ! -d "undal/apps/${{ matrix.project.dir }}/$dist" ]; then
-            echo "::error title=No build output::undal/apps/${{ matrix.project.dir }}/$dist is missing; the build step did not produce a site."
-            exit 1
-          fi
-          npx --yes wrangler@${WRANGLER_VERSION} pages deploy \
-            "undal/apps/${{ matrix.project.dir }}/$dist" \
-            --project-name "${{ matrix.project.name }}" \
-            --branch main --commit-dirty=true
+          PROJECT_DIR: ${{ matrix.project.dir }}
+        run: python3 undal/scripts/deploy-edge.py pages --project "$PROJECT_DIR"
 
-  # ---------------------------------------------------------------------------
-  # Result
-  # ---------------------------------------------------------------------------
   result:
     name: Undal deploy result
     runs-on: ubuntu-latest
@@ -516,16 +214,16 @@ jobs:
     if: always()
     steps:
       - name: Report
+        env:
+          PLAN: ${{ needs.plan.result }}
+          WORKERS: ${{ needs.workers.result }}
+          PAGES: ${{ needs.pages.result }}
+          EXPECT_WORKERS: ${{ needs.plan.outputs.workers }}
+          EXPECT_PAGES: ${{ needs.plan.outputs.pages }}
         run: |
-          echo "workers=${{ needs.workers.result }}"
-          echo "pages=${{ needs.pages.result }}"
-          if [ "${{ needs.plan.outputs.any }}" != "true" ]; then
-            echo "::notice title=Nothing to deploy::No Worker or Pages project exists in this tree yet."
-            exit 0
+          echo "plan=$PLAN workers=$WORKERS pages=$PAGES"
+          if [[ "$PLAN" != success || ( "$EXPECT_WORKERS" == true && "$WORKERS" != success ) ||
+                ( "$EXPECT_PAGES" != '[]' && "$PAGES" != success ) ]]; then
+            echo '::error title=Undal deploy failed::A selected deployment or the plan did not succeed.'
+            exit 1
           fi
-          for r in "${{ needs.workers.result }}" "${{ needs.pages.result }}"; do
-            if [ "$r" = "failure" ] || [ "$r" = "cancelled" ]; then
-              echo "::error title=Undal deploy failed::A deploy job did not succeed."
-              exit 1
-            fi
-          done

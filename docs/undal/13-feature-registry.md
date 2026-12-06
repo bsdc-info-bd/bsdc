@@ -16,7 +16,7 @@ and `role` requires one carrying a listed role.
 | --- | --- | --- |
 | `core` | `core.api.undal.bsdc.info.bd` | 217 |
 | `dispatch` | `dispatch.api.undal.bsdc.info.bd` | 37 |
-| `hybrid` | `hybrid.api.undal.badc.info.bd` | 13 |
+| `hybrid` | `hybrid.api.undal.bsdc.info.bd` | 13 |
 | `hybrid-core` | `hybrid-core.api.undal.bsdc.info.bd` | 6 |
 | `notifications` | `notifications.api.undal.bsdc.info.bd` | 8 |
 | `realtime` | `realtime.api.undal.bsdc.info.bd` | 7 |

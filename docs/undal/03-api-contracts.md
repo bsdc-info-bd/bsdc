@@ -636,7 +636,7 @@ API and works from the straight-line `haversineKm` every module already shares.
 
 ---
 
-## 11. Worker 10 — `hybrid.api.undal.badc.info.bd` (`undal-hybrid`)
+## 11. Worker 10 — `hybrid.api.undal.bsdc.info.bd` (`undal-hybrid`)
 
 Edge routing & BSDC compatibility gateway. No DB, no logic. **Every route is
 `anonymous`** (`shared-edge` §1.5): the gateway forwards `Authorization` verbatim and

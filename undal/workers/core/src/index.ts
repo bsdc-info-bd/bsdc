@@ -78,6 +78,8 @@ function buildRouter(deps: Deps): Router {
             SUPABASE_URL: deps.env.SUPABASE_URL,
             SUPABASE_SERVICE_ROLE_KEY: deps.env.SUPABASE_SERVICE_ROLE_KEY,
             FIREBASE_PROJECT_ID: deps.env.FIREBASE_PROJECT_ID,
+            UNDAL_INTERNAL_SECRET: deps.env.UNDAL_INTERNAL_SECRET,
+            DISPATCH: deps.env.DISPATCH,
           },
           startedAt: STARTED_AT,
         }),

@@ -134,7 +134,7 @@ describe('anonymous routes', () => {
   it('never calls the verifier, even when a valid token is present', async () => {
     const built = gateway();
     const response = await built.app.fetch(
-      new Request('https://hybrid.api.undal.badc.info.bd/v1/route/v1/orders', {
+      new Request('https://hybrid.api.undal.bsdc.info.bd/v1/route/v1/orders', {
         headers: { Authorization: 'Bearer good' },
       }),
     );
@@ -144,7 +144,7 @@ describe('anonymous routes', () => {
 
   it('hands the handler a null auth instead of a resolved one', async () => {
     const response = await gateway().app.fetch(
-      new Request('https://hybrid.api.undal.badc.info.bd/maybe', {
+      new Request('https://hybrid.api.undal.bsdc.info.bd/maybe', {
         headers: { Authorization: 'Bearer good' },
       }),
     );

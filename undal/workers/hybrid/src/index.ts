@@ -1,5 +1,5 @@
 /**
- * `hybrid.api.undal.badc.info.bd` — the edge gateway.
+ * `hybrid.api.undal.bsdc.info.bd` — the edge gateway.
  *
  * The only Worker with no database, no session and no business rule, and the only
  * one whose routes are all `anonymous`: a redirector that verified a token would be

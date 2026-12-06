@@ -4,12 +4,12 @@
  * The shortest `env.ts` in the platform, and that is the design: a gateway with a
  * database would eventually use it, and one with a session would eventually
  * authenticate. What it has instead is a **domain switch** — `UNDAL_HYBRID_DOMAIN`
- * is `badc.info.bd` or `bsdc.info.bd`, and the same build serves either
+ * defaults to `bsdc.info.bd`, and the same build can target another zone
  * (05 §2) — plus a per-target override map so a staging deploy can point one
  * Worker at a preview URL without a code change.
  */
 export interface Env {
-  /** `badc.info.bd` today. One secret moves the whole routing table (05 §2). */
+  /** Optional alternate suffix for upstream origins (05 §2). */
   readonly UNDAL_HYBRID_DOMAIN?: string;
 
   /**

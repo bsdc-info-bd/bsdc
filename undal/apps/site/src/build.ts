@@ -26,6 +26,7 @@ import {
   appleAppSiteAssociation,
   assetLinks,
   normalizeFingerprints,
+  validateAndroidLinks,
 } from './app-links.js';
 import { robotsTxt, sitemap } from './seo.js';
 import { legalDocuments, legalPage } from './legal-pages.js';
@@ -376,19 +377,20 @@ if (fingerprints.rejected.length > 0) {
       fingerprints.rejected.join(', ').slice(0, 200),
   );
 }
+validateAndroidLinks(fingerprints.valid, process.env['UNDAL_REQUIRE_ANDROID_APP_LINKS'] === '1');
 if (fingerprints.valid.length === 0) {
-  console.warn(
-    'site: UNDAL_ANDROID_SHA256 is not set. assetlinks.json will trust no certificate,\n' +
-      '      so App Links verify on no install. Set it to the upload *and* Play App Signing\n' +
-      '      SHA-256 fingerprints (colon-separated, one per line).',
-  );
+  console.warn('::warning title=Android App Links disabled::No signing fingerprints configured; ' +
+    'links will open in the browser. Set UNDAL_ANDROID_SHA256 before a mobile rollout.');
 }
 
 const linkInput = {
   fingerprints: fingerprints.valid,
   appleTeamId: process.env['UNDAL_APPLE_TEAM_ID'] ?? '',
-  appleBundlePrefix: process.env['UNDAL_APPLE_BUNDLE_PREFIX'] ?? 'bd.info.undal.app',
+  appleBundlePrefix: process.env['UNDAL_APPLE_BUNDLE_PREFIX'] || 'bd.info.undal.app',
 };
+if (linkInput.appleTeamId.trim() === '') {
+  console.warn('::warning title=iOS Universal Links disabled::No UNDAL_APPLE_TEAM_ID configured.');
+}
 
 mkdirSync(join(dist, '.well-known'), { recursive: true });
 writeFileSync(

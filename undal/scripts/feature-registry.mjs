@@ -201,7 +201,7 @@ export function render({ workers, pages: pageFiles }) {
   const hosts = {
     core: 'core.api.undal.bsdc.info.bd',
     dispatch: 'dispatch.api.undal.bsdc.info.bd',
-    hybrid: 'hybrid.api.undal.badc.info.bd',
+    hybrid: 'hybrid.api.undal.bsdc.info.bd',
     'hybrid-core': 'hybrid-core.api.undal.bsdc.info.bd',
     notifications: 'notifications.api.undal.bsdc.info.bd',
     realtime: 'realtime.api.undal.bsdc.info.bd',

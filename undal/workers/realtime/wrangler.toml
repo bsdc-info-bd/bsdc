@@ -12,18 +12,13 @@
 #   * `CRON_SECRET` is a secret, not a var: it authorises an HTTP call that can
 #     cancel orders, so it must not be readable in this file.
 #
-# One deliberate indirection: the Worker reads `CRON_SECRET`, and the Actions
-# secret is `UNDAL_CRON_SECRET` (`05-cicd-secrets.md` §4.1). The deploy workflow
-# pushes a secret only when its name appears in this file as a `"NAME"` quoted
-# var or a `binding = "NAME"` line, so the name is declared below — as a
-# placeholder var the Worker never reads. Declaring it truthfully as a `[vars]`
-# entry named `CRON_SECRET` would ship the value in plaintext, which is exactly
-# what the Actions-secret path exists to avoid.
+# Actions injects `UNDAL_CRON_SECRET` as the Worker secret `CRON_SECRET`.
 name = "undal-realtime"
 main = "src/index.ts"
 compatibility_date = "2024-11-01"
-nodejs_compat = true
+compatibility_flags = ["nodejs_compat"]
 workers_dev = false
+preview_urls = false
 
 routes = [
   { pattern = "realtime.api.undal.bsdc.info.bd", custom_domain = true }
@@ -46,10 +41,6 @@ SUPABASE_SCHEMA = "undal"
 # Worker's own clock. Bounded because an unbounded `now` is the ability to cancel
 # any order on the platform by claiming it is two minutes in the future.
 REALTIME_MAX_TICK_SKEW_MINUTES = "60"
-# Placeholder so `undal-deploy.yml` recognises `UNDAL_CRON_SECRET` as a secret this
-# Worker takes. It is overwritten by `wrangler secret put` and read nowhere;
-# `src/env.ts` declares `CRON_SECRET`, which is what the code actually consults.
-UNDAL_CRON_SECRET = ""
 
 [[services]]
 binding = "TRACKING"

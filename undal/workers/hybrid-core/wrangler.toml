@@ -6,12 +6,13 @@
 # cannot afford.
 #
 # `CRON_SECRET` authenticates a manual tick and arrives from the Actions secret
-# `UNDAL_CRON_SECRET`; the name below is a placeholder the Worker never reads.
+# `UNDAL_CRON_SECRET`, injected as `CRON_SECRET` at deploy time.
 name = "undal-hybrid-core"
 main = "src/index.ts"
 compatibility_date = "2024-11-01"
-nodejs_compat = true
+compatibility_flags = ["nodejs_compat"]
 workers_dev = false
+preview_urls = false
 
 routes = [
   { pattern = "hybrid-core.api.undal.bsdc.info.bd", custom_domain = true }
@@ -32,9 +33,6 @@ crons = ["* * * * *"]
 UNDAL_WORKER = "hybrid-core"
 UNDAL_VERSION = "0.1.0"
 SUPABASE_SCHEMA = "undal"
-# Placeholder so `undal-deploy.yml` recognises `UNDAL_CRON_SECRET` as a secret this
-# Worker takes. `src/env.ts` declares `CRON_SECRET`, which is what the code reads.
-UNDAL_CRON_SECRET = ""
 
 [[services]]
 binding = "TRACKING"
