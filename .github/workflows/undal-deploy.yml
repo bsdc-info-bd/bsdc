@@ -232,8 +232,60 @@ jobs:
             exit 1
           fi
 
+          # Every Worker declares a `custom_domain` route. A custom domain can only be
+          # created inside a zone the account holds, so a domain that is not in the
+          # account fails the deploy — and it failed with no message at all, because the
+          # output of the deploy went to the step log and the log is not retrievable.
+          # The zone is checked here, by name, and named when it is missing.
+          pattern=$(sed -n 's/.*pattern = "\([^"]*\)".*/\1/p' wrangler.toml | head -1)
+          if [ -n "$pattern" ]; then
+            # The zone is the half of the hostname after `api.undal.`. It is taken from
+            # the hostname rather than guessed from the right, because `bsdc.info.bd`
+            # is two labels before the TLD and a rule of thumb would ask for `info.bd`.
+            zone=$(printf '%s' "$pattern" | sed -n 's/.*\.undal\.\(.*\)$/\1/p')
+            if [ -z "$zone" ]; then
+              echo "::error title=Unparseable route::${pattern} is not of the form <worker>.api.undal.<zone>."
+              exit 1
+            fi
+            zcode=$(curl -sS -o /tmp/cf-zone.json -w '%{http_code}' \
+              -H "Authorization: Bearer $TOKEN" \
+              "https://api.cloudflare.com/client/v4/zones?name=${zone}" || echo 000)
+            if [ "$zcode" = "403" ] || [ "$zcode" = "401" ]; then
+              echo "::error title=Token cannot read zones::Cloudflare answered ${zcode} when listing zone ${zone}. Grant this token Zone:Read alongside Workers Scripts:Edit — a custom domain cannot be created without it."
+              exit 1
+            fi
+            if [ "$zcode" = "200" ] && ! node -e "
+              const z = JSON.parse(require('fs').readFileSync('/tmp/cf-zone.json','utf8'));
+              process.exit((z.result||[]).length ? 0 : 1);
+            "; then
+              echo "::error title=Zone not on this account::${pattern} is a custom domain in zone ${zone}, and this account holds no zone by that name. Add ${zone} to Cloudflare, or correct the route."
+              exit 1
+            fi
+            echo "zone ${zone}: present"
+          fi
+
           export CLOUDFLARE_API_TOKEN="$TOKEN"
-          npx --yes wrangler@${WRANGLER_VERSION} deploy
+
+          # Captured and re-emitted: the deploy's own output is the only thing that says
+          # which field Cloudflare refused, and a failed step with an empty annotation
+          # sent this pipeline looking in the wrong place twice.
+          set +e
+          npx --yes wrangler@${WRANGLER_VERSION} deploy 2>&1 | tee /tmp/wrangler-deploy.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            echo "=== wrangler deploy failed for ${{ matrix.worker }} (exit ${status}) ==="
+            tail -60 /tmp/wrangler-deploy.log || true
+            # One annotation, at GitHub's ten-annotation ceiling for a step.
+            diag=$(grep -iE 'error|✘|failed|invalid|not found|denied|unauthori' /tmp/wrangler-deploy.log \
+              | grep -v 'Deprecat\|update available' | head -20 | tr '\n' ' ' | head -c 3000 || true)
+            if [ -n "$diag" ]; then
+              echo "::error title=Deploy failed: ${{ matrix.worker }}::${diag}"
+            else
+              echo "::error title=Deploy failed: ${{ matrix.worker }}::exit ${status} with no diagnostic line. See the tail above."
+            fi
+            exit "$status"
+          fi
 
       - name: Push Worker secrets
         working-directory: undal/workers/${{ matrix.worker }}
