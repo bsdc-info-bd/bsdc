@@ -324,6 +324,15 @@ jobs:
             echo "::error title=Missing secret::CLOUDFLARE_API_TOKEN is not configured (see docs/undal/05-cicd-secrets.md §4.1)."
             exit 1
           fi
+          config=undal/workers/tracking/wrangler.toml
+          # `wrangler d1 create` writes a real id into this file and it is committed.
+          # While it is still the all-zero placeholder the database does not exist on
+          # the account, and `--remote` fails with a wrangler error that reads like a
+          # credentials problem when it is really a missing resource.
+          if grep -q '00000000-0000-0000-0000-000000000000' "$config"; then
+            echo "::error title=Placeholder D1 id::$config still carries the all-zero database_id. Run \`wrangler d1 create undal-tracking\` and commit the id it prints — the id is not a secret. Until then the tracking Worker has no database and this step cannot apply its schema."
+            exit 1
+          fi
           npx --yes wrangler@3 d1 execute undal-tracking \
             --remote --file=undal/workers/tracking/schema.sql -y
           echo "D1 schema applied to undal-tracking."

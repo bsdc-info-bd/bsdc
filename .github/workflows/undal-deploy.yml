@@ -129,6 +129,28 @@ jobs:
         working-directory: undal/workers/${{ matrix.worker }}
         run: npm run build --if-present
 
+      # A service binding naming a Worker that does not exist fails the whole
+      # deploy, and wrangler reports it far from the line that caused it. The
+      # check is local and instant: every `service = ` in this Worker's config
+      # must name a Worker this repository can actually build.
+      - name: Check every service binding resolves
+        working-directory: undal/workers/${{ matrix.worker }}
+        run: |
+          set -euo pipefail
+          names=$(for f in ../*/wrangler.toml; do
+            grep -m1 '^name' "$f" | sed 's/.*= *"\(.*\)"/\1/'
+          done | sort)
+          missing=0
+          while IFS= read -r target; do
+            [ -z "$target" ] && continue
+            if ! printf '%s\n' "$names" | grep -qx "$target"; then
+              echo "::error title=Unresolvable service binding::${{ matrix.worker }} binds a service \`$target\`, but no Worker in this repository is named that. Cloudflare rejects the deploy."
+              missing=1
+            fi
+          done <<< "$(sed -n '/^\[\[services\]\]/,/^$/p' wrangler.toml | grep 'service = ' | sed 's/.*service = "\(.*\)"/\1/')"
+          if [ "$missing" -ne 0 ]; then exit 1; fi
+          echo "every service binding in ${{ matrix.worker }} resolves to a Worker in this tree"
+
       - name: Deploy
         working-directory: undal/workers/${{ matrix.worker }}
         env:
