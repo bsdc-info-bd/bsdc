@@ -1,11 +1,11 @@
-# hybrid.api.undal.badc.info.bd — the edge gateway. No DB, no session, no cron.
+# hybrid.api.undal.bsdc.info.bd — the edge gateway. No DB, no session, no cron.
 #
 # The only Worker with no bindings at all: it knows a routing table and forwards.
 # That is why its `[vars]` are the whole configuration surface and why a deploy of
 # it cannot fail for a reason a database has.
 #
 # `UNDAL_HYBRID_DOMAIN` is the one-secret switch (05 §2): the same build serves
-# `badc.info.bd` and `bsdc.info.bd`, so a domain move is not a rebuild.
+# whichever zone the secret names, so a domain move is not a rebuild.
 name = "undal-hybrid"
 main = "src/index.ts"
 compatibility_date = "2024-11-01"
@@ -13,7 +13,7 @@ nodejs_compat = true
 workers_dev = false
 
 routes = [
-  { pattern = "hybrid.api.undal.badc.info.bd", custom_domain = true }
+  { pattern = "hybrid.api.undal.bsdc.info.bd", custom_domain = true }
 ]
 
 [observability]
