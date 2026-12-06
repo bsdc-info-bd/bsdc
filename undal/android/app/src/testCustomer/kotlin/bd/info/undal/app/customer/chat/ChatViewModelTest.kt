@@ -259,6 +259,9 @@ class ChatViewModelTest {
         model.open("o-1")
         advanceUntilIdle()
         model.send(quickKey = "rider.where", body = "আপনি কোথায়?")
+        // `send` launches: asserting before the coroutine runs is asserting on the optimistic
+        // row, and the key under test travels on the request.
+        advanceUntilIdle()
 
         assertEquals("rider.where", sentKey)
     }
@@ -303,6 +306,8 @@ class ChatViewModelTest {
     @Test
     fun `the unread total is reduced by what the read stamped`() = runTest {
         val api = object : FakeCustomer() {
+            // Five unread on the badge; opening the thread stamps two of them read.
+            override suspend fun unreadMessages() = ApiResult.Ok(5)
             override suspend fun thread(orderId: String) =
                 ApiResult.Ok(view(listOf(message("m1", "hi", false))).copy(markedRead = 2))
             override suspend fun quickReplies() = ApiResult.Ok(emptyList<QuickReply>())
@@ -310,9 +315,31 @@ class ChatViewModelTest {
         val model = ChatViewModel(api, this, "me") { now }
         model.loadUnread()
         advanceUntilIdle()
-        // No unread answered by the fake: the total stays at zero rather than going negative.
+        assertEquals(5, model.state.value.unreadTotal)
+
         model.open("o-1")
         advanceUntilIdle()
+        // Three left: the reading of a thread clears exactly what the server says it stamped,
+        // not everything and not nothing.
+        assertEquals(3, model.state.value.unreadTotal)
+    }
+
+    @Test
+    fun `a read that stamps more than the badge holds does not go negative`() = runTest {
+        val api = object : FakeCustomer() {
+            // A badge that has not been refreshed since yesterday says 1; the thread stamps 4.
+            override suspend fun unreadMessages() = ApiResult.Ok(1)
+            override suspend fun thread(orderId: String) =
+                ApiResult.Ok(view(listOf(message("m1", "hi", false))).copy(markedRead = 4))
+            override suspend fun quickReplies() = ApiResult.Ok(emptyList<QuickReply>())
+        }
+        val model = ChatViewModel(api, this, "me") { now }
+        model.loadUnread()
+        advanceUntilIdle()
+        model.open("o-1")
+        advanceUntilIdle()
+
+        // A negative badge is a bug a customer sees; zero is the honest floor.
         assertEquals(0, model.state.value.unreadTotal)
     }
 
