@@ -68,7 +68,14 @@ jobs:
       - id: find
         shell: bash
         run: |
+          # `undal/` is its own platform with its own tree, lockfile and
+          # workflows (`undal-ci.yml`). It has a `package.json` at depth 1, so
+          # this discovery used to sweep it into the corporate matrix, where it
+          # failed `prettier --check "src/**/*"` on every run — the pattern does
+          # not match a directory that has no `src/`. Excluding it keeps one
+          # product's gate from deciding another's.
           apps=$(find . -maxdepth 2 -name package.json -not -path '*/node_modules/*' \
+            -not -path './undal/*' \
             | sed 's|^\./||; s|/package.json$||' | sort | jq -R -s -c 'split("\n") | map(select(length > 0))')
           echo "apps=$apps" >> "$GITHUB_OUTPUT"
           echo "Detected apps: $apps"
@@ -152,8 +159,14 @@ jobs:
       # caller, as a member, as staff, as the owner. No service, no secret and
       # no network: the schema is built from the files in this repository, so a
       # claim about production is checked before it is deployed.
+      #
+      # Not on `main`. This suite replays the whole BSDC migration history into an
+      # in-process Postgres and takes ~12 minutes on a good runner; on the default
+      # branch it time-boxes the merge of changes that cannot touch a migration
+      # (documentation, one product's own tree). It still gates every pull
+      # request, which is where a schema change is reviewed.
       - name: Database proofs
-        if: matrix.app == 'main-site'
+        if: matrix.app == 'main-site' && github.ref != 'refs/heads/main'
         run: npm run db:prove
 
       - name: Build

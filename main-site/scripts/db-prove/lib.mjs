@@ -21,6 +21,25 @@ export async function makeDb({ maxExclusive = null, skip = [], extra = [] } = {}
       ` create role service_role nologin noinherit bypassrls;` +
       ` grant usage on schema public to anon, authenticated, service_role;`,
   );
+  // Supabase's `auth` schema — and `auth.uid()`, which reads the `sub` of the JWT that
+  // PostgREST sets per request — is the other thing a bare Postgres lacks. The Undal
+  // migrations (0177 onward) call it in their policies, so without this stub a harness
+  // that replays the whole history dies at 0177 with `schema "auth" does not exist` and
+  // takes every later migration's proof with it. The stub is in the harness, not in the
+  // migrations, so the production schema stays Supabase's own.
+  await db.exec(`
+    create schema if not exists auth;
+    create or replace function auth.uid() returns uuid language sql stable as $uid$
+      select nullif(
+        coalesce(
+          current_setting('request.jwt.claim.sub', true),
+          (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+        ),
+        ''
+      )::uuid
+    $uid$;
+    grant usage on schema auth to anon, authenticated, service_role;
+  `);
   for (const f of readdirSync(DIR)
     .filter((f) => f.endsWith('.sql'))
     .sort()) {

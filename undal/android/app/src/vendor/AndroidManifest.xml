@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  **This file is the merged base for all three flavours**, so the customer app's App
+  Links live here: `android/app/src/main/` has no `<activity>` at all — the launcher is
+  declared per flavour — and a `<data>` element outside an `<intent-filter>`'s activity
+  is attached to the wrong component. Gradle merges this with each flavour's own
+  manifest, so the customer build gets the four customer paths, the vendor build gets
+  `/vendor`, and the rider build gets `/order` and `/rider`.
+
+  Vendor-only permissions.
+
+  **No location, and that is the design.** A kitchen is at a fixed, known coordinate;
+  asking a cook for GPS would be a permission prompt with no feature behind it, and the
+  one thing a Play reviewer looks for on a food app is location requested "because".
+  Dispatch uses the store's registered coordinate from the database.
+
+  **No camera either.** Response 16's four screens are the board, the prep stepper, the
+  menu and the hours editor — none of them reads a document. V1's KYC upload needs the
+  camera and arrives with the upload flow; declaring the permission now would be a
+  prompt a vendor meets before they have anything to photograph.
+
+  Only notifications: an order that arrives while the phone is in a pocket is a
+  two-minute window, and a notification is the only thing that survives the screen
+  being off.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <application>
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- App Links, mirroring APP_LINK_PATHS in @undal/shared-config.
+                 `autoVerify` makes Android check /.well-known/assetlinks.json at
+                 install time instead of showing a chooser on every tap. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="undal.bsdc.info.bd" />
+                <!-- A link with no app installed opens the web page at the same
+                     path, which is why the site owns every one of them. -->
+                <data android:pathPrefix="/vendor" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

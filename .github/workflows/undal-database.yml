@@ -1,0 +1,329 @@
+name: Undal Database
+
+# Applies the Undal schema (supabase/migrations/0154+ / 0155+) and the D1
+# ephemeral tracking schema (undal/workers/tracking/schema.sql).
+#
+#   verify  — builds the schema from nothing on a throwaway Postgres, applies it
+#             a second time (idempotency), then runs the Undal proofs. Runs on
+#             every push and pull request that touches Undal SQL.
+#   deploy  — applies the same files to the real Supabase project and the real
+#             D1 database, only from main or an explicit production dispatch.
+#             Feature branches never mutate production.
+#
+# Supabase is shared with BSDC, so the deploy job deliberately does NOT run the
+# BSDC runner: Undal migrations are additive and independent, and the Undal
+# verify job has already proved this chain alone.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/015[4-9]_undal_*.sql'
+      - 'supabase/migrations/01[6-9][0-9]_undal_*.sql'
+      - 'supabase/migrations/02[0-9][0-9]_undal_*.sql'
+      - 'undal/workers/tracking/schema.sql'
+      - 'undal/supabase/checks/**'
+      - '.github/workflows/undal-database.yml'
+  pull_request:
+    paths:
+      - 'supabase/migrations/015[4-9]_undal_*.sql'
+      - 'supabase/migrations/01[6-9][0-9]_undal_*.sql'
+      - 'supabase/migrations/02[0-9][0-9]_undal_*.sql'
+      - 'undal/workers/tracking/schema.sql'
+      - 'undal/supabase/checks/**'
+      - '.github/workflows/undal-database.yml'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Which database to deploy to'
+        type: choice
+        options: [none, production]
+        default: none
+
+permissions:
+  contents: read
+
+concurrency:
+  # Never cancel half a migration run.
+  group: undal-database-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  verify:
+    name: Build the Undal schema from nothing
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      # Local throwaway database: printed by design so a red run is reproducible.
+      SUPABASE_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install the Postgres client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            for attempt in 1 2 3; do
+              sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client && break
+              sleep 5
+              sudo apt-get update --fix-missing || true
+            done
+          fi
+          psql --version
+
+      - name: Every migration names only things that exist
+        run: python3 scripts/sql-schema-check.py
+
+      - name: Create the Supabase roles a bare Postgres lacks
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          begin
+            if not exists (select 1 from pg_roles where rolname = 'anon') then
+              create role anon nologin noinherit;
+            end if;
+            if not exists (select 1 from pg_roles where rolname = 'authenticated') then
+              create role authenticated nologin noinherit;
+            end if;
+            if not exists (select 1 from pg_roles where rolname = 'service_role') then
+              create role service_role nologin noinherit bypassrls;
+            end if;
+          end
+          $$;
+          grant usage on schema public to anon, authenticated, service_role;
+
+          -- Supabase's `auth` schema is the other thing a bare Postgres lacks, and
+          -- migrations 0177 to 0179 call `auth.uid()` in their policies. A migration
+          -- that names a schema nobody created is a migration that cannot replay, so
+          -- the stub is here rather than in the migrations: a real deployment uses
+          -- Supabase's own, and this one answers exactly as it does — the subject of
+          -- the JWT that PostgREST sets per request, or null when there is none.
+          create schema if not exists auth;
+          create or replace function auth.uid() returns uuid
+            language sql stable
+          as $$
+            select nullif(
+              coalesce(
+                current_setting('request.jwt.claim.sub', true),
+                (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+              ),
+              ''
+            )::uuid
+          $$;
+          grant usage on schema auth to anon, authenticated, service_role;
+          SQL
+
+      - name: Apply every migration, twice
+        run: |
+          set +e
+          node scripts/db-push.mjs --verify > /tmp/verify.log 2>&1
+          status=$?
+          cat /tmp/verify.log
+          if [ "$status" -ne 0 ]; then
+            message=$(grep -E '(^|[^[:alpha:]])(ERROR|FATAL|PANIC|FAIL)(:|[[:space:]])|^Error:' /tmp/verify.log | head -4 | tr '\n' ' ')
+            message=${message//'%'/'%25'}
+            message=${message//$'\r'/}
+            echo "::error title=Undal schema verify failed::${message:-no diagnostic line; see the log}"
+          fi
+          exit "$status"
+
+      - name: Prove RLS, empty states, state machine and money invariants
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove.sql
+
+      - name: Prove the presence detector and the vendor watchdog (2 s, 5 min, 120 s)
+        # The three deadlines the platform promises, each asserted against the
+        # clock rather than against a timer: a 3 s silence is disconnected, a 6 min
+        # silence is offline and purges, and 119 s of vendor silence pings where
+        # 121 s cancels. The last one is why this proof exists — an order saved at
+        # 1:59 is the difference between recomputing from evidence and scheduling
+        # a cancellation.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-realtime.sql
+
+      - name: Prove the dispatch guards (one live offer, single-use QR, ledger once)
+        # Four promises a rider and a customer both depend on: one rider per bag,
+        # a QR that cannot be replayed, a delivered order that pays its rider
+        # exactly once, and a decline that is refused when no alternative rider
+        # exists. The ledger's unique index had no writer before this migration, so
+        # this is the first time it does any work.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-dispatch.sql
+
+      - name: Prove push is delivered once, to the right phone
+        # A device token belongs to one account, a sign-out stops the phone, and a
+        # stranger cannot silence another account. 0166's partial unique index is
+        # what makes the first true; this proves it.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-notifications.sql
+
+      - name: Prove tracking ends a shift honestly
+        # The shift, the rider and their presence move together; a rider holding a
+        # bag is refused; cash already collected freezes the shift for remittance
+        # instead of vanishing. Every function is executed, not just defined.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-tracking.sql
+
+      - name: Prove the order number a lock screen has to say
+        # Sequential, year-scoped, and unique under a same-millisecond collision —
+        # lunchtime is a race, not an edge case.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-bridge.sql
+
+      - name: Prove the Undal policies behave like PostgREST
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-rls.sql
+
+      - name: Prove the store guards
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-store.sql
+
+      - name: Prove the cart and checkout guards
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-cart.sql
+
+      - name: Prove the vendor order board
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-vendor-ops.sql
+
+      - name: Prove the brain signals
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-brain.sql
+
+      - name: Prove the D1 tracking schema is valid SQLite
+        run: |
+          sudo apt-get install -y --no-install-recommends sqlite3
+          # D1 is SQLite; a syntax error here would only surface at deploy time.
+          sqlite3 /tmp/undal-tracking.db < undal/workers/tracking/schema.sql
+          # Idempotent: applying it twice must be a no-op, not an error.
+          sqlite3 /tmp/undal-tracking.db < undal/workers/tracking/schema.sql
+          # The three schema tables must exist. sqlite_sequence also appears as
+          # soon as AUTOINCREMENT is used, so assert by name, not by count.
+          for table in rider_locations rider_sessions tracking_events; do
+            present=$(sqlite3 /tmp/undal-tracking.db \
+              "select count(*) from sqlite_master where type='table' and name='$table';")
+            test "$present" = "1" || { echo "::error title=Missing D1 table::$table was not created."; exit 1; }
+          done
+          echo "D1 tables present: rider_locations rider_sessions tracking_events"
+          # Purge semantics: a delete by rider_id must leave nothing behind.
+          sqlite3 /tmp/undal-tracking.db "insert into rider_locations (rider_id, lat, lng, updated_at) values ('u-rider', 24.89, 91.86, 1);"
+          sqlite3 /tmp/undal-tracking.db "delete from rider_locations where rider_id = 'u-rider';"
+          left=$(sqlite3 /tmp/undal-tracking.db "select count(*) from rider_locations")
+          test "$left" = "0"
+          echo "Purge leaves no rows."
+          # The upsert is the free-tier argument: one row per rider, however often
+          # the phone reports. An INSERT that quietly added a row would exhaust the
+          # 100k/day budget within hours and nothing else would notice.
+          sqlite3 /tmp/undal-tracking.db "insert into rider_locations (rider_id, lat, lng, updated_at) values ('u-up', 23.81, 90.41, 1) on conflict(rider_id) do update set lat=excluded.lat, updated_at=excluded.updated_at;"
+          sqlite3 /tmp/undal-tracking.db "insert into rider_locations (rider_id, lat, lng, updated_at) values ('u-up', 23.82, 90.42, 2) on conflict(rider_id) do update set lat=excluded.lat, updated_at=excluded.updated_at;"
+          ups=$(sqlite3 /tmp/undal-tracking.db "select count(*) from rider_locations where rider_id='u-up';")
+          test "$ups" = "1" || { echo "::error title=Upsert duplicated::repeated points created $ups rows for one rider."; exit 1; }
+          moved=$(sqlite3 /tmp/undal-tracking.db "select updated_at from rider_locations where rider_id='u-up';")
+          test "$moved" = "2" || { echo "::error title=Upsert did not replace::the row still reads $moved."; exit 1; }
+          # A ghost session — online, no location — must be collectable, or a rider
+          # whose phone died appears online forever.
+          sqlite3 /tmp/undal-tracking.db "insert into rider_sessions (rider_id, state, device_id, started_at, updated_at) values ('u-ghost','online','',1,1);"
+          sqlite3 /tmp/undal-tracking.db "delete from rider_sessions where updated_at < 100 and rider_id not in (select rider_id from rider_locations);"
+          ghost=$(sqlite3 /tmp/undal-tracking.db "select count(*) from rider_sessions where rider_id='u-ghost';")
+          test "$ghost" = "0" || { echo "::error title=Ghost session survived::a session with no location was not collectable."; exit 1; }
+          echo "Upsert replaces, ghost sessions collect."
+
+  deploy:
+    name: Apply Undal schema to production
+    runs-on: ubuntu-latest
+    needs: verify
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'production')
+    environment: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install the Postgres client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends postgresql-client
+          fi
+          psql --version
+
+      - name: Apply only the Undal migrations, in order
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error title=Missing secret::SUPABASE_DB_URL is not configured (see docs/undal/05-cicd-secrets.md §4.2)."
+            exit 1
+          fi
+          set -euo pipefail
+          for file in $(ls supabase/migrations/015[4-9]_undal_*.sql supabase/migrations/01[6-9][0-9]_undal_*.sql supabase/migrations/02[0-9][0-9]_undal_*.sql 2>/dev/null | sort); do
+            echo "── applying $file"
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f "$file"
+          done
+          echo "Undal migrations applied."
+
+      - name: Prove the deployed schema
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove.sql
+
+      # The identity guarantees are the ones worth re-proving against production:
+      # a role-escalation guard that silently stopped working would not show up
+      # as a failed query, only as an admin who should not exist.
+      - name: Prove the deployed identity guarantees
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-identity.sql
+
+      - name: Apply the D1 tracking schema
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::error title=Missing secret::CLOUDFLARE_API_TOKEN is not configured (see docs/undal/05-cicd-secrets.md §4.1)."
+            exit 1
+          fi
+          npx --yes wrangler@3 d1 execute undal-tracking \
+            --remote --file=undal/workers/tracking/schema.sql -y
+          echo "D1 schema applied to undal-tracking."

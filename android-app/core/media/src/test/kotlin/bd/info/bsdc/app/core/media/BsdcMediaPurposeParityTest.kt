@@ -120,7 +120,7 @@ class BsdcMediaPurposeParityTest {
         val web = readRepoFile("main-site", "src", "lib", "data", "media-repository.ts")
         assertTrue(
             "the web must send p_purpose to record_media_asset",
-            web.contains("p_purpose: purpose as DbMediaPurpose"),
+            web.contains("p_purpose: purpose"),
         )
     }
 

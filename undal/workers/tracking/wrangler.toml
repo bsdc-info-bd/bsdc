@@ -1,0 +1,51 @@
+# tracking.api.undal.bsdc.info.bd — 100 m delta ingestion, D1 store, instant purge.
+#
+# The only Worker with two databases and the only one with a cron that does not run
+# every minute: the sweep is hourly because that is the stale horizon (02 §2.2), and
+# the per-rider purge is driven by the rider's own tap, not by a clock.
+#
+# `CRON_SECRET` is a secret, not a var: it authorises a call that deletes every stale
+# row in D1. The Worker reads `CRON_SECRET`; the Actions secret is
+# `UNDAL_CRON_SECRET` (05 §4.6), so the Actions name is declared below as a
+# placeholder that nothing reads and `undal-deploy.yml` pushes the value.
+name = "undal-tracking"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+nodejs_compat = true
+workers_dev = false
+
+routes = [
+  { pattern = "tracking.api.undal.bsdc.info.bd", custom_domain = true }
+]
+
+[observability]
+enabled = true
+
+# Hourly. The same grammar as realtime's every-minute tick; `0 * * * *` is the top
+# of every hour, which is when the fewest riders are mid-delivery in Dhaka.
+[triggers]
+crons = ["0 * * * *"]
+
+[vars]
+UNDAL_WORKER = "tracking"
+UNDAL_VERSION = "0.1.0"
+SUPABASE_SCHEMA = "undal"
+# Placeholder so `undal-deploy.yml` recognises `UNDAL_CRON_SECRET` as a secret this
+# Worker takes. `src/env.ts` declares `CRON_SECRET`, which is what the code reads.
+UNDAL_CRON_SECRET = ""
+
+[[d1_databases]]
+binding = "DB"
+database_name = "undal-tracking"
+# Filled in by `wrangler d1 create`, then committed: the id is not a secret, and a
+# Worker without it deploys with an unbound DB and answers 500 on every point.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "."
+
+[[services]]
+binding = "NOTIFICATIONS"
+service = "undal-notifications"
+
+[[services]]
+binding = "DISPATCH"
+service = "undal-dispatch"

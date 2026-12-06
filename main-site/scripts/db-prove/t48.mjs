@@ -99,6 +99,17 @@ await db.exec(`
   create role service_role nologin noinherit bypassrls;
   grant usage on schema public to anon, authenticated, service_role;
   grant usage on schema extensions to anon, authenticated, service_role;
+  create schema if not exists auth;
+  create or replace function auth.uid() returns uuid language sql stable as $uid$
+    select nullif(
+      coalesce(
+        current_setting('request.jwt.claim.sub', true),
+        (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+      ),
+      ''
+    )::uuid
+  $uid$;
+  grant usage on schema auth to anon, authenticated, service_role;
   set search_path = public, extensions;
 `);
 

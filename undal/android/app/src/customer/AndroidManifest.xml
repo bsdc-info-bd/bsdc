@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Customer-only manifest.
+
+  The launcher lives here rather than in `main/` because the activity it names is a
+  customer class: a `vendor` build that declared it would link against a class that
+  flavour does not compile. Vendor and rider each carry their own, and Gradle merges
+  exactly one of them into a build.
+
+  **No location and no camera.** The customer's own address comes from the address
+  book and the rider's position from `tracking`; asking for either would be a prompt
+  with no feature behind it.
+
+  The App Link filter mirrors `APP_LINK_PATHS` in `@undal/shared-config` and
+  `./test/app-links.test.ts` reads this file to prove it. `autoVerify` makes Android
+  check `/.well-known/assetlinks.json` at install time instead of showing a chooser
+  on every tap.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- A link with no app installed opens the web page at the same path,
+                 which is why the site owns every one of them. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="undal.bsdc.info.bd" />
+                <data android:pathPrefix="/store" />
+                <data android:pathPrefix="/order" />
+                <data android:pathPrefix="/orders" />
+                <data android:pathPrefix="/invite" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -1,0 +1,45 @@
+# core.api.undal.bsdc.info.bd — catalog, stores, menus, carts, orders, checkout.
+#
+# Free tier: no queues, no durable objects, no cron (this Worker is request
+# driven). Secrets are pushed by .github/workflows/undal-deploy.yml from the
+# Actions secret store; nothing secret is written here.
+name = "undal-core"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+nodejs_compat = true
+workers_dev = false
+
+# Route. The zone is configured once in the Cloudflare dashboard; the hostname
+# is deliberately not a secret here because a wrong route fails at deploy time
+# with a clear error, which is better than silently deploying to nowhere.
+routes = [
+  { pattern = "core.api.undal.bsdc.info.bd", custom_domain = true }
+]
+
+[observability]
+enabled = true
+
+[vars]
+UNDAL_WORKER = "core"
+UNDAL_VERSION = "0.1.0"
+SUPABASE_SCHEMA = "undal"
+
+# Service bindings: Worker-to-Worker calls cost one subrequest and ~0 ms, versus
+# a public fetch over the internet. `brain` ranks the catalog; `dispatch` is
+# called when a vendor marks an order `ready` and somebody has to carry it.
+#
+# `UNDAL_INTERNAL_SECRET` guards that call and is a secret, not a var: it is the
+# same name `undal-deploy.yml` pushes for `dispatch` and `tracking`, so a rotation
+# is one Actions secret and one `wrangler secret put`, and no Worker is left
+# holding a stale copy under a different name.
+#
+# The name must stay in this file: `undal-deploy.yml` pushes a secret only when
+# its name appears in `wrangler.toml`, so deleting these lines would silently stop
+# the push and leave `ready` answering `no_secret` in production.
+[[services]]
+binding = "BRAIN"
+service = "undal-brain"
+
+[[services]]
+binding = "DISPATCH"
+service = "undal-dispatch"

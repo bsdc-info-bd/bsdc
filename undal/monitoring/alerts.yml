@@ -1,0 +1,96 @@
+# Undal launch monitoring — five alerts, and nothing else.
+#
+# Response 29. Read by a human and by `scripts/audit-monitoring.mjs`; the file is the
+# contract, not a dashboard. Six and no more: a launch week with twenty alerts is a launch
+# week where nobody reads the twentieth, and the twentieth is always the ledger.
+#
+# The count is enforced from the other side: every threshold in `launch.ts` marked
+# `page: true` must appear here, and the audit fails on one that does not. That check
+# caught this file shipping five alerts for six pageable signals.
+#
+# Every `signal` here is a row of `undal/supabase/checks/launch-signals.sql`, measured by
+# the same query the launch check runs, judged against the same thresholds in
+# `undal/packages/shared-config/src/launch.ts`. That is deliberate — an alert whose
+# threshold differs from the launch gate's is an alert that fires on a number the launch
+# declared healthy.
+#
+# `runbook` is a section of docs/undal/11-release-runbook.md or 12-launch.md; `action` is
+# the sentence printed with the alert.
+
+version: 1
+reviewed: 2026-12-04
+owner: RRC Development
+
+alerts:
+  - id: worker-unhealthy
+    name: A Worker is not answering /health
+    signal: health
+    window: 2m
+    threshold: any Worker not ok
+    severity: page
+    runbook: 11-release-runbook.md §5
+    action: Roll that Worker back; the gateway first if routing is the fault.
+
+  - id: orders-unaccepted
+    name: Orders past the accept window with no vendor response
+    signal: unaccepted_orders
+    window: 5m
+    threshold: ">= 1"
+    severity: page
+    runbook: 10-as-built.md §8
+    action: Realtime's minute tick is not sweeping, or every vendor's phone is off. Ring the store before the sweep cancels it.
+
+  - id: pushes-failing
+    name: Push delivery is failing
+    signal: push_failures_last_hour
+    window: 15m
+    threshold: "> 20% of pushes_last_hour, with at least 5 sends"
+    severity: page
+    runbook: 05-cicd-secrets.md §4.3
+    action: The FCM service account or its private key. A Worker with a stale one answers 200 to every send and delivers nothing.
+
+  - id: outbox-dead
+    name: The outbox has given up on a delivery
+    signal: outbox_dead
+    window: 5m
+    threshold: ">= 1"
+    severity: page
+    runbook: 11-release-runbook.md §8
+    action: Read the dead letter on /admin/insight/ — it names the message, the attempt count and FCM's own reason. A dead row is the only state the queue cannot recover from, so it is a customer who was never told something.
+
+  - id: catalogue-empty
+    name: No approved store has anything to sell
+    signal: approved_stores_with_menu
+    window: 10m
+    threshold: "== 0"
+    severity: page
+    runbook: 12-launch.md §4
+    action: A customer sees the designed empty state on every page. Check approval and menu availability.
+
+  - id: delivery-without-pickup
+    name: An order reached delivered without a pickup
+    signal: delivered_without_pickup
+    window: 1h
+    threshold: ">= 1"
+    severity: page
+    runbook: 08-state-machine-diagrams.md §1
+    action: The state machine let a shortcut through. Check the QR verify path before the next drop-off; a delivery that pays without a collection is money gone twice.
+
+  - id: ledger-unbalanced
+    name: A delivered order's ledger does not sum to its total
+    signal: unbalanced_ledger_orders
+    window: 1h
+    threshold: ">= 1"
+    severity: page
+    runbook: 10-as-built.md §13
+    action: Stop the invoice job. Four ledger kinds and the fee shares are the whole explanation, and an operator fix is the one action with no audit entry.
+
+# Deliberately absent, with the reason, so their absence is a decision and not an oversight:
+#
+#   * CPU / memory / subrequests — Cloudflare's own observability block on all ten Workers
+#     already graphs these, and an alert on a free-tier CPU budget fires constantly under
+#     normal traffic. The limiter is the real bound (R26).
+#   * a synthetic canary order — an order is a real object with money attached; a canary
+#     that fails halfway leaves a `placed` order ringing a vendor's phone for nothing.
+#   * error-rate on 4xx — a launch with no users has a 401 rate that means "no one has
+#     signed in yet", not a defect. The five above all mean a customer is affected.

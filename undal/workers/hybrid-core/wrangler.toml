@@ -1,0 +1,49 @@
+# hybrid-core.api.undal.bsdc.info.bd — Supabase ↔ D1 ↔ Firebase bridge, fan-out.
+#
+# The only Worker that binds to every other one, and the only one whose cron is
+# measured in seconds: the customer's map polls at 2 s (04 §5.2), and this trigger
+# is what keeps a live order's dot fresh without a WebSocket, which the free tier
+# cannot afford.
+#
+# `CRON_SECRET` authenticates a manual tick and arrives from the Actions secret
+# `UNDAL_CRON_SECRET`; the name below is a placeholder the Worker never reads.
+name = "undal-hybrid-core"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+nodejs_compat = true
+workers_dev = false
+
+routes = [
+  { pattern = "hybrid-core.api.undal.bsdc.info.bd", custom_domain = true }
+]
+
+[observability]
+enabled = true
+
+# Every two seconds is not expressible in cron's five fields, and Cloudflare's
+# minimum interval is one minute on the free plan. The trigger is therefore the
+# minute tick, and `tick()` polls every live order once per invocation — the 2 s
+# cadence the client is promised comes from the client polling `GET
+# /tracking/order/:id` directly, which costs this Worker nothing.
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+UNDAL_WORKER = "hybrid-core"
+UNDAL_VERSION = "0.1.0"
+SUPABASE_SCHEMA = "undal"
+# Placeholder so `undal-deploy.yml` recognises `UNDAL_CRON_SECRET` as a secret this
+# Worker takes. `src/env.ts` declares `CRON_SECRET`, which is what the code reads.
+UNDAL_CRON_SECRET = ""
+
+[[services]]
+binding = "TRACKING"
+service = "undal-tracking"
+
+[[services]]
+binding = "NOTIFICATIONS"
+service = "undal-notifications"
+
+[[services]]
+binding = "DISPATCH"
+service = "undal-dispatch"

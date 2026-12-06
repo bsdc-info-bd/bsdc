@@ -232,7 +232,9 @@ const HERO_SHAPES = {
     [
       '<header class="relative mb-6 overflow-hidden rounded-3xl bsdc-hero p-5 shadow-lg sm:p-8">',
       '<div class="relative flex flex-wrap items-start gap-4">',
+      '<span aria-hidden="true" class="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-on-hero/15 ring-1 ring-on-hero/25 backdrop-blur"></span>',
       '<div class="min-w-0 flex-1">',
+      `<p class="text-xs font-semibold uppercase tracking-wider text-on-hero/75">${escapeHtml(title)}</p>`,
       `<h1 class="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">${escapeHtml(title)}</h1>`,
       `<p class="mt-2 max-w-2xl text-sm leading-6 text-on-hero/90">${escapeHtml(description)}</p>`,
       '</div>',

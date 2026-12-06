@@ -1,0 +1,34 @@
+# dispatch.api.undal.bsdc.info.bd — rider assignment, batching, pickup, delivery.
+#
+# No cron trigger: the offer sweep runs on `realtime`'s existing minute tick, so
+# there is one clock in the platform rather than two that can disagree.
+#
+# `UNDAL_INTERNAL_SECRET` is a secret, not a var — it authorises `/assign`, which is
+# the ability to put any order in front of any rider. The name matches the Actions
+# secret exactly, so `undal-deploy.yml` pushes it and the code reads it with no
+# renaming step in between.
+name = "undal-dispatch"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+nodejs_compat = true
+workers_dev = false
+
+routes = [
+  { pattern = "dispatch.api.undal.bsdc.info.bd", custom_domain = true }
+]
+
+[observability]
+enabled = true
+
+[vars]
+UNDAL_WORKER = "dispatch"
+UNDAL_VERSION = "0.1.0"
+SUPABASE_SCHEMA = "undal"
+
+[[services]]
+binding = "NOTIFICATIONS"
+service = "undal-notifications"
+
+[[services]]
+binding = "TRACKING"
+service = "undal-tracking"

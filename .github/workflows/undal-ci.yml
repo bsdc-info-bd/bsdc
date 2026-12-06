@@ -1,0 +1,577 @@
+name: Undal CI
+
+# Quality gates for the Undal platform (docs/undal/, undal/, its migrations).
+#
+# Response 1 of 30 ships the architecture, the schema and these gates. The
+# typecheck / lint / test jobs below become active as Responses 3–30 land code;
+# until then they detect "no package.json yet" and say so instead of failing a
+# branch that is legitimately documentation-only. The gates that always run —
+# file size, zero-mock, SQL schema consistency, and the database proof — are
+# the ones the blueprint depends on right now.
+#
+#   every push / PR touching Undal  -> all gates
+#   workflow_dispatch               -> all gates, optionally with the DB proof
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'undal/**'
+      - 'docs/undal/**'
+      - 'supabase/migrations/0154_undal_schema.sql'
+      - 'supabase/migrations/0155_undal_rls.sql'
+      - 'supabase/migrations/015[6-9]_undal_*.sql'
+      - 'supabase/migrations/01[6-9][0-9]_undal_*.sql'
+      - 'supabase/migrations/02[0-9][0-9]_undal_*.sql'
+      - '.github/workflows/undal-ci.yml'
+  pull_request:
+    paths:
+      - 'undal/**'
+      - 'docs/undal/**'
+      - 'supabase/migrations/015[4-9]_undal_*.sql'
+      - 'supabase/migrations/01[6-9][0-9]_undal_*.sql'
+      - 'supabase/migrations/02[0-9][0-9]_undal_*.sql'
+      - '.github/workflows/undal-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: undal-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Structural gates: they need no dependencies and never skip.
+  # ---------------------------------------------------------------------------
+  structure:
+    name: File size · zero mock · SQL consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # The registry is the one gate in this job that reads TypeScript: it asks each Worker's
+      # router to describe itself, and the routers import `@undal/*` packages by name. Those
+      # resolve through `node_modules`, which only exists after an install — so this job
+      # installs too. It is sixteen seconds, and the alternative is a gate that passes locally
+      # and fails on a clean checkout.
+      - name: Install (the registry imports the workspace by name)
+        working-directory: undal
+        run: npm install --no-audit --no-fund
+
+      - name: No file over 700 lines
+        run: node undal/scripts/file-size.mjs
+
+      - name: No mock / demo / seed / placeholder data
+        run: node undal/scripts/no-mock.mjs
+
+      - name: Every link and every document reference resolves
+        # The handover pack is 16 documents that point at each other and at files.
+        # A broken link is a dead end for whoever reads it next; `03` pointed at a
+        # document that was never written for two responses before this existed.
+        run: node undal/scripts/lint-docs.mjs
+
+      - name: No layout floor wider than the 50 px viewport
+        # The brief asks for no structural breakage from 50 px to ultrawide. There is
+        # no browser here, so what can be checked is checked: a fixed min-width, and a
+        # `nowrap` outside the value-and-tab-strip exemptions.
+        run: node undal/scripts/audit-narrow.mjs
+
+      - name: No migration commits the caller's transaction
+        # `psql --single-transaction` is what makes a proof's fixtures safe, and a bare
+        # `commit;` inside a file ends that transaction behind psql's back.
+        run: node undal/scripts/lint-txn.mjs
+
+      - name: Kotlin brackets, strings and packages (no JDK needed)
+        # There is no compiler in the code job, and the only thing that has ever parsed a
+        # `.kt` file is the Android workflow minutes later. This catches the four shapes
+        # that account for every Kotlin red push so far.
+        run: node undal/scripts/lint-kotlin.mjs
+
+      - name: The Android module graph points one way
+        # Gradle enforces the layering at compile time; this enforces it in ninety
+        # seconds, and catches the two mistakes a build does not: a dependency added to
+        # the wrong module's build file, and an import in a layer that may not have it.
+        run: node undal/scripts/audit-android-modules.mjs
+
+      - name: The generated Android channels match the platform table
+        # A notification sent to a channel the phone never created is dropped by Android
+        # with no error on either side: FCM returns 200, the Worker logs "delivered", and
+        # the rider hears nothing. The Kotlin is generated; this proves it is not stale.
+        run: node undal/scripts/gen-android-channels.mjs --check
+
+      - name: The feature registry matches the routers
+        # Generated from `Router.describe()` — 159 routes across 7 Workers. A stale
+        # registry is a handover document that describes a previous release.
+        run: node undal/scripts/feature-registry.mjs --check
+
+      - name: Every migration names only things that exist
+        # Same checker BSDC's Database workflow uses, run early and cheaply:
+        # a name nothing defines is the bug class that surfaces as "the list
+        # is empty" for every real user.
+        run: python3 scripts/sql-schema-check.py
+
+      - name: Undal SQL never touches BSDC marketplace tables
+        # Isolation is a hard rule (docs/undal/02-data-architecture.md §1).
+        # Undal may read bsdc.* helpers and public.profiles; it may never write
+        # to a core BSDC table.
+        run: |
+          set -o pipefail
+          if grep -nE '^\s*(insert\s+into|update|delete\s+from)\s+public\.' \
+               supabase/migrations/015*_undal_*.sql; then
+            echo "::error title=Isolation violated::An Undal migration writes to a public BSDC table."
+            exit 1
+          fi
+          echo "Undal migrations only write to the undal schema."
+
+  # ---------------------------------------------------------------------------
+  # Database proof: the schema built from nothing, twice, then asserted.
+  # ---------------------------------------------------------------------------
+  database:
+    name: Prove the Undal schema from nothing
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      SUPABASE_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install the Postgres client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            for attempt in 1 2 3; do
+              sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client && break
+              sleep 5
+              sudo apt-get update --fix-missing || true
+            done
+          fi
+          psql --version
+
+      - name: Create the Supabase roles a bare Postgres lacks
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          begin
+            if not exists (select 1 from pg_roles where rolname = 'anon') then
+              create role anon nologin noinherit;
+            end if;
+            if not exists (select 1 from pg_roles where rolname = 'authenticated') then
+              create role authenticated nologin noinherit;
+            end if;
+            if not exists (select 1 from pg_roles where rolname = 'service_role') then
+              create role service_role nologin noinherit bypassrls;
+            end if;
+          end
+          $$;
+          grant usage on schema public to anon, authenticated, service_role;
+
+          -- Supabase's `auth` schema is the other thing a bare Postgres lacks, and
+          -- migrations 0177 to 0179 call `auth.uid()` in their policies. A migration
+          -- that names a schema nobody created is a migration that cannot replay, so
+          -- the stub is here rather than in the migrations: a real deployment uses
+          -- Supabase's own, and this one answers exactly as it does — the subject of
+          -- the JWT that PostgREST sets per request, or null when there is none.
+          create schema if not exists auth;
+          create or replace function auth.uid() returns uuid
+            language sql stable
+          as $$
+            select nullif(
+              coalesce(
+                current_setting('request.jwt.claim.sub', true),
+                (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+              ),
+              ''
+            )::uuid
+          $$;
+          grant usage on schema auth to anon, authenticated, service_role;
+          SQL
+
+      - name: Apply every migration twice (replay-safe)
+        run: node scripts/db-push.mjs --verify
+
+      - name: Prove the client roles hold no more than the policy allows
+        # A grant is the half of access control a policy file does not show: `anon`
+        # must never write, and no ledger may be updated or deleted by anybody.
+        run: |
+          set -o pipefail
+          node undal/scripts/audit-grants.mjs --sql > /tmp/grants.sql
+          psql "$SUPABASE_DB_URL" -tAq -F'|' -f /tmp/grants.sql > /tmp/grants.txt
+          node undal/scripts/audit-grants.mjs --check /tmp/grants.txt
+
+      - name: Prove RLS, empty states, state machine and money invariants
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove.sql
+
+      - name: Prove the identity guarantees (role escalation, addresses, geofence)
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-identity.sql
+
+      - name: Prove the store guards (self-approval, hours, five-category cap)
+        # A vendor approving their own store, an approved store whose hours are
+        # edited below the minimum, and a sixth category are the three ways this
+        # surface fails silently. Each is asserted here as a refusal.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-store.sql
+
+      - name: Prove the brain signals (affinity decay, zone detection, medians)
+        # The ranker's arithmetic is unit-tested; this proves the *evidence* is
+        # right, which is the difference between a ten-stage ranker and distance
+        # and rating wearing a ten-stage name.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-brain.sql
+
+      - name: Prove the vendor order board (accept window, prep latch, prep stats)
+        # The four promises a kitchen makes: accept inside two minutes, never move
+        # a prep time upward, never touch another store's order, and a reliability
+        # ratio measured against the promise rather than against arrival.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-vendor-ops.sql
+
+      - name: Prove the cart and checkout guards (one store, menu price, idempotency)
+        # The four ways a cart or an order can be wrong at the database level:
+        # an item from another kitchen, a client-set price, a second order from a
+        # double tap, and an order line from a different vendor.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-cart.sql
+
+      - name: Prove the presence detector and the vendor watchdog (2 s, 5 min, 120 s)
+        # The three deadlines the platform promises, each asserted against the
+        # clock rather than against a timer: a 3 s silence is disconnected, a 6 min
+        # silence is offline and purges, and 119 s of vendor silence pings where
+        # 121 s cancels. The last one is why this proof exists — an order saved at
+        # 1:59 is the difference between recomputing from evidence and scheduling
+        # a cancellation.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-realtime.sql
+
+      - name: Prove the dispatch guards (one live offer, single-use QR, ledger once)
+        # Four promises a rider and a customer both depend on: one rider per bag,
+        # a QR that cannot be replayed, a delivered order that pays its rider
+        # exactly once, and a decline that is refused when no alternative rider
+        # exists. The ledger's unique index had no writer before this migration, so
+        # this is the first time it does any work.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-dispatch.sql
+
+      - name: Prove push is delivered once, to the right phone
+        # Four promises a notification depends on: a device token belongs to one
+        # account (0154's `(uid, token)` key allowed two, so a shared handset
+        # delivered one vendor's orders to another), a sign-out stops the phone,
+        # a stranger cannot delete another account's token, and a token untouched
+        # for 90 days stops being a target.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-notifications.sql
+
+      - name: Prove tracking ends a shift honestly (three rows move together)
+        # A plpgsql body is not validated against the schema when it is created, so
+        # a missing column compiles cleanly and fails on the first real Offline tap.
+        # 0167 was written with exactly that bug — it applied green. Every function
+        # here is *executed*, which is the only test that would have caught it.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-tracking.sql
+
+      - name: Prove the order number a lock screen has to say
+        # The bridge's payload carries `orderNumber` because a locked phone cannot
+        # fetch one. 0168 is the column that makes it true: sequential, year-scoped,
+        # unique under a same-millisecond collision, and invisible to clients.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-bridge.sql
+
+      - name: Prove the review guard, the roll-up and the rating arithmetic
+        # A shop's rating is money: it decides who appears first. These assertions are
+        # the ones that stop a review being filed for an undelivered order, against a
+        # rival's store, or by a stranger — and stop `avg_rating` drifting, which an
+        # increment-based roll-up would do permanently after one deletion.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-reviews.sql
+
+      - name: Prove the admin panel (audit is append-only, interventions are narrow)
+        # Response 18's four promises, and three of them are refusals: a customer
+        # cannot write to the audit log, an operator cannot jump an order past a
+        # step, and a refund cannot exist without a dispute record. The exception
+        # queue's boundaries (119 s vs 121 s, 2x prep + 10 min) are asserted against
+        # a pinned `now`, because a queue that is "orders older than a bit" is a
+        # queue an operator stops opening.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-admin.sql
+
+      - name: Prove the command map (fences, stale fleet, the 60 s boundary)
+        # Response 19's promises, and most of them are about *disagreement* between
+        # two implementations of the same idea:
+        #   * the polygon rules (a crossing overlap refused, a contained one allowed)
+        #     are the same ones `command-map-geo.js` applies in the browser, so a
+        #     fence drawn on screen is a fence the database accepts;
+        #   * a rider 59 s silent is live and 61 s silent is stale, asserted against a
+        #     pinned `now` — a boundary that drifts is a map that flickers;
+        #   * a rider who has never reported appears as stale with null coordinates
+        #     rather than vanishing, because that is the state an operator rings about;
+        #   * dropping a fence riders are standing in is refused (23503), which is why
+        #     the page offers "deactivate" first.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-map.sql
+
+      - name: Prove the operator desk (pricing units, KYC finality, COD lock)
+        # Response 20's promises, and the first one is a unit:
+        #   * `fare.base_bdt` is BDT and every other money key is poisha, so a rule
+        #     saved with the wrong field is refused rather than out by 100x;
+        #   * a pricing preview writes nothing and its surge column is recorded as a
+        #     no-op above the engine's own 2.2 ceiling, so an operator is not told a
+        #     raised cap will cost customers more;
+        #   * a second KYC decision is refused (23505) and a bulk run keeps the ids
+        #     that worked while reporting the ones that did not;
+        #   * a rider holding cash cannot start a shift (42501), which is the whole
+        #     reason the reconciliation screen exists.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-admin-ops.sql
+
+      - name: Prove Brain v2 (weighted supply, weather age, no bought nudges)
+        # Response 21's promises, and the first one is a unit:
+        #   * supply is **rider-equivalents**, not a headcount, so a zone where
+        #     every rider is online and every rider is full reports a shortage
+        #     instead of "plenty of riders" — the bug the whole round exists for;
+        #   * an empty zone has a null SDR, not zero, so a closed market is not a
+        #     severe shortage; 4.67 over 9 is moderate, and an offline fleet is severe;
+        #   * a weather reading that has aged out stops being evidence, and a reading
+        #     from the future never becomes evidence — a fast device clock cannot hold
+        #     a storm premium for an hour;
+        #   * a customer cannot write a reading (42501) and a promotion that has not
+        #     started, or has ended, cannot be offered as a nudge.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-brain-v2.sql
+
+      - name: Prove COD remittance
+        run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f undal/supabase/checks/prove-cod-remittance.sql
+
+      - name: Prove invoices
+        run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f undal/supabase/checks/prove-invoices.sql
+
+      - name: Prove verification (a category by slug, and the empty states)
+        # Response 28's defect, asserted from both ends:
+        #   * a category resolves from the slug the site's links carry and from the
+        #     uuid an admin screen carries — the slug path did not exist, so all
+        #     twenty-four prerendered category pages answered 400 while every gate
+        #     in this file was green;
+        #   * an unknown key resolves to NULL and an unknown category to no stores,
+        #     never to the whole catalogue — a filter that falls open is worse than
+        #     one that fails;
+        #   * both spellings return the *identical* store list, and a suspended
+        #     store is in neither;
+        #   * the uuid-typed overload is gone, so PostgREST cannot pick a signature
+        #     by the argument's JSON type.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-verification.sql
+
+      - name: Run the launch check against a database with nothing in it
+        # Response 29's gate, exercised where it can fail most cheaply. The launch
+        # check is read-only by design, so this is also the proof that it is: the same
+        # script runs against production on launch night (12-launch.md §3).
+        #
+        # On a database with no rows the answer must be `watch` or `stop` — never `go`.
+        # A check that calls an empty platform healthy is a check that will watch a
+        # launch fail and print a green line beside it. `stop` is expected (no approved
+        # store has a menu), so the step asserts the *verdict*, not the exit code.
+        run: |
+          set -uo pipefail
+          # 0 = go, 1 = watch, 2 = stop. Any of the three still wrote the JSON report,
+          # which is the thing this step actually reads; a crash that wrote nothing is
+          # caught by the parse below rather than by the exit code.
+          node undal/scripts/launch-check.mjs --dsn "$SUPABASE_DB_URL" --json > /tmp/launch.json || true
+          set -euo pipefail
+          node -e "
+            const report = JSON.parse(require('fs').readFileSync('/tmp/launch.json', 'utf8'));
+            if (report.missing.length > 0) {
+              console.error('::error title=Launch check::signals not answered: ' + report.missing.join(', '));
+              process.exit(1);
+            }
+            if (report.malformed.length > 0) {
+              console.error('::error title=Launch check::unparseable values: ' + report.malformed.join(', '));
+              process.exit(1);
+            }
+            if (report.verdict === 'go') {
+              console.error('::error title=Launch check::an empty database reported go');
+              process.exit(1);
+            }
+            console.log('launch check verdict on an empty database: ' + report.verdict +
+              ' (stopping: ' + report.stopping.join(', ') + ')');
+          "
+
+      - name: Prove the Undal policies behave like PostgREST
+        # Emulates a request per role with JWT claims, exactly as BSDC's
+        # rls-proof.sql does, so a policy that "reads correctly" cannot pass.
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-rls.sql
+
+      - name: Prove vouchers, fraud review and onboarding flow (R44e–R45)
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-vouchers.sql
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-fraud.sql
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-onboarding-flow.sql
+
+  # ---------------------------------------------------------------------------
+  # Code gates: active once Responses 3+ add package manifests.
+  # ---------------------------------------------------------------------------
+  code:
+    name: Typecheck · lint · unit tests
+    runs-on: ubuntu-latest
+    needs: structure
+    steps:
+      - uses: actions/checkout@v4
+
+      # Detection runs before setup-node: asking it to cache a lockfile that
+      # does not exist yet fails the job outright, which is a silly way to
+      # report "there is no code in this tree".
+      - name: Detect whether Undal code exists yet
+        id: detect
+        run: |
+          if [ -f undal/package.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No Undal package yet::undal/package.json does not exist. Code gates activate when it lands."
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal
+        # `npm install`, matching this repository's convention of not committing
+        # lockfiles: `npm ci` would fail with EUSAGE before resolving anything.
+        run: npm install --no-audit --no-fund
+
+      - name: Typecheck
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal
+        run: npm run typecheck --if-present
+
+      - name: Lint
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal
+        run: npm run lint --if-present
+
+      - name: Every write is metered, and the budgets match the doc
+        working-directory: undal
+        run: node scripts/audit-rate-limits.mjs
+
+      - name: No AGPL, no SSPL, no unlicensed dependency
+        # Needs the installed tree, so it lives beside the lint rather than in the
+        # dependency-free job: `npm ls --all` reports the resolved graph, including
+        # the transitive packages a handover actually ships.
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal
+        run: node scripts/audit-licence.mjs
+
+      - name: Unit, math, pricing and state-machine tests
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal
+        run: npm run test --if-present
+
+      - name: Prerender the public site
+        # The site is static output, so a broken page builder is a broken deploy.
+        # Building it here means the failure lands on the push, not on the CDN.
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal
+        run: npm run build --if-present
+
+      - name: The tree is releasable
+        # Version agreement across package.json and Gradle, the tag matching the tree when
+        # this is a tag build, and no App Link placeholder surviving into the build.
+        working-directory: undal
+        run: node scripts/release-check.mjs
+
+      - name: Prerendered site meets its weight and link budget
+        # Catches the defect class a prerenderer cannot see: a template referencing a
+        # file the build never wrote. Three brand images were a 404 on the home page
+        # until this gate existed.
+        working-directory: undal
+        run: node scripts/audit-bundle.mjs
+
+      - name: Prerendered site is real HTML
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          set -o pipefail
+          for file in undal/apps/site/dist/index.html undal/apps/site/dist/en/index.html; do
+            test -s "$file" || { echo "::error title=Empty page::$file was not written"; exit 1; }
+            grep -q '<html lang=' "$file" || { echo "::error title=No language::$file has no lang attribute"; exit 1; }
+            grep -q '<main id="main"' "$file" || { echo "::error title=No main landmark::$file has no main"; exit 1; }
+          done
+          echo "Prerendered pages are well-formed."
+
+      - name: No server secret can reach a client bundle
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          set -o pipefail
+          if grep -rnE 'SERVICE_ROLE|FIREBASE_PRIVATE_KEY|IMGBB_API_KEY|CLOUDINARY_API_SECRET' \
+               undal/apps/*/src 2>/dev/null; then
+            echo "::error title=Secret in client bundle::A server-only secret name appears in app source."
+            exit 1
+          fi
+          echo "No server-only secret names in client source."
+
+  # ---------------------------------------------------------------------------
+  # Result: one required check for branch protection.
+  # ---------------------------------------------------------------------------
+  result:
+    name: Undal CI result
+    runs-on: ubuntu-latest
+    needs: [structure, database, code]
+    if: always()
+    steps:
+      - name: Fail unless every gate passed
+        run: |
+          echo "structure=${{ needs.structure.result }}"
+          echo "database=${{ needs.database.result }}"
+          echo "code=${{ needs.code.result }}"
+          for r in "${{ needs.structure.result }}" "${{ needs.database.result }}" "${{ needs.code.result }}"; do
+            if [ "$r" != "success" ]; then
+              echo "::error title=Undal CI failed::A required job did not succeed."
+              exit 1
+            fi
+          done

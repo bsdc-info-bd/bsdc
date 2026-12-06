@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      The launch theme, not the app's look. Compose owns everything after the first
+      frame; this exists so the window is the brand's surface colour instead of white
+      for the 300 ms before Compose draws — a white flash in a rider's cab at night is
+      the kind of detail the brief's dark scheme exists for.
+    -->
+    <style name="Theme.Undal" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F7F6F3</item>
+        <item name="android:statusBarColor">#1F3C31</item>
+    </style>
+</resources>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Rider-only permissions.
+
+  A rider's location is the platform's product: dispatch ranks by it and the customer's
+  map draws it. `ACCESS_BACKGROUND_LOCATION` is *not* requested — the app reports while
+  it is open and on shift, which is what the 100 m delta design assumes, and asking for
+  background access to track a rider who has closed the app is a privacy cost the
+  product does not need.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- `required="false"` is not a nicety: without it Play treats a camera
+         permission as implying a camera requirement, and a rider with a tablet that
+         has none — or ChromeOS — cannot install the app at all. Lint enforces it,
+         which is how this line came to be here. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- The rider app's launcher. It lives in the flavour manifest because the
+         activity is a rider class: a `customer` build that declared it would link
+         against a class that flavour does not compile. -->
+    <application>
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- App Links, mirroring APP_LINK_PATHS in @undal/shared-config.
+                 `autoVerify` makes Android check /.well-known/assetlinks.json at
+                 install time instead of showing a chooser on every tap. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="undal.bsdc.info.bd" />
+                <data android:pathPrefix="/order" />
+                <data android:pathPrefix="/rider" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

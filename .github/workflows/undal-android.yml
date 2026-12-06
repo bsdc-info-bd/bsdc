@@ -1,0 +1,486 @@
+name: Undal Android
+
+# Builds, tests, lints and signs the Undal Android apps (customer, vendor,
+# rider flavors) in `undal/android/`.
+#
+#   every push / PR      -> JUnit tests, Android Lint, Debug APK artifact.
+#   tag undal-android-*  -> Signed Release APK + Play Store AAB + R8 mapping,
+#                           keystore restored from Actions Secrets.
+#   manual dispatch      -> same, with an optional `release` boolean.
+#
+# Zero-CLI: the keystore never exists on the developer's tablet, and no local
+# Gradle is ever required. See docs/undal/05-cicd-secrets.md §3.
+
+on:
+  push:
+    branches: ['**']
+    tags: ['undal-android-v*']
+    paths:
+      - 'undal/android/**'
+      - '.github/workflows/undal-android.yml'
+  pull_request:
+    paths:
+      - 'undal/android/**'
+      - '.github/workflows/undal-android.yml'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Build a signed release APK + Play Store AAB as well as debug'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # only used when publishing a tagged release
+
+concurrency:
+  group: undal-android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAVA_VERSION: '21'
+  NODE_VERSION: '22'
+  GRADLE_VERSION: '8.10.2'
+
+jobs:
+  build:
+    name: Build Android (Kotlin + Compose)
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name != 'pull_request' && 'production' || 'preview' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect whether the Android project exists yet
+        id: detect
+        run: |
+          if [ -f undal/android/settings.gradle.kts ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No Android project yet::undal/android/settings.gradle.kts does not exist (arrives in a later response). Nothing to build."
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: actions/setup-java@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      # AGP 8.7.3 supports Gradle 8.9 through 8.11; `GRADLE_VERSION` pins the one this
+      # project is built and tested with. Until this step existed the job called whatever
+      # `gradle` happened to be on the runner image, which is a build tool nobody selected:
+      # a runner that upgrades it can fail a commit that passed an hour earlier, and it did
+      # — once in 76 seconds with no output at all.
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Provision Android SDK (API 35)
+        if: steps.detect.outputs.present == 'true'
+        env:
+          CMDLINE_TOOLS_URL: https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+        run: |
+          set -o pipefail
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/android-sdk}}"
+          echo "using $sdk"
+          if [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
+            mkdir -p "$sdk/cmdline-tools"
+            curl -sSfL -o /tmp/cmdline-tools.zip "$CMDLINE_TOOLS_URL"
+            unzip -q /tmp/cmdline-tools.zip -d "$sdk/cmdline-tools"
+            mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          fi
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$manager" --licenses > /dev/null 2>&1 || true
+          "$manager" --sdk_root="$sdk" "platform-tools" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+
+      - name: Restore the release keystore (tags and release dispatch only)
+        id: keystore
+        if: steps.detect.outputs.present == 'true' && (startsWith(github.ref, 'refs/tags/undal-android-v') || inputs.release == true)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "::error title=Missing signing secret::ANDROID_KEYSTORE_BASE64 is not configured (docs/undal/05-cicd-secrets.md §4.5)."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/undal-release.keystore"
+          echo "path=$RUNNER_TEMP/undal-release.keystore" >> "$GITHUB_OUTPUT"
+          echo "keystore restored to a temporary path (never inside the repository)"
+
+      - name: Unit tests and Android Lint
+        id: unit
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal/android
+        run: |
+          # Flavour tasks, not `testDebugUnitTest`: with a `role` flavour dimension
+          # there is no unflavoured debug variant, and a task name that does not exist
+          # fails the build — which is the good outcome, but only if it is run.
+          #
+          # The output is captured and re-emitted as annotations because the job log is
+          # not always retrievable (the blob URL behind it expires), and an unreadable
+          # red build is the one failure mode this pipeline must not have.
+          set +e
+          mkdir -p "$RUNNER_TEMP/gradle"
+          test_status=0
+          lint_status=0
+
+          # One Gradle run — and, when its log names no defect in the tree, one more.
+          #
+          # This job has failed in 76 seconds with nine empty log files: no compiler
+          # error, no failing task, no Gradle output at all, on a commit whose identical
+          # push run passed. A tree that cannot compile prints `e:` within seconds and a
+          # failing assertion prints `FAILED`, so a log containing neither is not evidence
+          # about the source. Retrying lets a network hiccup fail this job only if it
+          # hiccups twice; a log that does name something real is never retried, so a
+          # genuine red build still costs exactly one run.
+          REAL_DEFECT='(^e: |: Error: |: error: |[A-Za-z]+ FAILED|There were failing tests)'
+          NETWORKISH='(Could not resolve|Could not GET|Could not download|Connection reset|Read timed out|timed out|502 Bad Gateway|503 Service|504 Gateway|Received status code)'
+
+          # A run that proves nothing is worse than a run that was skipped, so the
+          # "did anything happen" check is separate from the "did anything fail" one.
+          assert_log_ran() {
+            local log="$1"
+            if [ ! -s "$log" ]; then
+              echo "::error title=Gradle produced no output::$(basename "$log") is empty — the build never started, so nothing about this tree was proved."
+              return 1
+            fi
+            if ! grep -qE '(^> Task |BUILD SUCCESSFUL|BUILD FAILED|^Welcome to Gradle)' "$log"; then
+              echo "::error title=Gradle produced no task output::$(basename "$log") has $(wc -l < "$log") line(s) and no Gradle task line — treating this as a failure to run, not a pass."
+              return 1
+            fi
+            return 0
+          }
+
+          try_gradle() {
+            local log="$1"; shift
+            gradle --no-daemon --console=plain "$@" > "$log" 2>&1
+            local status=$?
+            [ "$status" -eq 0 ] && { assert_log_ran "$log"; return $?; }
+
+            if grep -qE "$REAL_DEFECT" "$log" && ! grep -qE "$NETWORKISH" "$log"; then
+              return "$status"
+            fi
+
+            {
+              echo "### retrying \`$(basename "$log")\`"
+              echo
+              echo 'The first attempt named no compiler error, failing task or test, so it is'
+              echo 'retried once. Its output follows in case the second attempt fails too.'
+              echo
+              echo '```'
+              tail -60 "$log" || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            echo "::warning title=Retrying $(basename "$log")::first attempt exited ${status} with no diagnosable error; retrying once."
+            tail -40 "$log" || true
+
+            gradle --no-daemon --console=plain "$@" > "$log" 2>&1
+            status=$?
+            [ "$status" -eq 0 ] && { assert_log_ran "$log"; return $?; }
+            return "$status"
+          }
+
+          # The three plain-JVM modules first, by name, and separately from the flavours.
+          # They need no Android SDK, no emulator and no AGP test runtime, so a failure
+          # here is a failure in arithmetic or in a queue — not in a screen — and the log
+          # says which without a flavour prefix. It is also the fastest signal: `:core` is
+          # seconds, where a flavour is minutes.
+          for module in core data; do
+            try_gradle "$RUNNER_TEMP/gradle/module-${module}.log" ":${module}:test"
+            status=$?
+            [ "$status" -ne 0 ] && test_status=$status
+          done
+          # `:ui` is an Android library, so its test task carries a variant name.
+          try_gradle "$RUNNER_TEMP/gradle/module-ui.log" ":ui:testDebugUnitTest"
+          status=$?
+          [ "$status" -ne 0 ] && test_status=$status
+
+          # Every shipped flavour, by name. A loop rather than a matrix job because the
+          # Android emulator-free unit tests share one Gradle daemon and one dependency
+          # cache; a matrix would download the whole AndroidX tree once per flavour.
+          for flavour in Customer Rider Vendor; do
+            try_gradle "$RUNNER_TEMP/gradle/test-${flavour}.log" "test${flavour}DebugUnitTest"
+            status=$?
+            [ "$status" -ne 0 ] && test_status=$status
+            try_gradle "$RUNNER_TEMP/gradle/lint-${flavour}.log" "lint${flavour}Debug"
+            status=$?
+            [ "$status" -ne 0 ] && lint_status=$status
+          done
+
+          # Every log is written to the step summary *and* annotated, because the two have
+          # different ceilings. GitHub caps annotations at ten per step, so a run with
+          # thirty compile errors showed the first ten and looked like a ten-error
+          # problem; the summary has no such cap. `::group::` keeps the console readable.
+          {
+            echo '## Gradle logs'
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          for log in "$RUNNER_TEMP"/gradle/*.log; do
+            name=$(basename "$log")
+            echo "::group::${name}"
+            echo "===== ${name} (last 120 lines) ====="
+            tail -120 "$log" || true
+            echo "===== ${name}: every diagnostic ====="
+            grep -hE '^(e: |w: |.*: Error: |.*: error: )' "$log" || true
+            echo "::endgroup::"
+
+            {
+              echo "### \`${name}\`"
+              echo
+              echo '```'
+              grep -hE '^(e: |.*: Error: |.*: error: )' "$log" | head -80 || true
+              echo '```'
+              echo
+              echo '<details><summary>last 120 lines</summary>'
+              echo
+              echo '```'
+              tail -120 "$log" || true
+              echo '```'
+              echo '</details>'
+              echo
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            # Annotations are still worth emitting: they are what a reviewer sees on the
+            # pull request without opening anything. Ten per step is the cap, so emit one
+            # combined annotation per log file (9 logs total) rather than 10 from the first.
+            diag=$(grep -hE -A 3 '^(e: |.*: Error: |.*: error: |.* > .* FAILED)' "$log" | head -60 | tr '\n' ' ' | head -c 3500 || true)
+            if [ -n "$diag" ]; then
+              echo "::error title=${name}::${diag}"
+            fi
+          done
+
+          if [ "$test_status" -ne 0 ] || [ "$lint_status" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Annotate the failures (so a red build is readable without the log)
+        if: failure() && steps.detect.outputs.present == 'true'
+        run: |
+          # GitHub's job log can be unavailable through the API for a while after a
+          # run, and a build nobody can read is a build nobody can fix. Every compile
+          # error and every failed assertion is promoted to an annotation, which is
+          # always retrievable.
+          set -uo pipefail
+          shopt -s nullglob
+          shown=0
+          for xml in undal/android/app/build/test-results/**/*.xml \
+                     undal/android/ui/build/test-results/**/*.xml; do
+            while IFS= read -r line; do
+              [ "$shown" -ge 40 ] && break
+              echo "::error title=Unit test failure::$(printf '%s' "$line" | head -c 400)"
+              shown=$((shown + 1))
+            done < <(grep -h "<failure\|<error " "$xml" | sed 's/^[[:space:]]*//')
+          done
+          echo "annotated $shown test failure(s)"
+
+      - name: Upload the Gradle reports
+        if: failure() && steps.detect.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: undal-android-reports-${{ github.run_number }}
+          if-no-files-found: warn
+          path: |
+            undal/android/app/build/reports/**
+            undal/android/app/build/test-results/**
+            undal/android/ui/build/reports/**
+            undal/android/ui/build/test-results/**
+            undal/android/build/reports/**
+
+      - name: Debug APKs
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal/android
+        # All three flavours with screens: rider (Response 15), vendor (Response 16) and
+        # customer (Response 17). The customer app is the one that ships first, so a
+        # flavour missing from this build is the whole product missing.
+        run: gradle --no-daemon assembleCustomerDebug assembleRiderDebug assembleVendorDebug
+
+      - name: Prove both apps were actually built
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          # A build that skipped is worse than a build that failed: the job goes green
+          # and nothing was compiled. This asserts an APK per flavour, and that each
+          # flavour's unit-test report names the classes that response shipped — a file
+          # outside the source set compiles nothing and passes nothing.
+          shopt -s nullglob
+
+          declare -A suites=(
+            [customer]="BrowseRulesTest CartStateTest CheckoutStateTest OrderCopyAndTrackTest HistoryAndReviewTest AddressRulesTest"
+            [rider]="MoneyFormatTest FareBreakdownTest CountdownTest TimestampTest OfferViewModelTest ShiftViewModelTest"
+            [vendor]="DurationTest HoursTest PrepAndMenuTest BoardViewModelTest ProfileViewModelTest StatementViewModelTest"
+          )
+
+          for flavour in customer rider vendor; do
+            Flavour="$(tr '[:lower:]' '[:upper:]' <<< "${flavour:0:1}")${flavour:1}"
+
+            apks=(undal/android/app/build/outputs/apk/"$flavour"/debug/*.apk)
+            if [ "${#apks[@]}" -eq 0 ]; then
+              echo "::error title=No $flavour APK::assemble${Flavour}Debug produced no APK. The $flavour flavour did not build."
+              ls -R undal/android/app/build/outputs || true
+              exit 1
+            fi
+            for apk in "${apks[@]}"; do
+              echo "$flavour APK: $apk ($(du -h "$apk" | cut -f1))"
+            done
+
+            report=undal/android/app/build/test-results/test"${Flavour}"DebugUnitTest
+            if [ ! -d "$report" ]; then
+              echo "::error title=No $flavour test report::$report does not exist — test${Flavour}DebugUnitTest ran no tests."
+              exit 1
+            fi
+
+            for name in ${suites[$flavour]}; do
+              if ! grep -rqs "classname=\"[^\"]*$name\"" "$report"; then
+                echo "::error title=Missing test class::$name is not in the $flavour test report."
+                exit 1
+              fi
+              echo "proved: $name ran on $flavour"
+            done
+
+          done
+
+          # ThemeTokensTest reads `packages/shared-ui/src/tokens.css` and pins both the
+          # rider and the vendor palettes, so it is the check that proves the working
+          # directory is the repository rather than a module inside it.
+          #
+          # It lives in `:ui` — the module that *owns* the theme — and `:ui` is an Android
+          # library with no `role` dimension, so its report is `ui/build/test-results/
+          # testDebugUnitTest`, not a flavour report under `app/`. Asserting it in the
+          # flavour loop asked the wrong module for a file it never writes, which is a gate
+          # that fails on a green build. The pairing below keeps both halves honest: the
+          # test ran, and it did not drift back into a source set that would not compile it.
+          ui_report=undal/android/ui/build/test-results/testDebugUnitTest
+          if [ ! -d "$ui_report" ]; then
+            echo "::error title=No ui test report::$ui_report does not exist — :ui:testDebugUnitTest ran no tests."
+            exit 1
+          fi
+          if ! grep -rqs 'classname="[^"]*ThemeTokensTest"' "$ui_report"; then
+            echo "::error title=Missing shared test::ThemeTokensTest is not in the :ui test report."
+            exit 1
+          fi
+          echo "proved: ThemeTokensTest ran in :ui (and read tokens.css)"
+
+          for drift in undal/android/app/build/test-results/*/; do
+            if grep -rqs 'classname="[^"]*ThemeTokensTest"' "$drift"; then
+              echo "::error title=Mislocated test::ThemeTokensTest appears in ${drift} — it belongs to :ui, and a copy in a flavour source set is not on :ui's classpath."
+              exit 1
+            fi
+          done
+          echo "proved: ThemeTokensTest is not duplicated into a flavour source set"
+
+      - name: Signed Release APK + AAB
+        if: steps.detect.outputs.present == 'true' && steps.keystore.outputs.path != ''
+        working-directory: undal/android
+        env:
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_KEY_ALIAS:-}" ] || [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] || [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
+            echo "::error title=Missing signing secret::ANDROID_KEY_ALIAS / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_PASSWORD must all be set."
+            exit 1
+          fi
+          # Injected, not written into any tracked file.
+          # Release for all three shipped flavours. An app that only builds in debug is
+          # an app nobody can install, and the release path is where shrinking and R8
+          # rules bite — which is exactly what you want to discover in CI.
+          gradle --no-daemon assembleCustomerRelease bundleCustomerRelease \
+            assembleRiderRelease bundleRiderRelease \
+            assembleVendorRelease bundleVendorRelease \
+            -Pandroid.injected.signing.store.file="${{ steps.keystore.outputs.path }}" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+
+      - name: Verify every artifact is signed
+        if: steps.detect.outputs.present == 'true' && steps.keystore.outputs.path != ''
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          apksigner="$sdk/build-tools/35.0.0/apksigner"
+          shopt -s globstar nullglob
+          found=0
+          for flavour in customer rider vendor; do
+            flavour_apks=(undal/android/app/build/outputs/apk/"$flavour"/release/*.apk)
+            if [ "${#flavour_apks[@]}" -eq 0 ]; then
+              echo "::error title=No $flavour release APK::assembleRelease produced no $flavour APK to verify."
+              exit 1
+            fi
+            for apk in "${flavour_apks[@]}"; do
+              "$apksigner" verify --print-certs "$apk"
+              found=$((found + 1))
+            done
+            ls -1 undal/android/app/build/outputs/bundle/"${flavour}"Release/*.aab
+          done
+          echo "verified $found signed release APK(s)"
+
+      - name: Upload artifacts
+        if: steps.detect.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: undal-android-${{ github.run_number }}
+          if-no-files-found: warn
+          path: |
+            undal/android/app/build/outputs/apk/*/debug/*.apk
+            undal/android/app/build/outputs/apk/*/release/*.apk
+            undal/android/app/build/outputs/bundle/*Release/*.aab
+            undal/android/app/build/outputs/mapping/*/mapping.txt
+
+      - name: Plan the Play upload
+        # Proves the *inputs* — package, track, version code, rollout share — on every
+        # tag, before anybody taps publish. `--upload` needs a Play service account and is
+        # deliberately not run here: a Play release is reviewed, so it is a human step.
+        if: startsWith(github.ref, 'refs/tags/undal-android-v')
+        working-directory: undal
+        run: |
+          set -euo pipefail
+          for flavour in customer vendor rider; do
+            aab="android/app/build/outputs/bundle/${flavour}Release/app-${flavour}-release.aab"
+            if [ ! -f "$aab" ]; then
+              # Fall back to whatever Gradle actually named it rather than guessing twice.
+              aab=$(ls android/app/build/outputs/bundle/"${flavour}"Release/*.aab | head -1)
+            fi
+            # Play renders the notes verbatim, so the markdown heading is stripped: a
+            # release note that begins "# Undal 0.1.0" reads as a typo in the store.
+            notes=$(grep -v '^#' ../docs/undal/release-notes.md | grep -v '^$' | head -2 | tr '\n' ' ')
+            node scripts/publish-play.mjs --flavour "$flavour" --aab "$aab" \
+              --track internal --fraction 1 --notes "$notes"
+          done
+
+      - name: Publish the tagged release
+        if: startsWith(github.ref, 'refs/tags/undal-android-v') && steps.keystore.outputs.path != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          files=()
+          for flavour in customer rider vendor; do
+            for f in undal/android/app/build/outputs/apk/"$flavour"/release/*.apk \
+                     undal/android/app/build/outputs/bundle/"${flavour}"Release/*.aab; do
+              files+=("$f")
+            done
+          done
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error title=Nothing to publish::No signed artifacts were produced."
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" \
+            --title "Undal Android $GITHUB_REF_NAME" \
+            --notes "Signed release APKs (rider, vendor) and Play Store AABs, built by GitHub Actions from $GITHUB_SHA."
+
+      - name: Nothing to build
+        if: steps.detect.outputs.present != 'true'
+        run: echo "Undal Android project not present in this tree; skipping."
