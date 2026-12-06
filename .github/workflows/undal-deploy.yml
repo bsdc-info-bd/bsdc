@@ -154,6 +154,11 @@ jobs:
       - name: Deploy
         working-directory: undal/workers/${{ matrix.worker }}
         env:
+          # bsdc keeps a Workers-scoped token separately from the general one, and
+          # `wrangler deploy` needs Workers:Edit. Preferring the narrower token here
+          # matches what bsdc's own Worker deploy does, so one grant covers both
+          # products rather than Undal needing a second token of its own.
+          CLOUDFLARE_WORKERS_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # Secrets are never written to wrangler.toml; they are pushed as
@@ -174,15 +179,37 @@ jobs:
           UNDAL_HYBRID_DOMAIN: ${{ secrets.UNDAL_HYBRID_DOMAIN }}
         run: |
           set -euo pipefail
-          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "::error title=Missing secret::CLOUDFLARE_API_TOKEN is not configured (docs/undal/05-cicd-secrets.md §4.1)."
+          # The narrower token wins when it exists; the general one is the fallback.
+          TOKEN="${CLOUDFLARE_WORKERS_API_TOKEN:-${CLOUDFLARE_API_TOKEN:-}}"
+          if [ -z "$TOKEN" ]; then
+            echo "::error title=Missing secret::neither CLOUDFLARE_WORKERS_API_TOKEN nor CLOUDFLARE_API_TOKEN is configured (docs/undal/05-cicd-secrets.md §4.1)."
             exit 1
           fi
+
+          # Ask Cloudflare before asking wrangler. A token that cannot read the
+          # account's scripts cannot deploy one either, and the wrangler message for
+          # that is a wall of upload output around a one-line cause. This prints the
+          # HTTP status and what to grant instead.
+          code=$(curl -sS -o /tmp/cf-scripts.json -w '%{http_code}' \
+            -H "Authorization: Bearer $TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts" \
+            || echo 000)
+          if [ "$code" = "403" ] || [ "$code" = "401" ]; then
+            echo "::error title=Token cannot deploy Workers::Cloudflare answered ${code} when listing Workers with this token. Grant it Workers Scripts:Edit on account ${CLOUDFLARE_ACCOUNT_ID} — the Pages-only token deploys Pages but not Workers. bsdc's CLOUDFLARE_WORKERS_API_TOKEN already carries it."
+            exit 1
+          fi
+          if [ "$code" != "200" ]; then
+            echo "::error title=Cloudflare unreachable::listing Workers returned HTTP ${code}; the deploy did not run."
+            exit 1
+          fi
+
+          export CLOUDFLARE_API_TOKEN="$TOKEN"
           npx --yes wrangler@${WRANGLER_VERSION} deploy
 
       - name: Push Worker secrets
         working-directory: undal/workers/${{ matrix.worker }}
         env:
+          CLOUDFLARE_WORKERS_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -201,6 +228,7 @@ jobs:
           UNDAL_HYBRID_DOMAIN: ${{ secrets.UNDAL_HYBRID_DOMAIN }}
         run: |
           set -euo pipefail
+          export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_WORKERS_API_TOKEN:-${CLOUDFLARE_API_TOKEN:-}}"
           # Only the secrets this Worker actually declared are pushed; an empty
           # value is skipped rather than written as an empty string.
           for name in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY FIREBASE_PROJECT_ID \
