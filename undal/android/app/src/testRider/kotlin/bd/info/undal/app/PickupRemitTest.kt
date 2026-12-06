@@ -81,7 +81,15 @@ class PickupRemitTest {
             ApiResult.Ok(DropoffDto(ok = true))
     }
 
-    private val token = "ABCDEFGHJKLMNPQRSTU"
+    /**
+     * A code of the shape `mintQrToken` actually produces (R7).
+     *
+     * 20 characters, upper-case, and from the alphabet that omits `i`, `l`, `o`, `0` and `1`
+     * because a human reads this aloud at a counter. The first draft of this fixture was 19
+     * characters — it spelt the alphabet straight through and dropped the second `p` — so
+     * every test around it was exercising the length refusal instead of the flow.
+     */
+    private val token = "ABCDEFGHJKMNPQRSTUVW"
 
     /* ---------------------------------------------------------------- pickup */
 
@@ -115,7 +123,9 @@ class PickupRemitTest {
             this,
         )
         vm.bind("order-1")
-        vm.submit("abcde fghjk lmnpp qrstu")
+        // A pasted lower-case code with spaces — four groups of five, as the receipt prints
+        // it — is the same twenty characters after normalisation.
+        vm.submit("abcde fghjk mnpqr stuvw")
         advanceUntilIdle()
 
         // The QR is upper-case and the alphabet has no lowercase to confuse; a rider typing

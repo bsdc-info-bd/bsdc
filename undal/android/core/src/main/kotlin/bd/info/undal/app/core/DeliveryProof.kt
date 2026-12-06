@@ -49,6 +49,40 @@ object DeliveryProof {
         /** True when the rider must type four digits before anything else will work. */
         val needsPin: Boolean get() = pinRequired && allowed.contains(Kind.PIN)
 
+        /** True when the platform demands evidence of *some* kind before the swipe fires. */
+        val requiresEvidence: Boolean get() = pinRequired || photoRequired
+
+        /**
+         * The kind the screen starts on.
+         *
+         * The strongest *required* proof, or `NONE` when the platform requires nothing: a
+         * cheap handover is a swipe, and offering "photograph it" as the default would make a
+         * rider hunt for a camera at a door where nobody asked for a picture. The photo and
+         * the signature stay available as optional evidence.
+         */
+        val defaultKind: Kind
+            get() = when {
+                needsPin -> Kind.PIN
+                photoRequired && allowed.contains(Kind.PHOTO) -> Kind.PHOTO
+                allowed.contains(Kind.NONE) -> Kind.NONE
+                else -> preferred
+            }
+
+        /**
+         * Does this evidence satisfy the platform's rule?
+         *
+         * The same two tests `guard_delivery_proof` (0189) applies to a row moving to
+         * `delivered`: a high-value order must have matched its PIN, and a leave-at order must
+         * carry a photo or a signature. Both can be true at once — a ৳5,000 drop at a
+         * reception desk needs the digits *and* the picture — so this is not a choice between
+         * the required kinds.
+         */
+        fun satisfied(pinOk: Boolean, photoUrl: String, signatureUrl: String): Boolean {
+            if (pinRequired && !pinOk) return false
+            if (photoRequired && photoUrl.isBlank() && signatureUrl.isBlank()) return false
+            return true
+        }
+
         /**
          * The button's label, in the words a rider would use.
          *

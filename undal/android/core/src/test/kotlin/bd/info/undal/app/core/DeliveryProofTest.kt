@@ -98,6 +98,46 @@ class DeliveryProofTest {
     }
 
     @Test
+    fun `the screen starts on the tap for a cheap handover and on the digits for a pin order`() {
+        // `defaultKind` is what the screen offers before the rider taps anything. A cheap
+        // handover must not open on "photograph the bag", and a ৳4,000 doorstep must open on
+        // the keypad rather than on a signature sheet nobody at the door can sign.
+        assertThat(rules(total = 15_000).defaultKind).isEqualTo(DeliveryProof.Kind.NONE)
+        assertThat(rules(total = 400_000).defaultKind).isEqualTo(DeliveryProof.Kind.PIN)
+        // A leave-at needs a picture, so that is the first thing offered.
+        assertThat(
+            rules(total = 15_000, address = "Flat 3 — leave it at the door").defaultKind,
+        ).isEqualTo(DeliveryProof.Kind.PHOTO)
+        // An expensive leave-at needs the digits *and* a picture; the digits come first
+        // because the trigger checks them first.
+        assertThat(
+            rules(total = 500_000, address = "Tower B, reception desk").defaultKind,
+        ).isEqualTo(DeliveryProof.Kind.PIN)
+        assertThat(rules(total = 15_000).requiresEvidence).isFalse()
+        assertThat(rules(total = 400_000).requiresEvidence).isTrue()
+    }
+
+    @Test
+    fun `a contactless expensive drop needs both the digits and a picture`() {
+        // The defect this pins: the first implementation of the screen's `blocked` flag
+        // inspected only the *chosen* kind, so a rider who typed four correct digits on a
+        // ৳5,000 reception drop saw an enabled swipe, swiped, and met
+        // `guard_delivery_proof`'s "needs a photo or a signature" at the door. Both rules are
+        // the platform's, and both hold at once.
+        val r = rules(total = 500_000, address = "Tower B, reception desk")
+        assertThat(r.satisfied(pinOk = false, photoUrl = "https://x/door.jpg", signatureUrl = "")).isFalse()
+        assertThat(r.satisfied(pinOk = true, photoUrl = "", signatureUrl = "")).isFalse()
+        assertThat(r.satisfied(pinOk = true, photoUrl = "https://x/door.jpg", signatureUrl = "")).isTrue()
+        // A signature is the other acceptable picture for a leave-at (0189 accepts either).
+        assertThat(r.satisfied(pinOk = true, photoUrl = "", signatureUrl = "https://x/sig.png")).isTrue()
+
+        // An ordinary handover owes nothing, and a PIN order owes only the digits.
+        assertThat(rules(total = 15_000).satisfied(false, "", "")).isTrue()
+        assertThat(rules(total = 400_000).satisfied(true, "", "")).isTrue()
+        assertThat(rules(total = 400_000).satisfied(false, "https://x/p.jpg", "")).isFalse()
+    }
+
+    @Test
     fun `evidence is refused before the network when it cannot satisfy the rule`() {
         val pinOrder = rules(total = 300_000)
         val cheap = rules(total = 15_000)

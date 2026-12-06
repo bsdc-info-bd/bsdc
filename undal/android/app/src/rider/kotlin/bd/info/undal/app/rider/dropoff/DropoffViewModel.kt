@@ -109,26 +109,40 @@ data class DropoffUiState(
     val allowedKinds: List<DeliveryProof.Kind>
         get() = rules?.allowed ?: emptyList()
 
-    /** True when the rider still has to do something before the swipe will fire. */
+    /**
+     * True when the rider still has to do something before the swipe will fire.
+     *
+     * `OFFLINE` and `REFUSED` are blocked too: the rules on screen came from the local
+     * mirror, not the server, and filing a proof against a rule nobody confirmed is the
+     * one mistake a rider cannot undo at the door. The way forward from those two is
+     * [DropoffViewModel.retry], which re-reads the rules.
+     */
     val blocked: Boolean
         get() = when (phase) {
-            DropoffPhase.IDLE, DropoffPhase.LOADING, DropoffPhase.SENDING, DropoffPhase.DONE -> true
+            DropoffPhase.IDLE, DropoffPhase.LOADING, DropoffPhase.SENDING,
+            DropoffPhase.DONE, DropoffPhase.OFFLINE, DropoffPhase.REFUSED -> true
             DropoffPhase.NEEDS_PIN -> !pinVerified
             DropoffPhase.READY -> !evidenceSatisfiesRules()
-            else -> false
         }
 
     private fun evidenceSatisfiesRules(): Boolean {
         val current = rules ?: return false
-        val chosen = kind ?: current.preferred
-        return when (chosen) {
-            DeliveryProof.Kind.PIN -> pinVerified
-            DeliveryProof.Kind.PHOTO -> photoUrl.isNotBlank()
-            DeliveryProof.Kind.SIGNATURE -> signatureUrl.isNotBlank()
-            DeliveryProof.Kind.NONE -> true
-        }
+        // The rule is the platform's, not the chosen kind's: an expensive drop at a reception
+        // desk needs the digits *and* the picture, and a screen that only inspected the
+        // selected kind would let the rider swipe into a trigger's refusal at the door.
+        return current.satisfied(pinVerified, photoUrl, signatureUrl)
     }
 }
+
+/**
+ * The phase that follows from the rules and what has been proved so far.
+ *
+ * One function, because three call sites used to compute it independently and two of them
+ * forgot the PIN: a rider who had chosen "signature" on a ৳4,000 order was shown `READY`
+ * with the digits still unasked.
+ */
+internal fun waitingPhase(rules: DeliveryProof.Rules, pinVerified: Boolean): DropoffPhase =
+    if (rules.needsPin && !pinVerified) DropoffPhase.NEEDS_PIN else DropoffPhase.READY
 
 class DropoffViewModel(
     private val api: RiderApiContract,
@@ -149,7 +163,10 @@ class DropoffViewModel(
             phase = DropoffPhase.LOADING,
             orderId = orderId,
             rules = local,
-            kind = local.preferred,
+            // The strongest *required* proof, or nothing at all: a cheap handover is a
+            // swipe, and defaulting it to "photograph the bag" is a camera at a door where
+            // nobody asked for one.
+            kind = local.defaultKind,
         )
         scope.launch {
             when (val result = api.proofRules(orderId)) {
@@ -160,12 +177,28 @@ class DropoffViewModel(
                     // the rider to retry. So the failure is shown, and the button waits.
                     _state.value = _state.value.copy(
                         phase = DropoffPhase.OFFLINE,
-                        message = describe(result.error),
+                        // Not `describe`: "swipe again" is the wrong instruction when the
+                        // swipe has not been unlocked. This one names the thing that failed.
+                        message = describeRulesRead(result.error),
                         retryable = true,
                     )
                 }
             }
         }
+    }
+
+    /**
+     * A rules read that failed, in words that point at the retry.
+     *
+     * The local mirror is on screen underneath, so the rider is not looking at a blank page;
+     * what they must not do is conclude the delivery is broken. "No signal" first, because
+     * that is the cause nine times in ten.
+     */
+    private fun describeRulesRead(error: ApiError): String = when (error) {
+        is ApiError.Offline -> "No signal. Step outside and retry — the steps below are unconfirmed."
+        is ApiError.Refused -> error.message.ifBlank { "This order's proof rules could not be read." }
+        is ApiError.Unauthorized -> "Your session expired. Sign in again."
+        is ApiError.Transient -> "The platform is busy. Retry in a moment — nothing has been sent."
     }
 
     /** Retry the rules read after a failure, keeping what the rider has typed. */
@@ -216,12 +249,26 @@ class DropoffViewModel(
                     when (val result = api.checkPin(current.orderId, entry.digits)) {
                         is ApiResult.Ok -> {
                             if (result.value.ok) {
-                                _state.value = _state.value.copy(
-                                    phase = DropoffPhase.READY,
+                                val before = _state.value
+                                val rules = before.rules
+                                // Only when the server offers it: a photo taken as extra
+                                // evidence on a `pin,signature` order must not be overwritten
+                                // with a kind that order does not accept.
+                                val offeredPin = rules?.allowed?.contains(DeliveryProof.Kind.PIN) == true
+                                _state.value = before.copy(
                                     pin = "",
                                     pinVerified = true,
                                     pinMessage = null,
-                                    kind = DeliveryProof.Kind.PIN,
+                                    kind = if (offeredPin) DeliveryProof.Kind.PIN else before.kind,
+                                    // `READY` only if the rest of the rule is met too: on an
+                                    // expensive leave-at the digits are half the evidence, and
+                                    // matched digits must not promote a screen still owing a
+                                    // photo.
+                                    phase = if (rules == null) {
+                                        DropoffPhase.READY
+                                    } else {
+                                        waitingPhase(rules, true)
+                                    },
                                 )
                             } else {
                                 val attempts = _state.value.pinAttempts + 1
@@ -244,20 +291,51 @@ class DropoffViewModel(
         }
     }
 
-    /** The photo's URL, after the upload screen has put the bytes somewhere. */
+    /**
+     * A photo exists for this delivery.
+     *
+     * The phase is recomputed rather than set to `READY`: on an order that also requires the
+     * PIN — a ৳5,000 leave-at — a photo is *half* the evidence, and sending the rider to the
+     * swipe with the digits still unasked is a refusal at the door.
+     */
     fun withPhoto(url: String) {
-        _state.value = _state.value.copy(
-            phase = DropoffPhase.READY,
-            kind = DeliveryProof.Kind.PHOTO,
-            photoUrl = url,
-        )
+        attachEvidence(kind = DeliveryProof.Kind.PHOTO, photoUrl = url)
     }
 
     fun withSignature(url: String) {
-        _state.value = _state.value.copy(
-            phase = DropoffPhase.READY,
-            kind = DeliveryProof.Kind.SIGNATURE,
-            signatureUrl = url,
+        attachEvidence(kind = DeliveryProof.Kind.SIGNATURE, signatureUrl = url)
+    }
+
+    private fun attachEvidence(
+        kind: DeliveryProof.Kind,
+        photoUrl: String? = null,
+        signatureUrl: String? = null,
+    ) {
+        val current = _state.value
+        val rules = current.rules
+        // Evidence is attached in every phase, but it only *unlocks* the swipe in the two
+        // phases that are waiting for it. A rider who photographs the bag while the rules
+        // read is failing (`OFFLINE`) has still not had the rule confirmed, and promoting the
+        // screen to `READY` would authorize a proof the server never agreed to accept.
+        val phase = when {
+            current.phase != DropoffPhase.READY && current.phase != DropoffPhase.NEEDS_PIN -> current.phase
+            rules == null -> current.phase
+            else -> waitingPhase(rules, current.pinVerified)
+        }
+        _state.value = current.copy(
+            phase = phase,
+            // The evidence is attached whatever the chosen kind is. A kind the server did
+            // not offer — a photo on an order whose list is `pin,signature` — stays a URL on
+            // the proof and does not become the chosen kind, because `acceptable` would then
+            // refuse the swipe for a picture the rider took as extra proof.
+            kind = when {
+                rules == null -> kind
+                !rules.allowed.contains(kind) -> current.kind
+                rules.needsPin && !current.pinVerified -> current.kind
+                else -> kind
+            },
+            photoUrl = photoUrl ?: current.photoUrl,
+            signatureUrl = signatureUrl ?: current.signatureUrl,
         )
     }
 
@@ -265,13 +343,21 @@ class DropoffViewModel(
     fun chooseKind(kind: DeliveryProof.Kind) {
         val rules = _state.value.rules ?: return
         if (!rules.allowed.contains(kind)) return
+        // Choosing a proof does not waive a requirement: an order that needs the PIN still
+        // needs it when the rider picks "signature", and the screen says so instead of
+        // pretending the requirement moved.
+        if (rules.needsPin && !_state.value.pinVerified) {
+            _state.value = _state.value.copy(
+                kind = kind,
+                phase = DropoffPhase.NEEDS_PIN,
+                message = "This order needs the customer's four digits first.",
+            )
+            return
+        }
         _state.value = _state.value.copy(
             kind = kind,
-            phase = if (kind == DeliveryProof.Kind.PIN && !_state.value.pinVerified) {
-                DropoffPhase.NEEDS_PIN
-            } else {
-                DropoffPhase.READY
-            },
+            phase = waitingPhase(rules, _state.value.pinVerified),
+            message = null,
         )
     }
 
@@ -300,8 +386,21 @@ class DropoffViewModel(
             return
         }
         val rules = current.rules ?: return
-        val kind = current.kind ?: rules.preferred
-        if (!DeliveryProof.acceptable(rules, kind, current.photoUrl, current.signatureUrl, current.pinVerified)) {
+        if (!rules.satisfied(current.pinVerified, current.photoUrl, current.signatureUrl)) {
+            _state.value = current.copy(swipeProgress = 0f, message = blockedReason(current))
+            return
+        }
+        // The kind that is *filed* must be one the server offered and one the evidence backs.
+        // The rider's selection wins when it qualifies; otherwise the first qualifying kind
+        // from the server's own list is used. Refusing instead would strand a rider at a door
+        // holding evidence the platform accepts, because a stale selection pointed elsewhere.
+        val chosen = current.kind ?: rules.defaultKind
+        val kind = if (evidenceBacks(rules, chosen, current)) {
+            chosen
+        } else {
+            rules.allowed.firstOrNull { evidenceBacks(rules, it, current) }
+        }
+        if (kind == null) {
             _state.value = current.copy(swipeProgress = 0f, message = blockedReason(current))
             return
         }
@@ -312,7 +411,9 @@ class DropoffViewModel(
                 kind = wire(kind),
                 photoUrl = current.photoUrl,
                 signatureUrl = current.signatureUrl,
-                pinOk = current.pinVerified && kind == DeliveryProof.Kind.PIN,
+                // Not `pinVerified && kind == PIN`: the evidence is the fact, and a PIN
+                // entered under a contactless order is still the PIN the guard looks for.
+                pinOk = current.pinVerified,
             )
             when (val result = api.dropoff(current.orderId, proof)) {
                 is ApiResult.Ok -> _state.value = _state.value.copy(
@@ -354,24 +455,54 @@ class DropoffViewModel(
             allowed = kinds,
         )
         val current = _state.value
-        val kind = current.kind ?: rules.preferred
+        // The server's answer can require evidence the local mirror did not, and can drop an
+        // option it offered. A kind that is no longer in the list, or `NONE` on an order the
+        // server says needs proof, falls back to the server's own starting point.
+        val kept = current.kind
+            ?.takeIf { it != DeliveryProof.Kind.NONE || !rules.requiresEvidence }
+            ?.takeIf { rules.allowed.contains(it) }
+        val kind = kept ?: rules.defaultKind
         _state.value = current.copy(
             rules = rules,
             kind = kind,
-            phase = when {
-                kind == DeliveryProof.Kind.PIN && !current.pinVerified -> DropoffPhase.NEEDS_PIN
-                else -> DropoffPhase.READY
-            },
+            phase = waitingPhase(rules, current.pinVerified),
             message = null,
         )
     }
 
-    private fun blockedReason(state: DropoffUiState): String = when (state.kind) {
-        DeliveryProof.Kind.PHOTO -> "Take the photo first — a delivery with a leave-at note needs one."
-        DeliveryProof.Kind.SIGNATURE -> "The signature is still empty."
-        DeliveryProof.Kind.PIN -> "Ask the customer for their four digits."
-        else -> "Finish the delivery steps before swiping."
+    /**
+     * Why the swipe will not fire, in the order the platform checks.
+     *
+     * Requirement first, chosen kind second: a rider on an expensive leave-at who has taken
+     * the photo but not asked for the digits needs to read about the digits, not about the
+     * picture they just took.
+     */
+    private fun blockedReason(state: DropoffUiState): String {
+        // A phase that is waiting on the *server* is answered first. Telling a rider with no
+        // signal to "ask for the digits" is true and useless: the digits cannot be checked
+        // until the rules read succeeds, and the retry is the only move that helps.
+        if (state.phase == DropoffPhase.OFFLINE && state.retryable) {
+            return "Retry first — this order's proof rules have not been confirmed, and nothing has been sent."
+        }
+        if (state.phase == DropoffPhase.REFUSED) {
+            return "The platform refused that. Support can finish this delivery."
+        }
+        val rules = state.rules
+        return when {
+            rules?.needsPin == true && !state.pinVerified -> "Ask the customer for their four digits."
+            rules?.photoRequired == true && state.photoUrl.isBlank() && state.signatureUrl.isBlank() ->
+                "Take the photo first — a delivery with a leave-at note needs one."
+            state.kind == DeliveryProof.Kind.SIGNATURE -> "The signature is still empty."
+            else -> "Finish the delivery steps before swiping."
+        }
     }
+
+    /** Does the evidence on this screen actually back one particular proof kind? */
+    private fun evidenceBacks(
+        rules: DeliveryProof.Rules,
+        kind: DeliveryProof.Kind,
+        state: DropoffUiState,
+    ): Boolean = DeliveryProof.acceptable(rules, kind, state.photoUrl, state.signatureUrl, state.pinVerified)
 
     /** The wire token, exactly as the server names it. */
     private fun wire(kind: DeliveryProof.Kind): String = when (kind) {

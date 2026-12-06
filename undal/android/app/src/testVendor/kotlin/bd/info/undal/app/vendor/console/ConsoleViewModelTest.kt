@@ -82,6 +82,29 @@ class ConsoleViewModelTest {
     }
 
     @Test
+    fun `every panel that fails is counted, not just the first two`() = runTest {
+        // The counter is what decides "one panel is missing" from "the console is down".
+        // The first draft only counted the state and menu reads, so a phone with no signal
+        // reported "2 panel(s) could not load" while three more were blank.
+        val dead = FakeVendorApi(
+            consoleState = { ApiResult.Err(ApiError.Offline("offline")) },
+            consoleMenu = { ApiResult.Err(ApiError.Offline("offline")) },
+            consoleReviews = { _, _ -> ApiResult.Err(ApiError.Offline("offline")) },
+            consoleLedger = { _, _ -> ApiResult.Err(ApiError.Offline("offline")) },
+            consolePromos = { ApiResult.Err(ApiError.Offline("offline")) },
+        )
+        val model = ConsoleViewModel(dead, this) { 1_000L }
+        model.load("store-1")
+        advanceUntilIdle()
+
+        val ui = model.state.value
+        assertEquals(ConsolePhase.FAILED, ui.phase)
+        // The sentence names the console, not a count of panels: five of five is not a
+        // partial read, and "5 panel(s)" would be a number a manager cannot act on.
+        assertEquals("Could not reach the kitchen console. Check the shop's connection.", ui.failed)
+    }
+
+    @Test
     fun `a partial failure keeps the panel it could load`() = runTest {
         val failing = FakeVendorApi(
             consoleState = { ApiResult.Ok(state) },

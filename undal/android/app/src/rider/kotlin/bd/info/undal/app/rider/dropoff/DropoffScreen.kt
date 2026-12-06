@@ -104,11 +104,16 @@ fun DropoffScreen(
             else -> {
                 val rules = state.rules
                 if (rules != null) RulesCard(state, onChooseKind)
-                if (state.kind == DeliveryProof.Kind.PIN || state.phase == DropoffPhase.NEEDS_PIN) {
+                // The *requirements* decide which steps are drawn, not the selected kind. An
+                // expensive leave-at needs the digits and a picture, and a screen that drew
+                // only the selected kind's step hid the photo prompt entirely: the rider
+                // matched the PIN, the PIN branch stayed chosen, and `blocked` refused the
+                // swipe with a sentence about a photograph they had never been offered.
+                if (rules?.needsPin == true || state.kind == DeliveryProof.Kind.PIN) {
                     PinPad(state, onDigit, onBackspace)
                 }
-                if (state.kind == DeliveryProof.Kind.PHOTO) {
-                    PhotoPrompt(state)
+                if (rules?.photoRequired == true || state.kind == DeliveryProof.Kind.PHOTO) {
+                    PhotoPrompt(state, offered = state.kind == DeliveryProof.Kind.PHOTO)
                 }
                 if (state.kind == DeliveryProof.Kind.SIGNATURE) {
                     SignaturePrompt(state)
@@ -226,7 +231,7 @@ private fun PinPad(state: DropoffUiState, onDigit: (String) -> Unit, onBackspace
 }
 
 @Composable
-private fun PhotoPrompt(state: DropoffUiState) {
+private fun PhotoPrompt(state: DropoffUiState, offered: Boolean) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = RiderPalette.surfaceAlt),
@@ -234,10 +239,13 @@ private fun PhotoPrompt(state: DropoffUiState) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Photograph the drop-off", style = MaterialTheme.typography.titleMedium)
             Text(
-                text = if (state.photoUrl.isBlank()) {
-                    "The bag at the door, in the frame, with the number if you can."
-                } else {
-                    "Captured."
+                text = when {
+                    state.photoUrl.isNotBlank() -> "Captured."
+                    // Only offered as a step on an order whose proof list contains a photo;
+                    // on a `pin,signature` order a picture is optional extra evidence, and
+                    // calling it required would be a rule the server does not have.
+                    offered -> "The bag at the door, in the frame, with the number if you can."
+                    else -> "Optional here — a photo of where you left it is extra evidence."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = RiderPalette.inkSoft,

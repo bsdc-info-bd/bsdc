@@ -96,6 +96,9 @@ class DropoffViewModelTest {
 
         assertThat(vm.state.value.phase).isEqualTo(DropoffPhase.READY)
         assertThat(vm.state.value.rules?.pinRequired).isFalse()
+        // Nothing is required, and the starting kind is the tap rather than a camera: a
+        // cheap handover must not open on "photograph the bag".
+        assertThat(vm.state.value.kind).isEqualTo(DeliveryProof.Kind.NONE)
         assertThat(vm.state.value.blocked).isFalse()
     }
 
@@ -125,6 +128,12 @@ class DropoffViewModelTest {
         assertThat(vm.state.value.rules?.pinRequired).isTrue()
         assertThat(vm.state.value.blocked).isTrue()
         assertThat(vm.state.value.message).contains("No signal")
+        // A swipe cannot quietly become a delivery while the rule is unconfirmed, and the
+        // refusal keeps the phase where it was rather than pretending the rules arrived.
+        vm.swipe(1f)
+        vm.commit()
+        advanceUntilIdle()
+        assertThat(vm.state.value.phase).isEqualTo(DropoffPhase.OFFLINE)
     }
 
     /* -------------------------------------------------------------------- pin */
@@ -312,6 +321,99 @@ class DropoffViewModelTest {
         assertThat(proof?.kind).isEqualTo("photo")
         assertThat(proof?.photoUrl).isEqualTo("https://cdn.test/door.jpg")
         assertThat(vm.state.value.phase).isEqualTo(DropoffPhase.DONE)
+    }
+
+    @Test
+    fun `an expensive leave-at needs the digits and the photo, and files both`() = runTest {
+        // The defect this covers: the guard trigger refuses this row without a PIN *and*
+        // without a picture, and the screen's first implementation inspected only the
+        // selected kind. A rider typed four correct digits, saw an enabled swipe on a ৳5,000
+        // reception drop, swiped — and met a `422` at the door with the customer waiting.
+        var proof: ProofRequest? = null
+        val vm = DropoffViewModel(
+            api(
+                rules = ApiResult.Ok(
+                    rules(total = 500_000, pin = true, photo = true, allowed = listOf("pin", "signature", "photo")),
+                ),
+                dropoff = { sent ->
+                    proof = sent
+                    ApiResult.Ok(DropoffDto(ok = true, status = "delivered"))
+                },
+            ),
+            this,
+        )
+        vm.load("order-1", totalPoisha = 500_000, address = "Tower B, reception desk")
+        advanceUntilIdle()
+
+        // Step one: the digits. Still blocked, because the picture is missing.
+        "4821".forEach { vm.typePin(it.toString()) }
+        advanceUntilIdle()
+        assertThat(vm.state.value.pinVerified).isTrue()
+        assertThat(vm.state.value.blocked).isTrue()
+
+        // Step two: the photo. Now the same screen is allowed to finish.
+        vm.withPhoto("https://cdn.test/desk.jpg")
+        vm.swipe(1f)
+        vm.commit()
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.phase).isEqualTo(DropoffPhase.DONE)
+        // Both facts travel: the PIN flag and the URL, whatever `kind` names, because the
+        // trigger reads the columns and not the label.
+        assertThat(proof?.pinOk).isTrue()
+        assertThat(proof?.photoUrl).isEqualTo("https://cdn.test/desk.jpg")
+    }
+
+    @Test
+    fun `a photo taken first is kept while the pin is entered, not thrown away`() = runTest {
+        var proof: ProofRequest? = null
+        val vm = DropoffViewModel(
+            api(
+                rules = ApiResult.Ok(
+                    rules(total = 500_000, pin = true, photo = true, allowed = listOf("pin", "photo")),
+                ),
+                dropoff = { sent ->
+                    proof = sent
+                    ApiResult.Ok(DropoffDto(ok = true))
+                },
+            ),
+            this,
+        )
+        vm.load("order-1", totalPoisha = 500_000, address = "leave it at reception")
+        advanceUntilIdle()
+
+        // A rider photographs the bag first because the door is open and the customer is not
+        // answering yet. The URL must survive the PIN step that follows.
+        assertThat(vm.state.value.phase).isEqualTo(DropoffPhase.NEEDS_PIN)
+        vm.withPhoto("https://cdn.test/first.jpg")
+        assertThat(vm.state.value.phase).isEqualTo(DropoffPhase.NEEDS_PIN)
+
+        "4821".forEach { vm.typePin(it.toString()) }
+        advanceUntilIdle()
+        vm.swipe(1f)
+        vm.commit()
+        advanceUntilIdle()
+
+        assertThat(proof?.photoUrl).isEqualTo("https://cdn.test/first.jpg")
+        assertThat(vm.state.value.phase).isEqualTo(DropoffPhase.DONE)
+    }
+
+    @Test
+    fun `choosing a signature does not waive the pin the platform requires`() = runTest {
+        val vm = DropoffViewModel(
+            api(rules = ApiResult.Ok(rules(total = 400_000, pin = true, allowed = listOf("pin", "signature")))),
+            this,
+        )
+        vm.load("order-1", totalPoisha = 400_000)
+        advanceUntilIdle()
+
+        vm.chooseKind(DeliveryProof.Kind.SIGNATURE)
+
+        // The choice is remembered and the screen says what it is still waiting for; it does
+        // not quietly promote itself to `READY` and offer a swipe the trigger will refuse.
+        assertThat(vm.state.value.kind).isEqualTo(DeliveryProof.Kind.SIGNATURE)
+        assertThat(vm.state.value.phase).isEqualTo(DropoffPhase.NEEDS_PIN)
+        assertThat(vm.state.value.message).contains("four digits")
     }
 
     @Test

@@ -129,16 +129,22 @@ class ConsoleViewModel(
                     unansweredReviews = reviewsResult.value.unanswered,
                     lowStars = reviewsResult.value.lowStars,
                 )
+            } else {
+                failures += 1
             }
 
             val ledgerResult = api.ledger(storeId, days)
             if (ledgerResult is ApiResult.Ok) {
                 _state.value = _state.value.copy(ledger = ledgerResult.value)
+            } else {
+                failures += 1
             }
 
             val promosResult = api.promos(storeId)
             if (promosResult is ApiResult.Ok) {
                 _state.value = _state.value.copy(promos = promosResult.value)
+            } else {
+                failures += 1
             }
 
             _state.value = _state.value.copy(

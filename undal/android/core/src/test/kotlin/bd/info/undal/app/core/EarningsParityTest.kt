@@ -91,15 +91,21 @@ class EarningsParityTest {
 
     @Test
     fun `a period that would overflow an Int does not overflow a Long`() {
-        // ৳7,777,777 in poisha is 777,777,700 — inside `Int`, but a busy rider's week is
-        // not the only thing this type sums. A year of these does overflow, which is why
-        // every amount in the Kotlin is a `Long`.
-        val rows = rateRows()
-        val largest = rows.maxOf { it[0] } * 100L
-        assertThat(largest * 52).isGreaterThan(Int.MAX_VALUE.toLong())
+        // The largest fixture subtotal is ৳77,777.77 — 7,777,777 poisha — and one order of it
+        // fits an `Int`. What does not is a *year*: a rider doing sixty of those a week for
+        // fifty-two weeks is 24 billion poisha, and any total held in an `Int` would wrap to
+        // a negative payout. Every amount in the Kotlin is a `Long` for this reason, and the
+        // assertions below are the boundary stated as arithmetic rather than prose.
+        val largest = rateRows().maxOf { it[0] }
         val period = Earnings.Period(
             Money(largest), Money.ZERO, Money.ZERO, Money.ZERO, Money.ZERO, 60,
         )
         assertThat(period.net.poisha).isEqualTo(largest)
+
+        val busyWeek = period.net.poisha * 60
+        assertThat(busyWeek).isLessThan(Int.MAX_VALUE.toLong())
+        assertThat(busyWeek * 52).isGreaterThan(Int.MAX_VALUE.toLong())
+        // And the year is the exact product, not a rounded or wrapped one.
+        assertThat(period.net.poisha * 60 * 52).isEqualTo(largest * 60 * 52)
     }
 }
