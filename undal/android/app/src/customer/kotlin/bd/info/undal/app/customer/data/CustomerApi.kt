@@ -410,8 +410,18 @@ data class OrderDto(
     @SerialName("deliveryPin") val deliveryPin: String = "",
     /** R42: the customer's own note, so the tracking screen can show it back to them. */
     @SerialName("kitchenNote") val kitchenNote: String = "",
+    /**
+     * `0184`'s window, ISO 8601, or null for as soon as possible.
+     *
+     * Null is the common case and does not mean "unknown": an order with no window is an
+     * order the kitchen starts on arrival, and every screen that draws an ETA is right to.
+     */
+    @SerialName("scheduledFor") val scheduledFor: String? = null,
 ) {
     val total: Money get() = Money(totalPoisha)
+
+    /** True when the kitchen will not start until a booked window, so no ETA yet. */
+    val isScheduled: Boolean get() = !scheduledFor.isNullOrBlank()
 
     /** True when the rider will ask for four digits at the door. */
     val needsPin: Boolean get() = deliveryPin.isNotBlank()

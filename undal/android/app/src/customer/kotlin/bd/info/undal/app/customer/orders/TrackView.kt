@@ -3,6 +3,7 @@ package bd.info.undal.app.customer.orders
 import bd.info.undal.app.core.Money
 import bd.info.undal.app.core.MoneyFormat
 import bd.info.undal.app.core.OrderCopy
+import bd.info.undal.app.core.ScheduleSlot
 import bd.info.undal.app.customer.data.OrderDto
 import bd.info.undal.app.customer.data.OrderTrackDto
 import bd.info.undal.app.customer.data.ReviewDto
@@ -58,9 +59,59 @@ data class TrackState(
                 "We are finding your rider — this will update on its own."
             riderFix != null && track?.rider?.distanceToDestinationKm != null ->
                 "${fmtKm(track!!.rider!!.distanceToDestinationKm!!)} away"
+            // A booked window outranks the ETA. `etaMinutes` on a scheduled order is the
+            // kitchen's prep promise counted from *now*, which would tell a customer waiting
+            // for dinner that their food is twenty-five minutes away — true of the cooking,
+            // false of the delivery.
+            scheduledLine != null -> scheduledLine!!
             order?.etaMinutes != null && order.etaMinutes > 0 -> "About ${order.etaMinutes} minutes"
             else -> "This will update on its own."
         }
+
+    /**
+     * "Booked for today, 18:00–22:00" — or null when the order is as soon as possible.
+     *
+     * This is the sentence that was impossible before: `scheduled_for` was on the row and in
+     * the scheduling endpoint, and absent from the detail projection the app reads, so a
+     * customer who booked dinner saw an order with no time on it at all.
+     */
+    val scheduledLine: String?
+        get() {
+            val millis = ScheduleSlot.fromIso(order?.scheduledFor) ?: return null
+            if (!isLive) return null
+            val at = System.currentTimeMillis()
+            val window = ScheduleSlot.week(at, ScheduleSlot.DHAKA_OFFSET_MS)
+                // The booked instant belongs to one of the windows the picker draws; find it
+                // rather than re-deriving "which segment is 19:00" a second time.
+                .firstOrNull { millis >= it.startsAtMillis && millis < it.endsAtMillis }
+            if (window != null) {
+                return "Booked for ${window.label().replaceFirstChar { it.lowercase() }}"
+            }
+            val day = ScheduleSlot.dayStart(millis, ScheduleSlot.DHAKA_OFFSET_MS)
+            val offset = ((day - ScheduleSlot.dayStart(at, ScheduleSlot.DHAKA_OFFSET_MS)) /
+                (24 * 60 * 60 * 1000L)).toInt()
+            val dayWord = when (offset) {
+                0 -> "today"
+                1 -> "tomorrow"
+                else -> "soon"
+            }
+            val local = java.time.Instant.ofEpochMilli(millis + ScheduleSlot.DHAKA_OFFSET_MS)
+                .atOffset(java.time.ZoneOffset.UTC)
+            val hh = local.hour.toString().padStart(2, '0')
+            val mm = local.minute.toString().padStart(2, '0')
+            return "Booked for $dayWord at $hh:$mm"
+        }
+
+    /**
+     * True while the window may still be moved: before the kitchen starts.
+     *
+     * `0184` allows a change on `placed` and `confirmed` and nothing later, so the button is
+     * drawn on exactly those two states rather than being offered and then refused.
+     */
+    val canChangeWindow: Boolean get() = status == "placed" || status == "confirmed"
+
+    /** What the button says, since "Change window" reads oddly on a plain order. */
+    val windowActionLabel: String get() = if (order?.isScheduled == true) "Change window" else "Choose a time"
 
     /** True when the map is worth drawing at all. */
     val showMap: Boolean get() = isLive && order?.storeCoordinate != null && order.deliveryCoordinate != null

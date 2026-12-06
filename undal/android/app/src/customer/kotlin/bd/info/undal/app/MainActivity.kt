@@ -33,6 +33,8 @@ import bd.info.undal.app.customer.HistoryScreen
 import bd.info.undal.app.customer.InboxScreen
 import bd.info.undal.app.customer.OrdersViewModel
 import bd.info.undal.app.customer.ReviewScreen
+import bd.info.undal.app.customer.schedule.ScheduleScreen
+import bd.info.undal.app.customer.schedule.ScheduleViewModel
 import bd.info.undal.app.customer.StoreScreen
 import bd.info.undal.app.customer.TrackScreen
 import bd.info.undal.app.customer.browse.VariantPickerState
@@ -81,6 +83,8 @@ private sealed interface Over {
     data class Review(val orderId: String) : Over
     data object Addresses : Over
     data object AddAddress : Over
+    /** R37 — the delivery window, for an order the kitchen has not started. */
+    data class Schedule(val orderId: String) : Over
 }
 
 @Composable
@@ -91,6 +95,7 @@ private fun CustomerApp(container: AppContainer) {
     val browseVm = remember { BrowseViewModel(api, scope) }
     val cartVm = remember { CheckoutViewModel(api, scope) }
     val ordersVm = remember { OrdersViewModel(api, scope) }
+    val scheduleVm = remember { ScheduleViewModel(api, scope) }
     val addressVm = remember { AddressViewModel(api, scope) }
 
     var tab by remember { mutableStateOf(Tab.HOME) }
@@ -117,6 +122,8 @@ private fun CustomerApp(container: AppContainer) {
     val reviewed by ordersVm.reviewedIds.collectAsState()
     val inbox by ordersVm.inbox.collectAsState()
     val inboxError by ordersVm.inboxError.collectAsState()
+
+    val schedule by scheduleVm.state.collectAsState()
 
     val addresses by addressVm.addresses.collectAsState()
     val form by addressVm.form.collectAsState()
@@ -219,6 +226,25 @@ private fun CustomerApp(container: AppContainer) {
                 onReview = {
                     ordersVm.startReview(destination.orderId, track.review)
                     over = Over.Review(destination.orderId)
+                },
+                onChangeWindow = {
+                    scheduleVm.open(destination.orderId)
+                    over = Over.Schedule(destination.orderId)
+                },
+            )
+
+            is Over.Schedule -> ScheduleScreen(
+                state = schedule,
+                onChoose = scheduleVm::choose,
+                onConfirm = scheduleVm::confirm,
+                onAsSoonAsPossible = scheduleVm::asSoonAsPossible,
+                onDismissError = scheduleVm::dismissError,
+                onBack = {
+                    // The tracking screen's copy of the order is already stale from the
+                    // request that just changed it; reloading is what makes the sentence
+                    // under the order match the window the customer just booked.
+                    ordersVm.refreshTrack()
+                    over = Over.Track(destination.orderId)
                 },
             )
 

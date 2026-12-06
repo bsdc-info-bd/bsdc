@@ -345,6 +345,8 @@ fun TrackScreen(
     onRefresh: () -> Unit,
     onReview: () -> Unit,
     onBack: () -> Unit,
+    /** Opens the window picker. Offered only while the kitchen has not started. */
+    onChangeWindow: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize().background(CustomerPalette.surface)) {
@@ -390,6 +392,22 @@ fun TrackScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(state.totalLabel, style = CustomerType.price, color = CustomerPalette.accent)
+                }
+            }
+
+            if (state.canChangeWindow) {
+                Spacer(Modifier.height(16.dp))
+                // Outlined, not filled: moving a window is a real choice but it is not what
+                // most customers came to this screen to do, and a second filled button next
+                // to *Rate your order* would be two primary actions.
+                OutlinedButton(onClick = onChangeWindow) { Text(state.windowActionLabel) }
+                if (state.scheduledLine != null) {
+                    Text(
+                        state.scheduledLine!!,
+                        fontSize = 12.sp,
+                        color = CustomerPalette.inkSoft,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 }
             }
 

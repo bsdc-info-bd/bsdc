@@ -475,6 +475,13 @@ private abstract class FakeCustomer : CustomerApiContract {
     override suspend fun settleVoucher(orderId: String): ApiResult<bd.info.undal.app.customer.data.SettleResult> =
         notStubbed("settleVoucher")
 
+    /* R37 — the delivery window. Its own test file supplies this; the default throws so a
+       chat test cannot silently book a window it did not mean to. */
+    override suspend fun schedule(
+        orderId: String,
+        whenIso: String?,
+    ): ApiResult<bd.info.undal.app.customer.schedule.ScheduleAnswerDto> = notStubbed("schedule")
+
     private fun <T> notStubbed(name: String): ApiResult<T> =
         throw IllegalStateException("$name was not stubbed for this test")
 }

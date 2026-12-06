@@ -43,7 +43,8 @@ import type {
 export const ORDER_DETAIL_COLUMNS =
   'id,customer_uid,store_id,rider_id,status,subtotal_poisha,discount_poisha,small_fee_poisha,' +
   'delivery_fee_poisha,total_poisha,payment_method,delivery_address,delivery_lat,' +
-  'delivery_lng,prep_minutes,cancel_reason,order_number,created_at,updated_at,promo_id,note';
+  'delivery_lng,prep_minutes,cancel_reason,order_number,created_at,updated_at,promo_id,note,' +
+  'scheduled_for';
 
 export interface OrderDetailRow {
   id: string;
@@ -62,6 +63,8 @@ export interface OrderDetailRow {
   delivery_lat: number | null;
   delivery_lng: number | null;
   prep_minutes: number | null;
+  /** `0184`. Null means as soon as possible, which is what almost every order means. */
+  scheduled_for?: string | null;
   cancel_reason: CancelReason | null;
   order_number: string;
   created_at: string;
@@ -298,6 +301,16 @@ export async function getOrderDetail(
     // labelled so — the alternative is a schema change to satisfy a deleted store.
     storeCoordinate: coordinateOf(store?.lat ?? null, store?.lng ?? null) ?? { lat: 0, lng: 0 },
     prepMinutes: order.prep_minutes,
+    /*
+     * `0184`'s window, so the tracking screen can say "coming at 19:30" instead of drawing an
+     * ETA that quietly means "now".
+     *
+     * It was missing from this projection while the database, the scheduling endpoint and the
+     * release sweep all understood it — an order could be booked for dinner and no customer
+     * screen could see it, which made the whole feature invisible from the only app whose
+     * customer cares what time they eat.
+     */
+    scheduledFor: order.scheduled_for ?? null,
     timeline: history.map((entry) => timelineEntry(entry)),
     cancelReason: order.cancel_reason,
     riderPhone,

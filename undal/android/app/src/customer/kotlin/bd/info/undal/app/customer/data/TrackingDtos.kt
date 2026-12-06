@@ -1,5 +1,6 @@
 package bd.info.undal.app.customer.data
 
+import bd.info.undal.app.customer.schedule.ScheduleApi
 import bd.info.undal.app.net.ApiClient
 import bd.info.undal.app.net.ApiResult
 import kotlinx.serialization.SerialName
@@ -148,6 +149,20 @@ interface CustomerApiContract {
 
     /** Spend the order's voucher. Best-effort: the discount is already on the order. */
     suspend fun settleVoucher(orderId: String): ApiResult<SettleResult>
+
+    /* R37 — the delivery window, `0184`. */
+
+    /**
+     * Book the order onto a window, change the window, or clear it.
+     *
+     * `whenIso = null` means as soon as possible and is a real instruction, not a no-op. The
+     * answer carries `releasesAt`, which is the kitchen's own start time — the only number on
+     * the confirmation screen the phone did not work out for itself.
+     */
+    suspend fun schedule(
+        orderId: String,
+        whenIso: String?,
+    ): ApiResult<bd.info.undal.app.customer.schedule.ScheduleAnswerDto>
 }
 
 class CustomerApi(
@@ -168,6 +183,12 @@ class CustomerApi(
 
     /** R44e's vouchers, over `core`: a promotion is priced by checkout, next to the cart. */
     private val vouchers = VoucherApi(core)
+
+    /** R37's delivery windows, over `core`: a slot is an order fact, like a voucher. */
+    private val scheduling = ScheduleApi(core)
+
+    override suspend fun schedule(orderId: String, whenIso: String?) =
+        scheduling.schedule(orderId, whenIso)
 
     override suspend fun resolveVoucher(storeId: String, code: String, subtotalPoisha: Long) =
         vouchers.resolve(storeId, code, subtotalPoisha)
