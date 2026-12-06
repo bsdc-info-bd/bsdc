@@ -130,12 +130,12 @@ class ShiftsViewModelTest {
         vm.load()
         advanceUntilIdle()
 
-        assertThat(vm.state.value.slots.single().enabled).isFalse
+        assertThat(vm.state.value.slots.single().enabled).isFalse()
         assertThat(vm.state.value.slots.single().note).isEqualTo("Full.")
 
         vm.book("s1")
         advanceUntilIdle()
-        assertThat(called).isFalse
+        assertThat(called).isFalse()
         assertThat(vm.state.value.message).isEqualTo("Full.")
     }
 
@@ -149,7 +149,7 @@ class ShiftsViewModelTest {
         vm.load()
         advanceUntilIdle()
 
-        assertThat(vm.state.value.slots.single().enabled).isFalse
+        assertThat(vm.state.value.slots.single().enabled).isFalse()
         assertThat(vm.state.value.slots.single().note).contains("10 minutes")
     }
 
@@ -168,9 +168,9 @@ class ShiftsViewModelTest {
         advanceUntilIdle()
 
         val byId = vm.state.value.slots.associateBy { it.slot.id }
-        assertThat(byId.getValue("clash").enabled).isFalse
+        assertThat(byId.getValue("clash").enabled).isFalse()
         assertThat(byId.getValue("clash").note).contains("Clashes with your")
-        assertThat(byId.getValue("after").enabled).isTrue
+        assertThat(byId.getValue("after").enabled).isTrue()
     }
 
     @Test
@@ -186,7 +186,7 @@ class ShiftsViewModelTest {
         vm.book("s1")
         advanceUntilIdle()
 
-        assertThat(vm.state.value.slots.single().slot.mine).isTrue
+        assertThat(vm.state.value.slots.single().slot.mine).isTrue()
         assertThat(vm.state.value.slots.single().verdict).isEqualTo(ShiftSlots.Verdict.AlreadyBooked)
         assertThat(vm.state.value.message).contains("Booked.")
         assertThat(vm.state.value.mine.map { it.id }).containsExactly("s1")
@@ -236,7 +236,7 @@ class ShiftsViewModelTest {
         assertThat(vm.state.value.message).isEqualTo("that shift is full")
         assertThat(vm.state.value.bookingId).isNull()
         // The row is *not* marked held: the booking did not happen.
-        assertThat(vm.state.value.slots.single().slot.mine).isFalse
+        assertThat(vm.state.value.slots.single().slot.mine).isFalse()
     }
 
     @Test
@@ -267,6 +267,6 @@ class ShiftsViewModelTest {
         // The row exists, it is refused as finished, and the screen did not crash — which
         // is the whole requirement for a handset whose clock is set to 1970.
         assertThat(vm.state.value.slots.single().slot.startsAtMillis).isEqualTo(0L)
-        assertThat(vm.state.value.slots.single().enabled).isFalse
+        assertThat(vm.state.value.slots.single().enabled).isFalse()
     }
 }

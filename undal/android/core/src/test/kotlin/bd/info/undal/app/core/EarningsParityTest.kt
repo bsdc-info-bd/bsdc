@@ -95,7 +95,7 @@ class EarningsParityTest {
         // not the only thing this type sums. A year of these does overflow, which is why
         // every amount in the Kotlin is a `Long`.
         val rows = rateRows()
-        val largest = rows.maxOf { it[0] }
+        val largest = rows.maxOf { it[0] } * 100L
         assertThat(largest * 52).isGreaterThan(Int.MAX_VALUE.toLong())
         val period = Earnings.Period(
             Money(largest), Money.ZERO, Money.ZERO, Money.ZERO, Money.ZERO, 60,

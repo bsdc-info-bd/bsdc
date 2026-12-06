@@ -91,12 +91,12 @@ class ShiftSlotsTest {
 
     @Test
     fun `the label is the window in 24 hour form, because a rider reads 18 not 6 pm`() {
-        // 2025-12-29T20:00:00+06:00 — a 22:00 start in Dhaka, four hours on.
+        // 2025-12-29T16:00:00Z — a 22:00 start in Dhaka, four hours on.
         val evening = ShiftSlots.Slot(
             id = "s",
             zoneName = "Mirpur",
-            startsAtMillis = 1767038400000L,
-            endsAtMillis = 1767052800000L,
+            startsAtMillis = 1767024000000L,
+            endsAtMillis = 1767038400000L,
             capacity = 10,
             booked = 0,
             bonusPoisha = 0,

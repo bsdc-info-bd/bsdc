@@ -190,7 +190,7 @@ jobs:
             # Annotations are still worth emitting: they are what a reviewer sees on the
             # pull request without opening anything. Ten per step is the cap, so emit one
             # combined annotation per log file (9 logs total) rather than 10 from the first.
-            diag=$(grep -hE '^(e: |.*: Error: |.*: error: |.* > .* FAILED)' "$log" | head -25 | tr '\n' ' ' | head -c 3500 || true)
+            diag=$(grep -hE -A 3 '^(e: |.*: Error: |.*: error: |.* > .* FAILED)' "$log" | head -60 | tr '\n' ' ' | head -c 3500 || true)
             if [ -n "$diag" ]; then
               echo "::error title=${name}::${diag}"
             fi

@@ -86,7 +86,7 @@ class ConsoleViewModelTest {
         val failing = FakeVendorApi(
             consoleState = { ApiResult.Ok(state) },
             consoleMenu = { ApiResult.Ok(MenuStatusPage(data = emptyList(), count = 0, soldOut = 0)) },
-            consoleReviews = { _, _ -> ApiResult.Err(ApiError.Offline) },
+            consoleReviews = { _, _ -> ApiResult.Err(ApiError.Offline("offline")) },
             consoleLedger = { _, _ -> ApiResult.Ok(LedgerPage()) },
             consolePromos = { ApiResult.Ok(emptyList()) },
         )
@@ -105,11 +105,11 @@ class ConsoleViewModelTest {
     @Test
     fun `everything failing is a failure screen, not a blank one`() = runTest {
         val dead = FakeVendorApi(
-            consoleState = { ApiResult.Err(ApiError.Offline) },
-            consoleMenu = { ApiResult.Err(ApiError.Offline) },
-            consoleReviews = { _, _ -> ApiResult.Err(ApiError.Offline) },
-            consoleLedger = { _, _ -> ApiResult.Err(ApiError.Offline) },
-            consolePromos = { ApiResult.Err(ApiError.Offline) },
+            consoleState = { ApiResult.Err(ApiError.Offline("offline")) },
+            consoleMenu = { ApiResult.Err(ApiError.Offline("offline")) },
+            consoleReviews = { _, _ -> ApiResult.Err(ApiError.Offline("offline")) },
+            consoleLedger = { _, _ -> ApiResult.Err(ApiError.Offline("offline")) },
+            consolePromos = { ApiResult.Err(ApiError.Offline("offline")) },
         )
         val model = ConsoleViewModel(dead, this) { 1_000L }
         model.load("store-1")
@@ -229,7 +229,7 @@ class ConsoleViewModelTest {
     fun `a refusal from the platform keeps its own words`() = runTest {
         val fake = api()
         fake.consoleBlackout = { _, _, _ ->
-            ApiResult.Err(ApiError.Refused("this store is paused, so it cannot take orders", 42501))
+            ApiResult.Err(ApiError.Refused(422, "42501", "this store is paused, so it cannot take orders"))
         }
         val model = ConsoleViewModel(fake, this) { 1_000L }
         model.load("store-1")
@@ -350,8 +350,8 @@ class ConsoleViewModelTest {
     @Test
     fun `a session that expired says so instead of blaming the kitchen`() = runTest {
         val fake = api()
-        fake.consoleState = { ApiResult.Err(ApiError.Unauthorized) }
-        fake.setConsoleState = { _, _ -> ApiResult.Err(ApiError.Unauthorized) }
+        fake.consoleState = { ApiResult.Err(ApiError.Unauthorized("UNAUTHORIZED", "expired")) }
+        fake.setConsoleState = { _, _ -> ApiResult.Err(ApiError.Unauthorized("UNAUTHORIZED", "expired")) }
         val model = ConsoleViewModel(fake, this) { 1_000L }
         model.load("store-1")
         advanceUntilIdle()

@@ -85,11 +85,14 @@ data class VoucherConsoleState(
             get() = "${promo.code} · ${promo.discountPct.toInt()}% off"
 
         val stateLabel: String
-            get() = when {
-                !promo.active -> "Paused"
-                performance?.runningOut != null -> performance.runningOut
-                performance == null -> "Running"
-                else -> performance.line
+            get() {
+                val warn = performance?.runningOut
+                return when {
+                    !promo.active -> "Paused"
+                    warn != null -> warn
+                    performance == null -> "Running"
+                    else -> performance.line
+                }
             }
 
         /** The conversion line, or nothing until there is something to convert. */

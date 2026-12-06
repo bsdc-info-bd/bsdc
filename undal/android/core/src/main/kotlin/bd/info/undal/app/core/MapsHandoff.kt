@@ -115,7 +115,7 @@ object MapsHandoff {
     internal fun encode(value: String): String = buildString {
         value.forEach { char ->
             when {
-                char.isLetterOrDigit() || char in "-_.~ " -> append(char)
+                char.isLetterOrDigit() || char in "-_.~, " || char.code > 0x7F -> append(char)
                 else -> append('%').append(char.code.toString(16).uppercase().padStart(2, '0'))
             }
         }

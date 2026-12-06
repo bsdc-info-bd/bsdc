@@ -121,7 +121,7 @@ class ChatViewModelTest {
                 body: String,
                 clientToken: String,
                 quickKey: String?,
-            ) = ApiResult.Err(ApiError.Offline) as ApiResult<SendMessageResult>
+            ) = ApiResult.Err(ApiError.Offline("offline")) as ApiResult<SendMessageResult>
         }
 
         val model = ChatViewModel(api, this, "me") { now }
@@ -149,7 +149,7 @@ class ChatViewModelTest {
                 quickKey: String?,
             ): ApiResult<SendMessageResult> {
                 tokens += clientToken
-                return ApiResult.Err(ApiError.Offline) as ApiResult<SendMessageResult>
+                return ApiResult.Err(ApiError.Offline("offline")) as ApiResult<SendMessageResult>
             }
         }
 
@@ -178,7 +178,7 @@ class ChatViewModelTest {
                 body: String,
                 clientToken: String,
                 quickKey: String?,
-            ) = ApiResult.Err(ApiError.Offline) as ApiResult<SendMessageResult>
+            ) = ApiResult.Err(ApiError.Offline("offline")) as ApiResult<SendMessageResult>
         }
 
         val model = ChatViewModel(api, this, "me") { now }
@@ -320,7 +320,7 @@ class ChatViewModelTest {
     fun `a transient failure is described as retryable`() = runTest {
         val api = object : FakeCustomer() {
             override suspend fun thread(orderId: String) =
-                ApiResult.Err(ApiError.Transient) as ApiResult<ThreadViewDto>
+                ApiResult.Err(ApiError.Transient(503, "busy")) as ApiResult<ThreadViewDto>
             override suspend fun quickReplies() = ApiResult.Ok(emptyList<QuickReply>())
         }
         val model = ChatViewModel(api, this, "me") { now }
@@ -363,84 +363,84 @@ class ChatViewModelTest {
  * call it needs fails naming that call rather than quietly receiving a default.
  */
 private abstract class FakeCustomer : CustomerApiContract {
-    override suspend fun categories() = notStubbed("categories")
+    override suspend fun categories(): ApiResult<List<bd.info.undal.app.customer.data.CategoryDto>> = notStubbed("categories")
     override suspend fun stores(
         categoryId: String?,
         query: String?,
-    ) = notStubbed("stores")
-    override suspend fun storePage(storeId: String) = notStubbed("storePage")
-    override suspend fun cart() = notStubbed("cart")
+    ): ApiResult<List<bd.info.undal.app.customer.data.StoreSummaryDto>> = notStubbed("stores")
+    override suspend fun storePage(storeId: String): ApiResult<bd.info.undal.app.customer.data.StorePage> = notStubbed("storePage")
+    override suspend fun cart(): ApiResult<bd.info.undal.app.customer.data.CartView> = notStubbed("cart")
     override suspend fun setItem(
         itemId: String,
         qty: Int,
         variantId: String?,
         selections: List<bd.info.undal.app.customer.data.CartSelectionRequest>?,
         note: String?,
-    ) = notStubbed("setItem")
+    ): ApiResult<bd.info.undal.app.customer.data.CartMutationResult> = notStubbed("setItem")
     override suspend fun setLineNote(
         lineId: String,
         note: String?,
-    ) = notStubbed("setLineNote")
-    override suspend fun clearCart() = notStubbed("clearCart")
+    ): ApiResult<bd.info.undal.app.customer.data.CartMutationResult> = notStubbed("setLineNote")
+    override suspend fun clearCart(): ApiResult<bd.info.undal.app.customer.data.CartMutationResult> = notStubbed("clearCart")
     override suspend fun quote(
         addressId: String,
         promoId: String?,
-    ) = notStubbed("quote")
+    ): ApiResult<bd.info.undal.app.customer.data.QuoteView> = notStubbed("quote")
     override suspend fun place(
         request: bd.info.undal.app.customer.data.PlaceRequest,
-    ) = notStubbed("place")
-    override suspend fun orders() = notStubbed("orders")
-    override suspend fun order(orderId: String) = notStubbed("order")
+    ): ApiResult<bd.info.undal.app.customer.data.OrderDto> = notStubbed("place")
+    override suspend fun orders(): ApiResult<List<bd.info.undal.app.customer.data.OrderDto>> = notStubbed("orders")
+    override suspend fun order(orderId: String): ApiResult<bd.info.undal.app.customer.data.OrderDetail> = notStubbed("order")
     override suspend fun track(
         orderId: String,
-    ) = notStubbed("track")
-    override suspend fun addresses() = notStubbed("addresses")
+    ): ApiResult<bd.info.undal.app.customer.data.TrackingSnapshot> = notStubbed("track")
+    override suspend fun addresses(): ApiResult<List<bd.info.undal.app.customer.data.AddressDto>> = notStubbed("addresses")
     override suspend fun addAddress(
         draft: bd.info.undal.app.customer.data.AddressDraft,
-    ) = notStubbed("addAddress")
-    override suspend fun makeDefault(addressId: String) = notStubbed("makeDefault")
-    override suspend fun reviewable() = notStubbed("reviewable")
+    ): ApiResult<bd.info.undal.app.customer.data.AddressDto> = notStubbed("addAddress")
+    override suspend fun makeDefault(addressId: String): ApiResult<bd.info.undal.app.customer.data.AddressDto> = notStubbed("makeDefault")
+    override suspend fun reviewable(): ApiResult<List<bd.info.undal.app.customer.data.ReviewableOrderDto>> = notStubbed("reviewable")
     override suspend fun review(
         orderId: String,
         stars: Int,
         text: String,
-    ) = notStubbed("review")
+    ): ApiResult<bd.info.undal.app.customer.data.ReviewDto> = notStubbed("review")
     override suspend fun reviewFor(
         orderId: String,
-    ) = notStubbed("reviewFor")
-    override suspend fun inbox() = notStubbed("inbox")
+    ): ApiResult<bd.info.undal.app.customer.data.ReviewDto?> = notStubbed("reviewFor")
+    override suspend fun inbox(): ApiResult<List<bd.info.undal.app.customer.data.NotificationDto>> = notStubbed("inbox")
     override suspend fun thread(
         orderId: String,
-    ) = notStubbed("thread")
+    ): ApiResult<ThreadViewDto> = notStubbed("thread")
     override suspend fun say(
         orderId: String,
         body: String,
         clientToken: String,
         quickKey: String?,
-    ) = notStubbed("say")
-    override suspend fun threads() = notStubbed("threads")
-    override suspend fun unreadMessages() = notStubbed("unreadMessages")
-    override suspend fun quickReplies() = notStubbed("quickReplies")
+    ): ApiResult<SendMessageResult> = notStubbed("say")
+    override suspend fun threads(): ApiResult<List<ThreadSummaryDto>> = notStubbed("threads")
+    override suspend fun unreadMessages(): ApiResult<Int> = notStubbed("unreadMessages")
+    override suspend fun quickReplies(): ApiResult<List<QuickReply>> = notStubbed("quickReplies")
     override suspend fun markThreadRead(
         orderId: String,
-    ) = notStubbed("markThreadRead")
-    override suspend fun substitutions(orderId: String) = notStubbed("substitutions")
-    override suspend fun acceptSubstitution(offerId: String, note: String?) =
+    ): ApiResult<Int> = notStubbed("markThreadRead")
+    override suspend fun substitutions(orderId: String): ApiResult<bd.info.undal.app.customer.substitution.SubstitutionsForOrderDto> = notStubbed("substitutions")
+    override suspend fun acceptSubstitution(offerId: String, note: String?): ApiResult<bd.info.undal.app.customer.substitution.SubstitutionAnswerResult> =
         notStubbed("acceptSubstitution")
-    override suspend fun declineSubstitution(offerId: String, note: String?) =
+    override suspend fun declineSubstitution(offerId: String, note: String?): ApiResult<bd.info.undal.app.customer.substitution.SubstitutionAnswerResult> =
         notStubbed("declineSubstitution")
-    override suspend fun referralCard() = notStubbed("referralCard")
-    override suspend fun pendingInvitations() = notStubbed("pendingInvitations")
-    override suspend fun streak() = notStubbed("streak")
-    override suspend fun redeemInvitation(rawCode: String) = notStubbed("redeemInvitation")
-    override suspend fun resolveVoucher(storeId: String, code: String, subtotalPoisha: Long) =
+    override suspend fun referralCard(): ApiResult<bd.info.undal.app.customer.invite.ReferralCardDto> = notStubbed("referralCard")
+    override suspend fun pendingInvitations(): ApiResult<List<bd.info.undal.app.customer.invite.PendingInviteDto>> = notStubbed("pendingInvitations")
+    override suspend fun streak(): ApiResult<bd.info.undal.app.customer.invite.CustomerStreakDto> = notStubbed("streak")
+    override suspend fun redeemInvitation(rawCode: String): ApiResult<bd.info.undal.app.customer.invite.RedeemResult> = notStubbed("redeemInvitation")
+    override suspend fun resolveVoucher(storeId: String, code: String, subtotalPoisha: Long): ApiResult<bd.info.undal.app.customer.voucher.VoucherResolutionDto> =
         notStubbed("resolveVoucher")
-    override suspend fun shopVouchers(storeId: String, subtotalPoisha: Long) =
+    override suspend fun shopVouchers(storeId: String, subtotalPoisha: Long): ApiResult<List<bd.info.undal.app.customer.voucher.ShopVoucherDto>> =
         notStubbed("shopVouchers")
-    override suspend fun reserveVoucher(storeId: String, promoId: String, subtotalPoisha: Long) =
+    override suspend fun reserveVoucher(storeId: String, promoId: String, subtotalPoisha: Long): ApiResult<bd.info.undal.app.customer.voucher.VoucherReservationDto> =
         notStubbed("reserveVoucher")
-    override suspend fun settleVoucher(orderId: String) = notStubbed("settleVoucher")
+    override suspend fun settleVoucher(orderId: String): ApiResult<bd.info.undal.app.customer.voucher.VoucherSettlementDto> = notStubbed("settleVoucher")
 
-    private fun notStubbed(name: String): Nothing =
+    private fun <T> notStubbed(name: String): ApiResult<T> =
         throw IllegalStateException("$name was not stubbed for this test")
 }
