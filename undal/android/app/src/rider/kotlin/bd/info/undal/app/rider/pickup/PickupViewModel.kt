@@ -170,3 +170,10 @@ internal fun String.pickupCopy(): String = when (uppercase()) {
     "" -> "The platform refused the code. Try scanning again."
     else -> this
 }
+
+internal fun ApiError.pickupCopy(): String = when (this) {
+    is ApiError.Refused -> code.pickupCopy().let { if (it == code) message else it }
+    is ApiError.Unauthorized -> "Your session has ended. Sign in again."
+    is ApiError.Offline, is ApiError.Transient ->
+        "No connection. Scan again when you have signal — the code is still valid."
+}

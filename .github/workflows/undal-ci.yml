@@ -401,15 +401,6 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-verification.sql
 
-      - name: Prove vouchers, fraud review and onboarding flow (R44e–R45)
-        run: |
-          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
-            -f undal/supabase/checks/prove-vouchers.sql
-          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
-            -f undal/supabase/checks/prove-fraud.sql
-          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
-            -f undal/supabase/checks/prove-onboarding-flow.sql
-
       - name: Run the launch check against a database with nothing in it
         # Response 29's gate, exercised where it can fail most cheaply. The launch
         # check is read-only by design, so this is also the proof that it is: the same
@@ -450,6 +441,15 @@ jobs:
         run: |
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-rls.sql
+
+      - name: Prove vouchers, fraud review and onboarding flow (R44e–R45)
+        run: |
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-vouchers.sql
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-fraud.sql
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+            -f undal/supabase/checks/prove-onboarding-flow.sql
 
   # ---------------------------------------------------------------------------
   # Code gates: active once Responses 3+ add package manifests.

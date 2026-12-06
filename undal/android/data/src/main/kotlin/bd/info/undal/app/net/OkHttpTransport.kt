@@ -29,7 +29,12 @@ class OkHttpTransport(
 ) : Transport {
 
     override fun call(request: WireRequest): CallHandle {
-        val body = request.body?.toRequestBody(JSON_MEDIA)
+        val body = when {
+            request.body != null -> request.body.toRequestBody(JSON_MEDIA)
+            request.method == "POST" || request.method == "PUT" || request.method == "PATCH" ->
+                ByteArray(0).toRequestBody(null)
+            else -> null
+        }
         val built = Request.Builder()
             .url(request.url)
             .apply {

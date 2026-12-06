@@ -55,18 +55,16 @@ class EarningsParityTest {
 
     @Test
     fun `the periodic net agrees with the rider invoice on every period`() {
-        val rows = fixture().filter { it.size == 8 && (it[7] == "true" || it[7] == "false") }
-        rows.forEach { row ->
-            val (delivery, bonus, fee, penalty, adjustment, count, net) = row.map { it.trim().toLong() }
+        periodRows().forEach { nums ->
             val period = Earnings.Period(
-                deliveryPayout = Money(delivery),
-                bonuses = Money(bonus),
-                smallFeeShare = Money(fee),
-                penalties = Money(penalty),
-                adjustments = Money(adjustment),
-                orderCount = count.toInt(),
+                deliveryPayout = Money(nums[0]),
+                bonuses = Money(nums[1]),
+                smallFeeShare = Money(nums[2]),
+                penalties = Money(nums[3]),
+                adjustments = Money(nums[4]),
+                orderCount = nums[5].toInt(),
             )
-            assertThat(period.net.poisha).isEqualTo(net)
+            assertThat(period.net.poisha).isEqualTo(nums[6])
         }
     }
 

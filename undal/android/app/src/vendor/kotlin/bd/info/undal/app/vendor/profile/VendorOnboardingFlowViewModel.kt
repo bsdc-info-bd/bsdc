@@ -459,22 +459,28 @@ class VendorOnboardingFlowViewModel(
         _state.value = _state.value.copy(message = null)
     }
 
-    private fun afterSave(line: String?) {
-        scope.launch {
-            when (val reloaded = api.state()) {
-                is ApiResult.Ok -> {
-                    val view = reloaded.value.toModel()
-                    _state.value = _state.value.copy(
+    private fun afterSave(saved: ApiResult<String>) {
+        when (saved) {
+            is ApiResult.Err -> _state.value = _state.value.copy(
+                phase = VendorFlowPhase.READY,
+                message = saved.error.vendorFlowCopy(),
+            )
+            is ApiResult.Ok -> scope.launch {
+                when (val reloaded = api.state()) {
+                    is ApiResult.Ok -> {
+                        val view = reloaded.value.toModel()
+                        _state.value = _state.value.copy(
+                            phase = VendorFlowPhase.READY,
+                            state = view,
+                            flow = OnboardingFlow.of(Audience.VENDOR, view),
+                            message = saved.value.takeIf { it.isNotBlank() },
+                        )
+                    }
+                    is ApiResult.Err -> _state.value = _state.value.copy(
                         phase = VendorFlowPhase.READY,
-                        state = view,
-                        flow = OnboardingFlow.of(Audience.VENDOR, view),
-                        message = line?.takeIf { it.isNotBlank() },
+                        message = "Saved, but we could not refresh. ${reloaded.error.vendorFlowCopy()}",
                     )
                 }
-                is ApiResult.Err -> _state.value = _state.value.copy(
-                    phase = VendorFlowPhase.READY,
-                    message = "Saved, but we could not refresh. ${reloaded.error.vendorFlowCopy()}",
-                )
             }
         }
     }

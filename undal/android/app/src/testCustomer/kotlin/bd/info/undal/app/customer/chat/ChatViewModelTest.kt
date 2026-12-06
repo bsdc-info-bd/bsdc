@@ -441,6 +441,6 @@ private abstract class FakeCustomer : CustomerApiContract {
         notStubbed("reserveVoucher")
     override suspend fun settleVoucher(orderId: String) = notStubbed("settleVoucher")
 
-    private fun <T> notStubbed(name: String): ApiResult<T> =
+    private fun notStubbed(name: String): Nothing =
         throw IllegalStateException("$name was not stubbed for this test")
 }

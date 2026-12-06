@@ -59,6 +59,11 @@ sealed interface ApiError {
 sealed interface ApiResult<out T> {
     data class Ok<T>(val value: T) : ApiResult<T>
     data class Err(val error: ApiError) : ApiResult<Nothing>
+
+    fun <R> map(transform: (T) -> R): ApiResult<R> = when (this) {
+        is Ok -> Ok(transform(value))
+        is Err -> this
+    }
 }
 
 fun <T> ApiResult<T>.valueOrNull(): T? = (this as? ApiResult.Ok)?.value
@@ -90,7 +95,7 @@ class ApiClient(
      * body expects; sending `"null"` as JSON would be a body the server has to reject.
      */
     suspend inline fun <reified Res> postEmpty(path: String): ApiResult<Res> =
-        execute(build("POST", path, ""), serializer<Res>())
+        execute(build("POST", path, null), serializer<Res>())
 
     /**
      * PATCH, with a body.
@@ -168,7 +173,7 @@ class ApiClient(
                     // One forced refresh, then give up: an expired ID token is the common
                     // case and the SDK renews it silently.
                     val refreshed = runCatching { tokens.idToken(forceRefresh = true) }.getOrNull()
-                    if (refreshed != null && refreshed != token) {
+                    if (refreshed != null) {
                         retry(request, refreshed, deserializer)
                     } else {
                         ApiResult.Err(envelope(response.code, response.body))

@@ -353,25 +353,31 @@ class RiderOnboardingFlowViewModel(
      * screen the *server* now says is next — not the one after the one that was just saved,
      * because the two can differ when a step was already done on another device.
      */
-    private fun afterSave(line: String?) {
-        scope.launch {
-            when (val reloaded = api.state()) {
-                is ApiResult.Ok -> {
-                    val view = reloaded.value.toModel()
-                    val flow = OnboardingFlow.of(Audience.RIDER, view)
-                    // The server's stage wins: if this step was already done on another
-                    // device, the journey opens where the work actually still is.
-                    _state.value = _state.value.copy(
+    private fun afterSave(saved: ApiResult<String>) {
+        when (saved) {
+            is ApiResult.Err -> _state.value = _state.value.copy(
+                phase = FlowPhase.READY,
+                message = saved.error.flowCopy(),
+            )
+            is ApiResult.Ok -> scope.launch {
+                when (val reloaded = api.state()) {
+                    is ApiResult.Ok -> {
+                        val view = reloaded.value.toModel()
+                        val flow = OnboardingFlow.of(Audience.RIDER, view)
+                        // The server's stage wins: if this step was already done on another
+                        // device, the journey opens where the work actually still is.
+                        _state.value = _state.value.copy(
+                            phase = FlowPhase.READY,
+                            state = view,
+                            flow = flow,
+                            message = saved.value.takeIf { it.isNotBlank() },
+                        )
+                    }
+                    is ApiResult.Err -> _state.value = _state.value.copy(
                         phase = FlowPhase.READY,
-                        state = view,
-                        flow = flow,
-                        message = line?.takeIf { it.isNotBlank() },
+                        message = "Saved, but we could not refresh. ${reloaded.error.flowCopy()}",
                     )
                 }
-                is ApiResult.Err -> _state.value = _state.value.copy(
-                    phase = FlowPhase.READY,
-                    message = "Saved, but we could not refresh. ${reloaded.error.flowCopy()}",
-                )
             }
         }
     }

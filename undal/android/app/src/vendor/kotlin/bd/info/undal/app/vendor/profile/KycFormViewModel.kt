@@ -137,7 +137,7 @@ data class KycFormState(
         val state: UploadState,
         val asking: Boolean,
     ) {
-        val label: String get() = field.label.replaceFirstChar { it.uppercase() }
+        val label: String get() = this.field.label.replaceFirstChar { it.uppercase() }
         val done: Boolean get() = state is UploadState.Done
         val detail: String
             get() = when (val current = state) {

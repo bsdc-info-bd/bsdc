@@ -465,17 +465,3 @@ data class PlaceResponse(
     @SerialName("qrToken") val qrToken: String = "",
     @SerialName("reused") val reused: Boolean = false,
 )
-
-
-/**
- * `{ data: [...] }` to the list, without a `when` at every call site.
- *
- * The three list endpoints wrap their rows in `data` (PostgREST-shaped, because the
- * Worker forwards the same envelope the rest of the API uses). Unwrapping here keeps
- * every screen's `when` down to Ok/Err, which is the only distinction it can act on.
- */
-internal fun <T, W> ApiResult<W>.map(transform: (W) -> List<T>): ApiResult<List<T>> =
-    when (this) {
-        is ApiResult.Ok -> ApiResult.Ok(transform(value))
-        is ApiResult.Err -> this
-    }

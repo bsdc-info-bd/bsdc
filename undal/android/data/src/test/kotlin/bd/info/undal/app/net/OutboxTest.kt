@@ -65,13 +65,14 @@ class OutboxTest {
 
     @Test
     fun `a 4xx refuses and removes, and carries the code`() {
+        val queued = op()
         val outcome = classify(
-            op(),
+            queued,
             TransportResult.Ok(WireResponse(409, """{"error":{"code":"CONFLICT","message":"already"}}""", emptyMap())),
         )
         assertThat(outcome).isInstanceOf(DrainOutcome.Refused::class.java)
         assertThat((outcome as DrainOutcome.Refused).code).isEqualTo("CONFLICT")
-        assertThat(Outbox(listOf(op())).apply(outcome).size).isEqualTo(0)
+        assertThat(Outbox(listOf(queued)).apply(outcome).size).isEqualTo(0)
     }
 
     @Test

@@ -152,7 +152,7 @@ data class RiderOnboardingState(
         val state: UploadState,
         val asking: Boolean,
     ) {
-        val label: String get() = field.label
+        val label: String get() = this.field.label
 
         /** What the row's second line says, in each of the four upload states. */
         val detail: String
