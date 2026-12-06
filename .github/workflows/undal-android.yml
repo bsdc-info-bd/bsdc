@@ -71,6 +71,17 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
+      # AGP 8.7.3 supports Gradle 8.9 through 8.11; `GRADLE_VERSION` pins the one this
+      # project is built and tested with. Until this step existed the job called whatever
+      # `gradle` happened to be on the runner image, which is a build tool nobody selected:
+      # a runner that upgrades it can fail a commit that passed an hour earlier, and it did
+      # — once in 76 seconds with no output at all.
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
       - name: Provision Android SDK (API 35)
         if: steps.detect.outputs.present == 'true'
         env:
