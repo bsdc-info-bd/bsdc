@@ -843,13 +843,13 @@ describe('diagnostics liveProbes', () => {
     expect(await probes.token()).toBe('jwt-tok');
 
     mocks.rpc.mockReturnValueOnce(rpcOk([]));
-    expect(await probes.rpc('ping')).toEqual({ ok: true });
+    expect(await probes.rpc('push_public_config')).toEqual({ ok: true });
     mocks.rpc.mockReturnValueOnce(rpcErr({ code: '42501', message: 'denied' }));
-    expect(await probes.rpc('ping')).toEqual({ ok: false, error: '42501' });
+    expect(await probes.rpc('push_public_config')).toEqual({ ok: false, error: '42501' });
     mocks.rpc.mockImplementationOnce(() => {
       throw new Error('offline');
     });
-    expect(await probes.rpc('ping')).toEqual({ ok: false, error: 'offline' });
+    expect(await probes.rpc('push_public_config')).toEqual({ ok: false, error: 'offline' });
 
     mocks.ensureRealtimeAuth.mockResolvedValue(undefined);
     mocks.channel.mockReturnValueOnce({

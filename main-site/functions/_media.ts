@@ -224,7 +224,10 @@ function retryable(status: number, body: string): boolean {
   if (status === 403 && looksLikeHtmlBody(body)) return true;
   // ImgBB occasionally reports transient upstream upload queue errors as HTTP 400 JSON.
   if (status === 400 && !keyWasRefused(status, body)) {
-    return /"code"\s*:\s*(?:120|310|400)\b/i.test(body) && /try again|temporar|busy|timeout|empty/i.test(body);
+    return (
+      /"code"\s*:\s*(?:120|310|400)\b/i.test(body) &&
+      /try again|temporar|busy|timeout|empty/i.test(body)
+    );
   }
   return false;
 }
@@ -241,7 +244,10 @@ function sanitizeUploadFilename(name: string, mime: string): string {
   };
   const ext = extByMime[mime] ?? 'webp';
   const rawBase = (name || 'image').replace(/\.[^.]+$/, '');
-  const asciiBase = rawBase.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  const asciiBase = rawBase
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
   return `${asciiBase || 'image'}.${ext}`;
 }
 
@@ -365,7 +371,8 @@ async function sendToImgbb(
       if (useBinaryMultipart) {
         body.append('image', new Blob([rawBytes], { type: mime }), safeName);
       } else {
-        body.append('image', getBase64());
+        const base64 = getBase64();
+        body.append('image', base64);
         body.append('name', safeName.replace(/\.[^.]+$/, ''));
       }
       if (lifetime > 0) body.append('expiration', String(lifetime));
