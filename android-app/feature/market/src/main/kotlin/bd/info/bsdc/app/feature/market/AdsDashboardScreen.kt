@@ -447,27 +447,28 @@ fun AdsDashboardScreen(
 
     if (showWalletLedger) {
         AdWalletLedgerSheet(
-            repository = repository,
+            visible = true,
             bn = bn,
+            repository = repository,
             onDismiss = { showWalletLedger = false },
         )
     }
 
     if (showCreditTopUp) {
         AdCreditTopUpSheet(
-            repository = repository,
+            visible = true,
             bn = bn,
+            repository = repository,
             onDismiss = { showCreditTopUp = false },
-            onRequested = { scope.launch { reload() } },
+            onSubmitted = { scope.launch { reload() } },
         )
     }
 
     analyticsCampaign?.let { active ->
         CampaignDetailAnalyticsSheet(
-            campaignId = active.id,
-            campaignName = active.name,
-            repository = repository,
+            campaign = active,
             bn = bn,
+            repository = repository,
             onDismiss = { analyticsCampaign = null },
         )
     }

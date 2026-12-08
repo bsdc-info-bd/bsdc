@@ -171,6 +171,22 @@ async function readBlobAsArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
   });
 }
 
+async function digestSha256(buffer: ArrayBuffer): Promise<ArrayBuffer> {
+  const view = new Uint8Array(buffer);
+  try {
+    return await crypto.subtle.digest('SHA-256', view);
+  } catch (err) {
+    // Under Node 20 + jsdom, FileReader yields cross-realm ArrayBuffer/Uint8Array
+    // objects rejected by Node's native WebCrypto subtle.digest; re-wrap via host
+    // Buffer when running in a Node environment without bundling any polyfill.
+    const maybeBuffer = (globalThis as { Buffer?: { from(src: Uint8Array): BufferSource } }).Buffer;
+    if (maybeBuffer !== undefined) {
+      return await crypto.subtle.digest('SHA-256', maybeBuffer.from(view));
+    }
+    throw err;
+  }
+}
+
 /**
  * Computes lowercase hex SHA-256 of a local `File` / `Blob` entirely inside
  * browser Web Crypto — zero bytes ever leave the device. Enforces the 25 MB
@@ -181,7 +197,7 @@ export async function computeLocalPdfSha256(file: File | Blob): Promise<string> 
     throw new Error('PDF_TOO_LARGE');
   }
   const buffer = await readBlobAsArrayBuffer(file);
-  const digest = await crypto.subtle.digest('SHA-256', buffer);
+  const digest = await digestSha256(buffer);
   const bytes = new Uint8Array(digest);
   let hex = '';
   for (let i = 0; i < bytes.length; i += 1) {
