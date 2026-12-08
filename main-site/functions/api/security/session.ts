@@ -1,18 +1,29 @@
 import { BodyError, readJsonObject } from '../../_body';
-import { corsHeadersFor, isLocalRequestUrl } from '../auth/claims-core';
-import { observeVerifiedAccount, type EdgeIpEnv } from '../../_edge-ip-security';
+import {
+  isPreviewOrLocalHost,
+  observeVerifiedAccountDetailed,
+  type EdgeIpEnv,
+} from '../../_edge-ip-security';
 import { checkRateLimit, clientIpOf, rateLimitedResponse } from '../../_rate-limit';
+import { corsHeadersFor, corsOptionsForRequest } from '../auth/claims-core';
 
 const MAX_SESSION_BODY_BYTES = 4 * 1024;
 
-function json(body: unknown, status: number, origin: string | null, allowLocalDev: boolean): Response {
+function json(
+  body: unknown,
+  status: number,
+  origin: string | null,
+  requestUrl: string,
+  extraHeaders: Record<string, string> = {},
+): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
-      ...corsHeadersFor(origin, { allowLocalDev }),
+      ...corsHeadersFor(origin, corsOptionsForRequest(requestUrl)),
+      ...extraHeaders,
     },
   });
 }
@@ -20,18 +31,16 @@ function json(body: unknown, status: number, origin: string | null, allowLocalDe
 export const onRequestOptions: PagesFunction<EdgeIpEnv> = ({ request }) =>
   new Response(null, {
     status: 204,
-    headers: corsHeadersFor(request.headers.get('origin'), {
-      allowLocalDev: isLocalRequestUrl(request.url),
-    }),
+    headers: corsHeadersFor(request.headers.get('origin'), corsOptionsForRequest(request.url)),
   });
 
 /** Validates account standing and records the trusted edge IP for this signed-in visit. */
 export const onRequestPost: PagesFunction<EdgeIpEnv> = async ({ request, env }) => {
   const origin = request.headers.get('origin');
-  const allowLocalDev = isLocalRequestUrl(request.url);
+  const corsOptions = corsOptionsForRequest(request.url);
   const verdict = checkRateLimit('security-session', clientIpOf(request), 60, 60_000);
   if (!verdict.allowed) {
-    return rateLimitedResponse(verdict.retryAfterSeconds, corsHeadersFor(origin, { allowLocalDev }));
+    return rateLimitedResponse(verdict.retryAfterSeconds, corsHeadersFor(origin, corsOptions));
   }
 
   let body: { checkOnly?: unknown } = {};
@@ -41,21 +50,46 @@ export const onRequestPost: PagesFunction<EdgeIpEnv> = async ({ request, env }) 
       body = await readJsonObject(request, MAX_SESSION_BODY_BYTES);
     } catch (error) {
       if (error instanceof BodyError && error.status === 413) {
-        return json({ error: 'Payload too large.' }, 413, origin, allowLocalDev);
+        return json({ error: 'Payload too large.' }, 413, origin, request.url);
       }
       body = {};
     }
   }
 
-  const result = await observeVerifiedAccount(request, env, body.checkOnly !== true);
-  if (!result) return json({ error: 'Sign in again to verify access.' }, 401, origin, allowLocalDev);
-  if (!result.allowed) {
+  const outcome = await observeVerifiedAccountDetailed(request, env, body.checkOnly !== true);
+  if (outcome.status === 'unauthenticated') {
+    return json({ error: 'Sign in again to verify access.' }, 401, origin, request.url);
+  }
+  if (outcome.status === 'unconfigured' || outcome.status === 'unavailable') {
+    const hostname = new URL(request.url).hostname;
+    // Preview deployments isolate runtime secrets from Production. Only after
+    // the caller's Firebase ID token passed cryptographic RS256 verification
+    // may a preview/local host defer the standing check to Postgres RLS
+    // (`bsdc.current_uid()` still blocks banned emails on every DB request).
+    if (outcome.status === 'unconfigured' && isPreviewOrLocalHost(hostname)) {
+      return json(
+        { allowed: true, ipRecorded: false, edgeDeferred: true },
+        200,
+        origin,
+        request.url,
+        { 'x-bsdc-edge-ip': 'preview-unconfigured' },
+      );
+    }
     return json(
-      { blocked: true, reason: result.reason, legalNotice: result.legalNotice },
-      451,
+      { error: 'Account access verification is temporarily unavailable. Please try again.' },
+      503,
       origin,
-      allowLocalDev,
+      request.url,
+      { 'retry-after': '15' },
     );
   }
-  return json({ allowed: true, ipRecorded: result.ipRecorded }, 200, origin, allowLocalDev);
+  if (!outcome.allowed) {
+    return json(
+      { blocked: true, reason: outcome.reason, legalNotice: outcome.legalNotice },
+      451,
+      origin,
+      request.url,
+    );
+  }
+  return json({ allowed: true, ipRecorded: outcome.ipRecorded }, 200, origin, request.url);
 };

@@ -42,7 +42,7 @@ import {
   verifyLiveStaffCaller,
   type MemberEnv,
 } from '../../_member-token';
-import { corsHeadersFor, isLocalRequestUrl } from '../auth/claims-core';
+import { corsHeadersFor, corsOptionsForRequest } from '../auth/claims-core';
 
 import { checkRateLimit, clientIpOf, rateLimitedResponse } from '../../_rate-limit';
 
@@ -52,7 +52,7 @@ function json(
   body: unknown,
   status: number,
   origin: string | null = null,
-  allowLocalDev = false,
+  requestUrl = '',
   extraHeaders: Record<string, string> = {},
 ): Response {
   return new Response(JSON.stringify(body), {
@@ -61,7 +61,7 @@ function json(
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
-      ...corsHeadersFor(origin, { allowLocalDev }),
+      ...corsHeadersFor(origin, corsOptionsForRequest(requestUrl)),
       ...extraHeaders,
     },
   });
@@ -71,10 +71,10 @@ function failure(
   errorKey: string,
   status: number,
   origin: string | null = null,
-  allowLocalDev = false,
+  requestUrl = '',
   stage = 'upload',
 ): Response {
-  return json({ ok: false, errorKey }, status, origin, allowLocalDev, {
+  return json({ ok: false, errorKey }, status, origin, requestUrl, {
     'x-bsdc-upload-stage': stage,
   });
 }
@@ -82,20 +82,22 @@ function failure(
 export const onRequestOptions: PagesFunction<UploadEnv> = ({ request }) =>
   new Response(null, {
     status: 204,
-    headers: corsHeadersFor(request.headers.get('origin'), {
-      allowLocalDev: isLocalRequestUrl(request.url),
-    }),
+    headers: corsHeadersFor(request.headers.get('origin'), corsOptionsForRequest(request.url)),
   });
 
 export const onRequestPost: PagesFunction<UploadEnv> = async (context) => {
   const origin = context.request.headers.get('origin');
-  const allowLocalDev = isLocalRequestUrl(context.request.url);
+  const requestUrl = context.request.url;
   const verdict = checkRateLimit('media-upload', clientIpOf(context.request), 45, 60_000);
   if (!verdict.allowed) {
-    return rateLimitedResponse(verdict.retryAfterSeconds, corsHeadersFor(origin, { allowLocalDev }), {
-      ok: false,
-      errorKey: 'media.errors.failed',
-    });
+    return rateLimitedResponse(
+      verdict.retryAfterSeconds,
+      corsHeadersFor(origin, corsOptionsForRequest(requestUrl)),
+      {
+        ok: false,
+        errorKey: 'media.errors.failed',
+      },
+    );
   }
   const member = await memberOf(context.request, context.env);
   const caller =
@@ -103,7 +105,7 @@ export const onRequestPost: PagesFunction<UploadEnv> = async (context) => {
       ? await mediaUploaderOf(context.request, context.env, member, { checkStaff: false })
       : await mediaUploaderOf(context.request, context.env, undefined, { checkStaff: false });
   if (caller === null) {
-    return failure('media.errors.signInRequired', 401, origin, allowLocalDev, 'auth');
+    return failure('media.errors.signInRequired', 401, origin, requestUrl, 'auth');
   }
 
   let form: FormData;
@@ -114,57 +116,57 @@ export const onRequestPost: PagesFunction<UploadEnv> = async (context) => {
     }).formData();
   } catch (error) {
     if (error instanceof BodyError && error.status === 413) {
-      return failure('media.errors.tooLarge', 413, origin, allowLocalDev, 'body-size');
+      return failure('media.errors.tooLarge', 413, origin, requestUrl, 'body-size');
     }
-    return failure('media.errors.failed', 400, origin, allowLocalDev, 'body-parse');
+    return failure('media.errors.failed', 400, origin, requestUrl, 'body-parse');
   }
 
   const entry: unknown = form.get('file');
   if (!(entry instanceof File)) {
-    return failure('media.errors.empty', 400, origin, allowLocalDev, 'missing-file');
+    return failure('media.errors.empty', 400, origin, requestUrl, 'missing-file');
   }
   const file = entry;
 
   const rawPurpose = form.get('purpose');
   const purpose = typeof rawPurpose === 'string' ? rawPurpose.trim() : '';
   if (!isMediaPurpose(purpose)) {
-    return failure('media.errors.unsupported', 400, origin, allowLocalDev, 'purpose');
+    return failure('media.errors.unsupported', 400, origin, requestUrl, 'purpose');
   }
   if (purpose === 'ad-creative') {
     const liveStaff = await verifyLiveStaffCaller(context.request, context.env, caller);
     if (!liveStaff) {
-      return failure('media.errors.signInRequired', 403, origin, allowLocalDev, 'staff-auth');
+      return failure('media.errors.signInRequired', 403, origin, requestUrl, 'staff-auth');
     }
   }
   if (caller.project === 'second' && purpose !== 'ad-creative') {
-    return failure('media.errors.signInRequired', 403, origin, allowLocalDev, 'project-scope');
+    return failure('media.errors.signInRequired', 403, origin, requestUrl, 'project-scope');
   }
 
   // Refused before a byte leaves this function: an unsupported type, an empty
   // file, one over the limit for its kind, or a host with no credentials.
   const refused = reject(file, purpose, context.env);
   if (refused !== null) {
-    return failure(refused.errorKey, refused.status, origin, allowLocalDev, 'validate');
+    return failure(refused.errorKey, refused.status, origin, requestUrl, 'validate');
   }
 
   let bytes: Uint8Array;
   try {
     bytes = new Uint8Array(await file.arrayBuffer());
   } catch {
-    return failure('media.errors.empty', 400, origin, allowLocalDev, 'read-bytes');
+    return failure('media.errors.empty', 400, origin, requestUrl, 'read-bytes');
   }
   const notAnImage = rejectBytes(bytes);
   if (notAnImage !== null) {
-    return failure(notAnImage.errorKey, notAnImage.status, origin, allowLocalDev, 'signature');
+    return failure(notAnImage.errorKey, notAnImage.status, origin, requestUrl, 'signature');
   }
 
   try {
     const result = await sendToHost(file, purpose, context.env, bytes);
-    return json({ ok: true, ...result }, 200, origin, allowLocalDev);
+    return json({ ok: true, ...result }, 200, origin, requestUrl);
   } catch (error) {
     if (error instanceof HostError) {
-      return failure(error.errorKey, error.status, origin, allowLocalDev, 'upstream');
+      return failure(error.errorKey, error.status, origin, requestUrl, 'upstream');
     }
-    return failure('media.errors.failed', 502, origin, allowLocalDev, 'upstream');
+    return failure('media.errors.failed', 502, origin, requestUrl, 'upstream');
   }
 };

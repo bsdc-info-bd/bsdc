@@ -303,14 +303,14 @@ export const onRequestPost: PagesFunction<ClaimsRuntimeEnv> = async (context) =>
 
   const authorization = request.headers.get('authorization') ?? '';
   const idToken = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
-  if (idToken.length === 0) return json({ error: 'unauthorized' }, 401, origin);
+  if (idToken.length === 0) return json({ error: 'unauthorized' }, 401, origin, request.url);
 
   // The caller's token names the project it belongs to. That decides which
   // service account signs the update and which owner list guards it.
   const target = targetFromAudience(env, peekAudience(idToken));
-  if (target === null) return json({ error: 'not-configured' }, 503, origin);
+  if (target === null) return json({ error: 'not-configured' }, 503, origin, request.url);
   const credentials = credentialsFor(env, target);
-  if (credentials === null) return json({ error: 'not-configured' }, 503, origin);
+  if (credentials === null) return json({ error: 'not-configured' }, 503, origin, request.url);
 
   let callerUid: string;
   let tokenClaims: Record<string, unknown>;
@@ -318,17 +318,22 @@ export const onRequestPost: PagesFunction<ClaimsRuntimeEnv> = async (context) =>
     tokenClaims = await verifyIdToken(idToken, credentials.projectId);
     callerUid = tokenClaims['sub'] as string;
   } catch {
-    return json({ error: 'unauthorized' }, 401, origin);
+    return json({ error: 'unauthorized' }, 401, origin, request.url);
   }
 
   let body: unknown;
   try {
     body = await readJsonObject(request);
   } catch (error) {
-    return json({ error: 'bad-request' }, error instanceof BodyError ? error.status : 400, origin);
+    return json(
+      { error: 'bad-request' },
+      error instanceof BodyError ? error.status : 400,
+      origin,
+      request.url,
+    );
   }
   const input = toClaimsRequest(body);
-  if (input === null) return json({ error: 'bad-request' }, 400, origin);
+  if (input === null) return json({ error: 'bad-request' }, 400, origin, request.url);
 
   const isOwner = ownersFor(env, target).includes(callerUid);
   const selfRole = selfBootstrapRole(callerUid, tokenClaims, input);
@@ -359,7 +364,7 @@ export const onRequestPost: PagesFunction<ClaimsRuntimeEnv> = async (context) =>
         ? await fetchCallerDbRole(env, idToken)
         : null;
     const syncedRole = databaseAuthorityRole(callerUid, input, dbRole);
-    if (syncedRole === null) return json({ error: 'forbidden' }, 403, origin);
+    if (syncedRole === null) return json({ error: 'forbidden' }, 403, origin, request.url);
     claims = buildClaims(syncedRole);
   }
 
@@ -378,9 +383,9 @@ export const onRequestPost: PagesFunction<ClaimsRuntimeEnv> = async (context) =>
       8_000,
     );
     void response.body?.cancel().catch(() => undefined);
-    if (!response.ok) return json({ error: 'update-failed' }, 502, origin);
+    if (!response.ok) return json({ error: 'update-failed' }, 502, origin, request.url);
   } catch {
-    return json({ error: 'update-failed' }, 502, origin);
+    return json({ error: 'update-failed' }, 502, origin, request.url);
   }
 
   // Only copy the caller's email/display name when seeding their OWN profile;

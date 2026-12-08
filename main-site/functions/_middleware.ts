@@ -8,7 +8,11 @@ import {
   type HomeFeedPost,
 } from '../src/lib/seo/home-feed';
 import { isEdgeNoindexPath, matchAppRoute } from '../src/lib/seo/app-routes';
-import { checkEdgeIp, type EdgeIpEnv } from './_edge-ip-security';
+import {
+  evaluateEdgeIp,
+  isPreviewOrLocalHost,
+  type EdgeIpEnv,
+} from './_edge-ip-security';
 import {
   fetchWithTimeout,
   resolveSupabasePublic,
@@ -84,6 +88,44 @@ const RECORD_PAGES = [
 
 function isRecordPage(pathname: string): boolean {
   return RECORD_PAGES.some((pattern) => pattern.test(pathname));
+}
+
+/**
+ * Translates nested SPA routes onto the `seo_for_path` lookup key understood by
+ * Postgres (`0106`), while preserving the visitor's own `canonical` path.
+ *
+ * Without this mapping:
+ *   - `/g/<slug>/c/<channel>` passed `slug/c/channel` into `groups.slug` and
+ *     matched `v_path like '/g/%'` → false HTTP 404 (`source: 'missing'`).
+ *   - `/marketplace/vendor/<slug>` fell through to the generic site description
+ *     instead of reading the vendor's active `/marketplace/shop/<slug>` card.
+ */
+export function seoLookupPathFor(pathname: string): string {
+  const channelMatch = /^\/g\/([^/]+)\/c\/[^/]+$/.exec(pathname);
+  if (channelMatch?.[1]) return `/g/${channelMatch[1]}`;
+  const vendorMatch = /^\/marketplace\/vendor\/([^/]+)$/.exec(pathname);
+  if (vendorMatch?.[1]) return `/marketplace/shop/${vendorMatch[1]}`;
+  return pathname;
+}
+
+/**
+ * Public build-artifact assets that contain zero member data and must never
+ * block on an edge IP RPC round-trip (eliminates 10–25 cold-start RPC calls
+ * per page view and keeps icons, manifests, and Android App Links reachable).
+ */
+export function isPublicBuildAssetPath(pathname: string): boolean {
+  return (
+    /^\/(?:assets|audio|fonts|icons|og|\.well-known)\//.test(pathname) ||
+    pathname === '/favicon.ico' ||
+    pathname === '/favicon.svg' ||
+    pathname === '/manifest.webmanifest' ||
+    pathname === '/robots.txt' ||
+    pathname === '/sw.js' ||
+    pathname === '/apple-touch-icon.png' ||
+    /\.(?:js|mjs|css|png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|wav|mp3|ogg|map|webmanifest)$/i.test(
+      pathname,
+    )
+  );
 }
 
 class SetText {
@@ -327,11 +369,13 @@ function restrictedResponse(
   });
 }
 
-function securityCheckUnavailableResponse(request: Request): Response {
-  const headers = {
+function securityCheckUnavailableResponse(request: Request, reason: string): Response {
+  const headers: Record<string, string> = {
     'cache-control': 'no-store',
-    'retry-after': '60',
+    'retry-after': '30',
     'x-robots-tag': 'noindex, nofollow',
+    'x-bsdc-edge-ip': reason,
+    'x-content-type-options': 'nosniff',
   };
   const pathname = new URL(request.url).pathname;
   if (pathname.startsWith('/api/')) {
@@ -353,29 +397,91 @@ function securityCheckUnavailableResponse(request: Request): Response {
     );
   }
   return new Response(
-    '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>BSDC temporarily unavailable</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#171923;color:#fff;font:16px/1.6 system-ui;padding:24px"><main><h1>BSDC is temporarily unavailable</h1><p>We cannot verify network access right now. Please try again shortly.</p></main></body></html>',
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>BSDC temporarily unavailable</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1411;color:#ecfdf5;font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif;padding:24px}.card{width:min(100%,520px);border:1px solid #10b98140;border-radius:18px;padding:32px;background:#101f1a;box-shadow:0 24px 64px #00000066}.eyebrow{font-size:.78rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#34d399;margin:0 0 10px}h1{font-size:clamp(1.6rem,4.5vw,2.1rem);line-height:1.18;margin:0 0 12px}p{margin:0 0 20px;color:#d1fae5}a.btn{display:inline-block;padding:10px 20px;border-radius:10px;background:#10b981;color:#052e1c;font-weight:700;text-decoration:none}a.btn:hover{background:#34d399}</style></head><body><main class="card" role="main"><p class="eyebrow">Bangladesh Software Development Community</p><h1>BSDC is temporarily unavailable</h1><p>We cannot verify network access right now. Please try again in a few moments.</p><a class="btn" href="">Try again</a></main></body></html>',
     { status: 503, headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } },
   );
+}
+
+/** Clones headers safely so immutable responses (e.g. `Response.redirect`) never throw. */
+function attachResponseHeaders(response: Response, extra: Record<string, string>): Response {
+  const entries = Object.entries(extra);
+  if (entries.length === 0) return response;
+  const headers = new Headers(response.headers);
+  for (const [key, value] of entries) {
+    headers.set(key, value);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 export const onRequest: PagesFunction<EdgeIpEnv> = async (context) => {
   const url = new URL(context.request.url);
   const pathname = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : '/';
+  const isPreviewOrLocal = isPreviewOrLocalHost(url.hostname);
+  const extraHeaders: Record<string, string> = {};
 
-  // Cloudflare overwrites CF-Connecting-IP at its edge. The signature check
-  // ensures a browser cannot ask about or register somebody else's address.
-  // Missing configuration, an unavailable RPC, or a malformed response must
-  // fail closed; otherwise an outage would silently disable permanent bans.
+  // Prevent search engines from indexing branch or commit preview aliases.
+  if (isPreviewOrLocal && url.hostname.toLowerCase().endsWith('.pages.dev')) {
+    extraHeaders['x-robots-tag'] = 'noindex, nofollow';
+  }
+
+  // Always let health probes and public static build artifacts through without
+  // blocking on edge-IP verification (zero user data; prevents 10–25 cold RPCs
+  // per page view and keeps uptime monitors & Android App Links reachable).
+  const isHealthProbe =
+    pathname === '/api/health' &&
+    (context.request.method === 'GET' || context.request.method === 'HEAD');
+  if (isHealthProbe || isPublicBuildAssetPath(pathname)) {
+    const assetResponse = await context.next();
+    return attachResponseHeaders(assetResponse, extraHeaders);
+  }
+
+  // Cloudflare overwrites CF-Connecting-IP at its edge. On canonical production
+  // hosts (`bsdc.info.bd`, `*.bsdc.info.bd`, `bsdc.pages.dev`) and any unknown
+  // host, missing config or an unavailable RPC MUST fail closed so an outage
+  // cannot silently disable permanent IP bans.
+  //
+  // On explicit non-production preview/local hosts (`*.bsdc.pages.dev`,
+  // `localhost`, `127.0.0.1`), Cloudflare Pages isolates Preview secrets from
+  // Production: when configured, real IP ban enforcement STILL runs (HTTP 403);
+  // when Preview secrets or `cf-connecting-ip` are absent, serve the preview
+  // with an explicit `x-bsdc-edge-ip` diagnostic header instead of HTTP 503.
   const clientIp = context.request.headers.get('cf-connecting-ip')?.trim() ?? '';
-  if (!clientIp) return securityCheckUnavailableResponse(context.request);
-  const decision = await checkEdgeIp(clientIp, context.env);
-  if (!decision) return securityCheckUnavailableResponse(context.request);
-  if (decision.banned) {
-    return restrictedResponse(context.request, decision.reason, decision.legalNotice);
+  if (!clientIp) {
+    if (!isPreviewOrLocal) {
+      return securityCheckUnavailableResponse(context.request, 'missing-client-ip');
+    }
+    extraHeaders['x-bsdc-edge-ip'] = 'preview-no-client-ip';
+  } else {
+    const check = await evaluateEdgeIp(clientIp, context.env);
+    if (check.status === 'ok') {
+      if (check.decision.banned) {
+        return restrictedResponse(
+          context.request,
+          check.decision.reason,
+          check.decision.legalNotice,
+        );
+      }
+      if (check.stale) {
+        extraHeaders['x-bsdc-edge-ip'] = 'stale-allow';
+      }
+    } else {
+      const reason = check.status === 'unconfigured' ? check.reason : check.status;
+      if (!isPreviewOrLocal) {
+        return securityCheckUnavailableResponse(context.request, reason);
+      }
+      extraHeaders['x-bsdc-edge-ip'] = `preview-${reason}`;
+    }
   }
 
   // Never run SEO/database redirects in front of auth callbacks, feeds or assets.
-  if (pathname === '/playground/runner' || isStaticAssetPath(pathname)) return context.next();
+  if (pathname === '/playground/runner' || isStaticAssetPath(pathname)) {
+    const passthrough = await context.next();
+    return attachResponseHeaders(passthrough, extraHeaders);
+  }
 
   // 1. Has this URL moved?
   if (context.request.method === 'GET' && pathname !== '/') {
@@ -387,7 +493,9 @@ export const onRequest: PagesFunction<EdgeIpEnv> = async (context) => {
         siteOrigin(context.env, context.request),
         url.search,
       );
-      if (target !== null) return Response.redirect(target, row.status || 301);
+      if (target !== null) {
+        return attachResponseHeaders(Response.redirect(target, row.status || 301), extraHeaders);
+      }
     }
   }
 
@@ -401,37 +509,47 @@ export const onRequest: PagesFunction<EdgeIpEnv> = async (context) => {
     response.status === 200 &&
     contentType.includes('text/html')
   ) {
-    const posts = await fetchHomeFeed(context.env, 12);
-    if (posts.length > 0) {
-      const origin = siteOrigin(context.env, context.request);
-      const transformed = new HTMLRewriter()
-        .on(HOME_FEED_SELECTOR, new ReplaceInner(renderHomeFeed(posts, origin)))
-        // The preload first: the browser needs it before it starts the bundle,
-        // and the JSON-LD can wait behind it.
-        .on('head', new AppendHtml(renderHomeFeedPreload(posts)))
-        .on('head', new AppendHtml(renderHomeFeedJsonLd(posts, origin)))
-        .transform(response);
-      // Five minutes at the edge: the page is the same for everybody, and the
-      // feed is one query per five minutes rather than one per visitor.
-      const headers = new Headers(transformed.headers);
-      headers.set('cache-control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=600');
-      return new Response(transformed.body, { status: transformed.status, headers });
+    try {
+      const posts = await fetchHomeFeed(context.env, 12);
+      if (posts.length > 0) {
+        const origin = siteOrigin(context.env, context.request);
+        const transformed = new HTMLRewriter()
+          .on(HOME_FEED_SELECTOR, new ReplaceInner(renderHomeFeed(posts, origin)))
+          // The preload first: the browser needs it before it starts the bundle,
+          // and the JSON-LD can wait behind it.
+          .on('head', new AppendHtml(renderHomeFeedPreload(posts)))
+          .on('head', new AppendHtml(renderHomeFeedJsonLd(posts, origin)))
+          .transform(response);
+        // Five minutes at the edge: the page is the same for everybody, and the
+        // feed is one query per five minutes rather than one per visitor.
+        return attachResponseHeaders(transformed, {
+          ...extraHeaders,
+          'cache-control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=600',
+        });
+      }
+    } catch {
+      // Never crash the home page if edge feed hydration hits a transient error.
     }
-    return response;
+    return attachResponseHeaders(response, extraHeaders);
   }
 
-  if (!contentType.includes('text/html')) return response;
+  if (!contentType.includes('text/html')) {
+    return attachResponseHeaders(response, extraHeaders);
+  }
 
   // 2. Is there a page at this address at all?
   // An address no route answers is a 404 with the shell's own not-found view,
   // never the site's home description served as a 200. This is the soft-404 fix.
   const route = matchAppRoute(pathname);
-  if (route === null) return answerNotFound(response);
+  if (route === null) return attachResponseHeaders(answerNotFound(response), extraHeaders);
 
   const origin = siteOrigin(context.env, context.request);
 
   if (route.kind === 'static' && context.request.method === 'GET' && pathname !== route.path) {
-    return Response.redirect(`${origin}${route.path}${url.search}`, 301);
+    return attachResponseHeaders(
+      Response.redirect(`${origin}${route.path}${url.search}`, 301),
+      extraHeaders,
+    );
   }
 
   // 2b. Private, editor, search, and verification-code routes without their own
@@ -439,7 +557,7 @@ export const onRequest: PagesFunction<EdgeIpEnv> = async (context) => {
   // page's `index,follow` meta. Mark them `noindex,nofollow` right at the edge.
   if (isEdgeNoindexPath(pathname)) {
     const noindexUrl = `${origin}${pathname}`;
-    return new HTMLRewriter()
+    const transformed = new HTMLRewriter()
       .on('meta[name="robots"]', new SetAttribute('content', 'noindex,nofollow'))
       .on('link[rel="canonical"]', new SetAttribute('href', noindexUrl))
       .on('meta[property="og:url"]', new SetAttribute('content', noindexUrl))
@@ -455,76 +573,86 @@ export const onRequest: PagesFunction<EdgeIpEnv> = async (context) => {
       .on('script[type="application/ld+json"]', new RemoveElement())
       .on('div[data-prerender="true"]', new ReplaceInner(''))
       .transform(response);
+    return attachResponseHeaders(transformed, extraHeaders);
   }
 
   // 3. Does the page it is about to serve know what it is about?
   let seoPath: string | null = null;
   if (route.kind === 'handle') seoPath = `/@${route.handle}`;
   else if (route.kind === 'param' && isRecordPage(pathname)) seoPath = pathname;
-  if (seoPath === null) return response;
+  if (seoPath === null) return attachResponseHeaders(response, extraHeaders);
 
-  const rows = await rpc<SeoRow[]>(context.env, 'seo_for_path', { p_path: seoPath });
-  const meta = Array.isArray(rows) ? rows[0] : null;
-  if (!meta) return response;
+  try {
+    const lookupPath = seoLookupPathFor(seoPath);
+    const rows = await rpc<SeoRow[]>(context.env, 'seo_for_path', { p_path: lookupPath });
+    const meta = Array.isArray(rows) ? rows[0] : null;
+    if (!meta) return attachResponseHeaders(response, extraHeaders);
 
-  const canonical = `${origin}${meta.canonical === '' ? seoPath : meta.canonical}`;
-  const rawImage = meta.image_url.trim();
-  const image =
-    rawImage === ''
-      ? `${origin}/og/og-image.png`
-      : rawImage.startsWith('https://')
-        ? rawImage
-        : /^http:\/\//i.test(rawImage)
-          ? rawImage.replace(/^http:\/\//i, 'https://')
-          : `${origin}${rawImage.startsWith('/') ? rawImage : `/${rawImage}`}`;
-  const isNoindex = meta.robots === 'noindex' || meta.source === 'missing';
+    const canonicalPath =
+      lookupPath !== seoPath ? seoPath : meta.canonical === '' ? seoPath : meta.canonical;
+    const canonical = `${origin}${canonicalPath}`;
+    const rawImage = typeof meta.image_url === 'string' ? meta.image_url.trim() : '';
+    const image =
+      rawImage === ''
+        ? `${origin}/og/og-image.png`
+        : rawImage.startsWith('https://')
+          ? rawImage
+          : /^http:\/\//i.test(rawImage)
+            ? rawImage.replace(/^http:\/\//i, 'https://')
+            : `${origin}${rawImage.startsWith('/') ? rawImage : `/${rawImage}`}`;
+    const isNoindex = meta.robots === 'noindex' || meta.source === 'missing';
 
-  let rewriter = new HTMLRewriter()
-    .on('title', new SetText(meta.title))
-    .on('meta[name="description"]', new SetAttribute('content', meta.description))
-    .on('meta[property="og:type"]', new SetAttribute('content', ogTypeForPath(seoPath)))
-    .on('meta[property="og:title"]', new SetAttribute('content', meta.title))
-    .on('meta[property="og:description"]', new SetAttribute('content', meta.description))
-    .on('meta[property="og:url"]', new SetAttribute('content', canonical))
-    .on('meta[property="og:image"]', new SetAttribute('content', image))
-    .on('meta[name="twitter:title"]', new SetAttribute('content', meta.title))
-    .on('meta[name="twitter:description"]', new SetAttribute('content', meta.description))
-    .on('meta[name="twitter:image"]', new SetAttribute('content', image))
-    .on(
-      'meta[name="robots"]',
-      new SetAttribute(
-        'content',
-        isNoindex ? 'noindex,nofollow' : 'index,follow,max-image-preview:large',
-      ),
-    )
-    .on('link[rel="canonical"]', new SetAttribute('href', canonical))
-    .on(
-      'link[rel="alternate"][hreflang="bn"]',
-      new SetAttribute('href', edgeAlternateLangUrl(canonical, 'bn')),
-    )
-    .on(
-      'link[rel="alternate"][hreflang="en"]',
-      new SetAttribute('href', edgeAlternateLangUrl(canonical, 'en')),
-    )
-    .on('link[rel="alternate"][hreflang="x-default"]', new SetAttribute('href', canonical))
-    .on('script[type="application/ld+json"]', new RemoveElement())
-    .on(
-      'div[data-prerender="true"]',
-      new ReplaceInner(isNoindex ? '' : edgeRecordShell(meta, origin)),
-    );
+    let rewriter = new HTMLRewriter()
+      .on('title', new SetText(meta.title))
+      .on('meta[name="description"]', new SetAttribute('content', meta.description))
+      .on('meta[property="og:type"]', new SetAttribute('content', ogTypeForPath(seoPath)))
+      .on('meta[property="og:title"]', new SetAttribute('content', meta.title))
+      .on('meta[property="og:description"]', new SetAttribute('content', meta.description))
+      .on('meta[property="og:url"]', new SetAttribute('content', canonical))
+      .on('meta[property="og:image"]', new SetAttribute('content', image))
+      .on('meta[name="twitter:title"]', new SetAttribute('content', meta.title))
+      .on('meta[name="twitter:description"]', new SetAttribute('content', meta.description))
+      .on('meta[name="twitter:image"]', new SetAttribute('content', image))
+      .on(
+        'meta[name="robots"]',
+        new SetAttribute(
+          'content',
+          isNoindex ? 'noindex,nofollow' : 'index,follow,max-image-preview:large',
+        ),
+      )
+      .on('link[rel="canonical"]', new SetAttribute('href', canonical))
+      .on(
+        'link[rel="alternate"][hreflang="bn"]',
+        new SetAttribute('href', edgeAlternateLangUrl(canonical, 'bn')),
+      )
+      .on(
+        'link[rel="alternate"][hreflang="en"]',
+        new SetAttribute('href', edgeAlternateLangUrl(canonical, 'en')),
+      )
+      .on('link[rel="alternate"][hreflang="x-default"]', new SetAttribute('href', canonical))
+      .on('script[type="application/ld+json"]', new RemoveElement())
+      .on(
+        'div[data-prerender="true"]',
+        new ReplaceInner(isNoindex ? '' : edgeRecordShell(meta, origin)),
+      );
 
-  if (!isNoindex) {
-    rewriter = rewriter.on(
-      'head',
-      new AppendHtml(edgeRecordJsonLd(seoPath, meta, canonical, image, origin)),
-    );
+    if (!isNoindex) {
+      rewriter = rewriter.on(
+        'head',
+        new AppendHtml(edgeRecordJsonLd(seoPath, meta, canonical, image, origin)),
+      );
+    }
+
+    const described = rewriter.transform(response);
+
+    // A record that was looked up and is not there is answered with 404, the same
+    // as an address no route claims, so the status tells a crawler the truth.
+    const finalResponse =
+      meta.source === 'missing' ? withStatus(described, 404, 'no-store') : described;
+    return attachResponseHeaders(finalResponse, extraHeaders);
+  } catch {
+    return attachResponseHeaders(response, extraHeaders);
   }
-
-  const described = rewriter.transform(response);
-
-  // A record that was looked up and is not there is answered with 404, the same
-  // as an address no route claims, so the status tells a crawler the truth.
-  return meta.source === 'missing' ? withStatus(described, 404, 'no-store') : described;
 };
 
 /** The shell's own not-found view, with a 404 status and a noindex directive. */

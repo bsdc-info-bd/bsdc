@@ -267,6 +267,7 @@ jobs:
           VITE_PUSH_VAPID_PUBLIC_KEY: ${{ secrets.VITE_PUSH_VAPID_PUBLIC_KEY }}
           PUSH_VAPID_PRIVATE_KEY: ${{ secrets.PUSH_VAPID_PRIVATE_KEY }}
           PUSH_VAPID_SUBJECT: ${{ secrets.PUSH_VAPID_SUBJECT }}
+          EDGE_IP_SIGNING_SECRET: ${{ secrets.EDGE_IP_SIGNING_SECRET }}
         run: |
           node scripts/prepare-firebase-bindings.mjs "$RUNNER_TEMP/bsdc-auth-bindings.json"
           node scripts/sync-push-secrets.mjs --target pages --bindings "$RUNNER_TEMP/bsdc-auth-bindings.json"

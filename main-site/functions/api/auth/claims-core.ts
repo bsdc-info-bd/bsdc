@@ -322,6 +322,15 @@ export function isPagesRequestUrl(requestUrl: string): boolean {
   }
 }
 
+/** Derives CORS options strictly from the request's own target host. */
+export function corsOptionsForRequest(requestUrl: string): CorsOptions {
+  if (requestUrl.length === 0) return {};
+  return {
+    allowLocalDev: isLocalRequestUrl(requestUrl),
+    allowPreviewSubdomains: isPagesRequestUrl(requestUrl),
+  };
+}
+
 /**
  * Cross-origin headers allowing BSDC's official consoles (`https://bsdc.info.bd`,
  * `https://*.bsdc.info.bd`, and exact production BSDC Cloudflare Pages hosts).

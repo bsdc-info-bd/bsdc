@@ -16,8 +16,8 @@ import { fetchWithTimeout, resolveSupabasePublic, supabaseAnonHeaders, type RpcE
 import { bearerTokenOf } from '../../_secret';
 import {
   corsHeadersFor,
+  corsOptionsForRequest,
   credentialsFor,
-  isLocalRequestUrl,
   targetFromAudience,
   type ClaimsEnv,
   type ProjectCredentials,
@@ -33,7 +33,7 @@ function json(
   body: unknown,
   status: number,
   origin: string | null,
-  allowLocalDev: boolean,
+  requestUrl: string,
 ): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -41,7 +41,7 @@ function json(
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
-      ...corsHeadersFor(origin, { allowLocalDev }),
+      ...corsHeadersFor(origin, corsOptionsForRequest(requestUrl)),
     },
   });
 }
@@ -131,23 +131,22 @@ async function clearPushDevices(env: RevokeEnv, idToken: string): Promise<boolea
 export const onRequestOptions: PagesFunction<RevokeEnv> = ({ request }) =>
   new Response(null, {
     status: 204,
-    headers: corsHeadersFor(request.headers.get('origin'), {
-      allowLocalDev: isLocalRequestUrl(request.url),
-    }),
+    headers: corsHeadersFor(request.headers.get('origin'), corsOptionsForRequest(request.url)),
   });
 
 export const onRequestPost: PagesFunction<RevokeEnv> = async ({ request, env }) => {
   const origin = request.headers.get('origin');
-  const allowLocalDev = isLocalRequestUrl(request.url);
+  const requestUrl = request.url;
+  const corsOptions = corsOptionsForRequest(requestUrl);
 
   const ipVerdict = checkRateLimit('revoke-sessions-ip', clientIpOf(request), 15, 15 * 60_000);
   if (!ipVerdict.allowed) {
-    return rateLimitedResponse(ipVerdict.retryAfterSeconds, corsHeadersFor(origin, { allowLocalDev }));
+    return rateLimitedResponse(ipVerdict.retryAfterSeconds, corsHeadersFor(origin, corsOptions));
   }
 
   const token = bearerTokenOf(request);
   if (!token) {
-    return json({ ok: false, error: 'unauthorized' }, 401, origin, allowLocalDev);
+    return json({ ok: false, error: 'unauthorized' }, 401, origin, requestUrl);
   }
 
   const allowedProjects = [
@@ -162,12 +161,12 @@ export const onRequestPost: PagesFunction<RevokeEnv> = async ({ request, env }) 
     uid = verified.uid;
     audience = verified.audience;
   } catch {
-    return json({ ok: false, error: 'unauthorized' }, 401, origin, allowLocalDev);
+    return json({ ok: false, error: 'unauthorized' }, 401, origin, requestUrl);
   }
 
   const uidVerdict = checkRateLimit('revoke-sessions-uid', uid, 5, 15 * 60_000);
   if (!uidVerdict.allowed) {
-    return rateLimitedResponse(uidVerdict.retryAfterSeconds, corsHeadersFor(origin, { allowLocalDev }));
+    return rateLimitedResponse(uidVerdict.retryAfterSeconds, corsHeadersFor(origin, corsOptions));
   }
 
   // Always wipe push devices regardless of whether Firebase service account
@@ -181,7 +180,7 @@ export const onRequestPost: PagesFunction<RevokeEnv> = async ({ request, env }) 
       { ok: devicesCleared, tokensRevoked: false, devicesCleared, reason: 'service-account-unconfigured' },
       devicesCleared ? 200 : 503,
       origin,
-      allowLocalDev,
+      requestUrl,
     );
   }
 
@@ -209,7 +208,7 @@ export const onRequestPost: PagesFunction<RevokeEnv> = async ({ request, env }) 
         { ok: false, tokensRevoked: false, devicesCleared, error: 'revoke-failed' },
         502,
         origin,
-        allowLocalDev,
+        requestUrl,
       );
     }
   } catch {
@@ -217,7 +216,7 @@ export const onRequestPost: PagesFunction<RevokeEnv> = async ({ request, env }) 
       { ok: false, tokensRevoked: false, devicesCleared, error: 'revoke-failed' },
       502,
       origin,
-      allowLocalDev,
+      requestUrl,
     );
   }
 
@@ -225,7 +224,7 @@ export const onRequestPost: PagesFunction<RevokeEnv> = async ({ request, env }) 
     { ok: true, tokensRevoked: true, devicesCleared, revokedAt: validSince },
     200,
     origin,
-    allowLocalDev,
+    requestUrl,
   );
 };
 
@@ -234,5 +233,5 @@ export const onRequestGet: PagesFunction<RevokeEnv> = ({ request }) =>
     { ok: false, error: 'method-not-allowed' },
     405,
     request.headers.get('origin'),
-    isLocalRequestUrl(request.url),
+    request.url,
   );

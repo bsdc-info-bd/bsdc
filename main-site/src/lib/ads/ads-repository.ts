@@ -225,13 +225,33 @@ export interface ServeAdsOptions {
   slotContext?: string;
 }
 
+let useLegacyServeAdsSignature = false;
+let useLegacyRecordAdEventSignature = false;
+
+/** Detects PostgREST PGRST202 / Postgres 42883 when a preview or rolling deploy runs against a pre-0207 schema. */
+function isMissingRpcSignature(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const candidate = error as { code?: unknown; message?: unknown };
+  if (candidate.code === 'PGRST202' || candidate.code === '42883') return true;
+  return (
+    typeof candidate.message === 'string' &&
+    candidate.message.includes('Could not find the function')
+  );
+}
+
+/** Resets cached RPC-signature downgrade flags (deterministic unit tests only). */
+export function resetAdSignatureFallbackForTests(): void {
+  useLegacyServeAdsSignature = false;
+  useLegacyRecordAdEventSignature = false;
+}
+
 /** Ads for one slot. Guests are served too; the function leaks no bids. */
 export async function fetchAds(
   placement: AdPlacement,
   limit = 1,
   options: ServeAdsOptions = {},
 ): Promise<ServedAd[]> {
-  const args: {
+  const baseArgs: {
     p_placement: AdPlacement;
     p_limit: number;
     p_platform: 'web';
@@ -240,47 +260,66 @@ export async function fetchAds(
     p_city?: string;
     p_topics?: string[];
     p_viewer_token?: string;
-    p_exclude_creatives?: string[];
-    p_allow_fallback?: boolean;
-    p_content_language?: string;
-    p_slot_context?: string;
   } = {
     p_placement: placement,
     p_limit: limit,
     p_platform: 'web',
   };
-  if (options.language) args.p_language = options.language;
-  if (options.topic && options.topic.trim().length > 0) args.p_topic = options.topic.trim();
-  if (options.city && options.city.trim().length > 0) args.p_city = options.city.trim();
+  if (options.language) baseArgs.p_language = options.language;
+  if (options.topic && options.topic.trim().length > 0) baseArgs.p_topic = options.topic.trim();
+  if (options.city && options.city.trim().length > 0) baseArgs.p_city = options.city.trim();
   if (options.topics && options.topics.length > 0) {
     const clean = [
       ...new Set(options.topics.map((item) => item.trim()).filter((item) => item.length > 0)),
     ].slice(0, 16);
-    if (clean.length > 0) args.p_topics = clean;
+    if (clean.length > 0) baseArgs.p_topics = clean;
   }
   if (options.includeViewerToken) {
-    args.p_viewer_token = getOrCreateAdViewerToken();
+    baseArgs.p_viewer_token = getOrCreateAdViewerToken();
   }
+
+  const extendedArgs: typeof baseArgs & {
+    p_exclude_creatives?: string[];
+    p_allow_fallback?: boolean;
+    p_content_language?: string;
+    p_slot_context?: string;
+  } = { ...baseArgs };
+  let hasExtended = false;
   if (options.excludeCreatives && options.excludeCreatives.length > 0) {
     const cleanIds = [...new Set(options.excludeCreatives.filter((id) => UUID_RE.test(id)))].slice(
       0,
       40,
     );
-    if (cleanIds.length > 0) args.p_exclude_creatives = cleanIds;
+    if (cleanIds.length > 0) {
+      extendedArgs.p_exclude_creatives = cleanIds;
+      hasExtended = true;
+    }
   }
   if (typeof options.allowFallback === 'boolean') {
-    args.p_allow_fallback = options.allowFallback;
+    extendedArgs.p_allow_fallback = options.allowFallback;
+    hasExtended = true;
   }
   if (options.contentLanguage) {
-    args.p_content_language = options.contentLanguage;
+    extendedArgs.p_content_language = options.contentLanguage;
+    hasExtended = true;
   }
   if (options.slotContext && options.slotContext.trim().length > 0) {
-    args.p_slot_context = options.slotContext.trim().slice(0, 48);
+    extendedArgs.p_slot_context = options.slotContext.trim().slice(0, 48);
+    hasExtended = true;
   }
 
-  const { data, error } = await getSupabase().rpc('serve_ads', args).returns<ServedAdRow[]>();
-  if (error) throw toDataError(error);
-  return (data ?? []).map(toServed);
+  const primaryArgs = useLegacyServeAdsSignature ? baseArgs : extendedArgs;
+  const first = await getSupabase().rpc('serve_ads', primaryArgs).returns<ServedAdRow[]>();
+  if (!first.error) {
+    return (first.data ?? []).map(toServed);
+  }
+  if (!useLegacyServeAdsSignature && hasExtended && isMissingRpcSignature(first.error)) {
+    useLegacyServeAdsSignature = true;
+    const fallback = await getSupabase().rpc('serve_ads', baseArgs).returns<ServedAdRow[]>();
+    if (fallback.error) throw toDataError(fallback.error);
+    return (fallback.data ?? []).map(toServed);
+  }
+  throw toDataError(first.error);
 }
 
 export interface RecordAdEventOptions {
@@ -298,27 +337,40 @@ export async function recordEvent(
   kind: AdEventKind,
   options: RecordAdEventOptions = {},
 ): Promise<boolean> {
-  const args: {
-    p_creative_id: string;
-    p_kind: AdEventKind;
-    p_viewer_token: string;
-    p_slot_placement?: AdPlacement;
-    p_dwell_ms?: number;
-    p_viewable?: boolean;
-  } = {
+  const baseArgs = {
     p_creative_id: creativeId,
     p_kind: kind,
     p_viewer_token: getOrCreateAdViewerToken(),
   };
-  if (options.slotPlacement) args.p_slot_placement = options.slotPlacement;
-  if (typeof options.dwellMs === 'number' && Number.isFinite(options.dwellMs)) {
-    args.p_dwell_ms = Math.max(0, Math.min(3_600_000, Math.round(options.dwellMs)));
+  const extendedArgs: typeof baseArgs & {
+    p_slot_placement?: AdPlacement;
+    p_dwell_ms?: number;
+    p_viewable?: boolean;
+  } = { ...baseArgs };
+  let hasExtended = false;
+  if (options.slotPlacement) {
+    extendedArgs.p_slot_placement = options.slotPlacement;
+    hasExtended = true;
   }
-  if (typeof options.viewable === 'boolean') args.p_viewable = options.viewable;
+  if (typeof options.dwellMs === 'number' && Number.isFinite(options.dwellMs)) {
+    extendedArgs.p_dwell_ms = Math.max(0, Math.min(3_600_000, Math.round(options.dwellMs)));
+    hasExtended = true;
+  }
+  if (typeof options.viewable === 'boolean') {
+    extendedArgs.p_viewable = options.viewable;
+    hasExtended = true;
+  }
 
-  const { data, error } = await getSupabase().rpc('record_ad_event', args);
-  if (error) throw toDataError(error);
-  return data === true;
+  const primaryArgs = useLegacyRecordAdEventSignature ? baseArgs : extendedArgs;
+  const first = await getSupabase().rpc('record_ad_event', primaryArgs);
+  if (!first.error) return first.data === true;
+  if (!useLegacyRecordAdEventSignature && hasExtended && isMissingRpcSignature(first.error)) {
+    useLegacyRecordAdEventSignature = true;
+    const fallback = await getSupabase().rpc('record_ad_event', baseArgs);
+    if (fallback.error) throw toDataError(fallback.error);
+    return fallback.data === true;
+  }
+  throw toDataError(first.error);
 }
 
 /** Submit signed-in viewer feedback (hide / not relevant / report) feeding into quality score. */

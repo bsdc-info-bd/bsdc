@@ -9,7 +9,7 @@
 import { verifyFirebaseJwt } from '../../_jwt';
 import { checkRateLimit, clientIpOf, rateLimitedResponse } from '../../_rate-limit';
 import { bearerTokenOf } from '../../_secret';
-import { corsHeadersFor, isLocalRequestUrl } from '../auth/claims-core';
+import { corsHeadersFor, corsOptionsForRequest } from '../auth/claims-core';
 import { executePushRun, type PushEnv } from './run';
 
 const DEFAULT_WORKER_URL = 'https://push.api.bsdc.info.bd';
@@ -18,7 +18,7 @@ function wakeResponse(
   body: unknown,
   status: number,
   origin: string | null,
-  allowLocalDev: boolean,
+  requestUrl: string,
 ): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -26,7 +26,7 @@ function wakeResponse(
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
-      ...corsHeadersFor(origin, { allowLocalDev }),
+      ...corsHeadersFor(origin, corsOptionsForRequest(requestUrl)),
     },
   });
 }
@@ -35,23 +35,26 @@ export const onRequestOptions: PagesFunction<PushEnv> = async (context) => {
   const origin = context.request.headers.get('origin');
   return new Response(null, {
     status: 204,
-    headers: corsHeadersFor(origin, { allowLocalDev: isLocalRequestUrl(context.request.url) }),
+    headers: corsHeadersFor(origin, corsOptionsForRequest(context.request.url)),
   });
 };
 
 export const onRequestPost: PagesFunction<PushEnv> = async (context) => {
   const { env, request } = context;
   const origin = request.headers.get('origin');
-  const allowLocalDev = isLocalRequestUrl(request.url);
+  const requestUrl = request.url;
 
   const ipLimit = checkRateLimit('push-wake-ip', clientIpOf(request), 40, 60_000);
   if (!ipLimit.allowed) {
-    return rateLimitedResponse(ipLimit.retryAfterSeconds, corsHeadersFor(origin, { allowLocalDev }));
+    return rateLimitedResponse(
+      ipLimit.retryAfterSeconds,
+      corsHeadersFor(origin, corsOptionsForRequest(requestUrl)),
+    );
   }
 
   const token = bearerTokenOf(request);
   if (token === null || token.length <= 20) {
-    return wakeResponse({ error: 'unauthorized' }, 401, origin, allowLocalDev);
+    return wakeResponse({ error: 'unauthorized' }, 401, origin, requestUrl);
   }
 
   const allowedProjects = [
@@ -64,17 +67,17 @@ export const onRequestPost: PagesFunction<PushEnv> = async (context) => {
     const verified = await verifyFirebaseJwt(token, allowedProjects);
     uid = verified.uid;
   } catch {
-    return wakeResponse({ error: 'unauthorized' }, 401, origin, allowLocalDev);
+    return wakeResponse({ error: 'unauthorized' }, 401, origin, requestUrl);
   }
 
   const userLimit = checkRateLimit('push-wake-uid', uid, 20, 60_000);
   if (!userLimit.allowed) {
-    return wakeResponse({ ok: true, throttled: true }, 202, origin, allowLocalDev);
+    return wakeResponse({ ok: true, throttled: true }, 202, origin, requestUrl);
   }
 
   const secret = (env.PUSH_FLUSH_SECRET ?? '').trim();
   if (secret.length < 32) {
-    return wakeResponse({ ok: false, skipped: 'unconfigured' }, 202, origin, allowLocalDev);
+    return wakeResponse({ ok: false, skipped: 'unconfigured' }, 202, origin, requestUrl);
   }
 
   const outcome = await executePushRun(env, {
@@ -92,7 +95,7 @@ export const onRequestPost: PagesFunction<PushEnv> = async (context) => {
     },
     outcome.status >= 500 ? 202 : outcome.status,
     origin,
-    allowLocalDev,
+    requestUrl,
   );
 };
 
@@ -101,5 +104,5 @@ export const onRequestGet: PagesFunction<PushEnv> = async (context) =>
     { error: 'method not allowed' },
     405,
     context.request.headers.get('origin'),
-    isLocalRequestUrl(context.request.url),
+    context.request.url,
   );

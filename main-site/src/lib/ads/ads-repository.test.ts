@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchAds } from './ads-repository';
+import { fetchAds, recordEvent, resetAdSignatureFallbackForTests } from './ads-repository';
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
 
@@ -26,7 +26,10 @@ const row = {
   badge_label: 'This week',
 };
 
-beforeEach(() => mocks.rpc.mockReset());
+beforeEach(() => {
+  mocks.rpc.mockReset();
+  resetAdSignatureFallbackForTests();
+});
 
 describe('fetchAds delivery RPC', () => {
   it('requests the website placement with optional targeting and maps the creative', async () => {
@@ -75,5 +78,65 @@ describe('fetchAds delivery RPC', () => {
       returns: () => Promise.resolve({ data: null, error: 'serve_ads unavailable' }),
     });
     await expect(fetchAds('feed')).rejects.toThrow('database:serve_ads unavailable');
+  });
+
+  it('transparently downgrades serve_ads to the pre-0207 signature on PGRST202', async () => {
+    mocks.rpc
+      .mockReturnValueOnce({
+        returns: () =>
+          Promise.resolve({
+            data: null,
+            error: { code: 'PGRST202', message: 'Could not find the function public.serve_ads' },
+          }),
+      })
+      .mockReturnValue({
+        returns: () => Promise.resolve({ data: [row], error: null }),
+      });
+
+    const ads = await fetchAds('feed', 1, {
+      language: 'en',
+      allowFallback: true,
+      contentLanguage: 'en',
+      slotContext: 'home-top',
+    });
+    expect(ads).toHaveLength(1);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+    expect(mocks.rpc).toHaveBeenNthCalledWith(2, 'serve_ads', {
+      p_placement: 'feed',
+      p_limit: 1,
+      p_platform: 'web',
+      p_language: 'en',
+    });
+
+    // Subsequent calls reuse the cached pre-0207 signature without a wasted 404 round-trip.
+    await fetchAds('feed', 1, { language: 'en', allowFallback: true });
+    expect(mocks.rpc).toHaveBeenCalledTimes(3);
+  });
+
+  it('transparently downgrades record_ad_event to the pre-0207 3-arg signature on PGRST202', async () => {
+    mocks.rpc
+      .mockResolvedValueOnce({
+        data: null,
+        error: { code: 'PGRST202', message: 'Could not find the function public.record_ad_event' },
+      })
+      .mockResolvedValueOnce({ data: true, error: null });
+
+    await expect(
+      recordEvent('creative-1', 'impression', {
+        slotPlacement: 'feed',
+        dwellMs: 1200,
+        viewable: true,
+      }),
+    ).resolves.toBe(true);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+    expect(mocks.rpc).toHaveBeenNthCalledWith(
+      2,
+      'record_ad_event',
+      expect.objectContaining({
+        p_creative_id: 'creative-1',
+        p_kind: 'impression',
+      }),
+    );
+    expect(mocks.rpc.mock.calls[1]?.[1]).not.toHaveProperty('p_slot_placement');
   });
 });

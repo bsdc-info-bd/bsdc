@@ -1,4 +1,4 @@
-import { corsHeadersFor, isLocalRequestUrl } from '../auth/claims-core';
+import { corsHeadersFor, corsOptionsForRequest } from '../auth/claims-core';
 
 /**
  * Public client version manifest (`GET /api/app/version`).
@@ -25,9 +25,7 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
 export const onRequestOptions = ({ request }: { request: Request }): Response =>
   new Response(null, {
     status: 204,
-    headers: corsHeadersFor(request.headers.get('origin'), {
-      allowLocalDev: isLocalRequestUrl(request.url),
-    }),
+    headers: corsHeadersFor(request.headers.get('origin'), corsOptionsForRequest(request.url)),
   });
 
 export const onRequestGet = ({
@@ -38,7 +36,6 @@ export const onRequestGet = ({
   env: AppVersionEnv;
 }): Response => {
   const origin = request.headers.get('origin');
-  const allowLocalDev = isLocalRequestUrl(request.url);
   const minCode = parsePositiveInt(env.ANDROID_MIN_VERSION_CODE, 1);
   const latestCode = Math.max(minCode, parsePositiveInt(env.ANDROID_LATEST_VERSION_CODE, 1));
   const latestName = (env.ANDROID_LATEST_VERSION_NAME ?? '1.0.0').trim() || '1.0.0';
@@ -69,7 +66,7 @@ export const onRequestGet = ({
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'public, max-age=300, stale-while-revalidate=600',
       'x-content-type-options': 'nosniff',
-      ...corsHeadersFor(origin, { allowLocalDev }),
+      ...corsHeadersFor(origin, corsOptionsForRequest(request.url)),
     },
   });
 };
