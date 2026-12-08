@@ -16,6 +16,7 @@ import bd.info.bsdc.app.core.common.AppLinkUriRouter
 import bd.info.bsdc.app.core.designsystem.BsdcTheme
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.LinkDestination
+import bd.info.bsdc.app.core.model.MotionPreference
 import bd.info.bsdc.app.core.model.ThemeMode
 import bd.info.bsdc.app.core.network.AppUiPreferences
 import bd.info.bsdc.app.ui.BsdcAppShell
@@ -26,6 +27,7 @@ class MainActivity : AppCompatActivity() {
     private var destinationNonce by mutableLongStateOf(0L)
     private var appLanguage by mutableStateOf(AppLanguage.BN)
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
+    private var motionPreference by mutableStateOf(MotionPreference.FULL_3D)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -34,6 +36,7 @@ class MainActivity : AppCompatActivity() {
 
         appLanguage = AppUiPreferences.getLanguage(this)
         themeMode = AppUiPreferences.getThemeMode(this)
+        motionPreference = AppUiPreferences.getMotionPreference(this)
         val desiredTags = appLanguage.tag
         if (AppCompatDelegate.getApplicationLocales().toLanguageTags() != desiredTags) {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(desiredTags))
@@ -47,6 +50,7 @@ class MainActivity : AppCompatActivity() {
             BsdcTheme(
                 themeMode = themeMode,
                 language = appLanguage,
+                motionPreference = motionPreference,
             ) {
                 BsdcAppShell(
                     container = container,
@@ -54,6 +58,7 @@ class MainActivity : AppCompatActivity() {
                     destinationNonce = destinationNonce,
                     language = appLanguage,
                     themeMode = themeMode,
+                    motionPreference = motionPreference,
                     onChangeLanguage = { next ->
                         AppUiPreferences.setLanguage(this, next)
                         appLanguage = next
@@ -65,7 +70,14 @@ class MainActivity : AppCompatActivity() {
                         AppUiPreferences.setThemeMode(this, next)
                         themeMode = next
                     },
-                    onRouteEvaluated = { destination -> activeDestination = destination },
+                    onChangeMotion = { next ->
+                        AppUiPreferences.setMotionPreference(this, next)
+                        motionPreference = next
+                    },
+                    onRouteEvaluated = { destination ->
+                        activeDestination = destination
+                        destinationNonce += 1L
+                    },
                 )
             }
         }

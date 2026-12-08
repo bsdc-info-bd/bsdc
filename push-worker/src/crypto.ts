@@ -270,12 +270,52 @@ export function vapidHeader(token: string, publicKey: string): string {
   return `vapid t=${token}, k=${publicKey}`;
 }
 
-/** The origin of a push endpoint, which is the JWT's `aud`. */
-export function endpointAudience(endpoint: string): string | null {
+const EXACT_PUSH_HOSTS = new Set([
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'updates.push.services.mozilla.com',
+  'push.services.mozilla.com',
+  'web.push.apple.com',
+]);
+
+const PUSH_HOST_PATTERNS: readonly RegExp[] = [
+  /^[a-z0-9-]+\.push\.services\.mozilla\.com$/,
+  /^[a-z0-9-]+(\.[a-z0-9-]+)?\.push\.apple\.com$/,
+  /^[a-z0-9-]+\.notify\.windows\.com$/,
+];
+
+const IPV4_LITERAL_RE = /^\d+(\.\d+){3}$/;
+
+/** Strict allowlist matching SQL `bsdc.is_allowed_push_endpoint()` (SEC-01). */
+export function isAllowedPushEndpoint(endpoint: string): boolean {
+  const trimmed = endpoint.trim();
+  if (trimmed.length < 20 || trimmed.length > 2048) return false;
+  if (/[\s\\]/.test(trimmed)) return false;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return false;
+  }
+  let url: URL;
   try {
-    const url = new URL(endpoint);
-    if (url.protocol !== 'https:') return null;
-    return url.origin;
+    url = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:') return false;
+  if (url.port.length > 0 || url.username.length > 0 || url.password.length > 0) return false;
+  if (url.pathname.length < 2) return false;
+  const host = url.hostname.toLowerCase();
+  if (host.length === 0 || host.endsWith('.') || host.includes(':') || IPV4_LITERAL_RE.test(host)) {
+    return false;
+  }
+  return EXACT_PUSH_HOSTS.has(host) || PUSH_HOST_PATTERNS.some((pattern) => pattern.test(host));
+}
+
+/** The origin of an allowlisted push endpoint, which is the JWT's `aud`. */
+export function endpointAudience(endpoint: string): string | null {
+  if (!isAllowedPushEndpoint(endpoint)) return null;
+  try {
+    return new URL(endpoint.trim()).origin;
   } catch {
     return null;
   }

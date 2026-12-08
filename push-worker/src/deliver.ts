@@ -180,8 +180,16 @@ export async function deliver(request: DeliveryRequest): Promise<DeliveryOutcome
       method: 'POST',
       headers,
       ...(body !== undefined ? { body } : { body: '' }),
+      redirect: 'manual',
       signal: controller.signal,
     });
+
+    // Refuse HTTP 3xx redirects so a push endpoint cannot bounce VAPID traffic
+    // onto an unallowlisted host (SEC-01).
+    if (response.status >= 300 && response.status < 400) {
+      void response.body?.cancel().catch(() => undefined);
+      return 'invalid';
+    }
 
     if (!response.ok) {
       // Reading the body costs a moment and is the only way the worker's own log
@@ -190,6 +198,8 @@ export async function deliver(request: DeliveryRequest): Promise<DeliveryOutcome
       if (detail.length > 0) {
         headers['x-bsdc-upstream-detail'] = detail.slice(0, 200);
       }
+    } else {
+      void response.body?.cancel().catch(() => undefined);
     }
     return classifyStatus(response.status);
   } catch {

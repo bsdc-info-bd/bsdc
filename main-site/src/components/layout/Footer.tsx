@@ -18,7 +18,11 @@ export function Footer() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="defer-offscreen mt-10 border-t border-border bg-surface">
+    <footer className="defer-offscreen relative mt-10 overflow-hidden border-t border-border bg-surface">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-green-500/60 to-transparent"
+      />
       <div className="fab-container grid gap-6 py-8 sm:grid-cols-2 lg:grid-cols-4">
         <div className="min-w-0">
           <Logo variant="full" className="h-9" title={t('common.brandFull')} />

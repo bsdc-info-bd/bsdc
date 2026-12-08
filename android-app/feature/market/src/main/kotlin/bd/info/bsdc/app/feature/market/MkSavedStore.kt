@@ -1,6 +1,7 @@
 package bd.info.bsdc.app.feature.market
 
 import android.content.Context
+import bd.info.bsdc.app.core.network.BsdcSecurePrefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,8 +20,7 @@ import org.json.JSONObject
  */
 class MkSavedStore private constructor(context: Context) {
 
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefs = BsdcSecurePrefs.open(context, PREFS_NAME)
 
     private val _wishlist = MutableStateFlow(readList(KEY_WISHLIST))
     /** Wish-listed products, most recently saved first. */

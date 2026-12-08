@@ -2,6 +2,7 @@ package bd.info.bsdc.app.core.media
 
 import android.content.Context
 import android.graphics.Color as AndroidColor
+import bd.info.bsdc.app.core.network.BsdcSecurePrefs
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,7 +63,7 @@ object BsdcAdViewerToken {
 
     fun getOrCreate(context: Context): String {
         if (cachedToken.length >= 16) return cachedToken
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = BsdcSecurePrefs.open(context, PREFS_NAME)
         val existing = prefs.getString(KEY_VIEWER_TOKEN, "").orEmpty().trim()
         if (existing.length >= 16) {
             cachedToken = existing

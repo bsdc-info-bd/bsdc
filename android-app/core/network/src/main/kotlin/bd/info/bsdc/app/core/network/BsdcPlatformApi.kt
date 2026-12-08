@@ -334,6 +334,28 @@ class BsdcPlatformApi(
         )
     }
 
+    /**
+     * Real "Sign out everywhere" (SEC-15, full parity with Web `revokeAllSessions()`).
+     * Calls `POST /api/auth/revoke-sessions` to invalidate all Firebase refresh tokens
+     * across every browser and device and wipe Web Push + FCM registrations in Postgres.
+     */
+    suspend fun revokeAllSessions(idToken: String): Boolean {
+        val edgeRevoked = runCatching {
+            val response = httpClient.post("$siteOrigin/api/auth/revoke-sessions") {
+                contentType(ContentType.Application.Json)
+                header("Authorization", "Bearer $idToken")
+                setBody("{}")
+            }
+            response.status.isSuccess()
+        }.getOrDefault(false)
+        if (!edgeRevoked) {
+            runCatching {
+                supabase.rpcText("clear_my_push_devices", buildJsonObject {}, requireAuth = true)
+            }
+        }
+        return edgeRevoked
+    }
+
     private fun stringJsonArray(values: List<String>): JsonArray = buildJsonArray {
         values.map { it.trim().take(32) }
             .filter { it.isNotEmpty() }

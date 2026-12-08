@@ -1,17 +1,13 @@
 import { isObject, readJsonObject } from '../_body';
+import { checkRateLimit, clientIpOf } from '../_rate-limit';
 import { rpc, type RpcEnv } from '../_rpc';
 
 /**
  * Cloudflare Pages Function — POST /api/vitals
  *
- * The one endpoint an anonymous browser may write through. It answers 204
- * whatever happens: a beacon has nobody to tell, and a measurement endpoint
- * that returns errors teaches a page to retry, which is the opposite of the
- * point.
- *
- * It is deliberately small-minded. A payload larger than a few kilobytes is
- * dropped unread, more than twenty measurements are ignored, and nothing
- * about the sender is recorded beyond the country Cloudflare already knows.
+ * Anonymous telemetry beacon endpoint. Always answers 204 so beacons never retry
+ * storms, throttled per isolate per IP (30/min), and dispatched in a SINGLE
+ * batched `record_vitals_batch` RPC instead of up to 30 fanout calls (SEC-13).
  */
 interface Measurement {
   route?: unknown;
@@ -37,6 +33,9 @@ const text = (value: unknown, limit: number): string =>
 const accepted = (): Response => new Response(null, { status: 204 });
 
 export const onRequestPost: PagesFunction<RpcEnv> = async (context) => {
+  const verdict = checkRateLimit('vitals', clientIpOf(context.request), 30, 60_000);
+  if (!verdict.allowed) return accepted();
+
   let payload: { measurements?: unknown; errors?: unknown };
   try {
     payload = await readJsonObject(context.request, MAX_BODY);
@@ -51,43 +50,45 @@ export const onRequestPost: PagesFunction<RpcEnv> = async (context) => {
     ? (payload.errors as ClientError[]).slice(0, 10)
     : [];
 
-  const work: Promise<unknown>[] = [];
-
+  const vitals: Record<string, unknown>[] = [];
   for (const item of measurements) {
     if (!isObject(item)) continue;
     const value = typeof item.value === 'number' ? item.value : Number.NaN;
     if (!Number.isFinite(value) || value < 0) continue;
-    work.push(
-      rpc(context.env, 'record_vital', {
-        p_route: text(item.route, 200),
-        p_metric: text(item.metric, 8),
-        p_value: value,
-        p_device: text(item.device, 10) || 'mobile',
-        p_connection: text(item.connection, 12),
-        p_build: text(item.build, 40),
-        p_app: 'main-site',
-      }),
-    );
+    vitals.push({
+      route: text(item.route, 200),
+      metric: text(item.metric, 8),
+      value,
+      device: text(item.device, 10) || 'mobile',
+      connection: text(item.connection, 12),
+      build: text(item.build, 40),
+      app: 'main-site',
+    });
   }
 
+  const clientErrors: Record<string, unknown>[] = [];
   for (const item of errors) {
     if (!isObject(item)) continue;
     const fingerprint = text(item.fingerprint, 64);
     if (fingerprint === '') continue;
-    work.push(
-      rpc(context.env, 'record_client_error', {
-        p_fingerprint: fingerprint,
-        p_name: text(item.name, 80) || 'Error',
-        p_message: text(item.message, 300),
-        p_route: text(item.route, 200) || '/',
-        p_build: text(item.build, 40),
-        p_app: 'main-site',
+    clientErrors.push({
+      fingerprint,
+      name: text(item.name, 80) || 'Error',
+      message: text(item.message, 300),
+      route: text(item.route, 200) || '/',
+      build: text(item.build, 40),
+      app: 'main-site',
+    });
+  }
+
+  if (vitals.length > 0 || clientErrors.length > 0) {
+    context.waitUntil(
+      rpc(context.env, 'record_vitals_batch', {
+        p_vitals: vitals,
+        p_errors: clientErrors,
       }),
     );
   }
 
-  // The browser is not kept waiting for the database; the platform is told
-  // to finish the work after the response has gone.
-  if (work.length > 0) context.waitUntil(Promise.all(work));
   return accepted();
 };

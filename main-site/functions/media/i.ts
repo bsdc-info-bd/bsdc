@@ -21,7 +21,7 @@ const DEFAULT_MAX_BYTES = 12 * 1024 * 1024;
 const EDGE_TTL_SECONDS = 60 * 60 * 24 * 7;
 const BROWSER_TTL_SECONDS = 60 * 60 * 24 * 7;
 
-/** Only verified image MIME types are forwarded. */
+/** Only verified image MIME types are forwarded (SVGs strictly sandboxed without inline style/script). */
 const IMAGE_TYPES: readonly string[] = [
   'image/jpeg',
   'image/jpg',
@@ -152,7 +152,8 @@ async function forward(request: Request, env: MediaEnv, source: URL): Promise<Re
       };
       if (type === 'image/svg+xml') {
         headHeaders['content-security-policy'] =
-          "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+          "default-src 'none'; script-src 'none'; style-src 'none'; img-src 'none'; sandbox";
+        headHeaders['content-disposition'] = 'attachment';
       }
       return new Response(null, { status: 200, headers: headHeaders });
     }
@@ -210,7 +211,8 @@ async function forward(request: Request, env: MediaEnv, source: URL): Promise<Re
     };
     if (type === 'image/svg+xml') {
       responseHeaders['content-security-policy'] =
-        "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+        "default-src 'none'; script-src 'none'; style-src 'none'; img-src 'none'; sandbox";
+      responseHeaders['content-disposition'] = 'attachment';
     }
 
     return new Response(body, {

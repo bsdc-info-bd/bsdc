@@ -1,7 +1,7 @@
 import { Github, Mail, ShieldAlert, User } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Seo } from '@/components/seo/Seo';
-import { Card, ExternalLink, Prose } from '@/design-system';
+import { AmbientAurora3D, Card, ExternalLink, PageTransition3D, Prose } from '@/design-system';
 import { ROUTES, SITE } from '@/lib/site';
 
 export default function ContactPage() {
@@ -35,11 +35,14 @@ export default function ContactPage() {
         ]}
       />
 
-      <div className="fab-container py-6 sm:py-10">
-        <h1 className="text-3xl">{t('contact.heading')}</h1>
-        <Prose className="mt-3">
-          <p>{t('contact.intro')}</p>
-        </Prose>
+      <PageTransition3D>
+        <div className="fab-container py-6 sm:py-10">
+          <AmbientAurora3D className="rounded-3xl border border-border bg-surface p-6 sm:p-8">
+            <h1 className="text-3xl">{t('contact.heading')}</h1>
+            <Prose className="mt-3">
+              <p>{t('contact.intro')}</p>
+            </Prose>
+          </AmbientAurora3D>
 
         <ul className="mt-6 grid gap-3 sm:grid-cols-2">
           <Card as="li">
@@ -106,6 +109,7 @@ export default function ContactPage() {
           </Card>
         </ul>
       </div>
+      </PageTransition3D>
     </>
   );
 }

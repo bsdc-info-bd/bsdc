@@ -1,12 +1,13 @@
 rules_version = '2';
 
 // ---------------------------------------------------------------------------
-// BSDC Firestore rules — project bsdc-bd.
+// BSDC Firestore rules — project bsdc-bd (Hardened SEC-07).
 //
-// Firestore is intentionally a small, fast cache next to Supabase: profile
-// documents, the username index and ephemeral device records. Nothing here is
-// writable without an authenticated, verified session, and no document may be
-// written on behalf of another member.
+// Firestore is a secondary fast cache alongside Supabase Postgres (source of
+// truth). Nothing is writable without an authenticated, verified session,
+// `users/{uid}` is never anonymously readable (protects notification/privacy
+// settings), `coverUrl` matches `firestore-backend.ts`, URLs must be HTTPS or
+// empty, and `createdAt` is immutable once written.
 // ---------------------------------------------------------------------------
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -32,6 +33,12 @@ service cloud.firestore {
         && !value.matches('.*_$');
     }
 
+    function safeOptionalHttpsUrl(value) {
+      return value is string
+        && value.size() <= 2048
+        && (value == '' || value.matches('^https://[^\\s\\\\]+$'));
+    }
+
     function bootstrapProfile(data, uid) {
       return data.keys().hasOnly([
           'uid', 'displayName', 'onboardingComplete', 'createdAt', 'updatedAt'
@@ -47,9 +54,9 @@ service cloud.firestore {
 
     function completedProfile(data, uid) {
       return data.keys().hasOnly([
-          'uid', 'username', 'displayName', 'bio', 'avatarUrl', 'location',
-          'website', 'skills', 'interests', 'language', 'onboardingComplete',
-          'notifications', 'privacy', 'createdAt', 'updatedAt'
+          'uid', 'username', 'displayName', 'bio', 'avatarUrl', 'coverUrl',
+          'location', 'website', 'skills', 'interests', 'language',
+          'onboardingComplete', 'notifications', 'privacy', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasAll([
           'uid', 'username', 'displayName', 'bio', 'avatarUrl', 'location',
@@ -63,33 +70,32 @@ service cloud.firestore {
         && data.displayName.size() <= 60
         && data.bio is string
         && data.bio.size() <= 280
-        && data.avatarUrl is string
-        && data.avatarUrl.size() <= 2048
+        && safeOptionalHttpsUrl(data.avatarUrl)
+        && (!('coverUrl' in data) || safeOptionalHttpsUrl(data.coverUrl))
         && data.location is string
         && data.location.size() <= 80
-        && data.website is string
-        && data.website.size() <= 2048
+        && safeOptionalHttpsUrl(data.website)
         && data.skills is list
         && data.skills.size() <= 20
         && data.interests is list
         && data.interests.size() <= 20
         && (data.language == 'bn' || data.language == 'en')
         && data.onboardingComplete is bool
+        && (!('notifications' in data) || data.notifications is map)
+        && (!('privacy' in data) || data.privacy is map)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
-    // users/{uid} — the profile cache mirrored from Supabase. A bare document
-    // is created at first sign-in before a member chooses a username; the
-    // completed profile transaction then replaces it with the full validated
-    // shape. Keeping those states explicit prevents the bootstrap write from
-    // being rejected solely because username/bio do not exist yet.
+    // users/{uid} — private-to-member (or active staff) profile cache.
+    // Public profile pages read sanitized projections from Supabase RPCs.
     match /users/{uid} {
-      allow read: if true;
+      allow read: if isSelf(uid) || isStaff();
       allow create: if isSelf(uid)
         && (bootstrapProfile(request.resource.data, uid)
           || completedProfile(request.resource.data, uid));
       allow update: if isSelf(uid)
+        && request.resource.data.createdAt == resource.data.createdAt
         && ((bootstrapProfile(resource.data, uid)
             && completedProfile(request.resource.data, uid))
           || (completedProfile(resource.data, uid)
@@ -97,15 +103,21 @@ service cloud.firestore {
       allow delete: if isStaff();
     }
 
-    // usernames/{username} — uniqueness index, claimed in a transaction.
+    // usernames/{username} — uniqueness lookup index (strictly bounded keys).
+    // Requires authentication so anonymous actors cannot enumerate UIDs.
     match /usernames/{username} {
-      allow read: if true;
+      allow get: if signedIn();
+      allow list: if false;
       allow create: if signedIn()
         && usernameShape(username)
-        && request.resource.data.uid == request.auth.uid;
+        && request.resource.data.keys().hasOnly(['uid', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.updatedAt is timestamp;
       allow update: if signedIn()
         && resource.data.uid == request.auth.uid
-        && request.resource.data.uid == request.auth.uid;
+        && request.resource.data.keys().hasOnly(['uid', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.updatedAt is timestamp;
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
@@ -114,7 +126,7 @@ service cloud.firestore {
       allow read, write: if isSelf(uid);
     }
 
-    // Everything else is denied until the module that owns it ships.
+    // Default deny for every other collection/document.
     match /{document=**} {
       allow read, write: if false;
     }

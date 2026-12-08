@@ -9,7 +9,14 @@ import {
 } from '../src/lib/seo/home-feed';
 import { isEdgeNoindexPath, matchAppRoute } from '../src/lib/seo/app-routes';
 import { checkEdgeIp, type EdgeIpEnv } from './_edge-ip-security';
-import { resolveSupabasePublic, rpc, siteOrigin, supabaseAnonHeaders, type RpcEnv } from './_rpc';
+import {
+  fetchWithTimeout,
+  resolveSupabasePublic,
+  rpc,
+  siteOrigin,
+  supabaseAnonHeaders,
+  type RpcEnv,
+} from './_rpc';
 
 /**
  * Cloudflare Pages Function — middleware for every request.
@@ -232,10 +239,15 @@ async function fetchHomeFeed(env: RpcEnv, limit: number): Promise<HomeFeedPost[]
   const target = resolveSupabasePublic(env);
   if (target === null) return [];
   try {
-    const response = await fetch(`${target.base}/rest/v1/${homeFeedQuery(limit)}`, {
-      headers: supabaseAnonHeaders(target.key),
-    });
-    if (!response.ok) return [];
+    const response = await fetchWithTimeout(
+      `${target.base}/rest/v1/${homeFeedQuery(limit)}`,
+      { headers: supabaseAnonHeaders(target.key) },
+      5_000,
+    );
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => undefined);
+      return [];
+    }
     const rows = (await response.json()) as HomeFeedPost[];
     return Array.isArray(rows) ? rows : [];
   } catch {
@@ -246,8 +258,8 @@ async function fetchHomeFeed(env: RpcEnv, limit: number): Promise<HomeFeedPost[]
 
 function isStaticAssetPath(pathname: string): boolean {
   return (
-    /^\/(?:api|__|assets|icons|\.well-known)\//.test(pathname) ||
-    /\.(?:js|mjs|css|png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|map|json|webmanifest|txt|xml)$/i.test(
+    /^\/(?:api|__|assets|audio|fonts|icons|\.well-known)\//.test(pathname) ||
+    /\.(?:js|mjs|css|png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|wav|mp3|ogg|map|json|webmanifest|txt|xml)$/i.test(
       pathname,
     )
   );
@@ -255,8 +267,20 @@ function isStaticAssetPath(pathname: string): boolean {
 
 function safeRedirectTarget(rawTarget: string, origin: string, search: string): string | null {
   const trimmed = rawTarget.trim();
-  if (trimmed === '' || trimmed.startsWith('//')) return null;
-  if (trimmed.startsWith('/')) return `${origin}${trimmed}${search}`;
+  if (trimmed === '' || trimmed.startsWith('//') || trimmed.includes('\\')) return null;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return null;
+  }
+  if (trimmed.startsWith('/')) {
+    try {
+      const resolved = new URL(`${trimmed}${search}`, origin);
+      if (resolved.origin !== origin) return null;
+      return resolved.href;
+    } catch {
+      return null;
+    }
+  }
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'https:') return null;

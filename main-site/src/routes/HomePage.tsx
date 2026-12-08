@@ -11,7 +11,15 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Seo } from '@/components/seo/Seo';
 import { AdSlot } from '@/components/ads/AdSlot';
-import { Card, Countdown, ExternalLink, LinkButton, SectionHeading } from '@/design-system';
+import {
+  AmbientAurora3D,
+  Card,
+  Countdown,
+  ExternalLink,
+  LinkButton,
+  SectionHeading,
+  SpatialCard3D,
+} from '@/design-system';
 import { FeedRail, TrendingTags } from '@/components/feed/FeedRail';
 import { FeedTabs } from '@/components/feed/FeedTabs';
 import { ComposeBox } from '@/components/content/ComposeBox';
@@ -84,17 +92,25 @@ export default function HomePage() {
       />
 
       <section className="fab-container py-6 sm:py-10">
-        <p className="text-xs font-semibold uppercase tracking-wide text-green-700">
-          {t('home.eyebrow')}
-        </p>
-        <h1 className="mt-2 text-4xl">{t('home.heading')}</h1>
-        <p className="mt-3 max-w-[60ch] text-base text-muted">{t('home.subheading')}</p>
-        <div className="mt-5 flex flex-wrap gap-2">
-          <LinkButton to={ROUTES.about}>{t('home.ctaAbout')}</LinkButton>
-          <LinkButton to={ROUTES.guidelines} variant="outline">
-            {t('nav.guidelines')}
-          </LinkButton>
-        </div>
+        <AmbientAurora3D
+          showShield
+          shieldSize={210}
+          className="rounded-3xl border border-border bg-surface p-6 shadow-sm sm:p-8"
+        >
+          <div className="max-w-[60ch] sm:pe-44">
+            <p className="text-xs font-semibold uppercase tracking-wide text-green-700">
+              {t('home.eyebrow')}
+            </p>
+            <h1 className="mt-2 text-4xl">{t('home.heading')}</h1>
+            <p className="mt-3 text-base text-muted">{t('home.subheading')}</p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <LinkButton to={ROUTES.about}>{t('home.ctaAbout')}</LinkButton>
+              <LinkButton to={ROUTES.guidelines} variant="outline">
+                {t('nav.guidelines')}
+              </LinkButton>
+            </div>
+          </div>
+        </AmbientAurora3D>
       </section>
 
       <FeedLayout
@@ -145,13 +161,15 @@ export default function HomePage() {
         <SectionHeading headingId="pillars" title={t('home.pillarsTitle')} />
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {PILLARS.map((pillar) => (
-            <Card as="li" key={pillar} interactive>
-              <div className="flex items-center gap-2 text-green-700">
-                <span aria-hidden="true">{PILLAR_ICONS[pillar]}</span>
-                <h3 className="text-lg">{t(`home.pillars.${pillar}.title`)}</h3>
-              </div>
-              <p className="mt-2 text-sm text-muted">{t(`home.pillars.${pillar}.body`)}</p>
-            </Card>
+            <li key={pillar} className="flex">
+              <SpatialCard3D className="flex-1">
+                <div className="flex items-center gap-2 text-green-700">
+                  <span aria-hidden="true">{PILLAR_ICONS[pillar]}</span>
+                  <h3 className="text-lg">{t(`home.pillars.${pillar}.title`)}</h3>
+                </div>
+                <p className="mt-2 text-sm text-muted">{t(`home.pillars.${pillar}.body`)}</p>
+              </SpatialCard3D>
+            </li>
           ))}
         </ul>
       </section>

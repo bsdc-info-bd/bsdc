@@ -1,7 +1,7 @@
 import { Globe2, ShieldCheck, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Logo } from '@/design-system';
+import { AmbientAurora3D, HolographicBadge3D, Logo } from '@/design-system';
 
 export interface AuthCardProps {
   title: string;
@@ -32,11 +32,13 @@ export function AuthCard({ title, subtitle, children, footer, showcase = false }
         }
       >
         {showcase ? (
-          <div className="hidden lg:block lg:animate-fade-up">
-            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-green-700">
-              <span className="h-2 w-2 rounded-full bg-green-500" aria-hidden="true" />
-              {t('auth.heroEyebrow')}
-            </div>
+          <AmbientAurora3D
+            showShield
+            shieldSize={190}
+            shieldClassName="lg:-right-6 lg:top-8 lg:translate-y-0 lg:opacity-75"
+            className="hidden rounded-3xl border border-border/70 bg-surface/70 p-6 lg:block lg:animate-fade-up"
+          >
+            <HolographicBadge3D label={t('auth.heroEyebrow')} size="sm" />
             <div className="mt-5">
               <Logo variant="full" className="h-11" title={title} />
             </div>
@@ -49,7 +51,7 @@ export function AuthCard({ title, subtitle, children, footer, showcase = false }
                 return (
                   <li
                     key={item.text}
-                    className="flex items-center gap-3 rounded-card border border-border/80 bg-surface/80 px-3.5 py-2.5 text-sm font-medium text-text"
+                    className="flex items-center gap-3 rounded-card border border-border/80 bg-surface px-3.5 py-2.5 text-sm font-medium text-text shadow-sm"
                   >
                     <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-green-500/15 text-green-700">
                       <Icon size={17} aria-hidden="true" />
@@ -59,7 +61,7 @@ export function AuthCard({ title, subtitle, children, footer, showcase = false }
                 );
               })}
             </ul>
-          </div>
+          </AmbientAurora3D>
         ) : null}
 
         <div className="mx-auto w-full max-w-md">

@@ -31,7 +31,8 @@
  *
  * `npm run push:keys` generates all four and prints where each one goes.
  */
-import { rpc, type RpcEnv } from '../../_rpc';
+import { fetchWithTimeout, rpc, type RpcEnv } from '../../_rpc';
+import { bearerTokenOf, sameSecret } from '../../_secret';
 import {
   PUSH_TTL_SECONDS,
   endpointOrigin,
@@ -67,26 +68,11 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-/** Equal in the same time whether the strings match or not. */
-function sameSecret(presented: string, expected: string): boolean {
-  if (presented.length !== expected.length) return false;
-  let difference = 0;
-  for (let index = 0; index < expected.length; index += 1) {
-    difference |= presented.charCodeAt(index) ^ expected.charCodeAt(index);
-  }
-  return difference === 0;
-}
-
-function bearer(request: Request): string | null {
-  const header = request.headers.get('authorization') ?? '';
-  if (!header.toLowerCase().startsWith('bearer ')) return null;
-  return header.slice(7).trim();
-}
-
 async function sendOne(
   endpoint: string,
   keys: { privateKey: string; publicKey: string; subject: string },
 ): Promise<'sent' | 'dead' | 'failed'> {
+  // Enforces the official browser Web Push host allowlist (SEC-01 / SEC-20).
   const audience = endpointOrigin(endpoint);
   if (audience === null) return 'failed';
 
@@ -100,17 +86,24 @@ async function sendOne(
   if (token === null) return 'failed';
 
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      // An empty body is the one case the specification sends unencrypted.
-      body: '',
-      headers: {
-        authorization: vapidAuthorizationHeader(token, keys.publicKey),
-        ttl: String(PUSH_TTL_SECONDS),
-        urgency: 'normal',
-        topic: 'bsdc',
+    const response = await fetchWithTimeout(
+      endpoint,
+      {
+        method: 'POST',
+        // An empty body is the one case the specification sends unencrypted.
+        body: '',
+        redirect: 'manual',
+        headers: {
+          authorization: vapidAuthorizationHeader(token, keys.publicKey),
+          ttl: String(PUSH_TTL_SECONDS),
+          urgency: 'normal',
+          topic: 'bsdc',
+        },
       },
-    });
+      10_000,
+    );
+    void response.body?.cancel().catch(() => undefined);
+    if (response.status >= 300 && response.status < 400) return 'failed';
     if (isDeadEndpointStatus(response.status)) return 'dead';
     return response.ok ? 'sent' : 'failed';
   } catch {
@@ -139,8 +132,8 @@ export const onRequestPost: PagesFunction<PushEnv> = async (context) => {
     return json({ error: 'push is not configured on this deployment' }, 503);
   }
 
-  const presented = bearer(request);
-  if (presented === null || !sameSecret(presented, secret)) {
+  const presented = bearerTokenOf(request);
+  if (presented === null || !(await sameSecret(presented, secret))) {
     return json({ error: 'forbidden' }, 403);
   }
 

@@ -1,5 +1,5 @@
 import { bearerToken, memberOf, type MemberEnv } from './_member-token';
-import { resolveSupabasePublic, supabaseAnonHeaders } from './_rpc';
+import { fetchWithTimeout, resolveSupabasePublic, supabaseAnonHeaders } from './_rpc';
 
 export interface EdgeIpEnv extends MemberEnv {
   EDGE_IP_SIGNING_SECRET?: string;
@@ -35,15 +35,19 @@ async function postRpc<T>(
   const target = resolveSupabasePublic(env);
   if (!target) return null;
   try {
-    const response = await fetch(`${target.base}/rest/v1/rpc/${name}`, {
-      method: 'POST',
-      headers: {
-        ...supabaseAnonHeaders(target.key),
-        ...(idToken ? { authorization: `Bearer ${idToken}` } : {}),
-        'content-type': 'application/json',
+    const response = await fetchWithTimeout(
+      `${target.base}/rest/v1/rpc/${name}`,
+      {
+        method: 'POST',
+        headers: {
+          ...supabaseAnonHeaders(target.key),
+          ...(idToken ? { authorization: `Bearer ${idToken}` } : {}),
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(args),
       },
-      body: JSON.stringify(args),
-    });
+      6_000,
+    );
     if (!response.ok) return null;
     return (await response.json()) as T;
   } catch {
@@ -52,26 +56,51 @@ async function postRpc<T>(
 }
 
 /** Only the edge-provided Cloudflare header is authoritative; never trust browser-supplied IP fields. */
-export async function checkEdgeIp(
-  ip: string,
-  env: EdgeIpEnv,
-): Promise<{
-  banned: boolean;
-  reason: string | null;
-  legalNotice: string | null;
-} | null> {
+interface EdgeIpDecision {
+  readonly banned: boolean;
+  readonly reason: string | null;
+  readonly legalNotice: string | null;
+}
+
+const IP_CACHE_MAX = 4096;
+const IP_ALLOW_TTL_MS = 30_000;
+const IP_BAN_TTL_MS = 15_000;
+const ipDecisionCache = new Map<string, { decision: EdgeIpDecision; expiresAt: number }>();
+
+export async function checkEdgeIp(ip: string, env: EdgeIpEnv): Promise<EdgeIpDecision | null> {
   const secret = (env.EDGE_IP_SIGNING_SECRET ?? '').trim();
   if (!secret || ip.length < 3 || ip.length > 64) return null;
-  const timestamp = Math.floor(Date.now() / 1000);
+
+  const nowMs = Date.now();
+  const cacheKey = `${env.SUPABASE_URL ?? env.VITE_SUPABASE_URL ?? ''}|${ip}`;
+  const cached = ipDecisionCache.get(cacheKey);
+  if (cached && cached.expiresAt > nowMs) {
+    return cached.decision;
+  }
+
+  const timestamp = Math.floor(nowMs / 1000);
   const payload = `check\n${ip}\n${timestamp}`;
   const signature = await signEdgePayload(secret, payload);
   const rows = await postRpc<
     { banned: boolean; reason: string | null; legal_notice: string | null }[]
   >(env, 'edge_check_ip', { p_ip: ip, p_timestamp: timestamp, p_signature: signature });
   const row = Array.isArray(rows) ? rows[0] : undefined;
-  return row
-    ? { banned: row.banned === true, reason: row.reason, legalNotice: row.legal_notice }
-    : null;
+  if (!row) return null;
+
+  const decision: EdgeIpDecision = {
+    banned: row.banned === true,
+    reason: row.reason,
+    legalNotice: row.legal_notice,
+  };
+  if (ipDecisionCache.size >= IP_CACHE_MAX) {
+    const oldest = ipDecisionCache.keys().next().value;
+    if (oldest !== undefined) ipDecisionCache.delete(oldest);
+  }
+  ipDecisionCache.set(cacheKey, {
+    decision,
+    expiresAt: nowMs + (decision.banned ? IP_BAN_TTL_MS : IP_ALLOW_TTL_MS),
+  });
+  return decision;
 }
 
 export async function observeVerifiedAccount(

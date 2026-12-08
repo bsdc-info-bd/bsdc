@@ -4,7 +4,7 @@ import { as, asAnon, check, failureCount, makeDb, summary } from './lib.mjs';
 const db = await makeDb();
 const ada = 'push-proof-ada';
 const other = 'push-proof-other';
-const endpoint = 'https://push.example/registration-proof';
+const endpoint = 'https://fcm.googleapis.com/fcm/send/registration-proof-0123456789';
 const token = 'fcm-registration-proof-token';
 const config = await asAnon(
   db,

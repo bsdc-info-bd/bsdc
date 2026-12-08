@@ -54,8 +54,10 @@ import bd.info.bsdc.app.core.designsystem.BsdcTone
 import kotlinx.coroutines.launch
 
 /**
- * Advertiser dashboard: ad wallet, totals, and each campaign's budget, delivery and pause control.
- * Money is shown in taka (৳). Campaigns are created and edited on the web.
+ * Advertiser dashboard: ad wallet, totals, campaign builder (`AdsCampaignBuilderScreen`),
+ * payment submissions (`AdsPaymentScreen`), delivery metrics, and pause control.
+ * Money is shown in taka (৳). Extended wallet history, daily charts, creative editing, and
+ * credit requests are tracked in `docs/upgrade-ledger.md` (Response 8).
  */
 @Composable
 fun AdsDashboardScreen(

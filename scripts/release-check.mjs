@@ -22,7 +22,7 @@ const selection = args
   ?.slice(7)
   .split(',');
 const apps = readdirSync(root)
-  .filter((name) => existsSync(join(root, name, 'package.json')))
+  .filter((name) => name !== 'undal' && existsSync(join(root, name, 'package.json')))
   .sort();
 if (selection?.some((app) => !apps.includes(app))) throw new Error('Unknown package in --apps');
 mkdirSync(output, { recursive: true });
@@ -52,12 +52,13 @@ const needsKit = selected.some((app) => {
   return existsSync(config) && readFileSync(config, 'utf8').includes('@kit');
 });
 if (args.includes('--install') && needsKit && !selected.includes('corporate-kit')) {
+  const kitLocked = existsSync(join(root, 'corporate-kit', 'package-lock.json'));
   if (
     !run('corporate-kit', 'install', 'npm', [
-      'install',
+      kitLocked ? 'ci' : 'install',
       '--no-audit',
       '--no-fund',
-      '--package-lock=false',
+      ...(kitLocked ? [] : ['--package-lock=false']),
     ])
   ) {
     process.exit(1);

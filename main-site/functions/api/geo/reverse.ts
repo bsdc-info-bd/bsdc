@@ -1,4 +1,5 @@
 import { BodyError, readJsonObject } from '../../_body';
+import { checkRateLimit, clientIpOf, rateLimitedResponse } from '../../_rate-limit';
 /**
  * Cloudflare Pages Function — POST /api/geo/reverse
  *
@@ -45,6 +46,10 @@ function isCoordinate(value: unknown): value is number {
 }
 
 export const onRequestPost: PagesFunction = async (context) => {
+  const verdict = checkRateLimit('geo-reverse', clientIpOf(context.request), 20, 60_000);
+  if (!verdict.allowed) {
+    return rateLimitedResponse(verdict.retryAfterSeconds);
+  }
   let payload: ReverseRequest = {};
   try {
     payload = await readJsonObject(context.request);

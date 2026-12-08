@@ -58,7 +58,7 @@ export function AppBar() {
   ];
 
   return (
-    <header className="bsdc-app-bar fab-glass fab-safe-top">
+    <header className="bsdc-app-bar bsdc-glass-elevated fab-safe-top">
       <div className="fab-container flex h-app-bar items-center gap-1 sm:gap-2">
         <Link to={ROUTES.home} className="fab-tap flex shrink-0 items-center rounded-lg px-1">
           <Logo variant="mark" className="h-8 w-8 sm:hidden" title={t('common.brand')} />
@@ -77,8 +77,10 @@ export function AppBar() {
                   end={item.to === ROUTES.home}
                   className={({ isActive }) =>
                     cn(
-                      'fab-tap inline-flex h-10 items-center rounded-lg px-3 text-sm font-semibold transition-colors',
-                      isActive ? 'bg-surface-2 text-green-700' : 'text-muted hover:text-text',
+                      'fab-tap inline-flex h-10 items-center rounded-full px-3.5 text-sm font-semibold transition-all duration-200',
+                      isActive
+                        ? 'bg-surface-2 text-green-700 ring-1 ring-green-500/25'
+                        : 'text-muted hover:bg-surface/80 hover:text-text',
                     )
                   }
                 >
@@ -224,7 +226,7 @@ function NotificationBell() {
         <Bell size={20} aria-hidden="true" />
       </span>
       {unread > 0 ? (
-        <span className="absolute end-1 top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold leading-4 text-on-primary">
+        <span className="bsdc-badge-pop absolute end-1 top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold leading-4 text-on-primary shadow-sm">
           {unread > 99 ? '99+' : unread}
         </span>
       ) : null}
@@ -248,7 +250,7 @@ function MessagesLink() {
         <MessageSquare size={20} aria-hidden="true" />
       </span>
       {unread > 0 ? (
-        <span className="absolute end-1 top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold leading-4 text-on-primary">
+        <span className="bsdc-badge-pop absolute end-1 top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold leading-4 text-on-primary shadow-sm">
           {unread > 99 ? '99+' : unread}
         </span>
       ) : null}

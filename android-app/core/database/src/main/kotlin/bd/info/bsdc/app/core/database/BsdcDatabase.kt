@@ -43,6 +43,7 @@ abstract class BsdcDatabase : RoomDatabase() {
             messengerCacheDao().deleteAllMessages()
             messengerCacheDao().deleteAllThreads()
             postDao().deleteAll()
+            verificationHistoryDao().deleteAll()
             savedSearchDao().deleteAll()
             savedOpportunityDao().deleteAll()
         }

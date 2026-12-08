@@ -3326,6 +3326,14 @@ export type Database = {
         Args: { p_purchase_id: string; p_decision: string; p_note?: string };
         Returns: Json;
       };
+      clear_my_push_devices: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
+      record_vitals_batch: {
+        Args: { p_vitals?: Json; p_errors?: Json };
+        Returns: number;
+      };
     };
     Enums: {
       bsdc_role: DbRole;

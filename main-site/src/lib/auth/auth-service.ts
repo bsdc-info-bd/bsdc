@@ -194,6 +194,61 @@ export async function logout(): Promise<void> {
 }
 
 /**
+ * Real "Sign out everywhere" (SEC-15): asks `/api/auth/revoke-sessions` to
+ * invalidate all Firebase refresh tokens (`validSince = now`) and wipe every
+ * registered Web Push / FCM device in Postgres, then signs out locally.
+ */
+export async function revokeAllSessions(): Promise<{
+  readonly tokensRevoked: boolean;
+  readonly devicesCleared: boolean;
+}> {
+  let tokensRevoked = false;
+  let devicesCleared = false;
+  const user = getFirebaseAuth().currentUser;
+  if (user !== null) {
+    try {
+      const idToken = await user.getIdToken();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8_000);
+      try {
+        const response = await fetch('/api/auth/revoke-sessions', {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${idToken}`,
+            'content-type': 'application/json',
+          },
+          body: '{}',
+          signal: controller.signal,
+        });
+        if (response.ok) {
+          const data = (await response.json().catch(() => ({}))) as {
+            tokensRevoked?: unknown;
+            devicesCleared?: unknown;
+          };
+          tokensRevoked = data.tokensRevoked === true;
+          devicesCleared = data.devicesCleared === true;
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      // Fall through to direct device-cleanup RPC and local sign-out.
+    }
+    if (!devicesCleared) {
+      try {
+        const { getSupabase } = await import('@/lib/supabase/client');
+        const { error } = await getSupabase().rpc('clear_my_push_devices');
+        if (!error) devicesCleared = true;
+      } catch {
+        // Never block local sign-out if offline.
+      }
+    }
+  }
+  await logout();
+  return { tokensRevoked, devicesCleared };
+}
+
+/**
  * Deletes the member's account, in the only order that can work.
  *
  * Google Play requires an in-app path to account deletion, and the privacy

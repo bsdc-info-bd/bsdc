@@ -2,7 +2,7 @@
 
 100% pure native Android application for the **Bangladesh Software Development Community (BSDC)** built from scratch with **Kotlin 2.0 + Java 21 + Jetpack Compose (Material 3)**.
 
-Zero Capacitor, zero Flutter, zero web wrappers, zero Cloudinary, zero legacy VAPID, and zero admin panels.
+Zero Capacitor, zero Flutter, zero web wrappers (except the isolated `news.bsdc.info.bd` reader), zero Cloudinary, and zero legacy VAPID. Role-gated `:feature:staff` parity (visible strictly to server-verified `my_role()` staff) is tracked in [`../docs/upgrade-ledger.md`](../docs/upgrade-ledger.md) (Response 9).
 
 ## Architecture Overview
 
@@ -15,7 +15,7 @@ Zero Capacitor, zero Flutter, zero web wrappers, zero Cloudinary, zero legacy VA
   - `BanglaDigitFormatter.java` (`০–৯` localization)
   - `AppVersionResolver.java` (tag/CI version computation)
 - `:core:designsystem` — Exact BSDC light/dark emerald color system matching `main-site/src/styles/base.css`, vector shield mark matching `Logo.tsx`, reduced-motion physics, shimmer skeletons, and reusable Compose primitives.
-- `:core:permissions` — Play-Store-compliant runtime permission state machine (`PermissionStateMachine.java`), DataStore request tracking, `PermissionCoordinator`, persistent non-blocking readiness banner, and Android Settings fallback sheet (`POST_NOTIFICATIONS`, `LOCATION`, `CAMERA`, `RECORD_AUDIO` exclusively for Voice Search).
+- `:core:permissions` — Play-Store-compliant runtime permission state machine (`PermissionStateMachine.java`), DataStore request tracking, `PermissionCoordinator`, persistent non-blocking readiness banner, and Android Settings fallback sheet (`POST_NOTIFICATIONS`, `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, `CAMERA`). Voice search delegates directly to Android's system recognizer (`ACTION_RECOGNIZE_SPEECH`), so `RECORD_AUDIO` is intentionally **not** declared in `AndroidManifest.xml`.
 - `:core:network` — Ktor OkHttp client (`BsdcHttpClientFactory`), PostgREST + RPC client (`SupabaseRestClient`), 2-decimal city rounding (`GeoCoordinatePrivacy.java`), fault-tolerant `ProfileRowCoercer`, and `BsdcPlatformApi` (`/api/auth/claims`, `/api/geo/reverse`, `profiles`, `claim_username`).
 - `:core:auth` — Firebase Auth (`Email/Password`, Credential Manager `Google`, `GitHub OAuth`), single-flight JWT `role = "authenticated"` bootstrap (`DataAccessBootstrapManager`), password scorer & username/claims validators (`AuthDomainValidators.java`), and atomic sign-out.
 - `:core:media` — ImgBB-only media pipeline (`ImageSignatureInspector.java` magic bytes, `ImgbbUrlAllowlist.java` host guard + Cloudinary/audio blocker, `ImageResizeTranscoder.java` EXIF + WebP compression, `/api/media/upload` + `record_media_asset`, Coil 3 `BsdcImgbbImage` + pinch-zoom lightbox).
@@ -28,7 +28,7 @@ Zero Capacitor, zero Flutter, zero web wrappers, zero Cloudinary, zero legacy VA
 - `:core:push` & `:feature:notifications` — Native FCM HTTP v1 Engine (`BsdcFirebaseMessagingService`, `BsdcPushRegistrationManager` w/ `register_fcm_token('android')` + Firestore mirror, 5 Android O+ channels aligned with `push-worker/src/fcm.ts`, `MessagingStyle` grouped alerts + `RemoteInput` inline lock-screen reply, `OPEN_URL` safe deep-link router, and bilingual Notifications Inbox w/ per-category mute & device revocation).
 - `:feature:verify` — Merged Native `vf-site` Verification Hub (`VerificationInputEngine.java`, live CameraX + MLKit Barcode QR scanner w/ torch toggle & runtime camera permission flow, `verify_code` RPC + `DocCodeChecksum` offline guard + ZXing QR share card, `verify_performance_report` + streaming PDF SHA-256 verification via `PdfSha256Verifier.java`, `notice_feed` + `acknowledge_notice` notice board, and Room offline `verification_history`).
 - `:feature:discover` — Native Discover, Search + Voice Search & Opportunities Hub (`DiscoverSearchEngine.java`, `global_search` + Android `RecognizerIntent` voice query + Room `saved_searches` + GPS city reverse-geocode `/api/geo/reverse`, Groups join/leave, Events RSVP, Jobs application, Freelance Gigs bidding, Open-Source Projects starring, Courses + interactive Quizzes + Certificates, and native `/@username` Member Profiles w/ Follow/Block/Edit).
-- `:feature:market` — Play-Store-Compliant Marketplace & Storefront (`MarketBillingPolicyEngine.java` enforcing physical COD checkout + blocking non-Play third-party digital payment redirects, `product_catalog`, `my_cart`, `addresses`, `place_order`, `my_orders`/`cancel_order`, non-admin `my_shop`/`shop_orders`/`advance_order`, and `my_campaigns`/`ad_wallet_balance`/`set_campaign_paused`).
+- `:feature:market` — Play-Store-Compliant COD Marketplace, Vendor Console & Self-Service Ads (`MkLogic`, `MkRepository`, native `osmdroid` maps in `map/`, `MkVendorConsoleScreen` + `MkVendorCatalogPanel`, `AdsDashboardScreen` + `AdsCampaignBuilderScreen` + `AdsPaymentScreen`, product catalog, cart, addresses, order tracking, vendor order alarm via `OrderAlarmService`).
 - `:feature:news` — Isolated Sandboxed Smart News Reader + System Diagnostics (`NewsWebSecurityEngine.java` enforcing strict `https://news.bsdc.info.bd` navigation isolation with zero `@JavascriptInterface` token bridge, font zoom, share sheet, and native App Settings/Diagnostics).
 
 ## Building & Signing (GitHub Actions / Android Studio)

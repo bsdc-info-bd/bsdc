@@ -55,6 +55,15 @@ export const JPEG_BACKDROP = '#ffffff';
 export const THEME_CHROME_FALLBACK = {
   dark: '#0b1512',
   light: '#1b4332',
+  highContrast: '#020806',
+} as const;
+
+/** Canvas/WebGL2 emerald 3D shield fallback colors used when DOM tokens are absent (SSR/tests). */
+export const SHIELD_CANVAS_FALLBACK = {
+  emeraldBright: '#52b788',
+  emeraldDeep: '#1b4332',
+  accentBlue: '#4e9bff',
+  highlight: '#d8f3e6',
 } as const;
 
 /** The delivery-radius ring, for Leaflet, which writes its colour into an SVG attribute. */

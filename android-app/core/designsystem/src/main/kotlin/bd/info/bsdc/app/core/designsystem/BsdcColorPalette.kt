@@ -7,7 +7,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * Exact BSDC semantic brand palette ported directly from `main-site/src/styles/base.css`.
+ * Exact BSDC Spatial Emerald 2.0 semantic brand palette synced 1:1 with
+ * `main-site/src/styles/base.css` (Light, Dark, and WCAG AAA High-Contrast).
  */
 object BsdcPalette {
     val LightBg = Color(0xFFFFFFFF)
@@ -53,6 +54,23 @@ object BsdcPalette {
     val DarkWarn = Color(0xFFF4C04B)
     val DarkWarnSoft = Color(0xFF352A11)
     val DarkOnline = Color(0xFF42B72A)
+
+    // WCAG AAA High-Contrast accessible palette (≥7:1 text contrast)
+    val HighContrastBg = Color(0xFF020806)
+    val HighContrastSurface = Color(0xFF07130F)
+    val HighContrastSurface2 = Color(0xFF0F241C)
+    val HighContrastBorder = Color(0xFF8BE0B5)
+    val HighContrastText = Color(0xFFFFFFFF)
+    val HighContrastTextMuted = Color(0xFFD8F3E6)
+    val HighContrastPrimary = Color(0xFF8BE0B5)
+    val HighContrastOnPrimary = Color(0xFF000F09)
+    val HighContrastBlue = Color(0xFF8EC5FF)
+    val HighContrastBlueSoft = Color(0xFF0A1F3A)
+    val HighContrastDanger = Color(0xFFFF9498)
+    val HighContrastDangerSoft = Color(0xFF33080C)
+    val HighContrastWarn = Color(0xFFFFE066)
+    val HighContrastWarnSoft = Color(0xFF2E2400)
+    val HighContrastOnline = Color(0xFF7AF27A)
 }
 
 @Immutable
@@ -70,6 +88,17 @@ data class BsdcExtendedColors(
     val warnSoft: Color,
     val online: Color,
     val chatOutgoing: Color,
+    // Spatial Emerald 2.0 extended depth, glass, specular, aurora & foil tokens
+    val glassBg: Color = Color(0xCCF8FCFA),
+    val glassBorder: Color = Color(0x2E2D6A4F),
+    val specular: Color = Color(0xADFFFFFF),
+    val aurora1: Color = Color(0x3852B788),
+    val aurora2: Color = Color(0x241461C9),
+    val aurora3: Color = Color(0x47B7E4C7),
+    val foil1: Color = Color(0xFF1B4332),
+    val foil2: Color = Color(0xFF52B788),
+    val foil3: Color = Color(0xFF1461C9),
+    val isHighContrast: Boolean = false,
 )
 
 val LightExtendedColors = BsdcExtendedColors(
@@ -86,6 +115,16 @@ val LightExtendedColors = BsdcExtendedColors(
     warnSoft = BsdcPalette.LightWarnSoft,
     online = BsdcPalette.LightOnline,
     chatOutgoing = BsdcPalette.ChatOutgoing,
+    glassBg = Color(0xCCF8FCFA),
+    glassBorder = Color(0x2E2D6A4F),
+    specular = Color(0xADFFFFFF),
+    aurora1 = Color(0x3852B788),
+    aurora2 = Color(0x241461C9),
+    aurora3 = Color(0x47B7E4C7),
+    foil1 = Color(0xFF1B4332),
+    foil2 = Color(0xFF52B788),
+    foil3 = Color(0xFF1461C9),
+    isHighContrast = false,
 )
 
 val DarkExtendedColors = BsdcExtendedColors(
@@ -102,6 +141,42 @@ val DarkExtendedColors = BsdcExtendedColors(
     warnSoft = BsdcPalette.DarkWarnSoft,
     online = BsdcPalette.DarkOnline,
     chatOutgoing = BsdcPalette.ChatOutgoing,
+    glassBg = Color(0xCC0E1C17),
+    glassBorder = Color(0x3874C69D),
+    specular = Color(0x47B7E4C7),
+    aurora1 = Color(0x2E52B788),
+    aurora2 = Color(0x244E9BFF),
+    aurora3 = Color(0x382D6A4F),
+    foil1 = Color(0xFF52B788),
+    foil2 = Color(0xFFD8F3E6),
+    foil3 = Color(0xFF4E9BFF),
+    isHighContrast = false,
+)
+
+val HighContrastExtendedColors = BsdcExtendedColors(
+    surfaceElevated = BsdcPalette.HighContrastSurface2,
+    border = BsdcPalette.HighContrastBorder,
+    mutedText = BsdcPalette.HighContrastTextMuted,
+    brandStrong = BsdcPalette.HighContrastPrimary,
+    brandSoft = BsdcPalette.HighContrastSurface2,
+    accentBlue = BsdcPalette.HighContrastBlue,
+    accentBlueSoft = BsdcPalette.HighContrastBlueSoft,
+    danger = BsdcPalette.HighContrastDanger,
+    dangerSoft = BsdcPalette.HighContrastDangerSoft,
+    warn = BsdcPalette.HighContrastWarn,
+    warnSoft = BsdcPalette.HighContrastWarnSoft,
+    online = BsdcPalette.HighContrastOnline,
+    chatOutgoing = Color(0xFF145238),
+    glassBg = BsdcPalette.HighContrastSurface,
+    glassBorder = BsdcPalette.HighContrastBorder,
+    specular = Color(0x66FFFFFF),
+    aurora1 = Color.Transparent,
+    aurora2 = Color.Transparent,
+    aurora3 = Color.Transparent,
+    foil1 = BsdcPalette.HighContrastPrimary,
+    foil2 = Color.White,
+    foil3 = BsdcPalette.HighContrastBlue,
+    isHighContrast = true,
 )
 
 val BsdcLightColorScheme = lightColorScheme(
@@ -156,6 +231,33 @@ val BsdcDarkColorScheme = darkColorScheme(
     onError = Color(0xFF38070B),
     errorContainer = BsdcPalette.DarkDangerSoft,
     onErrorContainer = BsdcPalette.DarkDanger,
+)
+
+val BsdcHighContrastColorScheme = darkColorScheme(
+    primary = BsdcPalette.HighContrastPrimary,
+    onPrimary = BsdcPalette.HighContrastOnPrimary,
+    primaryContainer = BsdcPalette.HighContrastSurface2,
+    onPrimaryContainer = Color.White,
+    secondary = Color(0xFF9EF0C5),
+    onSecondary = BsdcPalette.HighContrastOnPrimary,
+    secondaryContainer = BsdcPalette.HighContrastSurface,
+    onSecondaryContainer = Color.White,
+    tertiary = BsdcPalette.HighContrastBlue,
+    onTertiary = Color(0xFF000B1A),
+    tertiaryContainer = BsdcPalette.HighContrastBlueSoft,
+    onTertiaryContainer = Color.White,
+    background = BsdcPalette.HighContrastBg,
+    onBackground = BsdcPalette.HighContrastText,
+    surface = BsdcPalette.HighContrastBg,
+    onSurface = BsdcPalette.HighContrastText,
+    surfaceVariant = BsdcPalette.HighContrastSurface,
+    onSurfaceVariant = BsdcPalette.HighContrastTextMuted,
+    outline = BsdcPalette.HighContrastBorder,
+    outlineVariant = BsdcPalette.HighContrastBorder,
+    error = BsdcPalette.HighContrastDanger,
+    onError = Color(0xFF1A0002),
+    errorContainer = BsdcPalette.HighContrastDangerSoft,
+    onErrorContainer = Color.White,
 )
 
 val LocalBsdcColors = staticCompositionLocalOf { LightExtendedColors }

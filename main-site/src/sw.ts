@@ -288,14 +288,37 @@ self.addEventListener('message', (event: ExtendableMessageEvent) => {
   }
 });
 
+/**
+ * Normalizes a notification click target strictly to a safe same-origin path.
+ * Blocks protocol-relative URLs (`//evil.example`), backslashes (`/\evil`),
+ * control characters, and cross-origin resolutions (SEC-11).
+ */
+function safeSameOriginPath(raw: unknown): string {
+  if (typeof raw !== 'string') return '/notifications';
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) {
+    return '/notifications';
+  }
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return '/notifications';
+  }
+  try {
+    const resolved = new URL(trimmed, self.location.origin);
+    if (resolved.origin !== self.location.origin) return '/notifications';
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return '/notifications';
+  }
+}
+
 function urlOf(notification: Notification): string {
   const data = notification.data as { url?: unknown } | undefined;
-  const url = typeof data?.url === 'string' ? data.url : '/notifications';
-  return url.startsWith('/') ? url : '/notifications';
+  return safeSameOriginPath(data?.url);
 }
 
 async function openTarget(url: string): Promise<void> {
-  const target = new URL(url, self.location.origin).href;
+  const target = new URL(safeSameOriginPath(url), self.location.origin).href;
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
 
   for (const client of windows) {

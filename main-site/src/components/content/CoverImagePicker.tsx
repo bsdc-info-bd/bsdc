@@ -106,7 +106,7 @@ export function CoverImagePicker({
         )}
 
         {uploading ? (
-          <div className="absolute inset-0 flex items-center justify-center gap-2 bg-scrim/40 text-xs font-medium text-white">
+          <div className="absolute inset-0 flex items-center justify-center gap-2 bg-scrim/75 text-xs font-medium text-white">
             <Loader2 size={16} className="animate-spin" aria-hidden="true" />
             {t('compose.cover.uploading')}
           </div>

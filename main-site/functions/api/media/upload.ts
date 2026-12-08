@@ -39,28 +39,55 @@ import { HostError, reject, rejectBytes, sendToHost, type MediaEnv } from '../..
 import { mediaUploaderOf, memberOf, type MemberEnv } from '../../_member-token';
 import { corsHeadersFor } from '../auth/claims-core';
 
+import { checkRateLimit, clientIpOf, rateLimitedResponse } from '../../_rate-limit';
+import { isLocalRequestUrl } from '../auth/claims-core';
+
 interface UploadEnv extends MediaEnv, MemberEnv {}
 
-function json(body: unknown, status: number, origin: string | null = null): Response {
+function json(
+  body: unknown,
+  status: number,
+  origin: string | null = null,
+  allowLocalDev = false,
+): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store',
-      ...corsHeadersFor(origin),
+      'x-content-type-options': 'nosniff',
+      ...corsHeadersFor(origin, { allowLocalDev }),
     },
   });
 }
 
-function failure(errorKey: string, status: number, origin: string | null = null): Response {
-  return json({ ok: false, errorKey }, status, origin);
+function failure(
+  errorKey: string,
+  status: number,
+  origin: string | null = null,
+  allowLocalDev = false,
+): Response {
+  return json({ ok: false, errorKey }, status, origin, allowLocalDev);
 }
 
 export const onRequestOptions: PagesFunction<UploadEnv> = ({ request }) =>
-  new Response(null, { status: 204, headers: corsHeadersFor(request.headers.get('origin')) });
+  new Response(null, {
+    status: 204,
+    headers: corsHeadersFor(request.headers.get('origin'), {
+      allowLocalDev: isLocalRequestUrl(request.url),
+    }),
+  });
 
 export const onRequestPost: PagesFunction<UploadEnv> = async (context) => {
   const origin = context.request.headers.get('origin');
+  const allowLocalDev = isLocalRequestUrl(context.request.url);
+  const verdict = checkRateLimit('media-upload', clientIpOf(context.request), 30, 60_000);
+  if (!verdict.allowed) {
+    return rateLimitedResponse(verdict.retryAfterSeconds, corsHeadersFor(origin, { allowLocalDev }), {
+      ok: false,
+      errorKey: 'media.errors.failed',
+    });
+  }
   const member = await memberOf(context.request, context.env);
   const caller =
     member !== null

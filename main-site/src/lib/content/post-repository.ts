@@ -410,6 +410,13 @@ export async function savePost(
       // post out of its channel into the feed". The draft carries a value
       // in every case, so the composer's decision is what the save honours.
       channel_id: draft.channelId,
+      // Double-submit idempotency key for new posts (SEC-18, migration 0204).
+      ...(draft.id === undefined && typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? {
+            client_id:
+              (draft as { clientId?: string }).clientId ?? crypto.randomUUID(),
+          }
+        : {}),
     },
     // The arrays are the whole post's worth, not a patch: the save replaces what
     // the post carried, exactly as the four syncs did.

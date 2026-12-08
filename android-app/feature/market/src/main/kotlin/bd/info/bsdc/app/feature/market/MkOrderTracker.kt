@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import bd.info.bsdc.app.core.network.BsdcSecurePrefs
 import bd.info.bsdc.app.core.push.PushNotificationRouter
 
 /**
@@ -29,7 +30,7 @@ object MkOrderTracker {
      */
     suspend fun sync(context: Context, repository: MkRepository, smallIcon: Int) {
         val orders = repository.fetchMyOrders().getOrNull() ?: return
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = BsdcSecurePrefs.open(context, PREFS)
         val previous = prefs.getStringSet(KEY_ACTIVE, emptySet()).orEmpty().toSet()
         val active = orders.filter { MkLogic.isActiveOrderStatus(it.status) }
         val activeIds = active.map { it.id }.toSet()
@@ -45,7 +46,7 @@ object MkOrderTracker {
 
     /** Removes every order notification. Call on sign-out so the next person on the device sees none. */
     fun clear(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = BsdcSecurePrefs.open(context, PREFS)
         val manager = NotificationManagerCompat.from(context)
         prefs.getStringSet(KEY_ACTIVE, emptySet()).orEmpty().forEach { manager.cancel(notificationId(it)) }
         prefs.edit().remove(KEY_ACTIVE).apply()

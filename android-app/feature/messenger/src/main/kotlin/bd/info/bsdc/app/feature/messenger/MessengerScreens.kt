@@ -1,6 +1,7 @@
 package bd.info.bsdc.app.feature.messenger
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -224,6 +225,9 @@ fun MessengerRootScreen(
     }
 
     val openId = selectedConversationId
+    BackHandler(enabled = openId != null) {
+        selectedConversationId = null
+    }
     if (openId == null) {
         Column(modifier = Modifier.fillMaxSize()) {
             launchError?.let { msg ->

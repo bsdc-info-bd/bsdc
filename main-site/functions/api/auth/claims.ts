@@ -1,4 +1,7 @@
 import { BodyError, readJsonObject } from '../../_body';
+import { verifyFirebaseJwt } from '../../_jwt';
+import { fetchWithTimeout, supabaseAnonHeaders } from '../../_rpc';
+import { resolveScopedSecret } from '../../_secret';
 /**
  * Cloudflare Pages Function — POST /api/auth/claims
  *
@@ -34,6 +37,8 @@ import {
   credentialsFor,
   databaseAuthorityRole,
   isAppRole,
+  isLocalRequestUrl,
+  isPagesRequestUrl,
   maySeedStaffProfile,
   ownersFor,
   selfBootstrapRole,
@@ -50,27 +55,33 @@ export interface ClaimsRuntimeEnv extends ClaimsEnv {
   SUPABASE_PUBLISHABLE_KEY?: string;
   VITE_SUPABASE_URL?: string;
   VITE_SUPABASE_PUBLISHABLE_KEY?: string;
+  /** Dedicated secret for `bootstrap_staff_identity` (SEC-03). */
+  STAFF_BOOTSTRAP_SECRET?: string;
   /**
-   * The scheduler secret. Used only to call `bootstrap_staff_identity`, the one
-   * routine that may create a staff row before a staff member has a token that
-   * proves their role — which is true exactly once, for the first owner.
+   * Legacy fallback secret used ONLY while `STAFF_BOOTSTRAP_SECRET` is unset.
    */
   PUSH_FLUSH_SECRET?: string;
 }
 
-/** JWK form of Google's secure-token keys — directly importable by Web Crypto. */
-const JWKS_URL =
-  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const IDENTITY_URL = 'https://identitytoolkit.googleapis.com/v1';
 
-function json(body: unknown, status: number, origin: string | null = null): Response {
+function json(
+  body: unknown,
+  status: number,
+  origin: string | null = null,
+  requestUrl = '',
+): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store',
-      ...corsHeadersFor(origin),
+      'x-content-type-options': 'nosniff',
+      ...corsHeadersFor(origin, {
+        allowLocalDev: requestUrl.length > 0 && isLocalRequestUrl(requestUrl),
+        allowPreviewSubdomains: requestUrl.length > 0 && isPagesRequestUrl(requestUrl),
+      }),
     },
   });
 }
@@ -90,16 +101,23 @@ async function fetchCallerDbRole(env: ClaimsRuntimeEnv, idToken: string): Promis
   ).trim();
   if (base === '' || key === '') return null;
   try {
-    const response = await fetch(`${base}/rest/v1/rpc/my_role`, {
-      method: 'POST',
-      headers: {
-        apikey: key,
-        authorization: `Bearer ${idToken}`,
-        'content-type': 'application/json',
+    const response = await fetchWithTimeout(
+      `${base}/rest/v1/rpc/my_role`,
+      {
+        method: 'POST',
+        headers: {
+          apikey: key,
+          authorization: `Bearer ${idToken}`,
+          'content-type': 'application/json',
+        },
+        body: '{}',
       },
-      body: '{}',
-    });
-    if (!response.ok) return null;
+      6_000,
+    );
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => undefined);
+      return null;
+    }
     const rows = (await response.json()) as { role?: unknown }[] | { role?: unknown } | null;
     const row = Array.isArray(rows) ? rows[0] : rows;
     return row && isAppRole(row.role) ? row.role : null;
@@ -152,45 +170,10 @@ function peekAudience(token: string): string {
   }
 }
 
-/** Verifies a Firebase ID token: signature, issuer, audience and expiry. */
+/** Verifies a Firebase ID token via unified `_jwt.ts` (SEC-05). */
 async function verifyIdToken(token: string, projectId: string): Promise<Record<string, unknown>> {
-  const parts = token.split('.');
-  if (parts.length !== 3) throw new Error('malformed-token');
-  const [headerPart, payloadPart, signaturePart] = parts as [string, string, string];
-
-  const header = decodeSegment(headerPart);
-  const payload = decodeSegment(payloadPart);
-
-  const jwks = (await (await fetch(JWKS_URL)).json()) as { keys?: JsonWebKey[] };
-  const kid = typeof header['kid'] === 'string' ? header['kid'] : '';
-  const jwk = (jwks.keys ?? []).find((candidate) => (candidate as { kid?: string }).kid === kid);
-  if (!jwk) throw new Error('unknown-key');
-
-  const key = await crypto.subtle.importKey(
-    'jwk',
-    jwk,
-    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-    false,
-    ['verify'],
-  );
-
-  const valid = await crypto.subtle.verify(
-    'RSASSA-PKCS1-v1_5',
-    key,
-    base64UrlToBytes(signaturePart),
-    new TextEncoder().encode(`${headerPart}.${payloadPart}`),
-  );
-  if (!valid) throw new Error('bad-signature');
-
-  const now = Math.floor(Date.now() / 1000);
-  const exp = typeof payload['exp'] === 'number' ? payload['exp'] : 0;
-  if (exp < now) throw new Error('expired');
-  if (payload['aud'] !== projectId) throw new Error('bad-audience');
-  if (payload['iss'] !== `https://securetoken.google.com/${projectId}`)
-    throw new Error('bad-issuer');
-  if (typeof payload['sub'] !== 'string' || payload['sub'].length === 0) throw new Error('bad-sub');
-
-  return payload;
+  const verified = await verifyFirebaseJwt(token, [projectId]);
+  return verified.claims;
 }
 
 /** Exchanges a self-signed service-account JWT for an access token. */
@@ -225,14 +208,18 @@ async function getAccessToken(credentials: ProjectCredentials): Promise<string> 
   );
 
   const assertion = `${header}.${claim}.${bytesToBase64Url(signature)}`;
-  const response = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion,
-    }),
-  });
+  const response = await fetchWithTimeout(
+    TOKEN_URL,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        assertion,
+      }),
+    },
+    8_000,
+  );
   if (!response.ok) throw new Error('token-exchange-failed');
   const body = (await response.json()) as { access_token?: string };
   if (!body.access_token) throw new Error('token-missing');
@@ -269,28 +256,32 @@ async function seedStaffProfile(
     env.VITE_SUPABASE_PUBLISHABLE_KEY ??
     ''
   ).trim();
-  const secret = (env.PUSH_FLUSH_SECRET ?? '').trim();
+  const secret = resolveScopedSecret(env.STAFF_BOOTSTRAP_SECRET, env.PUSH_FLUSH_SECRET);
   if (base === '' || anon === '' || secret.length < 32) return false;
 
   try {
-    const response = await fetch(`${base}/rest/v1/rpc/bootstrap_staff_identity`, {
-      method: 'POST',
-      headers: {
-        apikey: anon,
-        authorization: `Bearer ${anon}`,
-        'content-type': 'application/json',
-        // The routine returns a row; nothing needs it here, and asking for no
-        // representation keeps the response empty and cheap.
-        prefer: 'return=minimal',
+    const response = await fetchWithTimeout(
+      `${base}/rest/v1/rpc/bootstrap_staff_identity`,
+      {
+        method: 'POST',
+        headers: {
+          ...supabaseAnonHeaders(anon),
+          'content-type': 'application/json',
+          // The routine returns a row; nothing needs it here, and asking for no
+          // representation keeps the response empty and cheap.
+          prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          p_secret: secret,
+          p_uid: uid,
+          p_display_name: displayName.slice(0, 60),
+          p_role: role,
+          p_email: email,
+        }),
       },
-      body: JSON.stringify({
-        p_secret: secret,
-        p_uid: uid,
-        p_display_name: displayName.slice(0, 60),
-        p_role: role,
-        p_email: email,
-      }),
-    });
+      8_000,
+    );
+    void response.body?.cancel().catch(() => undefined);
     return response.ok;
   } catch {
     return false;
@@ -298,7 +289,13 @@ async function seedStaffProfile(
 }
 
 export const onRequestOptions: PagesFunction<ClaimsRuntimeEnv> = ({ request }) =>
-  new Response(null, { status: 204, headers: corsHeadersFor(request.headers.get('origin')) });
+  new Response(null, {
+    status: 204,
+    headers: corsHeadersFor(request.headers.get('origin'), {
+      allowLocalDev: isLocalRequestUrl(request.url),
+      allowPreviewSubdomains: isPagesRequestUrl(request.url),
+    }),
+  });
 
 export const onRequestPost: PagesFunction<ClaimsRuntimeEnv> = async (context) => {
   const { env, request } = context;
@@ -368,7 +365,7 @@ export const onRequestPost: PagesFunction<ClaimsRuntimeEnv> = async (context) =>
 
   try {
     const accessToken = await getAccessToken(credentials);
-    const response = await fetch(
+    const response = await fetchWithTimeout(
       `${IDENTITY_URL}/projects/${credentials.projectId}/accounts:update`,
       {
         method: 'POST',
@@ -378,17 +375,23 @@ export const onRequestPost: PagesFunction<ClaimsRuntimeEnv> = async (context) =>
         },
         body: JSON.stringify({ localId: input.uid, customAttributes: JSON.stringify(claims) }),
       },
+      8_000,
     );
+    void response.body?.cancel().catch(() => undefined);
     if (!response.ok) return json({ error: 'update-failed' }, 502, origin);
   } catch {
     return json({ error: 'update-failed' }, 502, origin);
   }
 
-  // The row the claim needs. Reported, not thrown: see seedStaffProfile.
-  const email = typeof tokenClaims['email'] === 'string' ? (tokenClaims['email'] as string) : '';
-  const displayName =
-    (typeof tokenClaims['name'] === 'string' ? (tokenClaims['name'] as string) : '') ||
-    (email.length > 0 ? (email.split('@')[0] ?? '') : '');
+  // Only copy the caller's email/display name when seeding their OWN profile;
+  // never stamp an owner's PII onto a different staff member's row (SEC-03).
+  const isSelf = input.uid === callerUid;
+  const email =
+    isSelf && typeof tokenClaims['email'] === 'string' ? (tokenClaims['email'] as string) : '';
+  const displayName = isSelf
+    ? (typeof tokenClaims['name'] === 'string' ? (tokenClaims['name'] as string) : '') ||
+      (email.length > 0 ? (email.split('@')[0] ?? '') : '')
+    : 'Staff';
   const provisioned = maySeedStaffProfile(claims.bsdc_role, isOwner, birthRole)
     ? await seedStaffProfile(env, input.uid, email, displayName, claims.bsdc_role)
     : null;
@@ -402,6 +405,7 @@ export const onRequestPost: PagesFunction<ClaimsRuntimeEnv> = async (context) =>
     },
     200,
     origin,
+    request.url,
   );
 };
 
@@ -409,5 +413,10 @@ export const onRequestPost: PagesFunction<ClaimsRuntimeEnv> = async (context) =>
 export const onRequestGet: PagesFunction<ClaimsRuntimeEnv> = ({ env, request }) => {
   const ready = credentialsFor(env, 'main') !== null;
   const corporateReady = credentialsFor(env, 'second') !== null;
-  return json({ ready, corporateReady }, ready ? 200 : 503, request.headers.get('origin'));
+  return json(
+    { ready, corporateReady },
+    ready ? 200 : 503,
+    request.headers.get('origin'),
+    request.url,
+  );
 };

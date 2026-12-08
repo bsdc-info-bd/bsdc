@@ -16,8 +16,9 @@ export interface ListHeroProps {
 }
 
 /**
- * Gradient header shared by the list pages (jobs, gigs, projects).
- * Decorative only — no motion, so reduced-motion needs no special handling.
+ * Spatial Emerald 2.0 gradient header shared by directory & list pages.
+ * Uses GPU-composited aurora drift suppressed automatically under reduced motion
+ * or the High-Contrast AAA theme.
  */
 export function ListHero({
   eyebrow,
@@ -31,10 +32,11 @@ export function ListHero({
   return (
     <header
       className={cn(
-        'relative mb-6 overflow-hidden rounded-3xl bsdc-hero p-5 shadow-lg sm:p-8',
+        'relative mb-6 overflow-hidden rounded-3xl bsdc-hero bsdc-page-enter p-5 shadow-lg sm:p-8',
         className,
       )}
     >
+      <div aria-hidden="true" className="bsdc-aurora-mesh opacity-60" />
       <div
         aria-hidden
         className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-on-hero/10 blur-2xl"

@@ -245,6 +245,13 @@ class ComposeRepository(
                     put("reading_time", readingTime)
                     put("is_sensitive", draft.isSensitive)
                     put("allow_comments", draft.allowComments)
+                    // Deterministic client idempotency key for new-post retries (SEC-18, migration 0204).
+                    if (draft.remotePostId.isNullOrBlank() && draft.localDraftId.isNotBlank()) {
+                        val clientUuid = java.util.UUID.nameUUIDFromBytes(
+                            draft.localDraftId.toByteArray(Charsets.UTF_8),
+                        ).toString()
+                        put("client_id", clientUuid)
+                    }
                 },
             )
             put("p_tags", buildJsonArray { tagSlugs.forEach { add(it) } })

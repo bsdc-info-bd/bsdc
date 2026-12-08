@@ -127,6 +127,8 @@ only a live deployment can answer, and the deploy workflow now fails when
 
 ### Executed evidence for this batch
 
+> **Historical note (updated 2026-12-07):** The bullet points below preserve the executed 2026-11-08 batch record. `main-site/src/lib/media/image-strategy.ts` and Workbox precaching (`212 precache entries`) were subsequently removed when `main-site/src/sw.ts` was simplified to a push-only service worker (see `scripts/audit.mjs` checks `G-01`–`G-03`). Current baseline evidence and the 10-response upgrade roadmap live in [`docs/upgrade-ledger.md`](./upgrade-ledger.md).
+
 - Whole platform: `node scripts/release-check.mjs --install` → **104/104 gates
   passed across 17 packages** (typecheck, lint, tests, build and formatting for
   each; Functions formatting and the database suite for `main-site`).

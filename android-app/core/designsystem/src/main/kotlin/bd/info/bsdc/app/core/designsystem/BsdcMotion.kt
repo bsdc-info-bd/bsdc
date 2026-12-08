@@ -2,6 +2,9 @@ package bd.info.bsdc.app.core.designsystem
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -23,7 +26,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -177,3 +182,35 @@ fun Modifier.bsdcShimmerPlaceholder(): Modifier = composed {
     }
     background(brush)
 }
+
+/**
+ * Shared-element transition scope provided at the root of `BsdcAppShell` so
+ * feed cards, product cards, avatars, and detail headers can share smooth hero
+ * morphs using Compose 1.7 `SharedTransitionLayout`.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+val LocalBsdcSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { null }
+
+/**
+ * Wraps the application navigation root in Compose `SharedTransitionLayout`
+ * and publishes [LocalBsdcSharedTransitionScope].
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun BsdcSharedTransitionHost(
+    modifier: Modifier = Modifier,
+    content: @Composable SharedTransitionScope.() -> Unit,
+) {
+    SharedTransitionLayout(modifier = modifier) {
+        CompositionLocalProvider(LocalBsdcSharedTransitionScope provides this) {
+            content()
+        }
+    }
+}
+
+/**
+ * Staggered entrance delay calculation capped at 320ms so long lists stay snappy.
+ */
+fun bsdcStaggerDelayMs(index: Int, stepMs: Int = 40, maxMs: Int = 320): Int =
+    (index.coerceAtLeast(0) * stepMs).coerceAtMost(maxMs)
+

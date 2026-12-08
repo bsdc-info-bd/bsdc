@@ -46,6 +46,24 @@ enum class ThemeMode {
 
     @SerialName("dark")
     DARK,
+
+    @SerialName("high-contrast")
+    HIGH_CONTRAST,
+}
+
+/**
+ * Spatial Emerald 2.0 motion tier (mirrors Web `MotionPreference` in `motion-store.ts`).
+ */
+@Serializable
+enum class MotionPreference {
+    @SerialName("full3d")
+    FULL_3D,
+
+    @SerialName("balanced")
+    BALANCED,
+
+    @SerialName("reduced")
+    REDUCED,
 }
 
 @Serializable

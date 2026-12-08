@@ -77,8 +77,8 @@ private fun vendorActionLabel(target: String, bn: Boolean): String = when (targe
 }
 
 /**
- * Shop console for the signed-in vendor: credits, shop listing state, and the order queue.
- * Products, photos and credit purchases stay on the web console, which already has the upload flow.
+ * Shop console for the signed-in vendor: credits, shop listing state, catalog management
+ * (`MkVendorCatalogPanel`), photo uploads via ImgBB (`BsdcMediaRepository`), and the order queue.
  */
 @Composable
 fun MkVendorConsoleScreen(
