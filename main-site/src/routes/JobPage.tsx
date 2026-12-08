@@ -6,6 +6,7 @@ import { JobEditDialog } from '@/components/listings/ListingEditForm';
 import { OwnerActions } from '@/components/listings/OwnerActions';
 import { MediaImage } from '@/components/media/MediaImage';
 import { ShareLinkButton } from '@/components/share/ShareLinkButton';
+import { SavedOpportunityButton } from '@/components/opportunities/SavedOpportunityButton';
 import { Seo } from '@/components/seo/Seo';
 import {
   Alert,
@@ -261,6 +262,7 @@ export default function JobPage() {
                   </ExternalLink>
                 ) : null}
                 <ShareLinkButton title={job.title} url={url} size="md" />
+                {isSignedIn ? <SavedOpportunityButton kind="job" targetId={job.id} /> : null}
               </div>
 
               {isPoster ? (

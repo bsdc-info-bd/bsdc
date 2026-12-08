@@ -2,6 +2,7 @@ import { ArrowLeft, CalendarDays, Globe, MapPin, Users, Video } from 'lucide-rea
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { EventShareActions } from '@/components/communities/EventShareActions';
+import { SavedOpportunityButton } from '@/components/opportunities/SavedOpportunityButton';
 import { MediaImage } from '@/components/media/MediaImage';
 import { Seo } from '@/components/seo/Seo';
 import {
@@ -170,6 +171,7 @@ export default function EventPage() {
                 <p className="text-sm text-muted">{t('events.detail.hostedByYou')}</p>
               ) : null}
               <EventShareActions event={calendarFileForDetail(event, url)} size="md" />
+              {isSignedIn ? <SavedOpportunityButton kind="event" targetId={event.id} /> : null}
 
               <ul className="grid gap-2 text-sm sm:grid-cols-2">
                 <li className="flex items-start gap-2">

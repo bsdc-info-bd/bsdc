@@ -3330,6 +3330,20 @@ export type Database = {
         Args: Record<string, never>;
         Returns: Json;
       };
+      toggle_saved_opportunity: {
+        Args: { p_kind: string; p_target_id: string; p_note?: string };
+        Returns: boolean;
+      };
+      my_saved_opportunities: {
+        Args: { p_kind?: string | null; p_limit?: number };
+        Returns: Array<{
+          id: string;
+          kind: string;
+          target_id: string;
+          note: string;
+          created_at: string;
+        }>;
+      };
       my_quiet_hours: {
         Args: Record<string, never>;
         Returns: Array<{

@@ -81,6 +81,21 @@ sealed interface BsdcRoute {
 
     @Serializable
     data object Playground : BsdcRoute
+
+    @Serializable
+    data object MyJobApplications : BsdcRoute
+
+    @Serializable
+    data class JobApplications(val slug: String) : BsdcRoute
+
+    @Serializable
+    data class GigProposals(val slug: String) : BsdcRoute
+
+    @Serializable
+    data class ProjectEdit(val slug: String) : BsdcRoute
+
+    @Serializable
+    data object SavedOpportunities : BsdcRoute
 }
 
 /**
@@ -204,6 +219,12 @@ internal fun resolveNativePath(rawPath: String): ResolvedDeepLink {
         p.startsWith("/playground") -> {
             ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.Playground))
         }
+        p.startsWith("/jobs/my-applications") || p.startsWith("/my-job-applications") -> {
+            ResolvedDeepLink(stack = listOf(BsdcRoute.MyJobApplications))
+        }
+        p.startsWith("/saved") -> {
+            ResolvedDeepLink(stack = listOf(BsdcRoute.SavedOpportunities))
+        }
         p.startsWith("/messages") -> {
             ResolvedDeepLink(tab = MainTab.MESSAGES)
         }
@@ -251,9 +272,25 @@ internal fun resolveNativePath(rawPath: String): ResolvedDeepLink {
                     }
                     groupSlug != null -> add(BsdcRoute.GroupDetail(groupSlug))
                     eventSlug != null -> add(BsdcRoute.EventDetail(eventSlug))
-                    jobSlug != null -> add(BsdcRoute.JobDetail(jobSlug))
-                    gigSlug != null -> add(BsdcRoute.GigDetail(gigSlug))
-                    projectSlug != null -> add(BsdcRoute.ProjectDetail(projectSlug))
+                    jobSlug != null -> {
+                        add(BsdcRoute.JobDetail(jobSlug))
+                        if (p.substringBefore('?').trimEnd('/').endsWith("/applications")) {
+                            add(BsdcRoute.JobApplications(jobSlug))
+                        }
+                    }
+                    gigSlug != null -> {
+                        add(BsdcRoute.GigDetail(gigSlug))
+                        if (p.substringBefore('?').trimEnd('/').endsWith("/proposals")) {
+                            add(BsdcRoute.GigProposals(gigSlug))
+                        }
+                    }
+                    projectSlug != null -> {
+                        if (p.substringBefore('?').trimEnd('/').endsWith("/edit")) {
+                            add(BsdcRoute.ProjectEdit(projectSlug))
+                        } else {
+                            add(BsdcRoute.ProjectDetail(projectSlug))
+                        }
+                    }
                 }
             }
 

@@ -771,6 +771,7 @@ fun BsdcAppShell(
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                     canWriteInChannels = authState.session?.uid != null,
                     canOpenChannels = true,
+                    mediaRepository = container.mediaRepository,
                     onOpenChannel = { channelSlug ->
                         openRoute(BsdcRoute.ChannelFeed(route.slug, channelSlug))
                     },
@@ -839,6 +840,7 @@ fun BsdcAppShell(
                     onBack = { navController.popBackStack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
+                    mediaRepository = container.mediaRepository,
                 )
             }
 
@@ -1039,6 +1041,70 @@ fun BsdcAppShell(
                         navController.popBackStack()
                         returnToTab(MainTab.CREATE)
                     },
+                )
+            }
+
+            composable<BsdcRoute.MyJobApplications> {
+                bd.info.bsdc.app.feature.discover.MyJobApplicationsScreen(
+                    viewerUid = authState.session?.uid,
+                    repository = container.discoverRepository,
+                    language = language,
+                    onBack = { navController.popBackStack() },
+                    onOpenJob = { slug -> openRoute(BsdcRoute.JobDetail(slug)) },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.JobApplications> { entry ->
+                val route = entry.toRoute<BsdcRoute.JobApplications>()
+                bd.info.bsdc.app.feature.discover.JobApplicationsScreen(
+                    jobSlug = route.slug,
+                    repository = container.discoverRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { navController.popBackStack() },
+                    onOpenProfile = { handle -> openRoute(BsdcRoute.MemberProfile(handle)) },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onMessageUser = { _ -> returnToTab(MainTab.MESSAGES) },
+                )
+            }
+
+            composable<BsdcRoute.GigProposals> { entry ->
+                val route = entry.toRoute<BsdcRoute.GigProposals>()
+                bd.info.bsdc.app.feature.discover.GigProposalsScreen(
+                    gigSlug = route.slug,
+                    repository = container.discoverRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { navController.popBackStack() },
+                    onOpenProfile = { handle -> openRoute(BsdcRoute.MemberProfile(handle)) },
+                    onMessageUser = { _ -> returnToTab(MainTab.MESSAGES) },
+                )
+            }
+
+            composable<BsdcRoute.ProjectEdit> { entry ->
+                val route = entry.toRoute<BsdcRoute.ProjectEdit>()
+                ProjectDetailScreen(
+                    slug = route.slug,
+                    viewerUid = authState.session?.uid,
+                    repository = container.discoverRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { navController.popBackStack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    mediaRepository = container.mediaRepository,
+                    openEditorInitially = true,
+                )
+            }
+
+            composable<BsdcRoute.SavedOpportunities> {
+                bd.info.bsdc.app.feature.discover.SavedOpportunitiesScreen(
+                    viewerUid = authState.session?.uid,
+                    repository = container.discoverRepository,
+                    language = language,
+                    onBack = { navController.popBackStack() },
+                    onSignInRequired = { showAuthModal = true },
                 )
             }
         }

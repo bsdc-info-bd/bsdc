@@ -71,6 +71,8 @@ fun MkCreateEventScreen(
     var coverUploading by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var pickingStart by remember { mutableStateOf(false) }
+    var pickingEnd by remember { mutableStateOf(false) }
 
     val coverPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -112,7 +114,17 @@ fun MkCreateEventScreen(
                 }
                 OutlinedTextField(value = draft.city, onValueChange = { draft = draft.copy(city = it) }, label = { Text("City") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = draft.startsAtIso, onValueChange = { draft = draft.copy(startsAtIso = it) }, label = { Text("Starts At (ISO-8601)") }, modifier = Modifier.fillMaxWidth())
+                bd.info.bsdc.app.core.designsystem.BsdcPickDateButton(
+                    label = if (language == AppLanguage.BN) "শুরুর তারিখ ও সময় বাছুন" else "Pick start date & time",
+                    onClick = { pickingStart = true },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 OutlinedTextField(value = draft.endsAtIso, onValueChange = { draft = draft.copy(endsAtIso = it) }, label = { Text("Ends At (ISO-8601)") }, modifier = Modifier.fillMaxWidth())
+                bd.info.bsdc.app.core.designsystem.BsdcPickDateButton(
+                    label = if (language == AppLanguage.BN) "শেষের তারিখ ও সময় বাছুন" else "Pick end date & time",
+                    onClick = { pickingEnd = true },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 OutlinedTextField(value = draft.capacityText, onValueChange = { draft = draft.copy(capacityText = it) }, label = { Text("Capacity (optional)") }, modifier = Modifier.fillMaxWidth())
                 BsdcButton(
                     label = if (coverUploading) "Uploading Cover..." else "Pick ImgBB Cover (Optional)",
@@ -157,4 +169,27 @@ fun MkCreateEventScreen(
         }
     }
     }
+
+    bd.info.bsdc.app.core.designsystem.BsdcDateTimePickerSheet(
+        visible = pickingStart,
+        title = if (language == AppLanguage.BN) "শুরুর তারিখ ও সময়" else "Event start date & time",
+        bn = language == AppLanguage.BN,
+        initialIsoOrLocal = draft.startsAtIso,
+        onDismiss = { pickingStart = false },
+        onPicked = { _, isoInstant, _ ->
+            draft = draft.copy(startsAtIso = isoInstant)
+            pickingStart = false
+        },
+    )
+    bd.info.bsdc.app.core.designsystem.BsdcDateTimePickerSheet(
+        visible = pickingEnd,
+        title = if (language == AppLanguage.BN) "শেষের তারিখ ও সময়" else "Event end date & time",
+        bn = language == AppLanguage.BN,
+        initialIsoOrLocal = draft.endsAtIso,
+        onDismiss = { pickingEnd = false },
+        onPicked = { _, isoInstant, _ ->
+            draft = draft.copy(endsAtIso = isoInstant)
+            pickingEnd = false
+        },
+    )
 }

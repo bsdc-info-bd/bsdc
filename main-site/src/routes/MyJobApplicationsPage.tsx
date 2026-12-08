@@ -1,12 +1,14 @@
-import { Briefcase, CalendarClock, FileText, MapPin } from 'lucide-react';
+import { Briefcase, CalendarClock, FileText, MapPin, Undo2 } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
 import { MediaImage } from '@/components/media/MediaImage';
 import { Seo } from '@/components/seo/Seo';
 import {
   Alert,
   Badge,
+  Button,
   Card,
   EmptyState,
   ExternalLink,
@@ -16,8 +18,10 @@ import {
 import { useMyJobApplications } from '@/hooks/use-opportunities';
 import { formatRelativeTime } from '@/lib/format';
 import { formatTaka } from '@/lib/mk/mk-logic';
+import { withdrawJobApplication } from '@/lib/opportunities/opportunity-repository';
 import type { MyJobApplication } from '@/lib/opportunities/opportunity-types';
 import { ROUTES, jobPath } from '@/lib/site';
+import { dataErrorKey } from '@/lib/supabase/errors';
 
 const STATUS_TONE = {
   submitted: 'blue',
@@ -76,7 +80,13 @@ export default function MyJobApplicationsPage() {
           <ul className="grid gap-3">
             {tracker.applications.map((application) => (
               <li key={application.id}>
-                <ApplicationHistoryCard application={application} language={language} />
+                <ApplicationHistoryCard
+                  application={application}
+                  language={language}
+                  onWithdrawn={() => {
+                    void tracker.refetch();
+                  }}
+                />
               </li>
             ))}
           </ul>
@@ -89,12 +99,34 @@ export default function MyJobApplicationsPage() {
 function ApplicationHistoryCard({
   application,
   language,
+  onWithdrawn,
 }: {
   application: MyJobApplication;
   language: 'en' | 'bn';
+  onWithdrawn: () => void;
 }) {
   const { t } = useTranslation();
+  const isBn = language === 'bn';
+  const [confirming, setConfirming] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
   const status = application.status;
+  const canWithdraw =
+    status === 'submitted' || status === 'reviewing' || status === 'shortlisted';
+
+  async function handleWithdraw() {
+    if (withdrawing) return;
+    setWithdrawing(true);
+    try {
+      await withdrawJobApplication(application.id);
+      toast.success(isBn ? 'আবেদন প্রত্যাহার করা হয়েছে' : 'Application withdrawn');
+      setConfirming(false);
+      onWithdrawn();
+    } catch (error) {
+      toast.error(t(dataErrorKey(error)));
+    } finally {
+      setWithdrawing(false);
+    }
+  }
   return (
     <Card className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -211,7 +243,54 @@ function ApplicationHistoryCard({
         </div>
       ) : null}
 
-      <p className="text-xs text-muted">{t('jobs.myApplications.contactPrivacy')}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <p className="text-xs text-muted">{t('jobs.myApplications.contactPrivacy')}</p>
+        {canWithdraw ? (
+          confirming ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-danger-text">
+                {isBn ? 'আবেদন প্রত্যাহার করবেন?' : 'Withdraw this application?'}
+              </span>
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                disabled={withdrawing}
+                onClick={() => {
+                  void handleWithdraw();
+                }}
+              >
+                {withdrawing
+                  ? isBn
+                    ? 'প্রত্যাহার হচ্ছে…'
+                    : 'Withdrawing…'
+                  : isBn
+                    ? 'নিশ্চিত করুন'
+                    : 'Confirm'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={withdrawing}
+                onClick={() => setConfirming(false)}
+              >
+                {isBn ? 'বাতিল' : 'Cancel'}
+              </Button>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setConfirming(true)}
+            >
+              <Undo2 size={14} aria-hidden="true" />
+              {isBn ? 'আবেদন প্রত্যাহার' : 'Withdraw'}
+            </Button>
+          )
+        ) : null}
+      </div>
     </Card>
   );
 }

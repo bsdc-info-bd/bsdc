@@ -519,3 +519,73 @@ data class GroupMemberDto(
 data class GroupRoleRowDto(
     val role: String = "member",
 )
+
+/** One pending join request in a private group's moderator approval queue. */
+@Serializable
+data class GroupJoinRequestItemDto(
+    @SerialName("group_id") val groupId: String = "",
+    val uid: String = "",
+    val status: String = "pending",
+    val message: String = "",
+    @SerialName("created_at") val createdAt: String? = null,
+    val profiles: GroupMemberProfileDto? = null,
+)
+
+/** One row returned by `public.my_job_applications(p_limit)` (migration 0126). */
+@Serializable
+data class MyJobApplicationRowDto(
+    val id: String = "",
+    @SerialName("job_id") val jobId: String = "",
+    @SerialName("job_slug") val jobSlug: String = "",
+    @SerialName("job_title") val jobTitle: String = "",
+    val company: String = "",
+    @SerialName("job_status") val jobStatus: String = "open",
+    @SerialName("expires_at") val expiresAt: String? = null,
+    @SerialName("applicant_name") val applicantName: String = "",
+    @SerialName("cover_letter") val coverLetter: String = "",
+    @SerialName("resume_url") val resumeUrl: String = "",
+    @SerialName("portfolio_url") val portfolioUrl: String = "",
+    @SerialName("linkedin_url") val linkedinUrl: String = "",
+    val location: String = "",
+    @SerialName("years_experience") val yearsExperience: Int? = null,
+    val education: String = "",
+    @SerialName("expected_salary_poisha") val expectedSalaryPoisha: Long? = null,
+    @SerialName("notice_period") val noticePeriod: String = "",
+    val skills: List<String> = emptyList(),
+    @SerialName("certification_image_urls") val certificationImageUrls: List<String> = emptyList(),
+    val status: String = "submitted",
+    @SerialName("rejection_reason") val rejectionReason: String? = null,
+    @SerialName("decided_at") val decidedAt: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+/** One synced saved item from `public.my_saved_opportunities` (migration 0206). */
+@Serializable
+data class SavedOpportunityDto(
+    val id: String = "",
+    val kind: String = "job",
+    @SerialName("target_id") val targetId: String = "",
+    val note: String = "",
+    @SerialName("created_at") val createdAt: String = "",
+)
+
+/** Draft screenshot used by [ProjectEditSheet] and [DiscoverRepository.replaceProjectScreenshots]. */
+data class ProjectScreenshotDraft(
+    val mediaId: String,
+    val url: String = "",
+    val altText: String = "",
+)
+
+/** Editable payload for `public.projects` matching Web `updateProject`. */
+data class ProjectUpdateDraft(
+    val name: String,
+    val tagline: String,
+    val description: String,
+    val repoUrl: String,
+    val demoUrl: String,
+    val coverUrl: String,
+    val tech: List<String>,
+    val license: String,
+    val lookingForContributors: Boolean,
+    val screenshots: List<ProjectScreenshotDraft>? = null,
+)

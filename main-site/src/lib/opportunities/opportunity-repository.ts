@@ -429,6 +429,18 @@ export async function closeGig(gigId: string): Promise<void> {
 }
 
 /**
+ * Retracts the signed-in applicant's own job application (`withdraw_application`).
+ * Parity with Android `DiscoverRepository.withdrawApplication`.
+ */
+export async function withdrawJobApplication(applicationId: string): Promise<void> {
+  const { error } = await getSupabase().rpc('withdraw_application', {
+    p_application_id: applicationId,
+  });
+  if (error) throw toDataError(error);
+  wakePushDelivery();
+}
+
+/**
  * Removes a gig.
  *
  * `confirmBids` is not a formality: `delete_gig` refuses with 22023 while

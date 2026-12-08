@@ -57,8 +57,36 @@ fun MkEventEditSheet(
     if (!visible) return
     val tokens = BsdcThemeTokens.colors
     val zone = EventDetailLogic.zoneFor(event.timezone)
-    val seed = remember(event.id, event.startsAt, event.endsAt, event.title) { EventEditLogic.formFrom(event) }
-    var form by remember(event.id, event.startsAt, event.endsAt, event.title) { mutableStateOf(seed) }
+    val seed = remember(
+        event.id,
+        event.title,
+        event.description,
+        event.startsAt,
+        event.endsAt,
+        event.timezone,
+        event.mode,
+        event.venue,
+        event.city,
+        event.joinUrl,
+        event.coverUrl,
+        event.capacity,
+    ) { EventEditLogic.formFrom(event) }
+    var form by remember(
+        event.id,
+        event.title,
+        event.description,
+        event.startsAt,
+        event.endsAt,
+        event.timezone,
+        event.mode,
+        event.venue,
+        event.city,
+        event.joinUrl,
+        event.coverUrl,
+        event.capacity,
+    ) { mutableStateOf(seed) }
+    var pickingStart by remember { mutableStateOf(false) }
+    var pickingEnd by remember { mutableStateOf(false) }
     val issues = EventEditLogic.validate(form, event, zone)
     val dirty = EventEditLogic.isDirty(seed, form, zone)
 
@@ -150,6 +178,20 @@ fun MkEventEditSheet(
                     complete = EventEditLogic.parses(form.endsText),
                     modifier = Modifier.weight(1f),
                     enabled = !saving,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                bd.info.bsdc.app.core.designsystem.BsdcPickDateButton(
+                    label = if (bn) "শুরু বাছাই" else "Pick start",
+                    onClick = { pickingStart = true },
+                    enabled = !saving,
+                    modifier = Modifier.weight(1f),
+                )
+                bd.info.bsdc.app.core.designsystem.BsdcPickDateButton(
+                    label = if (bn) "শেষ বাছাই" else "Pick end",
+                    onClick = { pickingEnd = true },
+                    enabled = !saving,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -265,4 +307,30 @@ fun MkEventEditSheet(
             modifier = Modifier.padding(bottom = 2.dp),
         )
     }
+
+    val tzId = event.timezone?.trim().orEmpty().ifEmpty { EventDetailLogic.DEFAULT_ZONE }
+    bd.info.bsdc.app.core.designsystem.BsdcDateTimePickerSheet(
+        visible = pickingStart,
+        title = if (bn) "শুরুর তারিখ ও সময়" else "Event start date & time",
+        bn = bn,
+        initialIsoOrLocal = form.startsText,
+        defaultZoneId = tzId,
+        onDismiss = { pickingStart = false },
+        onPicked = { formatted, _, _ ->
+            form = form.copy(startsText = formatted)
+            pickingStart = false
+        },
+    )
+    bd.info.bsdc.app.core.designsystem.BsdcDateTimePickerSheet(
+        visible = pickingEnd,
+        title = if (bn) "শেষের তারিখ ও সময়" else "Event end date & time",
+        bn = bn,
+        initialIsoOrLocal = form.endsText,
+        defaultZoneId = tzId,
+        onDismiss = { pickingEnd = false },
+        onPicked = { formatted, _, _ ->
+            form = form.copy(endsText = formatted)
+            pickingEnd = false
+        },
+    )
 }

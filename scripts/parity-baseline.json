@@ -19,7 +19,6 @@
     "claim_report",
     "create_report_snapshot",
     "decide_ad_credit_request",
-    "decide_join_request",
     "edit_campaign_creative",
     "mk_admin_decide_application",
     "mk_admin_decide_credit_purchase",
@@ -30,7 +29,6 @@
     "mk_admin_set_setting",
     "moderation_queue",
     "my_ad_credit_requests",
-    "my_job_applications",
     "my_moderation_case",
     "my_moderation_history",
     "my_permissions",
@@ -47,11 +45,9 @@
     "resolve_report",
     "revoke_permanent_ip_ban",
     "set_account_status",
-    "set_group_role",
     "set_plugin_enabled",
     "set_plugin_rollout",
     "set_user_role",
-    "toggle_page_follow",
     "unregister_push_subscription",
     "verify_certificate"
   ],
@@ -59,8 +55,7 @@
     "acknowledge_notice",
     "notice_feed",
     "verify_code",
-    "verify_performance_report",
-    "withdraw_application"
+    "verify_performance_report"
   ],
   "rawRequestJsonFiles": [],
   "untimeoutedFetchFiles": [],
