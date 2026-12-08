@@ -396,7 +396,16 @@ describe('deployment cache policy (a cached document must never ask for dead chu
 
   it('stamps every prerendered document so recover.js can detect a stale shell', async () => {
     const { renderHead } = await import('../scripts/prerender.mjs');
-    const head = renderHead({ path: '/', title: 't', description: 'd', type: 'website' });
+    const head = renderHead({
+      path: '/',
+      title: 'BSDC',
+      description: 'The open developer community of Bangladesh',
+      changefreq: 'daily',
+      priority: 1,
+      heading: 'Community',
+      summary: 'Every post below is public.',
+      type: 'website',
+    });
     expect(head).toMatch(/<meta name="bsdc-build" content="(dev|[0-9a-f]{7,40})" \/>/);
   });
 });
