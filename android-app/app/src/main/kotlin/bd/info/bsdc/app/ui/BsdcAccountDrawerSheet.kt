@@ -50,7 +50,7 @@ import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.MotionPreference
 import bd.info.bsdc.app.core.model.ThemeMode
-import coil.ImageLoader
+import coil3.ImageLoader
 
 /**
  * Spatial Emerald 2.0 account, quick-settings, and ecosystem drawer sheet.

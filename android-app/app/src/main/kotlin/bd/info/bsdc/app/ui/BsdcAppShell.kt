@@ -237,8 +237,8 @@ fun BsdcAppShell(
             if (!status.allowed) {
                 openRoute(
                     BsdcRoute.AccessRestricted(
-                        reason = status.reason,
-                        legalNotice = status.legalNotice,
+                        reason = status.reason.orEmpty(),
+                        legalNotice = status.legalNotice.orEmpty(),
                     ),
                 )
             }
