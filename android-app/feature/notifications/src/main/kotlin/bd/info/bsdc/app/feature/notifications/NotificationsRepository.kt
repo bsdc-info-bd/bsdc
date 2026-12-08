@@ -126,7 +126,7 @@ class NotificationsRepository(
             supabase.rpcText("my_quiet_hours", requireAuth = true)
         }.getOrNull() ?: return@withContext QuietHoursPrefs()
         val rows = runCatching {
-            BsdcHttpClientFactory.json.decodeFromString<List<QuietHoursRowDto>>(raw)
+            json.decodeFromString<List<QuietHoursRowDto>>(raw)
         }.getOrDefault(emptyList())
         rows.firstOrNull()?.toModel() ?: QuietHoursPrefs()
     }
@@ -144,7 +144,7 @@ class NotificationsRepository(
         }
         val raw = supabase.rpcText("update_quiet_hours", params, requireAuth = true)
         val rows = runCatching {
-            BsdcHttpClientFactory.json.decodeFromString<List<QuietHoursRowDto>>(raw)
+            json.decodeFromString<List<QuietHoursRowDto>>(raw)
         }.getOrDefault(emptyList())
         rows.firstOrNull()?.toModel() ?: prefs
     }
@@ -155,7 +155,7 @@ class NotificationsRepository(
             supabase.rpcText("my_push_devices", requireAuth = true)
         }.getOrNull() ?: return@withContext emptyList()
         runCatching {
-            BsdcHttpClientFactory.json.decodeFromString<List<WebPushDeviceDto>>(raw)
+            json.decodeFromString<List<WebPushDeviceDto>>(raw)
                 .map { dto ->
                     RegisteredWebPushDevice(
                         endpoint = dto.endpoint,
