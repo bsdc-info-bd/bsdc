@@ -507,10 +507,23 @@ export function buildVendorStoreJsonLd(
 }
 
 /** The head of a prerendered page, as a string the build writes into HTML. */
+/**
+ * The stamp of the deployment this bundle was built by: the CI commit sha when
+ * the build has one, `dev` otherwise. `public/recover.js` compares it with the
+ * stamp of the deployment that is live now and heals a document a cache kept
+ * across a deploy. scripts/prerender.mjs writes the very same meta from the
+ * same rule, and engine.test asserts the two heads stay byte-identical.
+ */
+export function buildStamp(): string {
+  const sha = typeof import.meta.env.VITE_BUILD_SHA === 'string' ? import.meta.env.VITE_BUILD_SHA.trim() : '';
+  return /^[0-9a-f]{7,40}$/i.test(sha) ? sha : 'dev';
+}
+
 export function headTags(meta: PageMeta, origin: string = SITE.url): string {
   const canonical = absoluteUrl(meta.path, origin);
   const image = absoluteUrl(meta.image, origin);
   return [
+    `<meta name="bsdc-build" content="${escapeHtml(buildStamp())}" />`,
     `<title>${escapeHtml(meta.title)}</title>`,
     `<meta name="description" content="${escapeHtml(meta.description)}" />`,
     `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
