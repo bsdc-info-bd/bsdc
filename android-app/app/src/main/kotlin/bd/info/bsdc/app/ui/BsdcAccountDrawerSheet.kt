@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.DevicesOther
 import androidx.compose.material.icons.rounded.Login
@@ -83,6 +84,8 @@ fun BsdcAccountDrawerSheet(
     onChangeMotion: (MotionPreference) -> Unit,
     onSignOut: () -> Unit,
     onRevokeAllSessions: () -> Unit,
+    staffRoleLabel: String? = null,
+    onOpenStaffConsole: (() -> Unit)? = null,
 ) {
     BackHandler { onDismiss() }
 
@@ -191,6 +194,15 @@ fun BsdcAccountDrawerSheet(
                     label = if (bn) "সেটিংস ও ডায়াগনস্টিকস" else "Settings & Diagnostics",
                     onClick = { onDismiss(); onOpenSettings() },
                 )
+                if (signedIn && !staffRoleLabel.isNullOrBlank() && onOpenStaffConsole != null) {
+                    AccountSheetRow(
+                        icon = Icons.Rounded.AdminPanelSettings,
+                        label = if (bn) "স্টাফ কনসোল" else "Staff Console",
+                        badgeText = staffRoleLabel,
+                        iconTint = colors.brandStrong,
+                        onClick = { onDismiss(); onOpenStaffConsole() },
+                    )
+                }
             }
 
             HorizontalDivider(color = colors.border)

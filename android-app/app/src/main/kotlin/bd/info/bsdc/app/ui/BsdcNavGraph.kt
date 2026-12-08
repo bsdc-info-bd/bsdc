@@ -120,6 +120,9 @@ sealed interface BsdcRoute {
 
     @Serializable
     data class MarketCheckout(val slug: String) : BsdcRoute
+
+    @Serializable
+    data class StaffConsole(val panel: String = "overview") : BsdcRoute
 }
 
 /**
@@ -276,6 +279,14 @@ internal fun resolveNativePath(rawPath: String): ResolvedDeepLink {
         }
         p.startsWith("/messages") -> {
             ResolvedDeepLink(tab = MainTab.MESSAGES)
+        }
+        p.startsWith("/admin/") -> {
+            val panel = p.removePrefix("/admin/").substringBefore('?').substringBefore('#').trim('/')
+                .ifBlank { "overview" }
+            ResolvedDeepLink(stack = listOf(BsdcRoute.StaffConsole(panel)))
+        }
+        p == "/admin" -> {
+            ResolvedDeepLink(stack = listOf(BsdcRoute.StaffConsole("overview")))
         }
         p.startsWith("/ads") -> {
             ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.AdsDashboard))

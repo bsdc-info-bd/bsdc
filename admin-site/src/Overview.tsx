@@ -9,8 +9,10 @@ import {
   KpiTile,
   Loading,
   PortalFederationStrip,
+  SlaAlertIsland,
   Table,
   buildTelemetrySignals,
+  evaluateSlaAlerts,
   listRpc,
   relativeTimeLabel,
   rowsToCsv,
@@ -68,9 +70,15 @@ export function Overview(): ReactElement {
   const { overview, snapshot } = state.data;
   const waiting = outstandingWork(overview);
   const signals = snapshot ? buildTelemetrySignals(snapshot) : [];
+  const slaAlerts = evaluateSlaAlerts({
+    pendingReportsPastSla: overview.open_reports,
+    pendingShopApplications: overview.shops_pending,
+    pendingAdCredits: overview.campaigns_pending,
+  });
 
   return (
     <div className="kit-stack">
+      <SlaAlertIsland alerts={slaAlerts} />
       <Banner
         tone={waiting === 0 ? 'ok' : waiting > 20 ? 'bad' : 'warn'}
         title={

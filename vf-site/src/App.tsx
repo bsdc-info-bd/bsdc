@@ -22,6 +22,11 @@ import {
   type VerificationResult,
 } from '@kit';
 import {
+  HolographicSeal,
+  LocalPdfSha256Card,
+  QrScannerCard,
+} from './QrAndPdfTools';
+import {
   advice,
   allowanceNote,
   allowedOnly,
@@ -207,6 +212,15 @@ export function App(): ReactElement {
 
         {result && !busy && <Result result={result} />}
 
+        <QrScannerCard
+          onDetected={(scanned) => {
+            setCode(scanned);
+            check(scanned);
+          }}
+        />
+
+        <LocalPdfSha256Card />
+
         <Batch />
 
         {recent.length > 1 && (
@@ -346,6 +360,15 @@ function Result({ result }: { result: VerificationResult }): ReactElement {
       description={result.reason}
     >
       <p className="kit-mono kit-small">{formatDocCode(result.code)}</p>
+
+      {result.state === 'valid' && (
+        <div style={{ marginTop: 'var(--sp-3)' }}>
+          <HolographicSeal
+            code={formatDocCode(result.code)}
+            kindLabel={result.kind ? docKindLabel(result.kind) : 'Document'}
+          />
+        </div>
+      )}
 
       {resultLines(result).length > 1 && (
         <div className="kit-tablewrap" style={{ marginTop: 'var(--sp-3)' }}>

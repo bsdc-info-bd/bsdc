@@ -42,6 +42,7 @@ export * from './ui/toast';
 export * from './ui/ConfirmDialog';
 export * from './ui/DataTable';
 export * from './ui/FreshnessBadge';
+export * from './ui/SlaAlertIsland';
 export * from './ui/useStaleBuildRecovery';
 export * from './ui/RecoveryBoundary';
 export { mountConsole } from './mount';

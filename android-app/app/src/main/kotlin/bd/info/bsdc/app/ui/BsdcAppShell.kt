@@ -175,6 +175,7 @@ fun BsdcAppShell(
     var showPermissionSheet by rememberSaveable { mutableStateOf(false) }
     var showCommandPalette by rememberSaveable { mutableStateOf(false) }
     var showAccountSheet by rememberSaveable { mutableStateOf(false) }
+    var liveStaffRole by remember { mutableStateOf<bd.info.bsdc.app.core.model.BsdcRole?>(null) }
 
     var discoverSection by rememberSaveable { mutableStateOf(DiscoverSection.SEARCH) }
     var pendingMessengerTarget by rememberSaveable { mutableStateOf<String?>(null) }
@@ -277,10 +278,35 @@ fun BsdcAppShell(
                 navController.popBackStack<BsdcRoute.TabRoot>(inclusive = false)
                 openRoute(BsdcRoute.NewsReader(incomingDestination.url))
             }
+            is LinkDestination.AdminWebOnly -> {
+                // Opens the strictly RBAC-gated native Staff Console (renders localized
+                // 403 Access Denied for any non-staff, demoted, or suspended account).
+                navController.popBackStack<BsdcRoute.TabRoot>(inclusive = false)
+                openRoute(BsdcRoute.StaffConsole("overview"))
+            }
             // SEC-10: Never auto-proxy arbitrary third-party URLs from external exported
             // intents into a BSDC-branded Chrome Custom Tab phishing surface.
             is LinkDestination.ExternalBrowser -> Unit
             else -> Unit
+        }
+    }
+
+    // Resolve live server-verified `my_role()` so the Staff Console drawer entry is
+    // strictly hidden from all regular members and cleared immediately on sign-out.
+    LaunchedEffect(authState.gate, authState.session?.uid) {
+        liveStaffRole = if (authState.gate == AuthGateState.READY && !authState.session?.uid.isNullOrBlank()) {
+            val fetched = container.platformApi.fetchMyRole()
+            if (fetched == bd.info.bsdc.app.core.model.BsdcRole.MODERATOR ||
+                fetched == bd.info.bsdc.app.core.model.BsdcRole.MANAGER ||
+                fetched == bd.info.bsdc.app.core.model.BsdcRole.ADMIN ||
+                fetched == bd.info.bsdc.app.core.model.BsdcRole.OWNER
+            ) {
+                fetched
+            } else {
+                null
+            }
+        } else {
+            null
         }
     }
 
@@ -1269,6 +1295,18 @@ fun BsdcAppShell(
                     ),
                 )
             }
+
+            composable<BsdcRoute.StaffConsole> { entry ->
+                val route = entry.toRoute<BsdcRoute.StaffConsole>()
+                bd.info.bsdc.app.feature.staff.StaffConsoleScreen(
+                    repository = container.staffRepository,
+                    signedIn = authState.gate == AuthGateState.READY && !authState.session?.uid.isNullOrBlank(),
+                    language = language,
+                    initialPanel = bd.info.bsdc.app.feature.staff.StaffPanelId.fromSlug(route.panel),
+                    onBack = { navController.popBackStack() },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                )
+            }
         }
     }
 
@@ -1340,7 +1378,7 @@ fun BsdcAppShell(
             onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
             onOpenNews = { openRoute(BsdcRoute.NewsReader(BsdcHosts.NEWS_ORIGIN)) },
             onOpenPermissions = { showPermissionSheet = true },
-            onOpenSettings = { openRoute(BsdcRoute.Settings) },
+            onOpenSettings = { openRoute(BsdcRoute.SettingsPanel("account")) },
             onChangeLanguage = onChangeLanguage,
             onChangeTheme = onChangeTheme,
             onChangeMotion = onChangeMotion,
@@ -1355,6 +1393,12 @@ fun BsdcAppShell(
                     container.pushRegistrationManager.unregisterOnSignOut(authState.session?.uid)
                     container.authRepository.revokeAllSessions { wipeLocalAccountData() }
                 }
+            },
+            staffRoleLabel = liveStaffRole?.wireValue?.uppercase(),
+            onOpenStaffConsole = if (liveStaffRole != null) {
+                { openRoute(BsdcRoute.StaffConsole("overview")) }
+            } else {
+                null
             },
         )
     }

@@ -134,6 +134,7 @@ dependencies {
     implementation(project(":feature:discover"))
     implementation(project(":feature:market"))
     implementation(project(":feature:news"))
+    implementation(project(":feature:staff"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)

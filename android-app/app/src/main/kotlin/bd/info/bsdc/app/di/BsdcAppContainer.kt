@@ -21,6 +21,7 @@ import bd.info.bsdc.app.feature.market.MkRepository
 import bd.info.bsdc.app.feature.messenger.MessengerRepository
 import bd.info.bsdc.app.feature.messenger.SupabaseRealtimeTransport
 import bd.info.bsdc.app.feature.notifications.NotificationsRepository
+import bd.info.bsdc.app.feature.staff.StaffRepository
 import bd.info.bsdc.app.feature.verify.VerifyRepository
 import coil3.ImageLoader
 import com.google.firebase.FirebaseApp
@@ -188,6 +189,13 @@ class BsdcAppContainer(appContext: Context) {
     val mkRepository: MkRepository by lazy {
         MkRepository(
             supabase = supabaseRestClient,
+        )
+    }
+
+    val staffRepository: StaffRepository by lazy {
+        StaffRepository(
+            supabase = supabaseRestClient,
+            platformApi = platformApi,
         )
     }
 }

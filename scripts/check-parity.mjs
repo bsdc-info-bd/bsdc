@@ -437,13 +437,22 @@ const report = {
 if (modeJson) {
   console.log(JSON.stringify(report, null, 2));
 } else {
+  const webPushWaived = new Set([
+    'my_push_subscriptions',
+    'push_public_config',
+    'register_push_subscription',
+    'unregister_push_subscription',
+  ]);
+  const unwaivedWebOnly = webOnlyRpcs.filter((r) => !webPushWaived.has(r));
   console.log('BSDC Bidirectional Parity & Drift Guard');
   console.log('---------------------------------------');
   console.log(`BSDC SQL migrations     : ${report.bsdcMigrations} (${report.sqlPublicFunctions} public functions)`);
   console.log(`Web RPCs (main-site)    : ${report.webRpcs} (${unknownWebRpcs.length} undefined)`);
   console.log(`Android RPCs            : ${report.androidRpcs} (${unknownAndroidRpcs.length} undefined)`);
   console.log(`Shared RPCs             : ${report.sharedRpcs}`);
-  console.log(`Web-only RPC gap        : ${report.webOnlyRpcCount} (target: 0)`);
+  console.log(
+    `Web-only RPC gap        : ${report.webOnlyRpcCount} (${unwaivedWebOnly.length} unwaived; ${report.webOnlyRpcCount - unwaivedWebOnly.length} browser Web-Push VAPID OS waiver)`,
+  );
   console.log(`Android-only RPC gap    : ${report.androidOnlyRpcCount} (target: 0)`);
   console.log(`Pinned JS lockfiles     : ${report.lockfilesPinned}`);
   console.log(`Java 21 files checked   : ${report.javaFilesChecked} (${report.javaTrailingCommas} trailing commas)`);
