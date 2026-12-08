@@ -69,7 +69,13 @@ export default function HomePage() {
                 </div>
               ) : null}
               <TrendingTags className="mt-6" />
-              <AdSlot placement="sidebar" className="mt-6" />
+              <AdSlot
+                placement="sidebar"
+                city={myProfile?.location || undefined}
+                slotIndex={0}
+                slotContext="home_sidebar_auth"
+                className="mt-6"
+              />
               {/* A member who follows nobody has no ranking signals, so the feed
                   is thin until they do. This is how they start, and on a wide
                   screen it belongs beside the feed rather than pushing it down. */}
@@ -136,7 +142,12 @@ export default function HomePage() {
           <>
             <FeedRail />
             <TrendingTags className="mt-6" />
-            <AdSlot placement="sidebar" className="mt-6" />
+            <AdSlot
+              placement="sidebar"
+              slotIndex={0}
+              slotContext="home_sidebar_guest"
+              className="mt-6"
+            />
             <Card className="mt-6">
               <h2 className="text-base font-semibold">{t('home.feedJoin')}</h2>
               <p className="mt-1 text-sm text-muted">{t('home.feedBody')}</p>

@@ -6,6 +6,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -220,7 +222,148 @@ class AdsRepository(
                 }
             }
         }
+
+    /** Submits viewer negative feedback (`ad_submit_feedback`, migration 0207). */
+    suspend fun submitFeedback(
+        creativeId: String,
+        reason: String = "hide",
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        runCatching {
+            val raw = supabase.rpcText(
+                functionName = "ad_submit_feedback",
+                params = buildJsonObject {
+                    put("p_creative_id", creativeId.trim())
+                    put("p_reason", reason.trim().ifEmpty { "hide" })
+                },
+                requireAuth = true,
+            )
+            raw.trim().equals("true", ignoreCase = true)
+        }
+    }
+
+    /** Live delivery health diagnostics for a campaign (`ad_delivery_diagnostics`, migration 0207). */
+    suspend fun fetchDeliveryDiagnostics(
+        campaignId: String,
+    ): Result<AdDeliveryDiagnosticsDto> = withContext(Dispatchers.IO) {
+        runCatching {
+            val raw = supabase.rpcText(
+                functionName = "ad_delivery_diagnostics",
+                params = buildJsonObject { put("p_campaign_id", campaignId.trim()) },
+                requireAuth = true,
+            )
+            supabase.decode<AdDeliveryDiagnosticsDto>(raw)
+        }
+    }
+
+    /** Updates live algorithmic delivery & targeting settings (`ad_update_campaign_settings`, migration 0207). */
+    suspend fun updateCampaignSettings(
+        campaignId: String,
+        patch: JsonObject,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            supabase.rpcText(
+                functionName = "ad_update_campaign_settings",
+                params = buildJsonObject {
+                    put("p_campaign_id", campaignId.trim())
+                    put("p", patch)
+                },
+                requireAuth = true,
+            )
+            Unit
+        }
+    }
+
+    /** Live auction reach, win-rate & recommended bid estimator (`ad_estimate_reach`, migration 0207). */
+    suspend fun estimateReach(
+        placement: String = "feed",
+        autoPlacements: Boolean = true,
+        platforms: List<String> = listOf("web", "android"),
+        language: String = "any",
+        cities: List<String> = emptyList(),
+        topics: List<String> = emptyList(),
+        pricing: String = "cpc",
+        bidPoisha: Int = 200,
+        dailyBudgetPoisha: Int = 10000,
+    ): Result<AdReachEstimateDto> = withContext(Dispatchers.IO) {
+        runCatching {
+            val raw = supabase.rpcText(
+                functionName = "ad_estimate_reach",
+                params = buildJsonObject {
+                    put("p_placement", placement)
+                    put("p_auto_placements", autoPlacements)
+                    put("p_platforms", buildJsonArray { platforms.forEach { add(it) } })
+                    put("p_language", language)
+                    put("p_cities", buildJsonArray { cities.forEach { add(it) } })
+                    put("p_topics", buildJsonArray { topics.forEach { add(it) } })
+                    put("p_pricing", pricing)
+                    put("p_bid", bidPoisha.coerceAtLeast(100))
+                    put("p_daily_budget", dailyBudgetPoisha.coerceAtLeast(0))
+                },
+                requireAuth = true,
+            )
+            supabase.decode<AdReachEstimateDto>(raw)
+        }
+    }
 }
+
+@Serializable
+data class AdDiagnosticCheckDto(
+    val code: String = "",
+    val level: String = "warn",
+    val label: String = "",
+)
+
+@Serializable
+data class AdDeliveryDiagnosticsDto(
+    @SerialName("campaign_id") val campaignId: String = "",
+    @SerialName("health_score") val healthScore: Int = 0,
+    @SerialName("status_verdict") val statusVerdict: String = "pending",
+    val objective: String = "traffic",
+    @SerialName("bidding_strategy") val biddingStrategy: String = "auto_ecpm",
+    @SerialName("pacing_mode") val pacingMode: String = "even",
+    @SerialName("pacing_multiplier") val pacingMultiplier: Double = 1.0,
+    @SerialName("auto_placements") val autoPlacements: Boolean = false,
+    @SerialName("freq_cap_daily") val freqCapDaily: Int = 8,
+    @SerialName("ab_rotation") val abRotation: String = "bandit",
+    @SerialName("daypart_hours") val daypartHours: List<Int> = emptyList(),
+    @SerialName("utm_campaign") val utmCampaign: String = "",
+    @SerialName("target_language") val targetLanguage: String = "any",
+    @SerialName("target_cities") val targetCities: List<String> = emptyList(),
+    @SerialName("target_topics") val targetTopics: List<String> = emptyList(),
+    @SerialName("covered_placements") val coveredPlacements: List<String> = emptyList(),
+    @SerialName("covered_platforms") val coveredPlatforms: List<String> = emptyList(),
+    @SerialName("enabled_creatives") val enabledCreatives: Int = 0,
+    @SerialName("total_creatives") val totalCreatives: Int = 0,
+    @SerialName("avg_quality_score") val avgQualityScore: Int = 75,
+    @SerialName("predicted_ctr_bps") val predictedCtrBps: Int = 140,
+    @SerialName("effective_ecpm_poisha") val effectiveEcpmPoisha: Int = 0,
+    @SerialName("wallet_balance_poisha") val walletBalancePoisha: Long = 0,
+    @SerialName("budget_remaining_poisha") val budgetRemainingPoisha: Long = 0,
+    @SerialName("spend_today_poisha") val spendTodayPoisha: Long = 0,
+    @SerialName("impressions_24h") val impressions24h: Long = 0,
+    @SerialName("clicks_24h") val clicks24h: Long = 0,
+    @SerialName("hides_total") val hidesTotal: Long = 0,
+    @SerialName("spam_rejections_24h") val spamRejections24h: Long = 0,
+    val checks: List<AdDiagnosticCheckDto> = emptyList(),
+    val recommendations: List<String> = emptyList(),
+)
+
+@Serializable
+data class AdReachEstimateDto(
+    @SerialName("audience_band") val audienceBand: String = "balanced",
+    val competition: String = "low",
+    @SerialName("active_competitors") val activeCompetitors: Int = 0,
+    @SerialName("win_rate_pct") val winRatePct: Int = 50,
+    @SerialName("predicted_ctr_bps") val predictedCtrBps: Int = 140,
+    @SerialName("your_ecpm_poisha") val yourEcpmPoisha: Int = 0,
+    @SerialName("median_ecpm_poisha") val medianEcpmPoisha: Int = 2400,
+    @SerialName("recommended_bid_min_poisha") val recommendedBidMinPoisha: Int = 150,
+    @SerialName("recommended_bid_max_poisha") val recommendedBidMaxPoisha: Int = 400,
+    @SerialName("est_daily_impressions_low") val estDailyImpressionsLow: Int = 0,
+    @SerialName("est_daily_impressions_high") val estDailyImpressionsHigh: Int = 0,
+    @SerialName("est_daily_clicks_low") val estDailyClicksLow: Int = 0,
+    @SerialName("est_daily_clicks_high") val estDailyClicksHigh: Int = 0,
+)
 
 /** One row of `ad_wallet_history()`. Amount is in poisha. */
 @Serializable

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AdSlot } from '@/components/ads/AdSlot';
 import { Seo } from '@/components/seo/Seo';
 import { ShareLinkButton } from '@/components/share/ShareLinkButton';
 import { Badge, Button, Card, SectionHeading } from '@/design-system';
@@ -202,6 +203,14 @@ export default function NewsHubPage() {
             );
           })}
         </ul>
+
+        <AdSlot
+          placement="article"
+          topics={['news', 'tech', 'bangladesh']}
+          slotIndex={0}
+          slotContext="news_hub"
+          variant="editorial"
+        />
 
         <p className="text-xs text-muted">
           {bn

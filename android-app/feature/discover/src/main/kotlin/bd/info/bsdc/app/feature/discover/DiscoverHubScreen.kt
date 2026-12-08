@@ -757,13 +757,21 @@ fun DiscoverHubScreen(
                 }
 
                 item("search_ad") {
+                    val trimmedSearch = searchInput.trim()
                     BsdcAdSlot(
                         placement = AdPlacement.SEARCH,
                         supabase = repository.restClient,
                         imageLoader = imageLoader,
                         language = language,
-                        topic = searchInput.trim().takeIf { it.isNotEmpty() },
+                        topic = trimmedSearch.takeIf { it.isNotEmpty() },
+                        topics = if (trimmedSearch.isNotEmpty()) {
+                            trimmedSearch.split(Regex("[\\s,/]+")).filter { it.isNotBlank() }
+                        } else {
+                            emptyList()
+                        },
                         city = nearMeCity,
+                        slotIndex = 0,
+                        slotContext = "android_discover_search",
                         onOpenExternal = onOpenExternal,
                     )
                 }

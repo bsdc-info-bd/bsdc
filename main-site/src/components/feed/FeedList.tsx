@@ -113,9 +113,12 @@ export function FeedList({ feed, emptyTitle, emptyDescription }: FeedListProps) 
       ) : null}
 
       {feed.posts.map((post, index) => {
-        const showAdAfter =
+        const isFirstFeedAd =
           index === 3 ||
           (feed.posts.length > 0 && feed.posts.length <= 3 && index === feed.posts.length - 1);
+        const isRecurringFeedAd = index > 3 && (index - 3) % 8 === 0;
+        const showAdAfter = isFirstFeedAd || isRecurringFeedAd;
+        const slotIndex = isFirstFeedAd ? 0 : Math.floor((index - 3) / 8);
         return (
           <Fragment key={post.id}>
             <div ref={feed.observe(post.id)}>
@@ -123,7 +126,17 @@ export function FeedList({ feed, emptyTitle, emptyDescription }: FeedListProps) 
                   worth telling the browser not to defer. */}
               <PostCard post={post} priority={index === 0} />
             </div>
-            {showAdAfter ? <AdSlot placement="feed" className="my-1" /> : null}
+            {showAdAfter ? (
+              <AdSlot
+                placement="feed"
+                topic={post.tags[0]}
+                topics={post.tags}
+                contentLanguage={post.language}
+                slotIndex={slotIndex}
+                slotContext={`feed_${slotIndex}`}
+                className="my-1"
+              />
+            ) : null}
           </Fragment>
         );
       })}

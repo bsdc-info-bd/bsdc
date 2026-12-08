@@ -327,8 +327,11 @@ fun FeedScreen(
                             }
                             val state = interactionOverrides[post.id] ?: PostInteractionState()
                             val chosenPollOption = pollVoteLocalChoice[post.id]
-                            val showFeedAdAfter =
-                                index == 3 || (visiblePosts.size in 2..3 && index == visiblePosts.lastIndex)
+                            val isFirstFeedAd =
+                                index == 3 || (visiblePosts.size in 1..3 && index == visiblePosts.lastIndex)
+                            val isRecurringFeedAd = index > 3 && (index - 3) % 8 == 0
+                            val showFeedAdAfter = isFirstFeedAd || isRecurringFeedAd
+                            val feedAdSlotIndex = if (isFirstFeedAd) 0 else (index - 3) / 8
                             FeedPostCard(
                                 // `animateItem` is the whole answer to "the list jumps when a filter
                                 // changes": a card that leaves, arrives or reorders now slides into its
@@ -467,6 +470,11 @@ fun FeedScreen(
                                     supabase = repository.restClient,
                                     imageLoader = imageLoader,
                                     language = language,
+                                    contentLanguage = post.language,
+                                    topic = post.tags.firstOrNull(),
+                                    topics = post.tags,
+                                    slotIndex = feedAdSlotIndex,
+                                    slotContext = "android_feed_$feedAdSlotIndex",
                                     onOpenExternal = onOpenExternal,
                                 )
                             }

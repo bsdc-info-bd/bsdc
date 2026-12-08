@@ -20,6 +20,7 @@ import {
 } from '@/design-system';
 import { AdCreditsPanel } from '@/components/ads/AdCreditsPanel';
 import { CampaignDailyChart } from '@/components/ads/CampaignDailyChart';
+import { CampaignDiagnosticsPanel } from '@/components/ads/CampaignDiagnosticsPanel';
 import { CampaignPaymentPanel } from '@/components/ads/CampaignPaymentPanel';
 import { CreateCampaignForm } from '@/components/ads/CreateCampaignForm';
 import { useAdBuilder } from '@/hooks/use-ad-builder';
@@ -369,6 +370,10 @@ function Dashboard() {
                   {detail.isError ? <Alert tone="danger" title={t('ads.detailsFailed')} /> : null}
                   {!detail.isLoading && !detail.isError ? (
                     <>
+                      <CampaignDiagnosticsPanel
+                        campaignId={campaign.id}
+                        canOptimize={campaign.status !== 'completed' && campaign.status !== 'rejected'}
+                      />
                       {campaign.status === 'active'
                         ? (() => {
                             const issue = webFeedDeliveryIssueKey(detail.creatives);

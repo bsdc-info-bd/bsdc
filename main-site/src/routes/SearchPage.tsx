@@ -469,6 +469,13 @@ export default function SearchPage() {
         <AdSlot
           placement="search"
           topic={state.text.trim().length > 0 ? state.text.trim() : undefined}
+          topics={
+            state.text.trim().length > 0
+              ? state.text.trim().split(/[\s,/]+/).filter(Boolean)
+              : undefined
+          }
+          slotIndex={0}
+          slotContext="search_results"
           className="mt-4"
         />
 

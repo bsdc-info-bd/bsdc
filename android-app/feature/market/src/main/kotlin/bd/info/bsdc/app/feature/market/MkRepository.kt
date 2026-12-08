@@ -26,6 +26,7 @@ import kotlinx.serialization.json.put
 class MkRepository(
     private val supabase: SupabaseRestClient,
 ) {
+    internal val restClient: SupabaseRestClient get() = supabase
 
     private val geocoder: HttpClient by lazy { BsdcHttpClientFactory.createKtorClient() }
 

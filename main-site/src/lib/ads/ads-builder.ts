@@ -3,7 +3,15 @@
  * bounds (0101); this module answers the form question before a round trip and
  * converts what the person typed in taka into the poisha the database stores.
  */
-import type { AdLayout, AdPlacement, AdPlatform, AdPricing } from './ads-types';
+import type {
+  AdBiddingStrategy,
+  AdLayout,
+  AdObjective,
+  AdPacingMode,
+  AdPlacement,
+  AdPlatform,
+  AdPricing,
+} from './ads-types';
 
 export const BUILDER_LIMITS = {
   minBudgetPoisha: 10000,
@@ -42,6 +50,22 @@ export interface NewCampaignInput {
   ctaLabel: string;
   targetUrl: string;
   imageUrl: string;
+  /** Enterprise 0207 options (optional so legacy fixtures remain compatible). */
+  autoPlacements?: boolean;
+  additionalPlacements?: AdPlacement[];
+  objective?: AdObjective;
+  biddingStrategy?: AdBiddingStrategy;
+  pacingMode?: AdPacingMode;
+  freqCapDaily?: string;
+  badgeLabel?: string;
+  accentColor?: string;
+  advertiserName?: string;
+  sponsoredSublabel?: string;
+  secondaryCtaLabel?: string;
+  secondaryCtaUrl?: string;
+  citiesText?: string;
+  topicsText?: string;
+  utmCampaign?: string;
 }
 
 export type BuilderErrorKey =
@@ -132,10 +156,32 @@ export function validateNewCampaign(input: NewCampaignInput, now: Date): Builder
 /** Scalars and string lists only, so it is valid `Json` for the RPC and readable in tests. */
 export type CreatePayload = Record<string, string | number | boolean | null | string[]>;
 
+function splitTags(raw: string | undefined, max: number): string[] {
+  if (!raw) return [];
+  return [
+    ...new Set(
+      raw
+        .split(/[,،\n]+/)
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0),
+    ),
+  ].slice(0, max);
+}
+
 export function toCreatePayload(input: NewCampaignInput, now: Date): CreatePayload {
   const start = input.startsOn ? new Date(`${input.startsOn}T00:00:00+06:00`) : now;
   const end = input.endsOn ? new Date(`${input.endsOn}T23:59:59+06:00`) : null;
   const cap = input.dailyCapTaka.trim() === '' ? 0 : (takaToPoisha(input.dailyCapTaka) ?? 0);
+  const cities = splitTags(input.citiesText, 15);
+  const topics = splitTags(input.topicsText, 20);
+  const parsedFreq = input.freqCapDaily ? Math.round(Number(input.freqCapDaily)) : 8;
+  const freqCap = Number.isFinite(parsedFreq) && parsedFreq >= 1 && parsedFreq <= 50 ? parsedFreq : 8;
+  const accent = input.accentColor?.trim() ?? '';
+  const safeAccent = /^#[0-9a-fA-F]{6}$/.test(accent) ? accent : '';
+  const secUrl = input.secondaryCtaUrl?.trim() ?? '';
+  const safeSecUrl = /^https:\/\/\S+$/.test(secUrl) && secUrl.length >= 12 ? secUrl : '';
+  const utm = (input.utmCampaign ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+
   return {
     name: input.name.trim(),
     pricing: input.pricing,
@@ -153,6 +199,33 @@ export function toCreatePayload(input: NewCampaignInput, now: Date): CreatePaylo
     cta_label: input.ctaLabel.trim(),
     target_url: input.targetUrl.trim(),
     image_url: input.imageUrl.trim(),
+    ...(input.autoPlacements !== undefined ? { auto_placements: input.autoPlacements } : {}),
+    ...(input.additionalPlacements && input.additionalPlacements.length > 0
+      ? {
+          additional_placements: input.additionalPlacements.filter((p) => p !== input.placement),
+        }
+      : {}),
+    ...(input.objective ? { objective: input.objective } : {}),
+    ...(input.biddingStrategy ? { bidding_strategy: input.biddingStrategy } : {}),
+    ...(input.pacingMode ? { pacing_mode: input.pacingMode } : {}),
+    ...(input.freqCapDaily ? { freq_cap_daily: freqCap } : {}),
+    ...(input.badgeLabel?.trim() ? { badge_label: input.badgeLabel.trim().slice(0, 32) } : {}),
+    ...(safeAccent ? { accent_color: safeAccent } : {}),
+    ...(input.advertiserName?.trim()
+      ? { advertiser_name: input.advertiserName.trim().slice(0, 64) }
+      : {}),
+    ...(input.sponsoredSublabel?.trim()
+      ? { sponsored_sublabel: input.sponsoredSublabel.trim().slice(0, 64) }
+      : {}),
+    ...(input.secondaryCtaLabel?.trim() && safeSecUrl
+      ? {
+          secondary_cta_label: input.secondaryCtaLabel.trim().slice(0, 32),
+          secondary_cta_url: safeSecUrl,
+        }
+      : {}),
+    ...(cities.length > 0 ? { cities } : {}),
+    ...(topics.length > 0 ? { topics } : {}),
+    ...(utm ? { utm_campaign: utm } : {}),
   };
 }
 

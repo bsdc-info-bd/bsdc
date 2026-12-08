@@ -569,9 +569,38 @@ fun PostDetailScreen(
                     }
                 }
 
+                val articleTopics = buildList {
+                    addAll(activePost.tags)
+                    add(activePost.kind.name.lowercase())
+                    if (activePost.codeLanguage.isNotBlank()) add(activePost.codeLanguage)
+                }
+                val inlineSplitIndex = findArticleInlineAdSplit(activePost.body, activePost.kind)
                 if (activePost.body.isNotBlank()) {
-                    item("body") {
-                        PostMarkdownRenderer(markdown = activePost.body)
+                    if (inlineSplitIndex > 0) {
+                        item("body_part_1") {
+                            PostMarkdownRenderer(markdown = activePost.body.substring(0, inlineSplitIndex))
+                        }
+                        item("article_inline_ad") {
+                            BsdcAdSlot(
+                                placement = AdPlacement.ARTICLE,
+                                supabase = repository.restClient,
+                                imageLoader = imageLoader,
+                                language = language,
+                                contentLanguage = activePost.language,
+                                topic = activePost.tags.firstOrNull(),
+                                topics = articleTopics,
+                                slotIndex = 0,
+                                slotContext = "android_article_inline",
+                                onOpenExternal = onOpenExternal,
+                            )
+                        }
+                        item("body_part_2") {
+                            PostMarkdownRenderer(markdown = activePost.body.substring(inlineSplitIndex))
+                        }
+                    } else {
+                        item("body") {
+                            PostMarkdownRenderer(markdown = activePost.body)
+                        }
                     }
                 }
 
@@ -657,7 +686,11 @@ fun PostDetailScreen(
                         supabase = repository.restClient,
                         imageLoader = imageLoader,
                         language = language,
+                        contentLanguage = activePost.language,
                         topic = activePost.tags.firstOrNull(),
+                        topics = articleTopics,
+                        slotIndex = if (inlineSplitIndex > 0) 1 else 0,
+                        slotContext = "android_article_footer",
                         onOpenExternal = onOpenExternal,
                     )
                 }
@@ -1081,3 +1114,31 @@ private fun flattenCommentTree(comments: List<FeedComment>): List<FeedComment> {
     }
     return result
 }
+
+/**
+ * Finds a blank-line paragraph boundary roughly 42% through an article body
+ * without ever splitting inside a fenced code block (``` or ~~~).
+ */
+private fun findArticleInlineAdSplit(body: String, kind: PostKind): Int {
+    if (body.length < 480) return -1
+    if (body.length < 900 && kind != PostKind.ARTICLE) return -1
+    val target = (body.length * 0.42f).toInt()
+    var inFence = false
+    var cursor = 0
+    var best = -1
+    val lines = body.split('\n')
+    for (line in lines) {
+        val trimmed = line.trimStart()
+        if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+            inFence = !inFence
+        }
+        cursor += line.length + 1
+        if (!inFence && line.isBlank() && cursor in 240..(body.length - 200)) {
+            if (best == -1 || kotlin.math.abs(cursor - target) < kotlin.math.abs(best - target)) {
+                best = cursor
+            }
+        }
+    }
+    return if (best in 1 until body.length) best else -1
+}
+

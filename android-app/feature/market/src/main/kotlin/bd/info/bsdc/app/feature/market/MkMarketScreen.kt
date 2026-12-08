@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.media.BsdcAdSlot
 import bd.info.bsdc.app.core.media.BsdcMediaRepository
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
@@ -73,6 +74,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcInfoPill
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
+import bd.info.bsdc.app.core.model.AdPlacement
 import bd.info.bsdc.app.core.model.AppLanguage
 import coil3.ImageLoader
 import kotlinx.coroutines.delay
@@ -227,6 +229,7 @@ fun MkMarketScreen(
                     imageLoader = imageLoader,
                     bn = bn,
                     onOpenShop = { slug -> push(MkRoute.Vendor(slug)) },
+                    onOpenExternal = onOpenExternal,
                 )
                 is MkRoute.Vendor -> MkVendorPageScreen(
                     repository = repository,
@@ -324,6 +327,7 @@ fun MkShopListScreen(
     imageLoader: ImageLoader,
     bn: Boolean,
     onOpenShop: (String) -> Unit,
+    onOpenExternal: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -379,6 +383,28 @@ fun MkShopListScreen(
                         add(mkText(bn, "Saved", "সংরক্ষিত") to wishlist.size.toString())
                     }
                 },
+            )
+        }
+
+        item("shop_sponsored_ad") {
+            val shopTopics = buildList {
+                if (query.isNotBlank()) {
+                    addAll(query.trim().split(Regex("[\\s,/]+")).filter { it.isNotBlank() })
+                }
+                if (type.isNotBlank()) add(type.trim())
+                add("marketplace")
+                add("shop")
+            }
+            BsdcAdSlot(
+                placement = AdPlacement.SHOP,
+                supabase = repository.restClient,
+                imageLoader = imageLoader,
+                language = if (bn) AppLanguage.BN else AppLanguage.EN,
+                topic = query.trim().ifBlank { type.trim() }.ifBlank { null },
+                topics = shopTopics,
+                slotIndex = 0,
+                slotContext = "android_marketplace",
+                onOpenExternal = onOpenExternal,
             )
         }
 

@@ -1583,7 +1583,13 @@ export type DbAdStatus =
   | 'rejected'
   | 'completed';
 export type DbAdPlacement = 'feed' | 'sidebar' | 'shop' | 'search' | 'article';
-export type DbAdLayout = 'banner' | 'card' | 'compact' | 'native';
+export type DbAdLayout =
+  | 'banner'
+  | 'card'
+  | 'compact'
+  | 'native'
+  | 'spotlight'
+  | 'inline_article';
 export type DbAdPlatform = 'web' | 'android';
 export type DbAdPricing = 'cpm' | 'cpc';
 export type DbAdEventKind = 'impression' | 'click';
@@ -1675,6 +1681,17 @@ export type ServedAdRow = {
   layout?: DbAdLayout;
   accent_color?: string;
   badge_label?: string;
+  match_reason?: string;
+  why_shown?: string;
+  quality_score?: number;
+  effective_ecpm?: number;
+  is_fallback?: boolean;
+  objective?: string;
+  secondary_cta_label?: string;
+  secondary_cta_url?: string;
+  advertiser_name?: string;
+  verified_advertiser?: boolean;
+  sponsored_sublabel?: string;
 };
 
 export type MyCampaignRow = {
@@ -2903,12 +2920,51 @@ export type Database = {
           p_language?: string;
           p_topic?: string;
           p_city?: string;
+          p_topics?: string[];
+          p_viewer_token?: string;
+          p_exclude_creatives?: string[];
+          p_allow_fallback?: boolean;
+          p_content_language?: string;
+          p_slot_context?: string;
         };
         Returns: ServedAdRow[];
       };
       record_ad_event: {
-        Args: { p_creative_id: string; p_kind: DbAdEventKind; p_viewer_token?: string };
+        Args: {
+          p_creative_id: string;
+          p_kind: DbAdEventKind;
+          p_viewer_token?: string;
+          p_slot_placement?: DbAdPlacement;
+          p_dwell_ms?: number;
+          p_viewable?: boolean;
+        };
         Returns: boolean;
+      };
+      ad_submit_feedback: {
+        Args: { p_creative_id: string; p_reason?: string };
+        Returns: boolean;
+      };
+      ad_delivery_diagnostics: {
+        Args: { p_campaign_id: string };
+        Returns: Json;
+      };
+      ad_update_campaign_settings: {
+        Args: { p_campaign_id: string; p: Json };
+        Returns: Json;
+      };
+      ad_estimate_reach: {
+        Args: {
+          p_placement?: string;
+          p_auto_placements?: boolean;
+          p_platforms?: string[];
+          p_language?: string;
+          p_cities?: string[];
+          p_topics?: string[];
+          p_pricing?: string;
+          p_bid?: number;
+          p_daily_budget?: number;
+        };
+        Returns: Json;
       };
       create_campaign: {
         Args: {

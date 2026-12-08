@@ -592,7 +592,13 @@ enum class AdLayout(val wireValue: String) {
     COMPACT("compact"),
 
     @SerialName("native")
-    NATIVE("native");
+    NATIVE("native"),
+
+    @SerialName("spotlight")
+    SPOTLIGHT("spotlight"),
+
+    @SerialName("inline_article")
+    INLINE_ARTICLE("inline_article");
 
     companion object {
         @JvmStatic
@@ -625,6 +631,17 @@ data class ServedAdModel(
     val layout: String = "card",
     @SerialName("accent_color") val accentColor: String = "",
     @SerialName("badge_label") val badgeLabel: String = "",
+    @SerialName("match_reason") val matchReason: String = "",
+    @SerialName("why_shown") val whyShown: String = "",
+    @SerialName("quality_score") val qualityScore: Int = 75,
+    @SerialName("effective_ecpm") val effectiveEcpm: Int = 0,
+    @SerialName("is_fallback") val isFallback: Boolean = false,
+    val objective: String = "traffic",
+    @SerialName("secondary_cta_label") val secondaryCtaLabel: String = "",
+    @SerialName("secondary_cta_url") val secondaryCtaUrl: String = "",
+    @SerialName("advertiser_name") val advertiserName: String = "",
+    @SerialName("verified_advertiser") val verifiedAdvertiser: Boolean = false,
+    @SerialName("sponsored_sublabel") val sponsoredSublabel: String = "",
 )
 
 object AdSafetyValidator {
