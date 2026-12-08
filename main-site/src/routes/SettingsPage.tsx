@@ -27,6 +27,7 @@ import {
   type TabItem,
 } from '@/design-system';
 import { useFeedPreferences } from '@/hooks/use-feed';
+import { OfflineSyncCard } from '@/components/settings/OfflineSyncCard';
 import { changeLanguage, type Language } from '@/i18n';
 import {
   changePassword,
@@ -555,6 +556,7 @@ function FeedPanel() {
           {t('feed.preferences.save')}
         </Button>
       </Card>
+      <OfflineSyncCard />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import {
   effectiveMimeType,
   kindOf,
   MAX_BYTES,
+  MAX_RAW_CAMERA_BYTES,
   type MediaKind,
   type MediaProvider,
   type MediaPurpose,
@@ -195,10 +196,83 @@ const UPLOAD_QUALITY: Record<MediaPurpose, number> = {
   other: 0.85,
 };
 
-async function encodeCanvasWebp(
-  bitmap: ImageBitmap,
+interface DecodedRaster {
+  readonly source: CanvasImageSource;
+  readonly width: number;
+  readonly height: number;
+  release(): void;
+}
+
+async function decodeImageForCanvas(file: File): Promise<DecodedRaster | null> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      return {
+        source: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        release: () => bitmap.close?.(),
+      };
+    } catch {
+      try {
+        const bitmap = await createImageBitmap(file);
+        return {
+          source: bitmap,
+          width: bitmap.width,
+          height: bitmap.height,
+          release: () => bitmap.close?.(),
+        };
+      } catch {
+        // Fall through to HTMLImageElement decoder below (handles quirky phone EXIF).
+      }
+    }
+  }
+  // Only fall back to HTMLImageElement when the browser supports raster canvas
+  // decoding (`createImageBitmap` present but rejected exotic EXIF orientation),
+  // and ALWAYS bound decoding with a timeout so a stalled browser decoder can
+  // never hang an upload.
+  if (
+    typeof createImageBitmap === 'function' &&
+    typeof document !== 'undefined' &&
+    typeof URL.createObjectURL === 'function'
+  ) {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const element = new Image();
+        const timer = setTimeout(() => reject(new Error('decode-timeout')), 2_500);
+        element.decoding = 'async';
+        element.onload = () => {
+          clearTimeout(timer);
+          resolve(element);
+        };
+        element.onerror = () => {
+          clearTimeout(timer);
+          reject(new Error('decode'));
+        };
+        element.src = objectUrl;
+      });
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        return {
+          source: img,
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+          release: () => URL.revokeObjectURL(objectUrl),
+        };
+      }
+      URL.revokeObjectURL(objectUrl);
+    } catch {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+  return null;
+}
+
+async function encodeCanvasMime(
+  source: CanvasImageSource,
   width: number,
   height: number,
+  targetMime: 'image/webp' | 'image/jpeg',
   quality: number,
 ): Promise<Blob | null> {
   if (typeof OffscreenCanvas !== 'undefined') {
@@ -206,8 +280,17 @@ async function encodeCanvasWebp(
     const context = canvas.getContext('2d');
     if (context !== null) {
       context.imageSmoothingQuality = 'high';
-      context.drawImage(bitmap, 0, 0, width, height);
-      return await canvas.convertToBlob({ type: 'image/webp', quality });
+      if (targetMime === 'image/jpeg') {
+        context.fillStyle = 'rgb(255 255 255)';
+        context.fillRect(0, 0, width, height);
+      }
+      context.drawImage(source, 0, 0, width, height);
+      try {
+        const blob = await canvas.convertToBlob({ type: targetMime, quality });
+        if (blob.type === targetMime && blob.size > 0) return blob;
+      } catch {
+        // Browser OffscreenCanvas lacks encoder for targetMime.
+      }
     }
   }
   if (typeof document !== 'undefined') {
@@ -217,20 +300,43 @@ async function encodeCanvasWebp(
     const context = canvas.getContext('2d');
     if (context !== null) {
       context.imageSmoothingQuality = 'high';
-      context.drawImage(bitmap, 0, 0, width, height);
-      return await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob((blob) => resolve(blob), 'image/webp', quality),
+      if (targetMime === 'image/jpeg') {
+        context.fillStyle = 'rgb(255 255 255)';
+        context.fillRect(0, 0, width, height);
+      }
+      context.drawImage(source, 0, 0, width, height);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((out) => resolve(out), targetMime, quality),
       );
+      if (blob !== null && blob.type === targetMime && blob.size > 0) return blob;
     }
   }
   return null;
 }
 
+/** Encodes as WebP when genuinely supported by the browser, else falls back cleanly to JPEG (Safari/WebView safe). */
+async function encodeCanvasSafe(
+  source: CanvasImageSource,
+  width: number,
+  height: number,
+  quality: number,
+): Promise<{ blob: Blob; ext: 'webp' | 'jpg' } | null> {
+  const webp = await encodeCanvasMime(source, width, height, 'image/webp', quality);
+  if (webp !== null) return { blob: webp, ext: 'webp' };
+  const jpeg = await encodeCanvasMime(source, width, height, 'image/jpeg', Math.max(0.68, quality));
+  if (jpeg !== null) return { blob: jpeg, ext: 'jpg' };
+  return null;
+}
+
+/** Formats that ImgBB occasionally rejects natively and that we always transcode to WebP/JPEG. */
+const ALWAYS_TRANSCODE_MIMES = new Set(['image/avif', 'image/bmp', 'image/heic', 'image/heif']);
+
 /**
- * Re-encode an image to a purpose-sized WebP before uploading to ImgBB.
+ * Re-encode an image to a purpose-sized WebP (with JPEG fallback on Safari/WebViews)
+ * before uploading to ImgBB.
  *
- * Preserves GIF animations and already-compact WebP files untouched, and
- * gracefully falls back to the original file whenever canvas APIs are absent.
+ * Also downscales oversized camera captures (> 10 MB, up to 25 MB) using adaptive
+ * quality stepping so mobile phone photos upload reliably on the first try.
  */
 export async function shrinkForUpload(
   file: File,
@@ -239,31 +345,72 @@ export async function shrinkForUpload(
   const maxEdge = UPLOAD_MAX_EDGE[purpose] ?? 1600;
   const quality = UPLOAD_QUALITY[purpose] ?? 0.84;
   const mime = effectiveMimeType(file);
+  const mustTranscode = ALWAYS_TRANSCODE_MIMES.has(mime);
+  const oversized = file.size > MAX_BYTES.image;
   const unchanged: { blob: Blob; name: string } = { blob: file, name: file.name };
   if (mime === 'image/gif' || mime === 'image/svg+xml') return unchanged;
-  if (typeof createImageBitmap !== 'function') return unchanged;
-  if (mime === 'image/webp' && file.size <= 48 * 1024) return unchanged;
+  if (!mustTranscode && !oversized && mime === 'image/webp' && file.size <= 48 * 1024) {
+    return unchanged;
+  }
 
-  let bitmap: ImageBitmap | null = null;
+  let decoded: DecodedRaster | null = null;
   try {
-    bitmap = await createImageBitmap(file);
-    const longest = Math.max(bitmap.width, bitmap.height);
-    if (mime === 'image/webp' && longest <= maxEdge && file.size <= 180 * 1024) {
-      return { blob: file, name: file.name, width: bitmap.width, height: bitmap.height };
+    decoded = await decodeImageForCanvas(file);
+    if (decoded === null) return unchanged;
+    const longest = Math.max(decoded.width, decoded.height);
+    if (
+      !mustTranscode &&
+      !oversized &&
+      mime === 'image/webp' &&
+      longest <= maxEdge &&
+      file.size <= 180 * 1024
+    ) {
+      return { blob: file, name: file.name, width: decoded.width, height: decoded.height };
     }
-    const scale = longest > maxEdge ? maxEdge / longest : 1;
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
-    const encoded = await encodeCanvasWebp(bitmap, width, height, quality);
-    if (encoded === null || encoded.size === 0 || (scale === 1 && encoded.size >= file.size)) {
-      return { blob: file, name: file.name, width: bitmap.width, height: bitmap.height };
+    const base = (file.name.replace(/\.[^.]+$/, '') || 'image')
+      .replace(/[^a-zA-Z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'image';
+
+    const qualityLadder = oversized ? [quality, 0.72, 0.58, 0.46] : [quality];
+    let currentMaxEdge = maxEdge;
+    let best: { blob: Blob; ext: 'webp' | 'jpg'; width: number; height: number } | null = null;
+
+    for (const q of qualityLadder) {
+      const scale = longest > currentMaxEdge ? currentMaxEdge / longest : 1;
+      const width = Math.max(1, Math.round(decoded.width * scale));
+      const height = Math.max(1, Math.round(decoded.height * scale));
+      const encoded = await encodeCanvasSafe(decoded.source, width, height, q);
+      if (encoded !== null && (best === null || encoded.blob.size < best.blob.size)) {
+        best = { blob: encoded.blob, ext: encoded.ext, width, height };
+      }
+      if (best !== null && best.blob.size <= MAX_BYTES.image) {
+        if (!mustTranscode && !oversized && scale === 1 && best.blob.size >= file.size) {
+          return { blob: file, name: file.name, width: decoded.width, height: decoded.height };
+        }
+        return {
+          blob: best.blob,
+          name: `${base}.${best.ext}`,
+          width: best.width,
+          height: best.height,
+        };
+      }
+      currentMaxEdge = Math.max(800, Math.round(currentMaxEdge * 0.78));
     }
-    const base = file.name.replace(/\.[^.]+$/, '') || 'image';
-    return { blob: encoded, name: `${base}.webp`, width, height };
+
+    if (best !== null && (mustTranscode || best.blob.size < file.size)) {
+      return {
+        blob: best.blob,
+        name: `${base}.${best.ext}`,
+        width: best.width,
+        height: best.height,
+      };
+    }
+    return { blob: file, name: file.name, width: decoded.width, height: decoded.height };
   } catch {
     return unchanged;
   } finally {
-    bitmap?.close?.();
+    decoded?.release();
   }
 }
 
@@ -528,28 +675,57 @@ async function idToken(forceRefresh = false): Promise<string> {
   return '';
 }
 
-/**
- * One attempt at the endpoint, or two when the first was a transport failure.
- *
- * A dropped connection on a train is not a refusal, and the difference matters:
- * the first is worth one silent retry (the browser has already paid for the
- * connection), the second must be shown to the member. A retry is only ever made
- * when *no* answer arrived — never after a 4xx, which would send the same bytes
- * twice for a request the server has already judged.
- */
-async function postWithRetry(options: XhrOptions): Promise<XhrOutcome> {
-  try {
-    return await postForm(options);
-  } catch (error) {
-    const key = error instanceof MediaError ? error.messageKey : '';
-    // Only a transport failure is retried: no answer arrived, so nothing was
-    // judged. A 4xx is a judgement, and repeating it sends the same bytes twice.
-    const abandoned = (): boolean => options.signal?.aborted === true;
-    if (key !== 'media.errors.failed' || abandoned()) throw error;
-    await new Promise((resolve) => setTimeout(resolve, 700));
-    if (abandoned()) throw new MediaError('media.errors.cancelled');
-    return await postForm(options);
+const TRANSIENT_HTTP_STATUSES = new Set([408, 425, 429, 502, 503, 504]);
+
+function isTransientOutcome(outcome: XhrOutcome): boolean {
+  if (!TRANSIENT_HTTP_STATUSES.has(outcome.status)) return false;
+  if (outcome.status === 503 && outcome.body !== null && typeof outcome.body === 'object') {
+    const errKey = (outcome.body as { errorKey?: unknown }).errorKey;
+    if (errKey === 'media.errors.notConfigured') return false;
   }
+  return true;
+}
+
+/**
+ * Bounded retry wrapper for edge media uploads.
+ *
+ * Retries transport drops AND genuine transient server responses (`408`, `425`,
+ * `429`, `502`, `503` except `notConfigured`, `504`) up to two times with
+ * exponential backoff, rebuilding `FormData` on every attempt so no consumed
+ * body stream is ever reused. Never retries deterministic `4xx` refusals.
+ */
+async function postWithRetry(
+  buildOptions: () => XhrOptions,
+  signal?: AbortSignal,
+): Promise<XhrOutcome> {
+  const maxAttempts = 3;
+  const delays = [450, 1_100];
+  let lastOutcome: XhrOutcome | null = null;
+  let lastError: unknown = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (isSignalAborted(signal)) throw new MediaError('media.errors.cancelled');
+    const opts = buildOptions();
+    if (attempt > 1) opts.onProgress?.(0);
+    try {
+      const outcome = await postForm(opts);
+      lastOutcome = outcome;
+      if (!isTransientOutcome(outcome) || attempt === maxAttempts) {
+        return outcome;
+      }
+    } catch (error) {
+      lastError = error;
+      const key = error instanceof MediaError ? error.messageKey : '';
+      if (key !== 'media.errors.failed' || isSignalAborted(signal) || attempt === maxAttempts) {
+        throw error;
+      }
+    }
+    const waitMs = delays[attempt - 1] ?? 1_100;
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    if (isSignalAborted(signal)) throw new MediaError('media.errors.cancelled');
+  }
+  if (lastOutcome !== null) return lastOutcome;
+  throw lastError instanceof Error ? lastError : new MediaError('media.errors.failed');
 }
 
 function isSignalAborted(signal?: AbortSignal): boolean {
@@ -567,6 +743,9 @@ async function uploadThroughProxy(
 
   const normalizedType = effectiveMimeType(file);
   const prepared = await shrinkForUpload(file, purpose);
+  if (prepared.blob.size === 0) throw new MediaError('media.errors.empty');
+  if (prepared.blob.size > MAX_BYTES.image) throw new MediaError('media.errors.tooLarge');
+
   const outgoing =
     prepared.blob instanceof File &&
     prepared.name === prepared.blob.name &&
@@ -576,31 +755,25 @@ async function uploadThroughProxy(
           type: prepared.blob.type || normalizedType,
         });
 
-  const buildBody = (): FormData => {
+  const buildRequest = (bearer: string): XhrOptions => {
     const form = new FormData();
     form.append('file', outgoing);
     form.append('purpose', purpose);
-    return form;
+    return {
+      url: UPLOAD_ENDPOINT,
+      body: form,
+      headers: { authorization: `Bearer ${bearer}` },
+      ...(onProgress ? { onProgress } : {}),
+      ...(signal ? { signal } : {}),
+    };
   };
 
-  let outcome = await postWithRetry({
-    url: UPLOAD_ENDPOINT,
-    body: buildBody(),
-    headers: { authorization: `Bearer ${token}` },
-    ...(onProgress ? { onProgress } : {}),
-    ...(signal ? { signal } : {}),
-  });
+  let outcome = await postWithRetry(() => buildRequest(token), signal);
 
   if (outcome.status === 401 && !isSignalAborted(signal)) {
     const refreshedToken = await idToken(true);
     if (refreshedToken.length > 0 && !isSignalAborted(signal)) {
-      outcome = await postWithRetry({
-        url: UPLOAD_ENDPOINT,
-        body: buildBody(),
-        headers: { authorization: `Bearer ${refreshedToken}` },
-        ...(onProgress ? { onProgress } : {}),
-        ...(signal ? { signal } : {}),
-      });
+      outcome = await postWithRetry(() => buildRequest(refreshedToken), signal);
     }
   }
 
@@ -645,31 +818,24 @@ export interface UploadOptions {
 }
 
 /**
- * Validates, compresses to WebP, and uploads an image to ImgBB via `/api/media/upload`.
+ * Validates, compresses to WebP (or JPEG fallback), and uploads an image to
+ * ImgBB via `/api/media/upload`.
  *
- * ## Why this does not ask permission first
- *
- * It used to: `await capabilities()`, then `planUpload(...)`, then refuse with
- * `media.errors.notConfigured` — "Uploads are not configured for this
- * deployment" — if the pre-flight had not said yes. Every one of these is a way
- * for that pre-flight to say no while the deployment is perfectly configured:
- *
- *   - the probe request failed and the browser cached the failure for the tab;
- *   - the probe ran before the member signed in and something answered early;
- *   - a service worker, an extension, an in-app browser or a captive portal
- *     answered `/api/media/providers` with something that is not JSON;
- *   - the edge was cold and the 8-second deadline expired;
- *   - the key was added to Cloudflare *after* this tab was opened.
- *
- * The endpoint holds the key. It is the only thing that can answer the question,
- * and it answers it by either uploading the file or naming the reason it will
- * not. So the file is validated locally (type, size, emptiness — all free) and
- * then sent. A refusal from the server is still a refusal, with the server's own
- * reason, and it is still shown in the member's language.
+ * Raw phone camera images between 10 MB and 25 MB are accepted locally so
+ * `shrinkForUpload` can downscale them under the 10 MB ImgBB limit; files over
+ * 25 MB (or files still above 10 MB after compression) reject with `tooLarge`.
  */
 export async function uploadMedia(file: File, options: UploadOptions): Promise<UploadResult> {
-  // Cheap, local, and the only checks that can be made without the network.
-  assertUploadable(file);
+  const mime = effectiveMimeType(file);
+  const canAutoShrinkCamera =
+    file.size > MAX_BYTES.image &&
+    file.size <= MAX_RAW_CAMERA_BYTES &&
+    mime !== 'image/gif' &&
+    mime !== 'image/svg+xml' &&
+    kindOf(mime) === 'image';
+  if (!canAutoShrinkCamera) {
+    assertUploadable(file);
+  }
 
   // Warm the probe so `/api/media/providers` is in flight (or answered) by the
   // time the response comes back — useful evidence, never a gate.

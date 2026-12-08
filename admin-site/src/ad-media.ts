@@ -257,11 +257,63 @@ export interface UploadedAdImage {
   readonly height: number | null;
 }
 
+const AD_MIME_ALIASES: Record<string, string> = {
+  'image/jpg': 'image/jpeg',
+  'image/pjpeg': 'image/jpeg',
+  'image/jfif': 'image/jpeg',
+  'image/x-png': 'image/png',
+};
+
+const AD_EXT_MIMES: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  jpe: 'image/jpeg',
+  jfif: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  avif: 'image/avif',
+};
+
+function resolveAdImageMime(file: File): string {
+  const base = (file.type.split(';')[0] ?? '').trim().toLowerCase();
+  const aliased = AD_MIME_ALIASES[base] ?? base;
+  if (aliased.length > 0 && aliased !== 'application/octet-stream') return aliased;
+  const dot = file.name.lastIndexOf('.');
+  if (dot < 0) return aliased;
+  return AD_EXT_MIMES[file.name.slice(dot + 1).trim().toLowerCase()] ?? aliased;
+}
+
+const TRANSIENT_AD_UPLOAD_STATUSES = new Set([408, 425, 429, 502, 503, 504]);
+const AD_UPLOAD_TIMEOUT_MS = 45_000;
+
+async function postAdForm(endpoint: string, token: string, file: File): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AD_UPLOAD_TIMEOUT_MS);
+  try {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('purpose', 'ad-creative');
+    return await fetch(endpoint, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}` },
+      body: form,
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function uploadAdCreativeImage(
   env: CorporateEnv,
   file: File,
 ): Promise<UploadedAdImage> {
-  if (!ALLOWED_AD_IMAGE_TYPES.includes(file.type)) {
+  const effectiveType = resolveAdImageMime(file);
+  if (!ALLOWED_AD_IMAGE_TYPES.includes(effectiveType)) {
     throw new Error(UPLOAD_ERROR_MESSAGES['media.errors.unsupported']);
   }
   if (file.size <= 0) {
@@ -271,36 +323,45 @@ export async function uploadAdCreativeImage(
     throw new Error(UPLOAD_ERROR_MESSAGES['media.errors.tooLarge']);
   }
 
-  const token = await getCorporateIdToken(env);
+  const outgoing =
+    file.type === effectiveType
+      ? file
+      : new File([file], file.name, { type: effectiveType, lastModified: file.lastModified });
+
+  let token = await getCorporateIdToken(env);
   const endpoints = mediaUploadEndpoints(env.siteUrl);
 
   let response: Response | null = null;
   for (const endpoint of endpoints) {
-    try {
-      const form = new FormData();
-      form.append('file', file);
-      form.append('purpose', 'ad-creative');
-      const candidate = await fetch(endpoint, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${token}` },
-        body: form,
-        cache: 'no-store',
-        credentials: 'omit',
-        redirect: 'error',
-      });
-      const contentType = candidate.headers?.get('content-type') ?? '';
-      if (
-        candidate.status === 404 ||
-        candidate.status === 405 ||
-        (candidate.ok && !contentType.toLowerCase().includes('json'))
-      ) {
-        continue;
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        let candidate = await postAdForm(endpoint, token, outgoing);
+        if (candidate.status === 401) {
+          token = await getCorporateIdToken(env);
+          candidate = await postAdForm(endpoint, token, outgoing);
+        }
+        const contentType = candidate.headers?.get('content-type') ?? '';
+        if (
+          candidate.status === 404 ||
+          candidate.status === 405 ||
+          (candidate.ok && !contentType.toLowerCase().includes('json'))
+        ) {
+          break;
+        }
+        if (TRANSIENT_AD_UPLOAD_STATUSES.has(candidate.status) && attempt === 1) {
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          continue;
+        }
+        response = candidate;
+        break;
+      } catch {
+        if (attempt === 1) {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          continue;
+        }
       }
-      response = candidate;
-      break;
-    } catch {
-      // Try next BSDC fallback host if any.
     }
+    if (response !== null) break;
   }
 
   if (response === null) {

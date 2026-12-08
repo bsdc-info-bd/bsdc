@@ -197,23 +197,66 @@ function toNumber(value: unknown): number | null {
 }
 
 /**
- * How long one ImgBB upload may take before the edge gives up on it.
- *
- * A Pages Function has a wall-clock budget of its own, and a request that hangs
- * against the host until the platform kills it answers the member with a 5xx and
- * no explanation. Answering first, with a reason, is better.
+ * Bounded per-attempt timeout keeping 3 retries well inside Cloudflare Pages
+ * Function wall-clock limits (avoiding hard platform 524 HTML error pages).
  */
-const UPSTREAM_TIMEOUT_MS = 25_000;
+const UPSTREAM_TIMEOUT_MS = 14_000;
 
-/** Upload attempts, including the first. A 5xx or a timeout is retried once. */
-const UPSTREAM_ATTEMPTS = 2;
+/** Upload attempts including the first; retries transient network/429/5xx/WAF blips. */
+const UPSTREAM_ATTEMPTS = 3;
 
 /** Statuses worth trying again: the host is busy, rate-limiting, or transiently blocking at an edge WAF. */
 function retryable(status: number, body: string): boolean {
-  if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
+  if (
+    status === 408 ||
+    status === 425 ||
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    status === 520 ||
+    status === 522 ||
+    status === 524
+  ) {
     return true;
   }
-  return status === 403 && looksLikeHtmlBody(body);
+  if (status === 403 && looksLikeHtmlBody(body)) return true;
+  // ImgBB occasionally reports transient upstream upload queue errors as HTTP 400 JSON.
+  if (status === 400 && !keyWasRefused(status, body)) {
+    return /"code"\s*:\s*(?:120|310|400)\b/i.test(body) && /try again|temporar|busy|timeout|empty/i.test(body);
+  }
+  return false;
+}
+
+/** Sanitizes filenames to safe ASCII so multipart headers never fail on Bangla/Unicode names. */
+function sanitizeUploadFilename(name: string, mime: string): string {
+  const extByMime: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+    'image/avif': 'avif',
+    'image/bmp': 'bmp',
+  };
+  const ext = extByMime[mime] ?? 'webp';
+  const rawBase = (name || 'image').replace(/\.[^.]+$/, '');
+  const asciiBase = rawBase.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  return `${asciiBase || 'image'}.${ext}`;
+}
+
+function retryDelayMs(attempt: number, response: Response | null): number {
+  const header = response?.headers.get('retry-after');
+  if (header) {
+    const secs = Number.parseInt(header, 10);
+    if (Number.isFinite(secs) && secs > 0) return Math.min(secs * 1000, 3_000);
+  }
+  return attempt === 1 ? 350 : 900;
+}
+
+function isUnsupportedImgbbPayload(status: number, body: string): boolean {
+  if (status !== 400 || keyWasRefused(status, body)) return false;
+  return /invalid\s+image|unsupported|file\s+type|format|corrupt/i.test(body);
 }
 
 function looksLikeHtmlBody(body: string): boolean {
@@ -273,6 +316,8 @@ function ensureHttpsUrl(raw: string): string {
 
 /** Threshold above which multipart Blob upload avoids doubling heap via base64 strings. */
 const MULTIPART_BLOB_THRESHOLD_BYTES = 2 * 1024 * 1024;
+/** Upper bound where falling back to base64 on retry stays safely within Worker heap. */
+const MAX_BASE64_FALLBACK_BYTES = 6 * 1024 * 1024;
 
 async function sendToImgbb(
   file: File,
@@ -282,8 +327,14 @@ async function sendToImgbb(
   now = Date.now(),
 ): Promise<EdgeUploadResult> {
   const rawBytes = bytes ?? new Uint8Array(await file.arrayBuffer());
-  const useBinaryMultipart = rawBytes.byteLength > MULTIPART_BLOB_THRESHOLD_BYTES;
-  const base64 = useBinaryMultipart ? '' : bytesToBase64(rawBytes);
+  const mime = effectiveMimeType(file) || 'image/webp';
+  const safeName = sanitizeUploadFilename(file.name, mime);
+  const preferBinary = rawBytes.byteLength > MULTIPART_BLOB_THRESHOLD_BYTES;
+  let cachedBase64: string | null = null;
+  const getBase64 = (): string => {
+    if (cachedBase64 === null) cachedBase64 = bytesToBase64(rawBytes);
+    return cachedBase64;
+  };
   const lifetime = UPLOAD_LIFETIME_SECONDS[purpose] ?? 0;
 
   const endpoint = `https://api.imgbb.com/1/upload?key=${encodeURIComponent(key)}`;
@@ -291,6 +342,20 @@ async function sendToImgbb(
   let response: Response | null = null;
   let text = '';
   for (let attempt = 1; attempt <= UPSTREAM_ATTEMPTS; attempt += 1) {
+    // On retry, flip between base64 and binary multipart when size permits —
+    // ImgBB edge POPs occasionally reject one encoding transiently while
+    // accepting the other cleanly.
+    const useBinaryMultipart =
+      attempt === 1
+        ? preferBinary
+        : attempt === 2
+          ? !preferBinary && rawBytes.byteLength <= MAX_BASE64_FALLBACK_BYTES
+            ? true
+            : preferBinary && rawBytes.byteLength <= MAX_BASE64_FALLBACK_BYTES
+              ? false
+              : preferBinary
+          : preferBinary;
+
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
     try {
@@ -298,13 +363,18 @@ async function sendToImgbb(
       // body stream in Workers/undici.
       const body = new FormData();
       if (useBinaryMultipart) {
-        const mime = effectiveMimeType(file) || 'image/webp';
-        body.append('image', new Blob([rawBytes], { type: mime }), file.name || 'image.webp');
+        body.append('image', new Blob([rawBytes], { type: mime }), safeName);
       } else {
-        body.append('image', base64);
+        body.append('image', getBase64());
+        body.append('name', safeName.replace(/\.[^.]+$/, ''));
       }
       if (lifetime > 0) body.append('expiration', String(lifetime));
-      response = await fetch(endpoint, { method: 'POST', body, signal: controller.signal });
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { accept: 'application/json' },
+        body,
+        signal: controller.signal,
+      });
       text = await response.text();
     } catch {
       response = null;
@@ -315,7 +385,7 @@ async function sendToImgbb(
 
     if (response !== null && !retryable(response.status, text)) break;
     if (attempt < UPSTREAM_ATTEMPTS) {
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt, response)));
     }
   }
 
@@ -325,6 +395,10 @@ async function sendToImgbb(
       throw new HostError('media.errors.notConfigured', 503);
     }
     if (response.status === 413) throw new HostError('media.errors.tooLarge', 413);
+    if (isUnsupportedImgbbPayload(response.status, text)) {
+      throw new HostError('media.errors.unsupported', 415);
+    }
+    if (response.status === 429) throw new HostError('media.errors.failed', 429);
     throw new HostError('media.errors.failed', 502);
   }
 

@@ -49,3 +49,39 @@
 -keep class com.google.android.gms.location.** { *; }
 -dontwarn com.google.mlkit.**
 -dontwarn androidx.camera.**
+
+# Room Persistence (entities, DAOs, generated _Impl classes under R8 fullMode)
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao class * { *; }
+-keepclassmembers class * extends androidx.room.RoomDatabase {
+    <init>(...);
+}
+-dontwarn androidx.room.paging.**
+
+# OpenStreetMap (osmdroid) tile sources, caches & overlays
+-keep class org.osmdroid.** { *; }
+-dontwarn org.osmdroid.**
+
+# RBAC Staff Console (:feature:staff) & Kotlinx Serialization typed navigation routes
+-keep @kotlinx.serialization.Serializable class bd.info.bsdc.app.feature.staff.** { *; }
+-keep,includedescriptorclasses class bd.info.bsdc.app.feature.staff.**$$serializer { *; }
+-keep @kotlinx.serialization.Serializable class bd.info.bsdc.app.navigation.** { *; }
+-keep,includedescriptorclasses class bd.info.bsdc.app.navigation.**$$serializer { *; }
+
+# Spatial Emerald 2.0 AGSL RuntimeShader fallback safety (API < 33)
+-dontwarn android.graphics.RuntimeShader
+-dontwarn android.graphics.RenderEffect
+
+# Firebase Auth, Cloud Messaging, and App Check/Installations reflection safety
+-keepattributes Signature,InnerClasses,EnclosingMethod
+-keep class com.google.firebase.auth.** { *; }
+-keep class com.google.firebase.messaging.** { *; }
+-keep class com.google.firebase.components.** { *; }
+-dontwarn com.google.firebase.**
+-dontwarn com.google.errorprone.annotations.**
+
+# Biometric prompt & Android Keystore secure preferences
+-keep class androidx.biometric.** { *; }
+-keep class bd.info.bsdc.app.core.auth.BsdcSecurePrefs { *; }
+

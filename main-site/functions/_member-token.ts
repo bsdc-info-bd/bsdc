@@ -197,6 +197,29 @@ async function resolveLiveStaffAuthority(
   return hasStaffTokenClaim(verified);
 }
 
+export interface MediaUploaderOptions {
+  /**
+   * Whether to query live Postgres `my_role()` right now for `bsdc-bd` callers.
+   * Member uploads (`post-image`, `avatar`, `chat-image`, etc.) only need a
+   * valid Firebase ID token; skipping the extra round-trip cuts latency &
+   * eliminates transient DB hiccups while `ad-creative` & `bsdc-second` ALWAYS
+   * perform live staff verification (SEC-04).
+   */
+  checkStaff?: boolean;
+}
+
+/** Verifies live Postgres staff authority for an already-verified Firebase caller. */
+export async function verifyLiveStaffCaller(
+  request: Request,
+  env: MemberEnv,
+  caller: VerifiedMediaCaller,
+): Promise<boolean> {
+  if (caller.isStaff) return true;
+  const token = bearerToken(request);
+  if (token.length === 0) return false;
+  return resolveLiveStaffAuthority(env, token, caller);
+}
+
 /**
  * Verifies an uploader for `/api/media/upload`: accepts either signed-in
  * `bsdc-bd` members (all member media purposes) or verified `bsdc-second`
@@ -206,9 +229,11 @@ export async function mediaUploaderOf(
   request: Request,
   env: MemberEnv,
   verifiedMember?: VerifiedMember | null,
+  options: MediaUploaderOptions = {},
 ): Promise<VerifiedMediaCaller | null> {
   const token = bearerToken(request);
   if (token.length === 0) return null;
+  const shouldCheckStaff = options.checkStaff !== false;
 
   const memberProjectId =
     (env.FB_PROJECT_ID ?? env.VITE_FB_PROJECT_ID ?? '').trim() || DEFAULT_MEMBER_PROJECT_ID;
@@ -216,7 +241,9 @@ export async function mediaUploaderOf(
     (env.FB2_PROJECT_ID ?? env.VITE_FB2_PROJECT_ID ?? '').trim() || DEFAULT_CORPORATE_PROJECT_ID;
 
   if (verifiedMember !== undefined && verifiedMember !== null) {
-    const isStaff = await resolveLiveStaffAuthority(env, token, verifiedMember);
+    const isStaff = shouldCheckStaff
+      ? await resolveLiveStaffAuthority(env, token, verifiedMember)
+      : false;
     return { ...verifiedMember, project: 'main', isStaff };
   }
 
@@ -224,7 +251,9 @@ export async function mediaUploaderOf(
   if (audience === memberProjectId) {
     const verified = await verifyMember(token, memberProjectId);
     if (verified === null) return null;
-    const isStaff = await resolveLiveStaffAuthority(env, token, verified);
+    const isStaff = shouldCheckStaff
+      ? await resolveLiveStaffAuthority(env, token, verified)
+      : false;
     return { ...verified, project: 'main', isStaff };
   }
 

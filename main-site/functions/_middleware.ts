@@ -66,14 +66,20 @@ const RECORD_PAGES = [
   /^\/p\/[^/]+$/,
   /^\/shop\/[^/]+$/,
   /^\/marketplace\/shop\/[^/]+$/,
+  /^\/marketplace\/vendor\/[^/]+$/,
   /^\/marketplace\/product\/[^/]+$/,
   /^\/learn\/[^/]+$/,
   /^\/g\/[^/]+$/,
+  /^\/g\/[^/]+\/c\/[^/]+$/,
   /^\/projects\/[^/]+$/,
   /^\/jobs\/[^/]+$/,
   /^\/events\/[^/]+$/,
   /^\/freelance\/[^/]+$/,
   /^\/tag\/[^/]+$/,
+  /^\/notices(?:\/[^/]+)?$/,
+  /^\/news(?:\/[^/]+)?$/,
+  /^\/c\/[^/]+$/,
+  /^\/cert\/[^/]+$/,
 ];
 
 function isRecordPage(pathname: string): boolean {

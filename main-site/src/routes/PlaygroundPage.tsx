@@ -23,7 +23,8 @@ import { selectIsSignedIn, useAuthStore } from '@/store/auth-store';
 const LANGUAGES: SketchLanguage[] = ['javascript', 'typescript', 'html', 'css', 'sql'];
 
 const STARTERS: Record<SketchLanguage, string> = {
-  javascript: `const squares = [1, 2, 3, 4].map((n) => n * n);\nconsole.log('squares', squares);`,
+  javascript: `const squares = [1, 2, 3, 4].map((n) => n * n);
+console.log('squares', squares);`,
   typescript: `interface Member { name: string; city: string }\nconst m: Member = { name: 'BSDC', city: 'Sylhet' };\nconsole.log(m.name, '—', m.city);`,
   html: `<section style="font-family:sans-serif;padding:16px">\n  <h2>Hello BSDC!</h2>\n  <p>Sandboxed offline preview.</p>\n</section>`,
   css: `body { font-family: sans-serif; padding: 16px; }\n.pill { display: inline-block; padding: 8px 16px; border-radius: 999px; background: seagreen; color: white; font-weight: 700; }`,

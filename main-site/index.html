@@ -19,8 +19,25 @@
       name="description"
       content="BSDC is the open community platform for Bangladeshi and worldwide software developers: a social feed, developer blogs, questions, jobs, freelancing, a marketplace and a verification system. Free and bilingual."
     />
+    <meta
+      name="keywords"
+      content="BSDC, Bangladesh Software Development Community, Bangladeshi developers, developer blog, software jobs Bangladesh, freelance Bangladesh, coding community, open source Bangladesh, RRC Development"
+    />
+    <meta name="author" content="Bangladesh Software Development Community (RRC Development)" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <link rel="canonical" href="https://www.bsdc.info.bd/" />
-    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <meta
+      name="robots"
+      content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+    />
+    <meta
+      name="googlebot"
+      content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
+    />
+    <link rel="alternate" hreflang="bn" href="https://www.bsdc.info.bd/?lang=bn" />
+    <link rel="alternate" hreflang="bn-BD" href="https://www.bsdc.info.bd/?lang=bn" />
+    <link rel="alternate" hreflang="en" href="https://www.bsdc.info.bd/?lang=en" />
+    <link rel="alternate" hreflang="x-default" href="https://www.bsdc.info.bd/" />
 
     <!--
       Defaults for the social preview. The edge middleware rewrites these in
@@ -36,7 +53,15 @@
     />
     <meta property="og:url" content="https://www.bsdc.info.bd/" />
     <meta property="og:image" content="https://www.bsdc.info.bd/og/og-image.png" />
+    <meta property="og:image:secure_url" content="https://www.bsdc.info.bd/og/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Bangladesh Software Development Community (BSDC) — Developer Platform"
+    />
     <meta property="og:locale" content="bn_BD" />
+    <meta property="og:locale:alternate" content="en_US" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="BSDC — the open developer community of Bangladesh" />
     <meta
@@ -44,6 +69,10 @@
       content="The open community platform for Bangladeshi and worldwide software developers."
     />
     <meta name="twitter:image" content="https://www.bsdc.info.bd/og/og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="Bangladesh Software Development Community (BSDC) — Developer Platform"
+    />
 
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
@@ -76,6 +105,7 @@
     />
 
     <link rel="preconnect" href="https://i.ibb.co" crossorigin />
+    <link rel="preconnect" href="https://i.ibb.co.com" crossorigin />
     <link rel="dns-prefetch" href="https://i.ibb.co" />
     <link rel="dns-prefetch" href="https://i.ibb.co.com" />
 
@@ -85,6 +115,46 @@
       title="BSDC — Blog"
       href="https://www.bsdc.info.bd/rss.xml"
     />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://www.bsdc.info.bd/#organization",
+            "name": "Bangladesh Software Development Community",
+            "alternateName": "BSDC",
+            "url": "https://www.bsdc.info.bd/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://www.bsdc.info.bd/icons/icon-512.png",
+              "width": 512,
+              "height": 512
+            },
+            "areaServed": { "@type": "Country", "name": "Bangladesh" },
+            "knowsLanguage": ["bn", "en"],
+            "sameAs": ["https://github.com/bsdc-info-bd/bsdc"]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://www.bsdc.info.bd/#website",
+            "url": "https://www.bsdc.info.bd/",
+            "name": "Bangladesh Software Development Community",
+            "alternateName": "BSDC",
+            "inLanguage": ["bn-BD", "en-US"],
+            "publisher": { "@id": "https://www.bsdc.info.bd/#organization" },
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": {
+                "@type": "EntryPoint",
+                "urlTemplate": "https://www.bsdc.info.bd/search?q={search_term_string}"
+              },
+              "query-input": "required name=search_term_string"
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <!--

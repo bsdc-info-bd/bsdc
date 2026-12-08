@@ -22,9 +22,12 @@ vi.mock('./upload', () => ({
   },
 }));
 
-const recordMediaAsset = vi.fn<(uid: string, result: unknown) => Promise<unknown>>();
+const recordMediaAsset = vi.fn<
+  (uid: string, result: unknown, purpose?: unknown) => Promise<unknown>
+>();
 vi.mock('@/lib/data/media-repository', () => ({
-  recordMediaAsset: (uid: string, result: unknown) => recordMediaAsset(uid, result),
+  recordMediaAsset: (uid: string, result: unknown, purpose?: unknown) =>
+    recordMediaAsset(uid, result, purpose),
 }));
 
 const { uploadAndRecord } = await import('./upload-and-record');
@@ -57,7 +60,7 @@ describe('uploadAndRecord', () => {
     const result = await uploadAndRecord(file(), { purpose: 'comment-image' }, 'member-1');
 
     expect(result).toEqual(RESULT);
-    expect(recordMediaAsset).toHaveBeenCalledWith('member-1', RESULT);
+    expect(recordMediaAsset).toHaveBeenCalledWith('member-1', RESULT, 'comment-image');
   });
 
   it('does not upload at all for a signed-out caller', async () => {

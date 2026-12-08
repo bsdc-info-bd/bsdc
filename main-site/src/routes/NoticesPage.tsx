@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Seo } from '@/components/seo/Seo';
+import { buildCollectionPageJsonLd, buildNoticeAnnouncementJsonLd } from '@/lib/seo/engine';
 import {
   Alert,
   Badge,
@@ -121,6 +122,31 @@ export default function NoticesPage() {
     { id: 'unacked', label: bn ? 'অসম্মত/বাকি' : 'Needs Ack' },
   ];
 
+  const seoJsonLd = useMemo(() => {
+    const nodes: Record<string, unknown>[] = [
+      buildCollectionPageJsonLd({
+        name: bn ? 'অফিশিয়াল নোটিশ বোর্ড' : 'Official Notice Board',
+        description: 'Verified official announcements and notices issued by BSDC.',
+        path: ROUTES.notices,
+        items: notices.slice(0, 10).map((notice) => ({
+          name: notice.title,
+          path: notice.code ? certificatePath(notice.code) : ROUTES.notices,
+          ...(notice.summary ? { description: notice.summary } : {}),
+        })),
+      }),
+      ...notices.slice(0, 5).map((notice) =>
+        buildNoticeAnnouncementJsonLd({
+          name: notice.title,
+          text: notice.summary || notice.body || notice.title,
+          ...(notice.code ? { code: notice.code } : {}),
+          datePosted: notice.publishAt ?? new Date().toISOString(),
+          path: notice.code ? certificatePath(notice.code) : ROUTES.notices,
+        }),
+      ),
+    ];
+    return nodes;
+  }, [notices, bn]);
+
   return (
     <>
       <Seo
@@ -131,6 +157,11 @@ export default function NoticesPage() {
             : 'Verified official announcements and notices issued by BSDC.'
         }
         path={ROUTES.notices}
+        breadcrumbs={[
+          { name: bn ? 'হোম' : 'Home', path: ROUTES.home },
+          { name: bn ? 'নোটিশ বোর্ড' : 'Notices', path: ROUTES.notices },
+        ]}
+        jsonLd={seoJsonLd}
       />
 
       <div className="fab-container max-w-3xl space-y-5 py-6 sm:py-10">

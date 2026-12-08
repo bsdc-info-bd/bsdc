@@ -95,6 +95,11 @@ export function buildPostJsonLd(
   }
 
   const schemaType = JSON_LD_TYPE[post.kind] ?? 'DiscussionForumPosting';
+  const wordCount = post.body
+    .trim()
+    .split(/\s+/)
+    .filter((token) => token.length > 0).length;
+  const readingMinutes = Math.max(1, Math.ceil(wordCount / 220));
 
   return pruneJsonLd({
     '@type': schemaType,
@@ -107,6 +112,14 @@ export function buildPostJsonLd(
     datePublished: published,
     dateModified: modified,
     inLanguage: post.language,
+    isAccessibleForFree: true,
+    ...(wordCount > 0 && (schemaType === 'Article' || schemaType === 'TechArticle')
+      ? {
+          wordCount,
+          timeRequired: `PT${readingMinutes}M`,
+          articleSection: post.tags[0] ?? 'Software Engineering',
+        }
+      : {}),
     url,
     mainEntityOfPage: { '@type': 'WebPage', '@id': url },
     keywords: post.tags.join(', '),
@@ -114,6 +127,14 @@ export function buildPostJsonLd(
     ...(images.length > 0 ? { image: images } : {}),
     author: postAuthor,
     publisher: { '@id': `${base}/#organization` },
+    ...(schemaType === 'Article' || schemaType === 'TechArticle'
+      ? {
+          speakable: {
+            '@type': 'SpeakableSpecification',
+            cssSelector: ['h1', 'article p'],
+          },
+        }
+      : {}),
     ...(schemaType === 'DiscussionForumPosting'
       ? {
           interactionStatistic: [

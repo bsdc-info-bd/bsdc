@@ -36,11 +36,15 @@ import { BodyError, readBody } from '../../_body';
  */
 import { isMediaPurpose } from '../../../src/lib/storage/media-contract';
 import { HostError, reject, rejectBytes, sendToHost, type MediaEnv } from '../../_media';
-import { mediaUploaderOf, memberOf, type MemberEnv } from '../../_member-token';
-import { corsHeadersFor } from '../auth/claims-core';
+import {
+  mediaUploaderOf,
+  memberOf,
+  verifyLiveStaffCaller,
+  type MemberEnv,
+} from '../../_member-token';
+import { corsHeadersFor, isLocalRequestUrl } from '../auth/claims-core';
 
 import { checkRateLimit, clientIpOf, rateLimitedResponse } from '../../_rate-limit';
-import { isLocalRequestUrl } from '../auth/claims-core';
 
 interface UploadEnv extends MediaEnv, MemberEnv {}
 
@@ -49,6 +53,7 @@ function json(
   status: number,
   origin: string | null = null,
   allowLocalDev = false,
+  extraHeaders: Record<string, string> = {},
 ): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -57,6 +62,7 @@ function json(
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
       ...corsHeadersFor(origin, { allowLocalDev }),
+      ...extraHeaders,
     },
   });
 }
@@ -66,8 +72,11 @@ function failure(
   status: number,
   origin: string | null = null,
   allowLocalDev = false,
+  stage = 'upload',
 ): Response {
-  return json({ ok: false, errorKey }, status, origin, allowLocalDev);
+  return json({ ok: false, errorKey }, status, origin, allowLocalDev, {
+    'x-bsdc-upload-stage': stage,
+  });
 }
 
 export const onRequestOptions: PagesFunction<UploadEnv> = ({ request }) =>
@@ -81,7 +90,7 @@ export const onRequestOptions: PagesFunction<UploadEnv> = ({ request }) =>
 export const onRequestPost: PagesFunction<UploadEnv> = async (context) => {
   const origin = context.request.headers.get('origin');
   const allowLocalDev = isLocalRequestUrl(context.request.url);
-  const verdict = checkRateLimit('media-upload', clientIpOf(context.request), 30, 60_000);
+  const verdict = checkRateLimit('media-upload', clientIpOf(context.request), 45, 60_000);
   if (!verdict.allowed) {
     return rateLimitedResponse(verdict.retryAfterSeconds, corsHeadersFor(origin, { allowLocalDev }), {
       ok: false,
@@ -91,68 +100,71 @@ export const onRequestPost: PagesFunction<UploadEnv> = async (context) => {
   const member = await memberOf(context.request, context.env);
   const caller =
     member !== null
-      ? await mediaUploaderOf(context.request, context.env, member)
-      : await mediaUploaderOf(context.request, context.env);
-  if (caller === null) return failure('media.errors.signInRequired', 401, origin);
+      ? await mediaUploaderOf(context.request, context.env, member, { checkStaff: false })
+      : await mediaUploaderOf(context.request, context.env, undefined, { checkStaff: false });
+  if (caller === null) {
+    return failure('media.errors.signInRequired', 401, origin, allowLocalDev, 'auth');
+  }
 
   let form: FormData;
   try {
-    const bytes = await readBody(context.request, 25 * 1024 * 1024 + 64 * 1024);
+    const bytes = await readBody(context.request, 25 * 1024 * 1024 + 128 * 1024);
     form = await new Response(bytes, {
       headers: { 'content-type': context.request.headers.get('content-type') ?? '' },
     }).formData();
   } catch (error) {
     if (error instanceof BodyError && error.status === 413) {
-      return failure('media.errors.tooLarge', 413, origin);
+      return failure('media.errors.tooLarge', 413, origin, allowLocalDev, 'body-size');
     }
-    return failure('media.errors.failed', 400, origin);
+    return failure('media.errors.failed', 400, origin, allowLocalDev, 'body-parse');
   }
 
-  // Read as `unknown` first: Workers' `FormDataEntryValue` is a union whose
-  // string half makes a direct `instanceof File` a type error, and the check is
-  // exactly the one that must happen — a text field where a file belongs is a
-  // request this endpoint cannot carry out.
   const entry: unknown = form.get('file');
-  if (!(entry instanceof File)) return failure('media.errors.empty', 400, origin);
+  if (!(entry instanceof File)) {
+    return failure('media.errors.empty', 400, origin, allowLocalDev, 'missing-file');
+  }
   const file = entry;
 
   const rawPurpose = form.get('purpose');
   const purpose = typeof rawPurpose === 'string' ? rawPurpose.trim() : '';
-  if (!isMediaPurpose(purpose)) return failure('media.errors.unsupported', 400, origin);
-  if (purpose === 'ad-creative' && !caller.isStaff) {
-    return failure('media.errors.signInRequired', 403, origin);
+  if (!isMediaPurpose(purpose)) {
+    return failure('media.errors.unsupported', 400, origin, allowLocalDev, 'purpose');
+  }
+  if (purpose === 'ad-creative') {
+    const liveStaff = await verifyLiveStaffCaller(context.request, context.env, caller);
+    if (!liveStaff) {
+      return failure('media.errors.signInRequired', 403, origin, allowLocalDev, 'staff-auth');
+    }
   }
   if (caller.project === 'second' && purpose !== 'ad-creative') {
-    return failure('media.errors.signInRequired', 403, origin);
+    return failure('media.errors.signInRequired', 403, origin, allowLocalDev, 'project-scope');
   }
 
   // Refused before a byte leaves this function: an unsupported type, an empty
   // file, one over the limit for its kind, or a host with no credentials.
   const refused = reject(file, purpose, context.env);
-  if (refused !== null) return failure(refused.errorKey, refused.status, origin);
+  if (refused !== null) {
+    return failure(refused.errorKey, refused.status, origin, allowLocalDev, 'validate');
+  }
 
-  // And refused on the evidence rather than the label: a declared image type
-  // over bytes that are not an image is still not an image. The bytes are read
-  // once here and handed on, so the signature check costs no extra copy.
   let bytes: Uint8Array;
   try {
     bytes = new Uint8Array(await file.arrayBuffer());
   } catch {
-    return failure('media.errors.empty', 400, origin);
+    return failure('media.errors.empty', 400, origin, allowLocalDev, 'read-bytes');
   }
   const notAnImage = rejectBytes(bytes);
-  if (notAnImage !== null) return failure(notAnImage.errorKey, notAnImage.status, origin);
+  if (notAnImage !== null) {
+    return failure(notAnImage.errorKey, notAnImage.status, origin, allowLocalDev, 'signature');
+  }
 
   try {
     const result = await sendToHost(file, purpose, context.env, bytes);
-    return json({ ok: true, ...result }, 200, origin);
+    return json({ ok: true, ...result }, 200, origin, allowLocalDev);
   } catch (error) {
-    // The host refused or was unreachable. Which host, and what it said, stays
-    // here; the member gets a readable reason either way. A refused credential
-    // is reported as `notConfigured` rather than as a generic failure, because
-    // the two need different things done about them and only one of them is
-    // worth asking the member to retry.
-    if (error instanceof HostError) return failure(error.errorKey, error.status, origin);
-    return failure('media.errors.failed', 502, origin);
+    if (error instanceof HostError) {
+      return failure(error.errorKey, error.status, origin, allowLocalDev, 'upstream');
+    }
+    return failure('media.errors.failed', 502, origin, allowLocalDev, 'upstream');
   }
 };

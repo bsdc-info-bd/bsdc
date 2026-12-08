@@ -29,7 +29,7 @@ export async function uploadAndRecord(
   if (ownerUid.length === 0) throw new MediaError('data.errors.signInRequired');
 
   const result = await uploadMedia(file, options);
-  const record = await recordMediaAsset(ownerUid, result);
+  const record = await recordMediaAsset(ownerUid, result, options.purpose);
   // A null row means the fallback insert did not persist either; the picture is
   // at ImgBB and nothing may reference it without breaking the rules above.
   if (record === null) throw new MediaError('media.errors.recordFailed');

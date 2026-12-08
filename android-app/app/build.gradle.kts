@@ -10,15 +10,57 @@ if (file("google-services.json").exists()) {
 }
 
 /**
- * BSDC Android is version 1.0.0 in production. Every signed APK and AAB that leaves CI
- * carries this version. The resolver no longer derives a build number from the run count
- * or from a tag, because a tag that says 0.0.0-build.42 is not a release and a run count
- * that climbs on every push is not a version.
+ * Deterministic monotonic Play Store version resolver (`PLAY-01`).
  *
- * The production contract is: a user who triggers a signed build gets 1.0.0, always.
+ * Precedence:
+ *  1. `versionCode`: `-PbsdcVersionCode` > `ANDROID_VERSION_CODE` > semver encoding
+ *     `major * 1_000_000 + minor * 10_000 + patch * 100 + min(runNumber, 99)` when a
+ *     release tag is provided > `GITHUB_RUN_NUMBER` (CI builds) > `1` (local dev).
+ *  2. `versionName`: `-PbsdcVersionName` > `ANDROID_VERSION_TAG` / `GITHUB_REF_NAME`
+ *     (when matching clean `X.Y.Z` after stripping `refs/tags/`, `android-v`, `v`)
+ *     > `"1.0.0"` (never emits `0.0.0-build.*` strings in release binaries).
+ *
+ * Google Play requires every uploaded AAB to carry a strictly greater `versionCode`
+ * (max `2_100_000_000`). Always pass `ANDROID_VERSION_CODE` or a higher release tag /
+ * `GITHUB_RUN_NUMBER` in CI release workflows.
  */
 fun resolveVersion(): Pair<Int, String> {
-    return 1 to "1.0.0"
+    val semverPattern = Regex("""^(\d+)\.(\d+)\.(\d+)$""")
+
+    fun cleanSemver(raw: String?): String? {
+        val cleaned = raw
+            ?.trim()
+            ?.removePrefix("refs/tags/")
+            ?.replaceFirst(Regex("""^android-v?"""), "")
+            ?.removePrefix("v")
+            ?: return null
+        return if (semverPattern.matches(cleaned)) cleaned else null
+    }
+
+    val propName = (findProperty("bsdcVersionName") as? String)?.let(::cleanSemver)
+    val envTagName = cleanSemver(System.getenv("ANDROID_VERSION_TAG"))
+        ?: cleanSemver(System.getenv("GITHUB_REF_NAME"))
+    val versionName = propName ?: envTagName ?: "1.0.0"
+
+    val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.trim()?.toIntOrNull()?.coerceAtLeast(1)
+    val explicitCode = (findProperty("bsdcVersionCode") as? String)?.trim()?.toIntOrNull()
+        ?: System.getenv("ANDROID_VERSION_CODE")?.trim()?.toIntOrNull()
+
+    val derivedCode = when {
+        explicitCode != null && explicitCode > 0 -> explicitCode
+        envTagName != null || propName != null -> {
+            val match = semverPattern.matchEntire(versionName)!!
+            val major = match.groupValues[1].toInt()
+            val minor = match.groupValues[2].toInt().coerceAtMost(99)
+            val patch = match.groupValues[3].toInt().coerceAtMost(99)
+            val buildSlot = (runNumber ?: 0).coerceIn(0, 99)
+            (major * 1_000_000 + minor * 10_000 + patch * 100 + buildSlot).coerceAtLeast(1)
+        }
+        runNumber != null -> runNumber
+        else -> 1
+    }.coerceIn(1, 2_100_000_000)
+
+    return derivedCode to versionName
 }
 
 val (computedVersionCode, computedVersionName) = resolveVersion()
