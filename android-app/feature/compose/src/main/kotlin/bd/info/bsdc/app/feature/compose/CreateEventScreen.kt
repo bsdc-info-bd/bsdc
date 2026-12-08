@@ -168,7 +168,6 @@ fun MkCreateEventScreen(
             }
         }
     }
-    }
 
     bd.info.bsdc.app.core.designsystem.BsdcDateTimePickerSheet(
         visible = pickingStart,
@@ -192,4 +191,5 @@ fun MkCreateEventScreen(
             pickingEnd = false
         },
     )
+    }
 }

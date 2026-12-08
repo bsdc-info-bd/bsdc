@@ -131,6 +131,8 @@ fun PostComposerScreen(
 
     var draft by remember { mutableStateOf(initialDraft) }
     var pollVoteLocked by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var statusMsg by remember { mutableStateOf<String?>(null) }
     // The body field keeps its own selection so the formatting buttons can act on
     // what is selected; the draft keeps the text, which is what gets saved.
     var bodyField by remember { mutableStateOf(TextFieldValue(initialDraft.body)) }
@@ -178,8 +180,6 @@ fun PostComposerScreen(
     var tagInput by remember { mutableStateOf("") }
     var publishing by remember { mutableStateOf(false) }
     var savingDraft by remember { mutableStateOf(false) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-    var statusMsg by remember { mutableStateOf<String?>(null) }
     var showSavedDraftsSheet by remember { mutableStateOf(false) }
     var showLibrary by remember { mutableStateOf(false) }
     val library = GalleryCopy.forLanguage(bn)
