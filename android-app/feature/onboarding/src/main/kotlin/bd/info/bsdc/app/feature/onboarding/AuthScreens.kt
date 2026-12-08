@@ -99,6 +99,9 @@ fun BsdcAuthScreen(
     val reducedMotion = BsdcThemeTokens.reducedMotion
 
     var mode by rememberSaveable { mutableStateOf(AuthFlowMode.SIGN_IN) }
+    androidx.activity.compose.BackHandler(enabled = mode != AuthFlowMode.SIGN_IN) {
+        mode = AuthFlowMode.SIGN_IN
+    }
     var displayName by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }

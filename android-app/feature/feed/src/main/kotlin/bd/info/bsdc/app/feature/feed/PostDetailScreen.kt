@@ -1,21 +1,29 @@
 package bd.info.bsdc.app.feature.feed
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -28,25 +36,29 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Reply
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -55,6 +67,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,28 +75,42 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.designsystem.BsdcActionSheetItem
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcCard
+import bd.info.bsdc.app.core.designsystem.BsdcConfirmDialog
+import bd.info.bsdc.app.core.designsystem.BsdcIconPillButton
+import bd.info.bsdc.app.core.designsystem.BsdcMotionSpecs
 import bd.info.bsdc.app.core.designsystem.BsdcResponsiveContainer
+import bd.info.bsdc.app.core.designsystem.BsdcRollingCounter
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
 import bd.info.bsdc.app.core.media.BsdcAdSlot
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.media.BsdcImgbbImage
-import bd.info.bsdc.app.core.media.BsdcMediaRepository
 import bd.info.bsdc.app.core.media.BsdcMediaLightboxDialog
+import bd.info.bsdc.app.core.media.BsdcMediaRepository
 import bd.info.bsdc.app.core.model.AdPlacement
 import bd.info.bsdc.app.core.model.AppLanguage
-import bd.info.bsdc.app.core.model.MediaPurpose
 import bd.info.bsdc.app.core.model.FeedPost
+import bd.info.bsdc.app.core.model.MediaPurpose
 import bd.info.bsdc.app.core.model.PostKind
 import bd.info.bsdc.app.core.model.PostMediaModel
+import bd.info.bsdc.app.core.model.ReactionKind
 import coil3.ImageLoader
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -123,6 +150,120 @@ fun PostDetailScreen(
     var bannerMessage by remember { mutableStateOf<String?>(null) }
     var lightboxData by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showReportDialog by remember { mutableStateOf(false) }
+    var showMoreSheet by remember { mutableStateOf(false) }
+    var showTrashConfirm by remember { mutableStateOf(false) }
+    var doubleTapBurstNonce by remember { mutableIntStateOf(0) }
+    var doubleTapBurstKind by remember { mutableStateOf(ReactionKind.SUPPORT) }
+    val haptic = LocalHapticFeedback.current
+    val bn = language == AppLanguage.BN
+
+    LaunchedEffect(bannerMessage) {
+        if (bannerMessage != null) {
+            delay(3_200L)
+            bannerMessage = null
+        }
+    }
+
+    // Layered Back gesture: unwind open overlays / reply bar cleanly before popping route.
+    BackHandler {
+        when {
+            lightboxData != null -> lightboxData = null
+            showTrashConfirm -> showTrashConfirm = false
+            showMoreSheet -> showMoreSheet = false
+            showReportDialog -> showReportDialog = false
+            editingComment != null -> editingComment = null
+            replyTarget != null -> replyTarget = null
+            else -> onBack()
+        }
+    }
+
+    fun applyOptimisticPostReaction(targetPost: FeedPost, kind: ReactionKind) {
+        if (viewerUid == null) {
+            bannerMessage = if (bn) "রিঅ্যাক্ট করতে সাইন ইন করুন।" else "Sign in to react."
+            return
+        }
+        val prevInteraction = interaction
+        val prevLikes = targetPost.likes
+        val removing = prevInteraction.reaction == kind
+        val nextReaction = if (removing) null else kind
+        val delta = when {
+            prevInteraction.reaction == null && nextReaction != null -> 1
+            prevInteraction.reaction != null && nextReaction == null -> -1
+            else -> 0
+        }
+        interaction = prevInteraction.copy(reaction = nextReaction)
+        if (delta != 0) {
+            post = targetPost.copy(likes = (targetPost.likes + delta).coerceAtLeast(0))
+        }
+        scope.launch {
+            runCatching { repository.toggleReaction(targetPost.id, kind) }
+                .onSuccess { (reacted, resolved, total) ->
+                    interaction = interaction.copy(reaction = if (reacted) resolved else null)
+                    post = (post ?: targetPost).copy(likes = total)
+                }
+                .onFailure { err ->
+                    interaction = prevInteraction
+                    post = (post ?: targetPost).copy(likes = prevLikes)
+                    bannerMessage = err.message ?: if (bn) {
+                        "রিঅ্যাকশন আপডেট করা যায়নি।"
+                    } else {
+                        "Could not update reaction."
+                    }
+                }
+        }
+    }
+
+    fun applyOptimisticPostBookmark(targetPost: FeedPost) {
+        if (viewerUid == null) {
+            bannerMessage = if (bn) "বুকমার্ক করতে সাইন ইন করুন।" else "Sign in to bookmark posts."
+            return
+        }
+        val prev = interaction
+        val nextSaved = !prev.bookmarked
+        interaction = prev.copy(bookmarked = nextSaved)
+        bannerMessage = if (nextSaved) {
+            if (bn) "বুকমার্কে সংরক্ষিত হয়েছে।" else "Saved to bookmarks."
+        } else {
+            if (bn) "বুকমার্ক থেকে সরানো হয়েছে।" else "Removed from bookmarks."
+        }
+        scope.launch {
+            runCatching { repository.toggleBookmark(targetPost) }
+                .onSuccess { saved ->
+                    interaction = interaction.copy(bookmarked = saved)
+                }
+                .onFailure { err ->
+                    interaction = prev
+                    bannerMessage = err.message ?: "Could not update bookmark."
+                }
+        }
+    }
+
+    fun triggerPostDoubleTapBurst(targetPost: FeedPost) {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        doubleTapBurstKind = interaction.reaction ?: ReactionKind.SUPPORT
+        doubleTapBurstNonce += 1
+        if (interaction.reaction == null) {
+            applyOptimisticPostReaction(targetPost, ReactionKind.SUPPORT)
+        }
+    }
+
+    fun shareCurrentPost(targetPost: FeedPost) {
+        val shareUrl = "https://bsdc.info.bd/p/${targetPost.slug.ifBlank { targetPost.id }}"
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, targetPost.title)
+            putExtra(Intent.EXTRA_TEXT, "${targetPost.title}\n\n$shareUrl")
+        }
+        context.startActivity(Intent.createChooser(shareIntent, if (bn) "পোস্ট শেয়ার করুন" else "Share BSDC post"))
+        scope.launch { repository.recordShare(targetPost.id, "native") }
+    }
+
+    fun copyCurrentPostLink(targetPost: FeedPost) {
+        val shareUrl = "https://bsdc.info.bd/p/${targetPost.slug.ifBlank { targetPost.id }}"
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("BSDC post link", shareUrl))
+        bannerMessage = if (bn) "পোস্টের লিংক কপি হয়েছে।" else "Post link copied to clipboard."
+    }
 
     // The picture picker. One picture per comment (0120), uploaded through the
     // same edge the composer uses, with the comment purpose so the lifetime and
@@ -178,66 +319,57 @@ fun PostDetailScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = post?.title?.ifBlank { "Post" } ?: "Post",
+                        text = post?.title?.ifBlank { if (bn) "পোস্ট" else "Post" } ?: if (bn) "পোস্ট" else "Post",
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Back")
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onBack()
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = if (bn) "ফিরে যান" else "Back",
+                        )
                     }
                 },
                 actions = {
                     val activePost = post
                     if (activePost != null) {
+                        if (onEditPost != null && viewerUid != null && viewerUid == activePost.author?.uid) {
+                            BsdcIconPillButton(
+                                icon = Icons.Rounded.Edit,
+                                contentDescription = if (bn) "পোস্ট সম্পাদনা" else "Edit post",
+                                label = if (bn) "সম্পাদনা" else "Edit",
+                                active = true,
+                                onClick = { onEditPost(activePost.id) },
+                            )
+                        }
+                        BsdcIconPillButton(
+                            icon = if (interaction.bookmarked) {
+                                Icons.Rounded.Bookmark
+                            } else {
+                                Icons.Rounded.BookmarkBorder
+                            },
+                            contentDescription = if (bn) "বুকমার্ক" else "Bookmark",
+                            active = interaction.bookmarked,
+                            onClick = { applyOptimisticPostBookmark(activePost) },
+                        )
                         IconButton(
                             onClick = {
-                                if (viewerUid == null) {
-                                    bannerMessage = "Sign in to bookmark posts."
-                                    return@IconButton
-                                }
-                                scope.launch {
-                                    runCatching { repository.toggleBookmark(activePost) }
-                                        .onSuccess { saved ->
-                                            interaction = interaction.copy(bookmarked = saved)
-                                        }
-                                        .onFailure { err ->
-                                            bannerMessage = err.message ?: "Could not update bookmark."
-                                        }
-                                }
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showMoreSheet = true
                             },
                         ) {
                             Icon(
-                                imageVector = if (interaction.bookmarked) {
-                                    Icons.Rounded.Bookmark
-                                } else {
-                                    Icons.Rounded.BookmarkBorder
-                                },
-                                contentDescription = "Bookmark",
-                                tint = if (interaction.bookmarked) tokens.brandStrong else tokens.mutedText,
+                                imageVector = Icons.Rounded.MoreHoriz,
+                                contentDescription = if (bn) "আরও অপশন" else "More actions",
                             )
-                        }
-                        if (onEditPost != null && viewerUid != null && viewerUid == activePost.author?.uid) {
-                            IconButton(onClick = { onEditPost(activePost.id) }) {
-                                Icon(
-                                    Icons.Rounded.Edit,
-                                    contentDescription = if (language == AppLanguage.BN) "পোস্ট সম্পাদনা" else "Edit post",
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = {
-                                val shareUrl = "https://bsdc.info.bd/p/${activePost.slug.ifBlank { activePost.id }}"
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, activePost.title)
-                                    putExtra(Intent.EXTRA_TEXT, "${activePost.title}\n\n$shareUrl")
-                                }
-                                context.startActivity(Intent.createChooser(shareIntent, "Share BSDC post"))
-                                scope.launch { repository.recordShare(activePost.id, "native") }
-                            },
-                        ) {
-                            Icon(Icons.Rounded.Share, contentDescription = "Share")
                         }
                     }
                 },
@@ -350,6 +482,7 @@ fun PostDetailScreen(
                                 )
                             },
                             enabled = viewerUid != null && !submittingComment,
+                            shape = RoundedCornerShape(24.dp),
                             modifier = Modifier.weight(1f),
                             maxLines = 4,
                         )
@@ -447,8 +580,15 @@ fun PostDetailScreen(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
+            Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(activePost.id, interaction.reaction) {
+                        detectTapGestures(
+                            onDoubleTap = { triggerPostDoubleTapBurst(activePost) },
+                        )
+                    },
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -561,8 +701,10 @@ fun PostDetailScreen(
                                     imageLoader = imageLoader,
                                     modifier = Modifier
                                         .width(if (images.size > 1) 280.dp else 360.dp)
-                                        .height(220.dp),
+                                        .height(228.dp),
+                                    cornerRadiusDp = 18,
                                     onTapOpenLightbox = { lightboxData = media.url to media.altText.ifBlank { activePost.title } },
+                                    onDoubleTap = { triggerPostDoubleTapBurst(activePost) },
                                 )
                             }
                         }
@@ -639,8 +781,17 @@ fun PostDetailScreen(
                     }
                 }
 
-                item("reactions_bar") {
+                item("reactions_bar", contentType = "reactions") {
                     BsdcCard(modifier = Modifier.fillMaxWidth()) {
+                        ReactionSummaryStrip(
+                            totalLikes = activePost.likes,
+                            totalComments = activePost.comments,
+                            activeReaction = interaction.reaction,
+                            language = language,
+                        )
+                        if (activePost.likes > 0 || activePost.comments > 0 || interaction.reaction != null) {
+                            HorizontalDivider(color = tokens.border.copy(alpha = 0.7f))
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -650,32 +801,31 @@ fun PostDetailScreen(
                                 activeReaction = interaction.reaction,
                                 totalLikes = activePost.likes,
                                 language = language,
-                                onSelectReaction = { kind ->
-                                    if (viewerUid == null) {
-                                        bannerMessage = "Sign in to react."
-                                        return@ReactionButtonWithDock
-                                    }
-                                    scope.launch {
-                                        runCatching { repository.toggleReaction(activePost.id, kind) }
-                                            .onSuccess { (reacted, resolved, total) ->
-                                                interaction = interaction.copy(
-                                                    reaction = if (reacted) resolved else null,
-                                                )
-                                                post = activePost.copy(likes = total)
-                                            }
-                                            .onFailure { err ->
-                                                bannerMessage = err.message ?: "Could not update reaction."
-                                            }
-                                    }
-                                },
+                                showCount = false,
+                                onSelectReaction = { kind -> applyOptimisticPostReaction(activePost, kind) },
                             )
-                            Text(
-                                text = "${
-                                    BanglaDigitFormatter.formatCount(activePost.comments.toLong(), language)
-                                } ${if (language == AppLanguage.BN) "টি মন্তব্য" else "comments"}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = tokens.mutedText,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                BsdcIconPillButton(
+                                    icon = if (interaction.bookmarked) {
+                                        Icons.Rounded.Bookmark
+                                    } else {
+                                        Icons.Rounded.BookmarkBorder
+                                    },
+                                    contentDescription = if (bn) "বুকমার্ক" else "Bookmark",
+                                    label = if (bn) "সংরক্ষণ" else "Save",
+                                    active = interaction.bookmarked,
+                                    onClick = { applyOptimisticPostBookmark(activePost) },
+                                )
+                                BsdcIconPillButton(
+                                    icon = Icons.Rounded.Share,
+                                    contentDescription = if (bn) "শেয়ার" else "Share",
+                                    label = if (bn) "শেয়ার" else "Share",
+                                    onClick = { shareCurrentPost(activePost) },
+                                )
+                            }
                         }
                     }
                 }
@@ -721,9 +871,8 @@ fun PostDetailScreen(
                         )
                     }
                 } else {
-                    items(orderedThread, key = { it.id }) { comment ->
+                    items(orderedThread, key = { it.id }, contentType = { "comment" }) { comment ->
                         CommentRow(
-                            modifier = Modifier.animateItem(),
                             comment = comment,
                             imageLoader = imageLoader,
                             canMarkAnswer = isPostOwner && activePost.kind == PostKind.QUESTION,
@@ -733,6 +882,13 @@ fun PostDetailScreen(
                             onOpenProfile = onOpenProfile,
                             onLike = {
                                 if (viewerUid == null) return@CommentRow
+                                val prevLiked = comment.liked
+                                val prevLikes = comment.likes
+                                val nextLiked = !prevLiked
+                                val nextLikes = (prevLikes + if (nextLiked) 1 else -1).coerceAtLeast(0)
+                                comments = comments.map {
+                                    if (it.id == comment.id) it.copy(liked = nextLiked, likes = nextLikes) else it
+                                }
                                 scope.launch {
                                     runCatching { repository.toggleCommentLike(comment.id) }
                                         .onSuccess { (liked, total) ->
@@ -745,6 +901,13 @@ fun PostDetailScreen(
                                             }
                                         }
                                         .onFailure { err ->
+                                            comments = comments.map {
+                                                if (it.id == comment.id) {
+                                                    it.copy(liked = prevLiked, likes = prevLikes)
+                                                } else {
+                                                    it
+                                                }
+                                            }
                                             bannerMessage = err.message ?: "Could not update comment like."
                                         }
                                 }
@@ -787,7 +950,171 @@ fun PostDetailScreen(
                     }
                 }
             }
+            DoubleTapReactionBurstOverlay(
+                burstNonce = doubleTapBurstNonce,
+                kind = doubleTapBurstKind,
+                modifier = Modifier.matchParentSize(),
+            )
             }
+            }
+        }
+    }
+
+    if (showMoreSheet) {
+        val target = post
+        if (target != null) {
+            val isOwner = viewerUid != null && viewerUid == target.author?.uid
+            ModalBottomSheet(
+                onDismissRequest = { showMoreSheet = false },
+                containerColor = MaterialTheme.colorScheme.surface,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = target.title.ifBlank { if (bn) "পোস্ট অপশন" else "Post actions" },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                    if (isOwner && onEditPost != null) {
+                        BsdcActionSheetItem(
+                            label = if (bn) "পোস্ট সম্পাদনা করুন" else "Edit post",
+                            subtitle = if (bn) "শিরোনাম, লেখা, ট্যাগ বা ছবি পরিবর্তন করুন" else "Update title, body, tags, or photos",
+                            icon = Icons.Rounded.Edit,
+                            tone = BsdcTone.OK,
+                            showChevron = true,
+                            onClick = {
+                                showMoreSheet = false
+                                onEditPost(target.id)
+                            },
+                        )
+                    }
+                    BsdcActionSheetItem(
+                        label = if (interaction.bookmarked) {
+                            if (bn) "বুকমার্ক থেকে সরান" else "Remove bookmark"
+                        } else {
+                            if (bn) "বুকমার্ক করুন" else "Save post"
+                        },
+                        icon = if (interaction.bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        tone = if (interaction.bookmarked) BsdcTone.OK else BsdcTone.NEUTRAL,
+                        onClick = {
+                            showMoreSheet = false
+                            applyOptimisticPostBookmark(target)
+                        },
+                    )
+                    BsdcActionSheetItem(
+                        label = if (bn) "লিংক কপি করুন" else "Copy link",
+                        subtitle = "bsdc.info.bd/p/${target.slug.ifBlank { target.id }}",
+                        icon = Icons.Rounded.ContentCopy,
+                        tone = BsdcTone.INFO,
+                        onClick = {
+                            showMoreSheet = false
+                            copyCurrentPostLink(target)
+                        },
+                    )
+                    BsdcActionSheetItem(
+                        label = if (bn) "শেয়ার করুন" else "Share post",
+                        icon = Icons.Rounded.Share,
+                        onClick = {
+                            showMoreSheet = false
+                            shareCurrentPost(target)
+                        },
+                    )
+                    if (viewerUid != null && !isOwner && !target.author?.uid.isNullOrBlank()) {
+                        BsdcActionSheetItem(
+                            label = if (bn) "${target.author?.displayName ?: "লেখক"}-কে অনুসরণ করুন" else "Follow ${target.author?.displayName ?: "author"}",
+                            icon = Icons.Rounded.PersonAdd,
+                            tone = BsdcTone.OK,
+                            onClick = {
+                                showMoreSheet = false
+                                val targetUid = target.author?.uid.orEmpty()
+                                scope.launch {
+                                    runCatching { repository.followUser(viewerUid, targetUid) }
+                                        .onSuccess {
+                                            bannerMessage = if (bn) {
+                                                "${target.author?.displayName}-কে অনুসরণ করছেন।"
+                                            } else {
+                                                "Following ${target.author?.displayName}."
+                                            }
+                                        }
+                                        .onFailure { err ->
+                                            bannerMessage = err.message ?: "Could not follow member."
+                                        }
+                                }
+                            },
+                        )
+                    }
+                    if (isOwner || viewerUid != null) {
+                        HorizontalDivider(
+                            color = tokens.border,
+                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 8.dp),
+                        )
+                    }
+                    if (isOwner) {
+                        BsdcActionSheetItem(
+                            label = if (bn) "ট্র্যাশে সরান" else "Move to Trash",
+                            subtitle = if (bn) "৩০ দিনের মধ্যে পুনরুদ্ধারযোগ্য" else "Recoverable for 30 days",
+                            icon = Icons.Rounded.DeleteOutline,
+                            tone = BsdcTone.BAD,
+                            onClick = {
+                                showMoreSheet = false
+                                showTrashConfirm = true
+                            },
+                        )
+                    }
+                    if (viewerUid != null && !isOwner) {
+                        BsdcActionSheetItem(
+                            label = if (bn) "পোস্ট রিপোর্ট করুন" else "Report post",
+                            icon = Icons.Rounded.Flag,
+                            tone = BsdcTone.BAD,
+                            onClick = {
+                                showMoreSheet = false
+                                showReportDialog = true
+                            },
+                        )
+                    }
+                }
+            }
+        } else {
+            showMoreSheet = false
+        }
+    }
+
+    if (showTrashConfirm) {
+        val target = post
+        if (target != null) {
+            BsdcConfirmDialog(
+                visible = true,
+                title = if (bn) "পোস্ট ট্র্যাশে সরাবেন?" else "Move post to Trash?",
+                message = if (bn) {
+                    "পোস্টটি ফিড থেকে সরে যাবে এবং ৩০ দিনের মধ্যে ট্র্যাশ বিন থেকে পুনরুদ্ধার করা যাবে।"
+                } else {
+                    "This post will be moved to Trash and can be restored within 30 days."
+                },
+                confirmLabel = if (bn) "ট্র্যাশে সরান" else "Move to Trash",
+                cancelLabel = if (bn) "বাতিল" else "Cancel",
+                destructive = true,
+                onDismiss = { showTrashConfirm = false },
+                onConfirm = {
+                    showTrashConfirm = false
+                    scope.launch {
+                        runCatching { repository.movePostToTrash(target.id) }
+                            .onSuccess { onBack() }
+                            .onFailure { err ->
+                                bannerMessage = err.message ?: "Could not delete post."
+                            }
+                    }
+                },
+            )
+        } else {
+            showTrashConfirm = false
         }
     }
 
@@ -909,12 +1236,27 @@ private fun CommentRow(
                     .background(tokens.border),
             )
         }
+        val doubleTapHaptic = LocalHapticFeedback.current
         BsdcCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
+                    if (canInteract) {
+                        Modifier.pointerInput(comment.id, comment.liked) {
+                            detectTapGestures(
+                                onDoubleTap = {
+                                    doubleTapHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (!comment.liked) onLike()
+                                },
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
+                .then(
                     if (comment.isAnswer) {
-                        Modifier.border(1.5.dp, tokens.brandStrong, RoundedCornerShape(18.dp))
+                        Modifier.border(1.5.dp, tokens.brandStrong, RoundedCornerShape(22.dp))
                     } else {
                         Modifier
                     },
@@ -1002,24 +1344,48 @@ private fun CommentRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                val commentHaptic = LocalHapticFeedback.current
+                val heartColor by animateColorAsState(
+                    targetValue = if (comment.liked) Color(0xFFF43F6E) else tokens.mutedText,
+                    animationSpec = tween(if (BsdcThemeTokens.reducedMotion) 0 else 160),
+                    label = "commentHeartColor",
+                )
+                val heartScale by animateFloatAsState(
+                    targetValue = if (comment.liked && !BsdcThemeTokens.reducedMotion) 1.2f else 1f,
+                    animationSpec = BsdcMotionSpecs.ReactionPopSpring,
+                    label = "commentHeartScale",
+                )
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = canInteract, onClick = onLike)
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            if (comment.liked) Color(0x1FF43F6E) else Color.Transparent,
+                        )
+                        .clickable(enabled = canInteract) {
+                            commentHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onLike()
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.ThumbUp,
-                        contentDescription = "Like comment",
-                        tint = if (comment.liked) tokens.brandStrong else tokens.mutedText,
-                        modifier = Modifier.size(15.dp),
+                        imageVector = if (comment.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = if (language == AppLanguage.BN) "মন্তব্য পছন্দ" else "Like comment",
+                        tint = heartColor,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .graphicsLayer {
+                                scaleX = heartScale
+                                scaleY = heartScale
+                            },
                     )
-                    Text(
-                        text = BanglaDigitFormatter.formatCount(comment.likes.toLong(), language),
+                    BsdcRollingCounter(
+                        count = comment.likes.toLong(),
+                        language = language,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (comment.liked) tokens.brandStrong else tokens.mutedText,
+                        color = heartColor,
+                        fontWeight = if (comment.liked) FontWeight.Bold else FontWeight.Medium,
                     )
                 }
 

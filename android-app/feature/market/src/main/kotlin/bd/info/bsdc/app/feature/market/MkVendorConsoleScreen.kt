@@ -101,6 +101,16 @@ fun MkVendorConsoleScreen(
     var pendingCancel by remember { mutableStateOf<MkVendorOrderDto?>(null) }
     var actionBusy by remember { mutableStateOf(false) }
     var section by rememberSaveable { mutableStateOf(VendorSection.ORDERS) }
+
+    androidx.activity.compose.BackHandler(
+        enabled = pendingCancel != null || section != VendorSection.ORDERS,
+    ) {
+        if (pendingCancel != null) {
+            pendingCancel = null
+        } else {
+            section = VendorSection.ORDERS
+        }
+    }
     var refreshTick by rememberSaveable { mutableStateOf(0) }
     val refreshAll: () -> Unit = { refreshTick++ }
 

@@ -5,8 +5,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import bd.info.bsdc.app.core.designsystem.BsdcMotionSpecs
@@ -133,38 +131,40 @@ object BsdcNavTransitions {
     fun enter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
         EnterTransition.None
     } else {
-        fadeIn(tween(220, easing = BsdcMotionSpecs.SmoothDecelerateEasing)) +
+        fadeIn(tween(180, easing = BsdcMotionSpecs.SmoothDecelerateEasing)) +
             slideInHorizontally(
-                animationSpec = tween(260, easing = BsdcMotionSpecs.SmoothDecelerateEasing),
-                initialOffsetX = { (it * 0.14f).toInt() },
-            ) +
-            scaleIn(
-                initialScale = 0.985f,
-                animationSpec = tween(260, easing = BsdcMotionSpecs.SmoothDecelerateEasing),
+                animationSpec = tween(220, easing = BsdcMotionSpecs.SmoothDecelerateEasing),
+                initialOffsetX = { (it * 0.10f).toInt() },
             )
     }
 
     fun exit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
         ExitTransition.None
     } else {
-        fadeOut(tween(170)) +
-            scaleOut(targetScale = 0.975f, animationSpec = tween(220))
+        fadeOut(tween(130)) +
+            slideOutHorizontally(
+                animationSpec = tween(180, easing = BsdcMotionSpecs.SmoothDecelerateEasing),
+                targetOffsetX = { -(it * 0.04f).toInt() },
+            )
     }
 
     fun popEnter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
         EnterTransition.None
     } else {
-        fadeIn(tween(200, easing = BsdcMotionSpecs.SmoothDecelerateEasing)) +
-            scaleIn(initialScale = 0.975f, animationSpec = tween(240))
+        fadeIn(tween(170, easing = BsdcMotionSpecs.SmoothDecelerateEasing)) +
+            slideInHorizontally(
+                animationSpec = tween(200, easing = BsdcMotionSpecs.SmoothDecelerateEasing),
+                initialOffsetX = { -(it * 0.05f).toInt() },
+            )
     }
 
     fun popExit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
         ExitTransition.None
     } else {
-        fadeOut(tween(180)) +
+        fadeOut(tween(140)) +
             slideOutHorizontally(
-                animationSpec = tween(240, easing = BsdcMotionSpecs.SmoothDecelerateEasing),
-                targetOffsetX = { (it * 0.16f).toInt() },
+                animationSpec = tween(200, easing = BsdcMotionSpecs.SmoothDecelerateEasing),
+                targetOffsetX = { (it * 0.12f).toInt() },
             )
     }
 }

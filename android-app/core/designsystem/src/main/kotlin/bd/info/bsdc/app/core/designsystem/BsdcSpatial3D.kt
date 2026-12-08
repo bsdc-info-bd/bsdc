@@ -7,13 +7,13 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -125,7 +127,54 @@ fun BsdcSpatialCard3D(
     val motion = BsdcThemeTokens.motionPreference
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
-    val shape = RoundedCornerShape(cornerRadius)
+    val isInteractive = onClick != null
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+
+    val borderBrush = remember(colors.glassBorder, colors.specular, colors.isHighContrast) {
+        if (colors.isHighContrast) {
+            Brush.linearGradient(listOf(colors.border, colors.border))
+        } else {
+            Brush.linearGradient(
+                listOf(
+                    colors.specular.copy(alpha = 0.45f),
+                    colors.glassBorder,
+                    colors.border,
+                ),
+            )
+        }
+    }
+
+    val elevationDp = when {
+        colors.isHighContrast -> 0.dp
+        elevated -> 6.dp
+        else -> 2.dp
+    }
+
+    // Fast path for non-clickable display cards inside LazyColumn: zero pointerInput,
+    // zero animateFloatAsState nodes, and zero graphicsLayer camera matrices during scroll.
+    if (!isInteractive) {
+        Surface(
+            modifier = modifier
+                .border(
+                    width = if (colors.isHighContrast) 1.5.dp else 1.dp,
+                    brush = borderBrush,
+                    shape = shape,
+                )
+                .clip(shape),
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            tonalElevation = if (elevated) 2.dp else 0.dp,
+            shadowElevation = elevationDp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                content = content,
+            )
+        }
+        return
+    }
 
     var size by remember { mutableStateOf(IntSize.Zero) }
     var targetRx by remember { mutableFloatStateOf(0f) }
@@ -145,59 +194,33 @@ fun BsdcSpatialCard3D(
     val scale by animateFloatAsState(
         targetValue = when {
             motion == MotionPreference.REDUCED -> 1f
-            pressed -> 0.982f
+            pressed -> 0.980f
             else -> 1f
         },
         animationSpec = BsdcSpatialSprings.CardLift,
         label = "spatialCardScale",
     )
 
-    val borderBrush = remember(colors.glassBorder, colors.specular, colors.isHighContrast) {
-        if (colors.isHighContrast) {
-            Brush.linearGradient(listOf(colors.border, colors.border))
-        } else {
-            Brush.linearGradient(
-                listOf(
-                    colors.specular.copy(alpha = 0.45f),
-                    colors.glassBorder,
-                    colors.border,
-                ),
-            )
-        }
-    }
-
-    val gestureModifier = if (onClick != null || motion == MotionPreference.FULL_3D) {
-        Modifier.pointerInput(onClick, motion, maxTiltDegrees) {
-            detectTapGestures(
-                onPress = { offset ->
-                    pressed = true
-                    if (motion == MotionPreference.FULL_3D && size.width > 0 && size.height > 0) {
-                        val nx = (offset.x / size.width.toFloat()).coerceIn(0f, 1f) - 0.5f
-                        val ny = (offset.y / size.height.toFloat()).coerceIn(0f, 1f) - 0.5f
-                        targetRy = nx * 2f * maxTiltDegrees
-                        targetRx = -ny * 2f * maxTiltDegrees
-                    }
-                    tryAwaitRelease()
-                    pressed = false
-                    targetRx = 0f
-                    targetRy = 0f
-                },
-                onTap = {
-                    if (onClick != null) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onClick()
-                    }
-                },
-            )
-        }
-    } else {
-        Modifier
-    }
-
-    val elevationDp = when {
-        colors.isHighContrast -> 0.dp
-        elevated -> 10.dp
-        else -> 3.dp
+    val gestureModifier = Modifier.pointerInput(onClick, motion, maxTiltDegrees) {
+        detectTapGestures(
+            onPress = { offset ->
+                pressed = true
+                if (motion == MotionPreference.FULL_3D && size.width > 0 && size.height > 0) {
+                    val nx = (offset.x / size.width.toFloat()).coerceIn(0f, 1f) - 0.5f
+                    val ny = (offset.y / size.height.toFloat()).coerceIn(0f, 1f) - 0.5f
+                    targetRy = nx * 2f * maxTiltDegrees
+                    targetRx = -ny * 2f * maxTiltDegrees
+                }
+                tryAwaitRelease()
+                pressed = false
+                targetRx = 0f
+                targetRy = 0f
+            },
+            onTap = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        )
     }
 
     Surface(
@@ -259,22 +282,32 @@ fun BsdcHolographicShield3D(
         value
     }
 
-    val shape = RoundedCornerShape(14.dp)
-    val bgBrush = Brush.linearGradient(
-        colors = listOf(
-            colors.foil1.copy(alpha = if (colors.isHighContrast) 0.14f else 0.18f),
-            colors.foil2.copy(alpha = if (colors.isHighContrast) 0.22f else 0.28f),
-            colors.foil3.copy(alpha = if (colors.isHighContrast) 0.14f else 0.18f),
-        ),
-        start = Offset(sweep * 220f, 0f),
-        end = Offset(sweep * 220f + 260f, 140f),
-    )
+    val shape = remember { RoundedCornerShape(14.dp) }
+    val bgBrush = remember(colors.foil1, colors.foil2, colors.foil3, colors.isHighContrast) {
+        Brush.linearGradient(
+            colors = listOf(
+                colors.foil1.copy(alpha = if (colors.isHighContrast) 0.14f else 0.18f),
+                colors.foil2.copy(alpha = if (colors.isHighContrast) 0.22f else 0.30f),
+                colors.foil3.copy(alpha = if (colors.isHighContrast) 0.14f else 0.18f),
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(260f, 140f),
+        )
+    }
+    val surfaceBg = MaterialTheme.colorScheme.surfaceVariant
 
     Row(
         modifier = modifier
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .background(bgBrush)
+            .drawBehind {
+                drawRect(color = surfaceBg)
+                val shift = (sweep - 0.5f) * size.width.coerceAtLeast(180f)
+                drawRect(
+                    brush = bgBrush,
+                    topLeft = Offset(shift, 0f),
+                    size = size,
+                )
+            }
             .border(
                 width = 1.dp,
                 color = colors.foil2.copy(alpha = if (colors.isHighContrast) 1f else 0.55f),
@@ -380,6 +413,13 @@ fun BsdcAuroraSurface(
     } else {
         null
     }
+    val cachedShaderBrush = remember(shader) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null) {
+            ShaderBrush(shader)
+        } else {
+            null
+        }
+    }
 
     Box(
         modifier = modifier
@@ -387,7 +427,7 @@ fun BsdcAuroraSurface(
             .background(containerColor)
             .drawBehind {
                 if (colors.isHighContrast || size.width <= 0f || size.height <= 0f) return@drawBehind
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null && cachedShaderBrush != null) {
                     shader.setFloatUniform("uResolution", size.width, size.height)
                     shader.setFloatUniform("uTime", phase)
                     shader.setFloatUniform(
@@ -411,7 +451,7 @@ fun BsdcAuroraSurface(
                         colors.aurora3.blue,
                         colors.aurora3.alpha,
                     )
-                    drawRect(brush = ShaderBrush(shader))
+                    drawRect(brush = cachedShaderBrush)
                 } else {
                     val ox1 = size.width * (0.18f + 0.08f * sin(phase))
                     val oy1 = size.height * (0.22f + 0.06f * cos(phase))
@@ -473,7 +513,20 @@ fun <T> BsdcFloatingNavCapsule(
     val colors = BsdcThemeTokens.colors
     val reduced = BsdcThemeTokens.reducedMotion
     val haptic = LocalHapticFeedback.current
-    val capsuleShape = RoundedCornerShape(28.dp)
+    val capsuleShape = remember { RoundedCornerShape(30.dp) }
+    val selectedIndex = items.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+    val rimBrush = remember(colors.specular, colors.glassBorder, colors.isHighContrast) {
+        if (colors.isHighContrast) {
+            Brush.verticalGradient(listOf(colors.border, colors.border))
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    colors.specular.copy(alpha = 0.65f),
+                    colors.glassBorder,
+                ),
+            )
+        }
+    }
 
     Box(
         modifier = modifier
@@ -484,113 +537,122 @@ fun <T> BsdcFloatingNavCapsule(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(
-                    elevation = if (colors.isHighContrast) 0.dp else 12.dp,
+                .border(
+                    width = if (colors.isHighContrast) 1.5.dp else 1.dp,
+                    brush = rimBrush,
                     shape = capsuleShape,
-                    clip = false,
                 ),
             shape = capsuleShape,
             color = colors.glassBg,
-            border = BorderStroke(
-                width = if (colors.isHighContrast) 1.5.dp else 1.dp,
-                color = colors.glassBorder,
-            ),
+            shadowElevation = if (colors.isHighContrast) 0.dp else 8.dp,
+            tonalElevation = if (colors.isHighContrast) 0.dp else 2.dp,
         ) {
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                items.forEach { item ->
-                    val selected = item.id == selectedId
-                    val pillScale by animateFloatAsState(
-                        targetValue = if (selected || reduced) 1f else 0.94f,
-                        animationSpec = BsdcSpatialSprings.PillMorph,
-                        label = "navPillScale",
-                    )
-                    val tint by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            colors.mutedText
-                        },
-                        animationSpec = tween(durationMillis = if (reduced) 0 else 180),
-                        label = "navPillTint",
-                    )
-                    val containerColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            Color.Transparent
-                        },
-                        animationSpec = tween(durationMillis = if (reduced) 0 else 180),
-                        label = "navPillBg",
-                    )
+                val itemCount = items.size.coerceAtLeast(1)
+                val slotWidth = maxWidth / itemCount
+                val indicatorOffset by animateDpAsState(
+                    targetValue = slotWidth * selectedIndex,
+                    animationSpec = if (reduced) tween(0) else BsdcMotionSpecs.SegmentSlideSpring,
+                    label = "navSlidingPillOffset",
+                )
 
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .graphicsLayer {
-                                scaleX = pillScale
-                                scaleY = pillScale
-                            }
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(containerColor)
-                            .clickable(role = Role.Tab) {
-                                if (!selected) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                                onSelect(item.id)
-                            }
-                            .padding(vertical = 7.dp, horizontal = 2.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        BadgedBox(
-                            badge = {
-                                if (item.badgeCount > 0) {
-                                    Badge(
-                                        containerColor = if (selected) {
-                                            MaterialTheme.colorScheme.tertiary
-                                        } else {
-                                            MaterialTheme.colorScheme.error
-                                        },
-                                        contentColor = if (selected) {
-                                            MaterialTheme.colorScheme.onTertiary
-                                        } else {
-                                            MaterialTheme.colorScheme.onError
-                                        },
-                                    ) {
-                                        val formatted = BanglaDigitFormatter.formatCount(
-                                            item.badgeCount.coerceAtMost(99).toLong(),
-                                            language,
-                                        )
-                                        Text(
-                                            text = if (item.badgeCount > 99) "$formatted+" else formatted,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
+                // Spring-sliding active emerald pill gliding smoothly beneath the tabs.
+                Box(
+                    modifier = Modifier
+                        .offset(x = indicatorOffset)
+                        .width(slotWidth)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items.forEach { item ->
+                        val selected = item.id == selectedId
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected && !reduced) 1.12f else 1f,
+                            animationSpec = BsdcSpatialSprings.PillMorph,
+                            label = "navIconScale",
+                        )
+                        val tint by animateColorAsState(
+                            targetValue = if (selected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                colors.mutedText
                             },
+                            animationSpec = tween(durationMillis = if (reduced) 0 else 160),
+                            label = "navPillTint",
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .clickable(role = Role.Tab) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(item.id)
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
                         ) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = item.label,
-                                tint = tint,
-                                modifier = Modifier.size(20.dp),
+                            BadgedBox(
+                                badge = {
+                                    if (item.badgeCount > 0) {
+                                        Badge(
+                                            containerColor = if (selected) {
+                                                MaterialTheme.colorScheme.tertiary
+                                            } else {
+                                                MaterialTheme.colorScheme.error
+                                            },
+                                            contentColor = if (selected) {
+                                                MaterialTheme.colorScheme.onTertiary
+                                            } else {
+                                                MaterialTheme.colorScheme.onError
+                                            },
+                                        ) {
+                                            val formatted = BanglaDigitFormatter.formatCount(
+                                                item.badgeCount.coerceAtMost(99).toLong(),
+                                                language,
+                                            )
+                                            Text(
+                                                text = if (item.badgeCount > 99) "$formatted+" else formatted,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = item.label,
+                                    tint = tint,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        },
+                                )
+                            }
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = tint,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Text(
-                            text = item.label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            ),
-                            color = tint,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                 }
             }

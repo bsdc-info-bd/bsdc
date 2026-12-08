@@ -1,6 +1,7 @@
 package bd.info.bsdc.app
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -33,6 +34,7 @@ class MainActivity : AppCompatActivity() {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        enableHighestRefreshRate()
 
         appLanguage = AppUiPreferences.getLanguage(this)
         themeMode = AppUiPreferences.getThemeMode(this)
@@ -87,6 +89,35 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         resolveIncomingIntent(intent)
+    }
+
+    /**
+     * Prefers the display's highest smooth refresh rate (90/120/144 Hz) at the
+     * active physical resolution so scrolling, spring physics, and reactions
+     * render natively on high-refresh-rate screens without downscaling.
+     */
+    @Suppress("DEPRECATION")
+    private fun enableHighestRefreshRate() {
+        runCatching {
+            val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                windowManager.defaultDisplay
+            } ?: return
+            val currentMode = activeDisplay.mode
+            val bestMode = activeDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: return
+            if (bestMode.modeId != currentMode.modeId && bestMode.refreshRate > currentMode.refreshRate) {
+                val attrs = window.attributes
+                attrs.preferredDisplayModeId = bestMode.modeId
+                window.attributes = attrs
+            }
+        }
     }
 
     private fun resolveIncomingIntent(incoming: Intent?) {

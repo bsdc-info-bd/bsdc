@@ -134,6 +134,18 @@ fun DiscoverHubScreen(
     }
     var searchInput by rememberSaveable { mutableStateOf("") }
     var selectedKindFilter by rememberSaveable { mutableStateOf<String?>(null) }
+
+    androidx.activity.compose.BackHandler(
+        enabled = searchInput.isNotBlank() ||
+            selectedKindFilter != null ||
+            section != DiscoverSection.SEARCH,
+    ) {
+        when {
+            searchInput.isNotBlank() -> searchInput = ""
+            selectedKindFilter != null -> selectedKindFilter = null
+            section != DiscoverSection.SEARCH -> section = DiscoverSection.SEARCH
+        }
+    }
     var searchResults by remember { mutableStateOf<List<SearchResultDto>>(emptyList()) }
     var liveSuggestions by remember { mutableStateOf<List<RichSearchSuggestionDto>>(emptyList()) }
     var syncedSavedSearches by remember(viewerUid) { mutableStateOf<List<SavedSearchDto>>(emptyList()) }

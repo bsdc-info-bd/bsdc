@@ -187,6 +187,24 @@ fun MemberProfileScreen(
     var confirmBlockOpen by remember { mutableStateOf(false) }
 
     var editing by remember { mutableStateOf(false) }
+
+    androidx.activity.compose.BackHandler(
+        enabled = lightboxImage != null ||
+            confirmBlockOpen ||
+            socialSheetMode != null ||
+            moreMenuExpanded ||
+            editing ||
+            activeTab != ProfileTab.POSTS,
+    ) {
+        when {
+            lightboxImage != null -> lightboxImage = null
+            confirmBlockOpen -> confirmBlockOpen = false
+            socialSheetMode != null -> socialSheetMode = null
+            moreMenuExpanded -> moreMenuExpanded = false
+            editing -> editing = false
+            activeTab != ProfileTab.POSTS -> activeTab = ProfileTab.POSTS
+        }
+    }
     var editName by remember { mutableStateOf("") }
     var editBio by remember { mutableStateOf("") }
     var editLocation by remember { mutableStateOf("") }

@@ -7,7 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -69,13 +68,11 @@ import bd.info.bsdc.app.R
 import bd.info.bsdc.app.core.auth.AuthGateState
 import bd.info.bsdc.app.core.common.AppLinkUriRouter
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
-import bd.info.bsdc.app.core.database.BsdcDatabaseMappers
 import bd.info.bsdc.app.core.designsystem.BsdcBrandWordmark
 import bd.info.bsdc.app.core.designsystem.BsdcFloatingNavCapsule
 import bd.info.bsdc.app.core.designsystem.BsdcMotionSpecs
 import bd.info.bsdc.app.core.designsystem.BsdcNavCapsuleItem
 import bd.info.bsdc.app.core.designsystem.BsdcPalette
-import bd.info.bsdc.app.core.designsystem.BsdcSharedTransitionHost
 import bd.info.bsdc.app.core.designsystem.BsdcSmartAlertIsland
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.media.BsdcAvatar
@@ -140,7 +137,7 @@ enum class MainTab(
     EXPLORE(R.string.tab_explore, Icons.Rounded.Explore),
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BsdcAppShell(
     container: BsdcAppContainer,
@@ -162,8 +159,6 @@ fun BsdcAppShell(
 
     val authState by container.authRepository.state.collectAsStateWithLifecycle()
     val syncSettings by container.syncPrefsStore.settingsFlow().collectAsState(initial = OfflineSyncSettings())
-    val cachedEntities by container.database.postDao().observeFeed("latest").collectAsState(initial = emptyList())
-    val cachedPosts = remember(cachedEntities) { cachedEntities.map { BsdcDatabaseMappers.toDomain(it) } }
     val permissionCoordinator = rememberPermissionCoordinator()
     val permissionStore = remember(context) { PermissionPreferencesStore(context.applicationContext) }
     val onboardingSeen by permissionStore.onboardingSeenFlow().collectAsState(initial = true)
@@ -193,6 +188,8 @@ fun BsdcAppShell(
     var notificationsLiveNonce by remember { mutableIntStateOf(0) }
     var lastHandledNonce by rememberSaveable { mutableStateOf(-1L) }
 
+    var lastBackAtMs by remember { mutableStateOf(0L) }
+
     fun openRoute(route: BsdcRoute) {
         navController.navigate(route) {
             launchSingleTop = true
@@ -201,7 +198,31 @@ fun BsdcAppShell(
 
     fun returnToTab(tab: MainTab) {
         selectedTab = tab
-        navController.popBackStack<BsdcRoute.TabRoot>(inclusive = false)
+        if (!navController.popBackStack<BsdcRoute.TabRoot>(inclusive = false)) {
+            navController.navigate(BsdcRoute.TabRoot) {
+                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
+
+    /**
+     * Guaranteed back navigation for every top-bar arrow and `onBack` callback:
+     * debounces accidental rapid double-taps during a 180ms transition and falls back
+     * to `TabRoot` (Home) when opened directly from a deep link or notification.
+     */
+    fun safeNavigateBack() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastBackAtMs < 180L) return
+        lastBackAtMs = now
+        val popped = navController.popBackStack()
+        if (!popped) {
+            selectedTab = MainTab.HOME
+            navController.navigate(BsdcRoute.TabRoot) {
+                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
     }
 
     fun openPostDetail(post: FeedPost) {
@@ -438,15 +459,16 @@ fun BsdcAppShell(
         }
     }
 
-    BsdcSharedTransitionHost(modifier = Modifier.fillMaxSize()) {
-        NavHost(
-            navController = navController,
-            startDestination = BsdcRoute.TabRoot,
-            enterTransition = { BsdcNavTransitions.enter(reducedMotion) },
-            exitTransition = { BsdcNavTransitions.exit(reducedMotion) },
-            popEnterTransition = { BsdcNavTransitions.popEnter(reducedMotion) },
-            popExitTransition = { BsdcNavTransitions.popExit(reducedMotion) },
-        ) {
+    // Direct NavHost (no unused global SharedTransitionLayout lookahead pass on every frame).
+    NavHost(
+        navController = navController,
+        startDestination = BsdcRoute.TabRoot,
+        modifier = Modifier.fillMaxSize(),
+        enterTransition = { BsdcNavTransitions.enter(reducedMotion) },
+        exitTransition = { BsdcNavTransitions.exit(reducedMotion) },
+        popEnterTransition = { BsdcNavTransitions.popEnter(reducedMotion) },
+        popExitTransition = { BsdcNavTransitions.popExit(reducedMotion) },
+    ) {
             composable<BsdcRoute.TabRoot> {
                 // Pressing back on a secondary tab unwinds cleanly to Home before exiting.
                 BackHandler(enabled = selectedTab != MainTab.HOME) {
@@ -610,7 +632,12 @@ fun BsdcAppShell(
 
                             AnimatedContent(
                                 targetState = selectedTab,
-                                transitionSpec = { BsdcMotionSpecs.tabTransition(reducedMotion) },
+                                transitionSpec = {
+                                    BsdcMotionSpecs.tabTransition(
+                                        reducedMotion = reducedMotion,
+                                        direction = targetState.ordinal - initialState.ordinal,
+                                    )
+                                },
                                 label = "mainTabTransition",
                             ) { tab ->
                                 when (tab) {
@@ -624,6 +651,12 @@ fun BsdcAppShell(
                                             openRoute(BsdcRoute.MemberProfile(target))
                                         },
                                         onOpenExternal = { url -> openInCustomTab(context, url) },
+                                        onEditPost = { postId ->
+                                            openRoute(BsdcRoute.EditPost(postId))
+                                        },
+                                        onOpenTag = { slug ->
+                                            openRoute(BsdcRoute.TagFeed(slug))
+                                        },
                                     )
                                     MainTab.VERIFY -> {
                                         val verifyRoute = (incomingDestination as? LinkDestination.NativeRoute)
@@ -754,7 +787,7 @@ fun BsdcAppShell(
                     language = language,
                     onBack = {
                         cachedDetailPost = null
-                        navController.popBackStack()
+                        safeNavigateBack()
                     },
                     onOpenProfile = { target -> openRoute(BsdcRoute.MemberProfile(target)) },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
@@ -772,7 +805,7 @@ fun BsdcAppShell(
                     language = language,
                     onBack = {
                         refreshBadges()
-                        navController.popBackStack()
+                        safeNavigateBack()
                     },
                     onSignInRequired = { showAuthModal = true },
                     onNavigatePath = { destPath ->
@@ -790,7 +823,7 @@ fun BsdcAppShell(
                     channelSlug = route.channelSlug,
                     language = language,
                     imageLoader = container.imageLoader,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onOpenPost = ::openPostDetail,
                     onWriteHere = { channelId, channelName ->
                         createChannelTarget = channelId to channelName
@@ -807,7 +840,7 @@ fun BsdcAppShell(
                     repository = container.discoverRepository,
                     imageLoader = container.imageLoader,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenProfile = { username -> openRoute(BsdcRoute.MemberProfile(username)) },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
@@ -832,7 +865,7 @@ fun BsdcAppShell(
                     repository = container.discoverRepository,
                     imageLoader = container.imageLoader,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                     mediaRepository = container.mediaRepository,
@@ -848,7 +881,7 @@ fun BsdcAppShell(
                     repository = container.discoverRepository,
                     imageLoader = container.imageLoader,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                     mediaRepository = container.mediaRepository,
@@ -864,7 +897,7 @@ fun BsdcAppShell(
                     repository = container.discoverRepository,
                     imageLoader = container.imageLoader,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenProfile = { target -> openRoute(BsdcRoute.MemberProfile(target)) },
                     mediaRepository = container.mediaRepository,
@@ -879,7 +912,7 @@ fun BsdcAppShell(
                     repository = container.discoverRepository,
                     imageLoader = container.imageLoader,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                     mediaRepository = container.mediaRepository,
@@ -894,7 +927,7 @@ fun BsdcAppShell(
                     repository = container.discoverRepository,
                     imageLoader = container.imageLoader,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenMessages = {
                         pendingMessengerTarget = route.usernameOrUid
@@ -915,7 +948,7 @@ fun BsdcAppShell(
                 NewsReaderScreen(
                     initialUrl = route.url,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onRouteNativeUrl = { nativeUrl ->
                         onRouteEvaluated(AppLinkUriRouter.resolveLink(nativeUrl))
                     },
@@ -931,7 +964,7 @@ fun BsdcAppShell(
                     imageLoader = container.imageLoader,
                     viewerUid = authState.session?.uid,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                     onOpenGoogleMaps = { url -> openInMaps(context, url) },
@@ -945,18 +978,21 @@ fun BsdcAppShell(
                     repository = container.adsRepository,
                     bn = language == AppLanguage.BN,
                     signedIn = authState.session != null,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                 )
             }
 
             composable<BsdcRoute.Settings> {
+                val cachedEntities by container.database.postDao()
+                    .observeFeed("latest")
+                    .collectAsState(initial = emptyList())
                 SystemDiagnosticsAndSettingsScreen(
                     language = language,
                     themeMode = themeMode,
                     syncSettings = syncSettings,
-                    cachedPostCount = cachedPosts.size,
+                    cachedPostCount = cachedEntities.size,
                     incomingDestination = incomingDestination,
                     versionName = BuildConfig.VERSION_NAME,
                     versionCode = BuildConfig.VERSION_CODE,
@@ -981,7 +1017,7 @@ fun BsdcAppShell(
                         onRouteEvaluated(AppLinkUriRouter.resolveLink(url))
                     },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     privacyPrefs = authState.profile?.privacy,
                     onUpdatePrivacy = authState.session?.uid?.let { uid ->
                         { nextPrivacy ->
@@ -1007,7 +1043,7 @@ fun BsdcAppShell(
                     tagSlug = route.slug,
                     repository = container.feedRepository,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onOpenPost = { post ->
                         cachedDetailPost = post
                         openRoute(BsdcRoute.PostDetail(post.slug.ifBlank { post.id }))
@@ -1020,7 +1056,7 @@ fun BsdcAppShell(
                     viewerUid = authState.session?.uid,
                     repository = container.feedRepository,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onOpenPost = { post ->
                         cachedDetailPost = post
                         openRoute(BsdcRoute.PostDetail(post.slug.ifBlank { post.id }))
@@ -1034,7 +1070,7 @@ fun BsdcAppShell(
                     viewerUid = authState.session?.uid,
                     repository = container.feedRepository,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                 )
             }
@@ -1050,15 +1086,18 @@ fun BsdcAppShell(
                         imageLoader = container.imageLoader,
                         language = language,
                         editPostId = route.postId,
+                        onBack = ::safeNavigateBack,
                         onPublished = { published ->
-                            navController.popBackStack()
                             val slug = published.slug.ifBlank { published.id }
+                            navController.popBackStack()
                             if (slug.isNotBlank()) openRoute(BsdcRoute.PostDetail(slug))
                         },
                     )
                 } else {
-                    showAuthModal = true
-                    navController.popBackStack()
+                    LaunchedEffect(route.postId) {
+                        showAuthModal = true
+                        safeNavigateBack()
+                    }
                 }
             }
 
@@ -1067,16 +1106,16 @@ fun BsdcAppShell(
                     mediaRepository = container.mediaRepository,
                     imageLoader = container.imageLoader,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                 )
             }
 
             composable<BsdcRoute.Playground> {
                 bd.info.bsdc.app.feature.discover.PlaygroundScreen(
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onPostAsSnippet = { _, _ ->
-                        navController.popBackStack()
+                        safeNavigateBack()
                         returnToTab(MainTab.CREATE)
                     },
                 )
@@ -1087,7 +1126,7 @@ fun BsdcAppShell(
                     viewerUid = authState.session?.uid,
                     repository = container.discoverRepository,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onOpenJob = { slug -> openRoute(BsdcRoute.JobDetail(slug)) },
                     onSignInRequired = { showAuthModal = true },
                 )
@@ -1100,7 +1139,7 @@ fun BsdcAppShell(
                     repository = container.discoverRepository,
                     imageLoader = container.imageLoader,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onOpenProfile = { handle -> openRoute(BsdcRoute.MemberProfile(handle)) },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                     onMessageUser = { _ -> returnToTab(MainTab.MESSAGES) },
@@ -1114,7 +1153,7 @@ fun BsdcAppShell(
                     repository = container.discoverRepository,
                     imageLoader = container.imageLoader,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onOpenProfile = { handle -> openRoute(BsdcRoute.MemberProfile(handle)) },
                     onMessageUser = { _ -> returnToTab(MainTab.MESSAGES) },
                 )
@@ -1128,7 +1167,7 @@ fun BsdcAppShell(
                     repository = container.discoverRepository,
                     imageLoader = container.imageLoader,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                     mediaRepository = container.mediaRepository,
@@ -1141,7 +1180,7 @@ fun BsdcAppShell(
                     viewerUid = authState.session?.uid,
                     repository = container.discoverRepository,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                 )
             }
@@ -1158,7 +1197,7 @@ fun BsdcAppShell(
                     email = authState.session?.email.orEmpty(),
                     versionName = BuildConfig.VERSION_NAME,
                     versionCode = BuildConfig.VERSION_CODE,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onChangeTheme = onChangeTheme,
                     onChangeLanguage = onChangeLanguage,
                     onFetchNextHandleChange = { container.platformApi.fetchNextUsernameChange() },
@@ -1184,7 +1223,7 @@ fun BsdcAppShell(
                     language = language,
                     initialUtcDate = route.utcDate,
                     initialReportId = route.reportId,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                 )
@@ -1200,7 +1239,7 @@ fun BsdcAppShell(
                         scope.launch {
                             container.pushRegistrationManager.unregisterOnSignOut(authState.session?.uid)
                             container.authRepository.atomicSignOut { wipeLocalAccountData() }
-                            navController.popBackStack()
+                            safeNavigateBack()
                         }
                     },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
@@ -1212,7 +1251,7 @@ fun BsdcAppShell(
                 bd.info.bsdc.app.feature.news.BsdcLegalInfoScreen(
                     slug = route.slug,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                 )
             }
@@ -1225,7 +1264,7 @@ fun BsdcAppShell(
                     imageLoader = container.imageLoader,
                     viewerUid = authState.session?.uid,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                     onOpenGoogleMaps = { url -> openInMaps(context, url) },
@@ -1243,7 +1282,7 @@ fun BsdcAppShell(
                     imageLoader = container.imageLoader,
                     viewerUid = authState.session?.uid,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                     onOpenGoogleMaps = { url -> openInMaps(context, url) },
@@ -1261,7 +1300,7 @@ fun BsdcAppShell(
                     imageLoader = container.imageLoader,
                     viewerUid = authState.session?.uid,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                     onOpenGoogleMaps = { url -> openInMaps(context, url) },
@@ -1279,7 +1318,7 @@ fun BsdcAppShell(
                     imageLoader = container.imageLoader,
                     viewerUid = authState.session?.uid,
                     language = language,
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                     onOpenGoogleMaps = { url -> openInMaps(context, url) },
@@ -1300,11 +1339,10 @@ fun BsdcAppShell(
                     signedIn = authState.gate == AuthGateState.READY && !authState.session?.uid.isNullOrBlank(),
                     language = language,
                     initialPanel = bd.info.bsdc.app.feature.staff.StaffPanelId.fromSlug(route.panel),
-                    onBack = { navController.popBackStack() },
+                    onBack = { safeNavigateBack() },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                 )
             }
-        }
     }
 
     BsdcSmartAlertIsland(

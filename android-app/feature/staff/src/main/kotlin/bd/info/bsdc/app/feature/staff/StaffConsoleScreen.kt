@@ -96,6 +96,16 @@ fun StaffConsoleScreen(
     var destructiveUnlocked by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<Pair<String, BsdcTone>?>(null) }
     var reasonPrompt by remember { mutableStateOf<ReasonActionPrompt?>(null) }
+
+    androidx.activity.compose.BackHandler(
+        enabled = reasonPrompt != null || activeTab != StaffPanelId.OVERVIEW,
+    ) {
+        if (reasonPrompt != null) {
+            reasonPrompt = null
+        } else {
+            activeTab = StaffPanelId.OVERVIEW
+        }
+    }
     var reasonText by remember { mutableStateOf("") }
     var busyAction by remember { mutableStateOf(false) }
 

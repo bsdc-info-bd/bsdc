@@ -86,6 +86,18 @@ fun AdsDashboardScreen(
     var paymentTarget by remember { mutableStateOf<Pair<String, Long>?>(null) }
     var sendingId by remember { mutableStateOf<String?>(null) }
 
+    androidx.activity.compose.BackHandler {
+        when {
+            showCreditTopUp -> showCreditTopUp = false
+            showWalletLedger -> showWalletLedger = false
+            analyticsCampaign != null -> analyticsCampaign = null
+            paymentTarget != null -> paymentTarget = null
+            builderOpen -> builderOpen = false
+            selectedId != null -> selectedId = null
+            else -> onBack()
+        }
+    }
+
     suspend fun reload() {
         repository.fetchWalletBalance()
             .onSuccess { balance = it }

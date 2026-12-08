@@ -45,7 +45,7 @@ import bd.info.bsdc.app.core.designsystem.bsdcShimmerPlaceholder
 import bd.info.bsdc.app.core.media.ImgbbUrlAllowlist
 import bd.info.bsdc.app.core.model.BsdcHosts
 import coil3.ImageLoader
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 
 /** Picks the Bangla or English string. Keeps every marketplace label bilingual in one place. */
@@ -189,31 +189,31 @@ fun MkImage(
                 tint = BsdcThemeTokens.colors.mutedText,
             )
         } else {
-            SubcomposeAsyncImage(
-                model = ImageRequest.Builder(context).data(active).build(),
+            var isLoading by remember(active) { mutableStateOf(true) }
+            val req = remember(context, active) {
+                ImageRequest.Builder(context).data(active).build()
+            }
+            AsyncImage(
+                model = req,
                 contentDescription = contentDescription,
                 imageLoader = imageLoader,
                 contentScale = contentScale,
+                onLoading = { isLoading = true },
+                onSuccess = { isLoading = false },
                 onError = {
                     // One repair attempt through the edge cache, then show the empty state.
                     if (!viaProxy && ImgbbUrlAllowlist.isRepairableImageUrl(normalized)) {
                         viaProxy = true
                     } else {
+                        isLoading = false
                         failed = true
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
-                loading = {
-                    Box(modifier = Modifier.fillMaxSize().bsdcShimmerPlaceholder())
-                },
-                error = {
-                    Icon(
-                        imageVector = fallbackIcon,
-                        contentDescription = contentDescription,
-                        tint = BsdcThemeTokens.colors.mutedText,
-                    )
-                },
             )
+            if (isLoading && !failed) {
+                Box(modifier = Modifier.fillMaxSize().bsdcShimmerPlaceholder())
+            }
         }
     }
 }

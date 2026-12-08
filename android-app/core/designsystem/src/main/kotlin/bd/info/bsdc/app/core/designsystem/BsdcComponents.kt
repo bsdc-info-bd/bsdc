@@ -1,11 +1,19 @@
 package bd.info.bsdc.app.core.designsystem
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -89,18 +97,24 @@ fun BsdcButton(
     secondary: Boolean = false,
     leadingIcon: ImageVector? = null,
 ) {
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val scaleMod = modifier
         .heightIn(min = 48.dp)
-        .pressBounceScale(interactionSource)
+        .pressBounceScale(interactionSource, pressedScale = 0.958f)
+
+    val handleClick = {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onClick()
+    }
 
     if (secondary) {
         OutlinedButton(
-            onClick = onClick,
+            onClick = handleClick,
             modifier = scaleMod,
             enabled = enabled && !busy,
             interactionSource = interactionSource,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             border = BorderStroke(1.dp, BsdcThemeTokens.colors.border),
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
         ) {
@@ -108,14 +122,19 @@ fun BsdcButton(
         }
     } else {
         Button(
-            onClick = onClick,
+            onClick = handleClick,
             modifier = scaleMod,
             enabled = enabled && !busy,
             interactionSource = interactionSource,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+            elevation = ButtonDefaults.buttonElevation(
+                defaultElevation = 2.dp,
+                pressedElevation = 0.dp,
+                disabledElevation = 0.dp,
             ),
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
         ) {
@@ -157,28 +176,47 @@ fun BsdcCard(
     modifier: Modifier = Modifier,
     elevated: Boolean = false,
     onClick: (() -> Unit)? = null,
+    animateSize: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = BsdcThemeTokens.colors
     val reducedMotion = BsdcThemeTokens.reducedMotion
+    val cardShape = remember { RoundedCornerShape(22.dp) }
     val cardColor = if (elevated) colors.surfaceElevated else MaterialTheme.colorScheme.surfaceVariant
-    val animMod = if (reducedMotion) Modifier else Modifier.animateContentSize(
-        animationSpec = tween(durationMillis = 220, easing = BsdcMotionSpecs.SmoothDecelerateEasing),
-    )
+    // Keep `animateContentSize` opt-in so scrolling LazyColumns never run clip + layout animations
+    // on every recycled card as images and async summaries bind at 60/120 Hz.
+    val animMod = if (animateSize && !reducedMotion) {
+        Modifier.animateContentSize(
+            animationSpec = tween(durationMillis = 200, easing = BsdcMotionSpecs.SmoothDecelerateEasing),
+        )
+    } else {
+        Modifier
+    }
+    val borderStroke = remember(colors.border, colors.glassBorder, colors.isHighContrast, elevated) {
+        BorderStroke(
+            width = if (colors.isHighContrast) 1.5.dp else 1.dp,
+            color = if (elevated && !colors.isHighContrast) colors.glassBorder else colors.border,
+        )
+    }
 
     if (onClick != null) {
+        val haptic = LocalHapticFeedback.current
         val interactionSource = remember { MutableInteractionSource() }
         Surface(
-            onClick = onClick,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
             interactionSource = interactionSource,
             modifier = modifier
                 .fillMaxWidth()
-                .pressBounceScale(interactionSource)
+                .pressBounceScale(interactionSource, pressedScale = 0.978f)
                 .then(animMod),
-            shape = RoundedCornerShape(20.dp),
+            shape = cardShape,
             color = cardColor,
             tonalElevation = if (elevated) 2.dp else 0.dp,
-            border = BorderStroke(1.dp, colors.border),
+            shadowElevation = if (elevated && !colors.isHighContrast) 3.dp else 0.dp,
+            border = borderStroke,
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -191,10 +229,11 @@ fun BsdcCard(
             modifier = modifier
                 .fillMaxWidth()
                 .then(animMod),
-            shape = RoundedCornerShape(20.dp),
+            shape = cardShape,
             color = cardColor,
             tonalElevation = if (elevated) 2.dp else 0.dp,
-            border = BorderStroke(1.dp, colors.border),
+            shadowElevation = if (elevated && !colors.isHighContrast) 2.dp else 0.dp,
+            border = borderStroke,
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -985,4 +1024,165 @@ fun BsdcConfirmDialog(
         },
         containerColor = MaterialTheme.colorScheme.surface,
     )
+}
+
+/**
+ * Modern tactile action row for Material 3 `ModalBottomSheet` menus (Edit post,
+ * Save/Bookmark, Copy link, Share, Follow, Move to Trash, Report).
+ */
+@Composable
+fun BsdcActionSheetItem(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    tone: BsdcTone = BsdcTone.NEUTRAL,
+    showChevron: Boolean = false,
+) {
+    val ext = BsdcThemeTokens.colors
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val (badgeBg, iconTint, labelColor) = when (tone) {
+        BsdcTone.OK -> Triple(ext.brandSoft, ext.brandStrong, MaterialTheme.colorScheme.onSurface)
+        BsdcTone.INFO -> Triple(ext.accentBlueSoft, ext.accentBlue, MaterialTheme.colorScheme.onSurface)
+        BsdcTone.WARN -> Triple(ext.warnSoft, ext.warn, MaterialTheme.colorScheme.onSurface)
+        BsdcTone.BAD -> Triple(ext.dangerSoft, ext.danger, ext.danger)
+        BsdcTone.NEUTRAL -> Triple(ext.surfaceElevated, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurface)
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .pressBounceScale(interactionSource, pressedScale = 0.975f)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+            )
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(badgeBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = labelColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ext.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (showChevron) {
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = ext.mutedText,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Compact pill icon button with animated active tint, spring icon pop, and haptic tick.
+ */
+@Composable
+fun BsdcIconPillButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    activeTint: Color = BsdcThemeTokens.colors.brandStrong,
+    activeBg: Color = BsdcThemeTokens.colors.brandSoft,
+    label: String? = null,
+) {
+    val ext = BsdcThemeTokens.colors
+    val reduced = BsdcThemeTokens.reducedMotion
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val tint by animateColorAsState(
+        targetValue = if (active) activeTint else ext.mutedText,
+        animationSpec = tween(if (reduced) 0 else 160),
+        label = "iconPillTint",
+    )
+    val bg by animateColorAsState(
+        targetValue = if (active) activeBg else Color.Transparent,
+        animationSpec = tween(if (reduced) 0 else 160),
+        label = "iconPillBg",
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (active && !reduced) 1.14f else 1f,
+        animationSpec = BsdcMotionSpecs.ReactionPopSpring,
+        label = "iconPillScale",
+    )
+
+    Row(
+        modifier = modifier
+            .heightIn(min = 38.dp)
+            .pressBounceScale(interactionSource, pressedScale = 0.90f)
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(bounded = true),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+            )
+            .padding(horizontal = if (label != null) 12.dp else 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier
+                .size(19.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                },
+        )
+        if (!label.isNullOrBlank()) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+                color = tint,
+                maxLines = 1,
+            )
+        }
+    }
 }
