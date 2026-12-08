@@ -48,15 +48,9 @@
     "set_plugin_enabled",
     "set_plugin_rollout",
     "set_user_role",
-    "unregister_push_subscription",
-    "verify_certificate"
+    "unregister_push_subscription"
   ],
-  "androidOnlyRpcs": [
-    "acknowledge_notice",
-    "notice_feed",
-    "verify_code",
-    "verify_performance_report"
-  ],
+  "androidOnlyRpcs": [],
   "rawRequestJsonFiles": [],
   "untimeoutedFetchFiles": [],
   "unencryptedSharedPrefFiles": [],

@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 
 import { Button, Card, PageSkeleton, SectionHeading } from '@/design-system';
 import { HealthCheckCard } from '@/components/diagnostics/HealthCheckCard';
+import { PermissionReadinessBanner } from '@/components/permissions/PermissionReadiness';
 import { Seo } from '@/components/seo/Seo';
 import {
   checksReport,
@@ -122,6 +123,8 @@ export default function SystemCheckPage() {
           ))
         )}
       </div>
+
+      <PermissionReadinessBanner alwaysShow className="mt-4" />
 
       <Card className="mt-4 p-4">
         <p className="text-xs text-muted">{t('diagnostics.privacy')}</p>

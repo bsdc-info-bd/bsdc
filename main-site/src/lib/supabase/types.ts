@@ -2471,6 +2471,36 @@ export type Database = {
         Update: Partial<Pick<ReportRow, 'status' | 'handled_by' | 'handled_at'>>;
         Relationships: [];
       };
+      saved_searches: {
+        Row: {
+          id: string;
+          uid: string;
+          query: string;
+          scope: string;
+          filters: Json;
+          alert_enabled: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          uid: string;
+          query: string;
+          scope?: string;
+          filters?: Json;
+          alert_enabled?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          query?: string;
+          scope?: string;
+          filters?: Json;
+          alert_enabled?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<never, never>;
     Functions: {
@@ -3343,6 +3373,56 @@ export type Database = {
           note: string;
           created_at: string;
         }>;
+      };
+      verify_code: {
+        Args: { p_code: string };
+        Returns: Array<{
+          code: string;
+          kind: string;
+          valid: boolean;
+          state: string;
+          reason: string | null;
+          subject: string | null;
+          detail: string | null;
+          issuer: string | null;
+          issued_on: string | null;
+          expires_on: string | null;
+          verifications: number;
+        }>;
+      };
+      verify_performance_report: {
+        Args: { p_id: string };
+        Returns: Array<{
+          receipt_id: string;
+          app: string;
+          days: number;
+          title: string;
+          sections: string[];
+          generated_at: string;
+          sha256: string;
+        }>;
+      };
+      notice_feed: {
+        Args: { p_limit?: number };
+        Returns: Array<{
+          id: string;
+          code: string;
+          title: string;
+          summary: string;
+          body: string;
+          category: string;
+          audience: string;
+          priority: string;
+          pinned: boolean;
+          requires_ack: boolean;
+          publish_at: string | null;
+          expires_at: string | null;
+          acknowledged: boolean;
+        }>;
+      };
+      acknowledge_notice: {
+        Args: { p_id: string };
+        Returns: undefined;
       };
       my_quiet_hours: {
         Args: Record<string, never>;

@@ -887,6 +887,11 @@ private fun VerificationResultCard(
             )
 
             if (result.state == VerificationState.VALID) {
+                bd.info.bsdc.app.core.designsystem.BsdcHolographicShield3D(
+                    label = if (bn) "যাচাইকৃত ও বৈধ সনদ" else "Verified Authentic",
+                    subtitle = result.code,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 OutlinedButton(
                     onClick = onShare,
                     modifier = Modifier.fillMaxWidth(),

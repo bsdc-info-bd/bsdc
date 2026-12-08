@@ -799,22 +799,22 @@ private fun ConversationThreadScreen(
     var draftSeeded by remember(conversationId) { mutableStateOf(false) }
     var snippetMode by rememberSaveable(conversationId) { mutableStateOf(false) }
     var snippetLanguage by rememberSaveable(conversationId) { mutableStateOf("kotlin") }
-    var replyTarget by remember { mutableStateOf<ChatMessageItem?>(null) }
-    var editingTarget by remember { mutableStateOf<ChatMessageItem?>(null) }
-    var selectedActionMsg by remember { mutableStateOf<ChatMessageItem?>(null) }
-    var lightboxUrl by remember { mutableStateOf<String?>(null) }
-    var uploadProgress by remember { mutableStateOf<Int?>(null) }
-    var errorBanner by remember { mutableStateOf<String?>(null) }
-    var showLibrary by remember { mutableStateOf(false) }
+    var replyTarget by remember(conversationId) { mutableStateOf<ChatMessageItem?>(null) }
+    var editingTarget by remember(conversationId) { mutableStateOf<ChatMessageItem?>(null) }
+    var selectedActionMsg by remember(conversationId) { mutableStateOf<ChatMessageItem?>(null) }
+    var lightboxUrl by remember(conversationId) { mutableStateOf<String?>(null) }
+    var uploadProgress by remember(conversationId) { mutableStateOf<Int?>(null) }
+    var errorBanner by remember(conversationId) { mutableStateOf<String?>(null) }
+    var showLibrary by remember(conversationId) { mutableStateOf(false) }
     val library = GalleryCopy.forLanguage(bn)
 
-    var searchingInThread by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    var searchHits by remember { mutableStateOf<List<MessageSearchHitItem>>(emptyList()) }
-    var showPinsSheet by remember { mutableStateOf(false) }
-    var showMembersSheet by remember { mutableStateOf(false) }
-    var confirmLeave by remember { mutableStateOf(false) }
-    var menuExpanded by remember { mutableStateOf(false) }
+    var searchingInThread by remember(conversationId) { mutableStateOf(false) }
+    var searchQuery by remember(conversationId) { mutableStateOf("") }
+    var searchHits by remember(conversationId) { mutableStateOf<List<MessageSearchHitItem>>(emptyList()) }
+    var showPinsSheet by remember(conversationId) { mutableStateOf(false) }
+    var showMembersSheet by remember(conversationId) { mutableStateOf(false) }
+    var confirmLeave by remember(conversationId) { mutableStateOf(false) }
+    var menuExpanded by remember(conversationId) { mutableStateOf(false) }
 
     suspend fun loadThread() {
         runCatching {

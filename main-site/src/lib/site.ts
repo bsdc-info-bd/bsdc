@@ -106,6 +106,8 @@ export const ROUTES = {
   search: '/search',
   learn: '/learn',
   verifyCertificate: '/verify',
+  notices: '/notices',
+  news: '/news',
 } as const;
 
 /** Post permalink: /p/slug. */

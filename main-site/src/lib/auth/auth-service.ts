@@ -191,6 +191,9 @@ export async function logout(): Promise<void> {
   void import('@/lib/supabase/client')
     .then(({ resetSupabase }) => resetSupabase())
     .catch(() => undefined);
+  void import('@/lib/trust/trust-repository')
+    .then(({ clearVerificationHistory }) => clearVerificationHistory())
+    .catch(() => undefined);
 }
 
 /**

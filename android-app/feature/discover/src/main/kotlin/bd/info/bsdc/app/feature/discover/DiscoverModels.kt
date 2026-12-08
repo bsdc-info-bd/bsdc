@@ -589,3 +589,13 @@ data class ProjectUpdateDraft(
     val lookingForContributors: Boolean,
     val screenshots: List<ProjectScreenshotDraft>? = null,
 )
+
+/** Cross-platform synced saved search row backed by `0206` `public.saved_searches`. */
+@Serializable
+data class SavedSearchDto(
+    val id: String = "",
+    val query: String = "",
+    val scope: String = "all",
+    @SerialName("alert_enabled") val alertEnabled: Boolean = false,
+    @SerialName("updated_at") val updatedAt: String = "",
+)

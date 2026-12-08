@@ -1831,6 +1831,87 @@ class DiscoverRepository(
             }
         }
 
+    /** Lists the signed-in member's synced `saved_searches` (migration `0206`). */
+    suspend fun fetchSavedSearches(limit: Int = 20): Result<List<SavedSearchDto>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val raw = supabase.getJsonText(
+                    table = "saved_searches",
+                    queryPairs = listOf(
+                        "select" to "id,query,scope,alert_enabled,updated_at",
+                        "order" to "updated_at.desc",
+                        "limit" to limit.coerceIn(1, 50).toString(),
+                    ),
+                    requireAuth = true,
+                )
+                supabase.decode<List<SavedSearchDto>>(raw)
+            }
+        }
+
+    /** Saves a search query under owner-only RLS (`0206` `saved_searches`). */
+    suspend fun saveSearchQuery(
+        uid: String,
+        query: String,
+        scope: String = "all",
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val clean = query.trim().take(160)
+        if (clean.isEmpty()) return@withContext Result.success(Unit)
+        runCatching {
+            val safeScope = scope.takeIf {
+                it in setOf(
+                    "all",
+                    "posts",
+                    "people",
+                    "groups",
+                    "events",
+                    "jobs",
+                    "gigs",
+                    "projects",
+                    "courses",
+                    "shop",
+                )
+            } ?: "all"
+            supabase.postJson(
+                table = "saved_searches",
+                body = buildJsonObject {
+                    put("uid", uid)
+                    put("query", clean)
+                    put("scope", safeScope)
+                },
+                prefer = "resolution=merge-duplicates,return=minimal",
+            )
+            Unit
+        }
+    }
+
+    /** Toggles `alert_enabled` on a synced saved search (`0206`). */
+    suspend fun setSavedSearchAlert(id: String, enabled: Boolean): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                supabase.patchJson(
+                    table = "saved_searches",
+                    body = buildJsonObject {
+                        put("alert_enabled", enabled)
+                    },
+                    queryPairs = listOf("id" to "eq.$id"),
+                    prefer = "return=minimal",
+                )
+                Unit
+            }
+        }
+
+    /** Deletes a synced saved search row (`0206`). */
+    suspend fun deleteSavedSearch(id: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                supabase.deleteRows(
+                    table = "saved_searches",
+                    queryPairs = listOf("id" to "eq.$id"),
+                )
+                Unit
+            }
+        }
+
 }
 
 /** A JSON null where the routine expects "leave this column alone". */

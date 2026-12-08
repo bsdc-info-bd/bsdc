@@ -73,6 +73,8 @@ const CoursePage = lazy(() => import('@/routes/CoursePage'));
 const GalleryPage = lazy(() => import('@/routes/GalleryPage'));
 const SavedOpportunitiesPage = lazy(() => import('@/routes/SavedOpportunitiesPage'));
 const VerifyCertificatePage = lazy(() => import('@/routes/VerifyCertificatePage'));
+const NoticesPage = lazy(() => import('@/routes/NoticesPage'));
+const NewsHubPage = lazy(() => import('@/routes/NewsHubPage'));
 const SystemCheckPage = lazy(() => import('@/routes/SystemCheckPage'));
 const AccessRestrictedPage = lazy(() => import('@/routes/AccessRestrictedPage'));
 
@@ -239,6 +241,8 @@ const router = createBrowserRouter([
       { path: '/learn/:slug', element: withSuspense(<CoursePage />) },
       { path: ROUTES.verifyCertificate, element: withSuspense(<VerifyCertificatePage />) },
       { path: '/verify/:code', element: withSuspense(<VerifyCertificatePage />) },
+      { path: ROUTES.notices, element: withSuspense(<NoticesPage />) },
+      { path: ROUTES.news, element: withSuspense(<NewsHubPage />) },
 
       // Public content permalinks.
       { path: '/p/:slug', element: withSuspense(<PostPage />) },

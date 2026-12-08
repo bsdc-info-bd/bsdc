@@ -8,6 +8,7 @@ import bd.info.bsdc.app.core.database.BsdcDatabase
 import bd.info.bsdc.app.core.database.VerificationHistoryEntity
 import bd.info.bsdc.app.core.model.ParsedDocCode
 import bd.info.bsdc.app.core.model.VerificationResult
+import bd.info.bsdc.app.core.model.VerificationState
 import bd.info.bsdc.app.core.network.SupabaseRestClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +25,7 @@ class VerifyRepository(
 ) {
     companion object {
         private const val MAX_PDF_BYTES = 25L * 1024L * 1024L
+        private val LEGACY_CERT_REGEX = Regex("^BSDC-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$")
     }
 
     fun observeHistory(): Flow<List<VerificationHistoryEntity>> =
@@ -33,7 +35,73 @@ class VerifyRepository(
         database.verificationHistoryDao().deleteAll()
     }
 
+    /**
+     * Verifies a legacy course certificate code (`BSDC-XXXX-XXXX-XXXX`) via
+     * `public.verify_certificate(p_code)` for full Web <-> Android parity.
+     */
+    suspend fun verifyLegacyCertificate(raw: String): Result<VerificationResult> = withContext(Dispatchers.IO) {
+        val clean = raw.trim().uppercase().replace(Regex("\\s+"), "")
+        if (!LEGACY_CERT_REGEX.matches(clean)) {
+            return@withContext Result.success(
+                VerificationResult(
+                    code = clean,
+                    kind = "CT",
+                    valid = false,
+                    state = VerificationState.MALFORMED,
+                    reason = "That is not the shape of a BSDC course certificate code.",
+                ),
+            )
+        }
+        runCatching {
+            val rawJson = supabase.rpcText(
+                functionName = "verify_certificate",
+                params = JsonObject(mapOf("p_code" to JsonPrimitive(clean))),
+                requireAuth = false,
+            )
+            val rows = supabase.decode<List<LegacyCertificateVerificationDto>>(rawJson)
+            val cert = rows.firstOrNull()
+            val result = if (cert == null) {
+                VerificationResult(
+                    code = clean,
+                    kind = "CT",
+                    valid = false,
+                    state = VerificationState.UNKNOWN,
+                    reason = "No course certificate was found for that code.",
+                )
+            } else {
+                VerificationResult(
+                    code = cert.code.ifBlank { clean },
+                    kind = "CT",
+                    valid = !cert.revoked,
+                    state = if (cert.revoked) VerificationState.REVOKED else VerificationState.VALID,
+                    reason = if (cert.revoked) "This certificate has been revoked." else "Verified course completion certificate.",
+                    subject = cert.recipientName,
+                    detail = cert.courseTitle,
+                    issuer = "BSDC Learning Hub",
+                    issuedOn = cert.issuedAt?.take(10),
+                )
+            }
+            database.verificationHistoryDao().upsert(
+                VerificationHistoryEntity(
+                    code = result.code,
+                    kind = result.kind,
+                    state = result.state.name,
+                    subject = result.subject,
+                    issuer = result.issuer,
+                    detail = result.detail,
+                    pdfSha256 = null,
+                    verifiedAtEpochMs = System.currentTimeMillis(),
+                ),
+            )
+            result
+        }
+    }
+
     suspend fun verifyDocumentCode(raw: String): Result<VerificationResult> = withContext(Dispatchers.IO) {
+        val compact = raw.trim().uppercase().replace(Regex("\\s+"), "")
+        if (LEGACY_CERT_REGEX.matches(compact)) {
+            return@withContext verifyLegacyCertificate(compact)
+        }
         val localRejected = DocCodeChecksum.localRejection(raw)
         if (localRejected != null) {
             return@withContext Result.success(localRejected)

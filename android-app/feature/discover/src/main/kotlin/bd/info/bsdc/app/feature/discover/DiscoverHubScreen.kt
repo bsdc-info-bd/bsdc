@@ -134,9 +134,19 @@ fun DiscoverHubScreen(
     var selectedKindFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var searchResults by remember { mutableStateOf<List<SearchResultDto>>(emptyList()) }
     var liveSuggestions by remember { mutableStateOf<List<RichSearchSuggestionDto>>(emptyList()) }
+    var syncedSavedSearches by remember(viewerUid) { mutableStateOf<List<SavedSearchDto>>(emptyList()) }
     var trending by remember { mutableStateOf<List<TrendingSearchDto>>(emptyList()) }
     var searchBusy by remember { mutableStateOf(false) }
     var nearMeCity by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(section, viewerUid) {
+        if (section == DiscoverSection.SEARCH && !viewerUid.isNullOrBlank()) {
+            repository.fetchSavedSearches(limit = 12)
+                .onSuccess { syncedSavedSearches = it }
+        } else if (viewerUid.isNullOrBlank()) {
+            syncedSavedSearches = emptyList()
+        }
+    }
 
     LaunchedEffect(section, searchInput) {
         if (section != DiscoverSection.SEARCH) {
@@ -149,8 +159,24 @@ fun DiscoverHubScreen(
             return@LaunchedEffect
         }
         delay(220L)
-        repository.fetchRichSuggestions(clean, limit = 10)
-            .onSuccess { liveSuggestions = it }
+        val rich = repository.fetchRichSuggestions(clean, limit = 10).getOrDefault(emptyList())
+        if (rich.size >= 5) {
+            liveSuggestions = rich
+        } else {
+            val basic = repository.fetchSuggestions(clean).getOrDefault(emptyList())
+            val seen = rich.map { "${it.kind}:${it.slug}" }.toHashSet()
+            val merged = rich + basic
+                .filter { seen.add("${it.kind}:${it.slug}") }
+                .map { item ->
+                    RichSearchSuggestionDto(
+                        kind = item.kind,
+                        id = item.slug,
+                        slug = item.slug,
+                        title = item.title,
+                    )
+                }
+            liveSuggestions = merged.take(10)
+        }
     }
 
     var groups by remember { mutableStateOf<List<GroupDirectoryDto>>(emptyList()) }
@@ -587,6 +613,78 @@ fun DiscoverHubScreen(
                                         BsdcBadge(
                                             label = saved.kind.uppercase(),
                                             tone = BsdcTone.INFO,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!viewerUid.isNullOrBlank() && (syncedSavedSearches.isNotEmpty() || searchInput.trim().length >= 2)) {
+                    item {
+                        BsdcCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (bn) "সংরক্ষিত অনুসন্ধান" else "Saved searches",
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                if (searchInput.trim().length >= 2) {
+                                    TextButton(
+                                        onClick = {
+                                            val q = searchInput.trim()
+                                            val sc = selectedKindFilter ?: "all"
+                                            scope.launch {
+                                                repository.saveSearchQuery(viewerUid, q, sc)
+                                                    .onSuccess {
+                                                        repository.fetchSavedSearches(limit = 12)
+                                                            .onSuccess { syncedSavedSearches = it }
+                                                    }
+                                            }
+                                        },
+                                    ) {
+                                        Text(if (bn) "সংরক্ষণ" else "Save")
+                                    }
+                                }
+                            }
+                            if (syncedSavedSearches.isNotEmpty()) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    syncedSavedSearches.forEach { saved ->
+                                        AssistChip(
+                                            onClick = { executeSearch(saved.query) },
+                                            label = {
+                                                Text(
+                                                    if (saved.alertEnabled) {
+                                                        "${saved.query} • ${if (bn) "অ্যালার্ট" else "Alert"}"
+                                                    } else {
+                                                        saved.query
+                                                    },
+                                                )
+                                            },
+                                            trailingIcon = {
+                                                IconButton(
+                                                    onClick = {
+                                                        scope.launch {
+                                                            repository.deleteSavedSearch(saved.id)
+                                                                .onSuccess {
+                                                                    syncedSavedSearches = syncedSavedSearches
+                                                                        .filterNot { it.id == saved.id }
+                                                                }
+                                                        }
+                                                    },
+                                                    modifier = Modifier.size(18.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Close,
+                                                        contentDescription = if (bn) "মুছুন" else "Remove",
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
+                                            },
                                         )
                                     }
                                 }

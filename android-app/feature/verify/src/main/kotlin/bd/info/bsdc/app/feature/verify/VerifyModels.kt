@@ -14,6 +14,19 @@ data class VerifiedReport(
     val sha256: String = "",
 )
 
+/** Row returned by `public.verify_certificate(p_code)` for legacy `BSDC-XXXX-XXXX-XXXX` course certificates. */
+@Serializable
+data class LegacyCertificateVerificationDto(
+    val code: String = "",
+    @SerialName("recipient_name") val recipientName: String = "",
+    @SerialName("course_title") val courseTitle: String = "",
+    @SerialName("course_slug") val courseSlug: String = "",
+    val score: Int = 0,
+    @SerialName("total_marks") val totalMarks: Int = 0,
+    @SerialName("issued_at") val issuedAt: String? = null,
+    val revoked: Boolean = false,
+)
+
 @Serializable
 data class PublicNoticeRow(
     val id: String,
