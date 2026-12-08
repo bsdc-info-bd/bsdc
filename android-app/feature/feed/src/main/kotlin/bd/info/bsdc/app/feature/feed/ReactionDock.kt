@@ -1,6 +1,5 @@
 package bd.info.bsdc.app.feature.feed
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -976,7 +975,7 @@ private fun FloatingReactionGlassDock(
                     contentAlignment = Alignment.Center,
                 ) {
                     // Floating curved BN/EN tooltip directly above hovered emoji!
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = isHovered,
                         enter = fadeIn(tween(100)) + scaleIn(initialScale = 0.78f, animationSpec = tween(120)),
                         exit = fadeOut(tween(80)) + scaleOut(targetScale = 0.85f, animationSpec = tween(80)),
