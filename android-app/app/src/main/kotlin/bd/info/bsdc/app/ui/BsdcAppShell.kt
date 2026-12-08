@@ -983,17 +983,13 @@ fun BsdcAppShell(
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                     onBack = { navController.popBackStack() },
                     privacyPrefs = authState.profile?.privacy,
-                    onUpdatePrivacy = if (authState.session?.uid != null) {
+                    onUpdatePrivacy = authState.session?.uid?.let { uid ->
                         { nextPrivacy ->
-                            val uid = authState.session?.uid
-                                ?: return@SystemDiagnosticsAndSettingsScreen
                             scope.launch {
                                 container.discoverRepository.updatePrivacyPrefs(uid, nextPrivacy)
                                     .onSuccess { container.authRepository.refreshSessionAndProfile() }
                             }
                         }
-                    } else {
-                        null
                     },
                     onDeleteAccount = if (authState.session?.uid != null) {
                         { container.authRepository.deleteMyAccount() }
@@ -1202,7 +1198,8 @@ fun BsdcAppShell(
                     language = language,
                     onSignOut = {
                         scope.launch {
-                            container.authRepository.signOut()
+                            container.pushRegistrationManager.unregisterOnSignOut(authState.session?.uid)
+                            container.authRepository.atomicSignOut { wipeLocalAccountData() }
                             navController.popBackStack()
                         }
                     },

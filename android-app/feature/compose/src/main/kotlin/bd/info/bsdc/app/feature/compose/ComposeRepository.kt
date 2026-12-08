@@ -491,7 +491,7 @@ class ComposeRepository(
      * group channel unless the member explicitly interacts with the channel selector.
      */
     suspend fun fetchPostDraftForEdit(postId: String): Pair<PostComposerDraft, Boolean> = withContext(Dispatchers.IO) {
-        val raw = supabase.getJson(
+        val raw = supabase.getJsonText(
             table = "posts",
             queryPairs = listOf(
                 "select" to "id,kind,visibility,channel_id,lang,title,body,cover_url,code,code_language,tags,poll_options,poll_total_votes",

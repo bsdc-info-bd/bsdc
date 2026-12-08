@@ -359,17 +359,6 @@ data class MyJobApplicationDto(
     @SerialName("created_at") val createdAt: String? = null,
 )
 
-/** A saved opportunity, kept on the device so the shelf survives a cold start offline. */
-@Serializable
-data class SavedOpportunityDto(
-    val kind: String = "gig",
-    val id: String = "",
-    val slug: String = "",
-    val title: String = "",
-    val subtitle: String = "",
-    val savedAtEpochMs: Long = 0L,
-)
-
 @Serializable
 data class CourseCatalogDto(
     val id: String,

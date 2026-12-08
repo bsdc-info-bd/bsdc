@@ -608,7 +608,7 @@ class FeedRepository(
     suspend fun fetchPostsByTag(tagSlug: String, limit: Int = 30): List<FeedPost> = withContext(Dispatchers.IO) {
         val clean = tagSlug.trim().lowercase().removePrefix("#")
         if (clean.isEmpty()) return@withContext emptyList()
-        val raw = supabase.getJson(
+        val raw = supabase.getJsonText(
             table = "posts",
             queryPairs = listOf(
                 "select" to "id",
@@ -628,7 +628,7 @@ class FeedRepository(
     /** Loads the signed-in member's bookmarked posts for the dedicated `/bookmarks` screen. */
     suspend fun fetchMyBookmarks(viewerUid: String, limit: Int = 40): List<FeedPost> = withContext(Dispatchers.IO) {
         if (viewerUid.isBlank()) return@withContext emptyList()
-        val raw = supabase.getJson(
+        val raw = supabase.getJsonText(
             table = "bookmarks",
             queryPairs = listOf(
                 "select" to "post_id",
