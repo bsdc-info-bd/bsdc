@@ -228,6 +228,22 @@ fun BsdcAppShell(
         MkOrderTracker.clear(context)
     }
 
+    // Enforce live account/network suspension gate on Android using `my_security_access` RPC.
+    LaunchedEffect(authState.session?.uid) {
+        val uid = authState.session?.uid ?: return@LaunchedEffect
+        if (uid.isBlank()) return@LaunchedEffect
+        container.platformApi.fetchMySecurityAccess().onSuccess { status ->
+            if (!status.allowed) {
+                openRoute(
+                    BsdcRoute.AccessRestricted(
+                        reason = status.reason,
+                        legalNotice = status.legalNotice,
+                    ),
+                )
+            }
+        }
+    }
+
     LaunchedEffect(onboardingSeen, permissionCoordinator.allGranted, authState.gate) {
         if (!onboardingSeen && !permissionCoordinator.allGranted && authState.gate != AuthGateState.INITIALIZING) {
             showPermissionSheet = true
@@ -1105,6 +1121,152 @@ fun BsdcAppShell(
                     language = language,
                     onBack = { navController.popBackStack() },
                     onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.SettingsPanel> { entry ->
+                val route = entry.toRoute<BsdcRoute.SettingsPanel>()
+                bd.info.bsdc.app.feature.news.SettingsHubScreen(
+                    initialPanel = bd.info.bsdc.app.feature.news.SettingsPanelId.fromSlug(route.panel),
+                    language = language,
+                    themeMode = themeMode,
+                    signedIn = authState.session?.uid != null,
+                    currentHandle = authState.profile?.username.orEmpty(),
+                    displayName = authState.profile?.displayName.orEmpty(),
+                    email = authState.session?.email.orEmpty(),
+                    versionName = BuildConfig.VERSION_NAME,
+                    versionCode = BuildConfig.VERSION_CODE,
+                    onBack = { navController.popBackStack() },
+                    onChangeTheme = onChangeTheme,
+                    onChangeLanguage = onChangeLanguage,
+                    onFetchNextHandleChange = { container.platformApi.fetchNextUsernameChange() },
+                    onClaimHandle = { next ->
+                        container.platformApi.claimHandle(next).also { res ->
+                            if (res.isSuccess) container.authRepository.refreshSessionAndProfile()
+                        }
+                    },
+                    onRevokeAllSessions = { container.authRepository.revokeAllSessions() },
+                    onDeleteAccount = { container.authRepository.deleteMyAccount() },
+                    onOpenDiagnostics = { openRoute(BsdcRoute.Settings) },
+                    onOpenModeration = { openRoute(BsdcRoute.UserModeration()) },
+                    onOpenLegal = { slug -> openRoute(BsdcRoute.LegalPage(slug)) },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.UserModeration> { entry ->
+                val route = entry.toRoute<BsdcRoute.UserModeration>()
+                bd.info.bsdc.app.feature.notifications.UserModerationScreen(
+                    platformApi = container.platformApi,
+                    signedIn = authState.session?.uid != null,
+                    language = language,
+                    initialUtcDate = route.utcDate,
+                    initialReportId = route.reportId,
+                    onBack = { navController.popBackStack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                )
+            }
+
+            composable<BsdcRoute.AccessRestricted> { entry ->
+                val route = entry.toRoute<BsdcRoute.AccessRestricted>()
+                bd.info.bsdc.app.feature.notifications.AccessRestrictedScreen(
+                    reason = route.reason,
+                    legalNotice = route.legalNotice,
+                    language = language,
+                    onSignOut = {
+                        scope.launch {
+                            container.authRepository.signOut()
+                            navController.popBackStack()
+                        }
+                    },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                )
+            }
+
+            composable<BsdcRoute.LegalPage> { entry ->
+                val route = entry.toRoute<BsdcRoute.LegalPage>()
+                bd.info.bsdc.app.feature.news.BsdcLegalInfoScreen(
+                    slug = route.slug,
+                    language = language,
+                    onBack = { navController.popBackStack() },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                )
+            }
+
+            composable<BsdcRoute.MarketShop> { entry ->
+                val route = entry.toRoute<BsdcRoute.MarketShop>()
+                MkMarketScreen(
+                    repository = container.mkRepository,
+                    mediaRepository = container.mediaRepository,
+                    imageLoader = container.imageLoader,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { navController.popBackStack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenGoogleMaps = { url -> openInMaps(context, url) },
+                    onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
+                    initialSection = MarketSection.SHOP,
+                    initialDeepRoute = bd.info.bsdc.app.feature.market.MkRoute.Vendor(route.slug),
+                )
+            }
+
+            composable<BsdcRoute.MarketVendor> { entry ->
+                val route = entry.toRoute<BsdcRoute.MarketVendor>()
+                MkMarketScreen(
+                    repository = container.mkRepository,
+                    mediaRepository = container.mediaRepository,
+                    imageLoader = container.imageLoader,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { navController.popBackStack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenGoogleMaps = { url -> openInMaps(context, url) },
+                    onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
+                    initialSection = MarketSection.SHOP,
+                    initialDeepRoute = bd.info.bsdc.app.feature.market.MkRoute.VendorDetails(route.slug),
+                )
+            }
+
+            composable<BsdcRoute.MarketProduct> { entry ->
+                val route = entry.toRoute<BsdcRoute.MarketProduct>()
+                MkMarketScreen(
+                    repository = container.mkRepository,
+                    mediaRepository = container.mediaRepository,
+                    imageLoader = container.imageLoader,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { navController.popBackStack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenGoogleMaps = { url -> openInMaps(context, url) },
+                    onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
+                    initialSection = MarketSection.SHOP,
+                    initialDeepRoute = bd.info.bsdc.app.feature.market.MkRoute.Product(route.productId),
+                )
+            }
+
+            composable<BsdcRoute.MarketCheckout> { entry ->
+                val route = entry.toRoute<BsdcRoute.MarketCheckout>()
+                MkMarketScreen(
+                    repository = container.mkRepository,
+                    mediaRepository = container.mediaRepository,
+                    imageLoader = container.imageLoader,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { navController.popBackStack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenGoogleMaps = { url -> openInMaps(context, url) },
+                    onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
+                    initialSection = MarketSection.CART,
+                    initialDeepRoute = bd.info.bsdc.app.feature.market.MkRoute.Checkout(
+                        vendorSlug = route.slug,
+                        vendorName = route.slug,
+                        direct = null,
+                    ),
                 )
             }
         }

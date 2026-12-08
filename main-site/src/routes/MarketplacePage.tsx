@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { Seo } from '@/components/seo/Seo';
 import { MarketNav } from '@/components/mk/customer/MarketNav';
 import { OrderTimeline } from '@/components/mk/customer/OrderTimeline';
+import { RecentlyViewedStrip } from '@/components/mk/customer/RecentlyViewedStrip';
 import { EmptyState, PageSkeleton } from '@/design-system';
 import { useListedShops, useMyOrders } from '@/hooks/use-mk';
 import { mkCopy } from '@/lib/mk/mk-copy';
@@ -156,6 +157,8 @@ export default function MarketplacePage() {
           />
         ))}
       </div>
+
+      <RecentlyViewedStrip />
 
       {shops.isLoading ? <PageSkeleton label={copy.loading} /> : null}
 

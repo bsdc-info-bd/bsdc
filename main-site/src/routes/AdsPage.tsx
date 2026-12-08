@@ -19,6 +19,7 @@ import {
   TextareaField,
 } from '@/design-system';
 import { AdCreditsPanel } from '@/components/ads/AdCreditsPanel';
+import { CampaignDailyChart } from '@/components/ads/CampaignDailyChart';
 import { CampaignPaymentPanel } from '@/components/ads/CampaignPaymentPanel';
 import { CreateCampaignForm } from '@/components/ads/CreateCampaignForm';
 import { useAdBuilder } from '@/hooks/use-ad-builder';
@@ -174,6 +175,21 @@ function Dashboard() {
             );
           })()
         : null}
+
+      {balance < 10000 && campaigns.some((campaign) => campaign.status === 'active') ? (
+        <div className="mt-3">
+          <Alert
+            tone="warning"
+            title={
+              language === 'bn' ? 'অ্যাড ওয়ালেটে ব্যালেন্স কম' : 'Low ad wallet balance'
+            }
+          >
+            {language === 'bn'
+              ? 'ব্যালেন্স ৳১০০-এর নিচে — ৳০ হলে চলমান ক্যাম্পেইন স্বয়ংক্রিয়ভাবে বিরতিতে যাবে।'
+              : 'Balance is under ৳100 — active campaigns pause automatically when balance hits ৳0.'}
+          </Alert>
+        </div>
+      ) : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <StatCard
@@ -371,7 +387,9 @@ function Dashboard() {
                       {detail.daily.length === 0 ? (
                         <p className="mt-2 text-sm text-muted">{t('ads.noDaily')}</p>
                       ) : (
-                        <div className="mt-2 overflow-x-auto">
+                        <div className="mt-2 space-y-3">
+                          <CampaignDailyChart days={detail.daily} />
+                          <div className="overflow-x-auto">
                           <table className="w-full text-left text-sm">
                             <thead>
                               <tr>
@@ -392,6 +410,7 @@ function Dashboard() {
                               ))}
                             </tbody>
                           </table>
+                          </div>
                         </div>
                       )}
                       <h3 className="mt-4 text-sm font-semibold">

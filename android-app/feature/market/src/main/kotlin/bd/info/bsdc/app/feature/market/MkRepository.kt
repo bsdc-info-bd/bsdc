@@ -431,6 +431,77 @@ class MkRepository(
         )
     }
 
+    /** Fetches the signed-in shopper's synced `mk_wishlist` product IDs (`0206`). */
+    suspend fun fetchWishlistProductIds(limit: Int = 100): Result<List<String>> = call {
+        val raw = supabase.getJsonText(
+            table = "mk_wishlist",
+            queryPairs = listOf(
+                "select" to "product_id",
+                "order" to "created_at.desc",
+                "limit" to limit.coerceIn(1, 200).toString(),
+            ),
+            requireAuth = true,
+        )
+        supabase.decode<List<JsonObject>>(raw)
+            .mapNotNull { obj -> (obj["product_id"] as? JsonPrimitive)?.content }
+    }
+
+    /** Adds or removes a product in synced `public.mk_wishlist` (`0206`, owner-only RLS). */
+    suspend fun setProductWishlisted(
+        uid: String,
+        productId: String,
+        wishlisted: Boolean,
+    ): Result<Boolean> = call {
+        if (wishlisted) {
+            supabase.postJson(
+                table = "mk_wishlist",
+                body = buildJsonObject {
+                    put("uid", uid)
+                    put("product_id", productId)
+                },
+                prefer = "resolution=ignore-duplicates,return=minimal",
+            )
+            true
+        } else {
+            supabase.deleteRows(
+                table = "mk_wishlist",
+                queryPairs = listOf(
+                    "uid" to "eq.$uid",
+                    "product_id" to "eq.$productId",
+                ),
+            )
+            false
+        }
+    }
+
+    /** Records a marketplace product view in synced `public.mk_recently_viewed` (`0206`). */
+    suspend fun recordRecentlyViewed(uid: String, productId: String): Result<Unit> = call {
+        supabase.postJson(
+            table = "mk_recently_viewed",
+            body = buildJsonObject {
+                put("uid", uid)
+                put("product_id", productId)
+            },
+            prefer = "resolution=merge-duplicates,return=minimal",
+        )
+        Unit
+    }
+
+    /** Fetches the signed-in shopper's recently viewed product IDs (`0206`). */
+    suspend fun fetchRecentlyViewedProductIds(limit: Int = 20): Result<List<String>> = call {
+        val raw = supabase.getJsonText(
+            table = "mk_recently_viewed",
+            queryPairs = listOf(
+                "select" to "product_id",
+                "order" to "viewed_at.desc",
+                "limit" to limit.coerceIn(1, 50).toString(),
+            ),
+            requireAuth = true,
+        )
+        supabase.decode<List<JsonObject>>(raw)
+            .mapNotNull { obj -> (obj["product_id"] as? JsonPrimitive)?.content }
+    }
+
     private suspend fun rpc(
         name: String,
         params: JsonObject,

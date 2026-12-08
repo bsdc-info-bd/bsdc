@@ -71,6 +71,9 @@ fun AdsDashboardScreen(
 ) {
     val scope = rememberCoroutineScope()
     var balance by remember { mutableStateOf(0L) }
+    var showWalletLedger by remember { mutableStateOf(false) }
+    var showCreditTopUp by remember { mutableStateOf(false) }
+    var analyticsCampaign by remember { mutableStateOf<AdCampaignDto?>(null) }
     var campaigns by remember { mutableStateOf<List<AdCampaignDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var loadFailed by remember { mutableStateOf(false) }
@@ -246,6 +249,36 @@ fun AdsDashboardScreen(
             )
         }
 
+        if (balance < 10_000L && campaigns.any { it.status == "active" }) {
+            item {
+                BsdcStatusBanner(
+                    title = mkText(bn, "Low ad wallet balance", "অ্যাড ওয়ালেটে ব্যালেন্স কম"),
+                    body = mkText(
+                        bn,
+                        "Active campaigns pause automatically when balance reaches ৳0. Submit a business credit request to stay live.",
+                        "ব্যালেন্স ৳০ হলে চলমান ক্যাম্পেইন স্বয়ংক্রিয়ভাবে বিরতিতে যাবে।",
+                    ),
+                    tone = BsdcTone.WARN,
+                )
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                BsdcButton(
+                    label = mkText(bn, "Wallet history", "ওয়ালেট ইতিহাস"),
+                    secondary = true,
+                    onClick = { showWalletLedger = true },
+                    modifier = Modifier.weight(1f),
+                )
+                BsdcButton(
+                    label = mkText(bn, "Request credits", "ক্রেডিট অনুরোধ"),
+                    onClick = { showCreditTopUp = true },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 BsdcMetricTile(
@@ -400,10 +433,43 @@ fun AdsDashboardScreen(
                     },
                 )
             }
+            BsdcButton(
+                label = mkText(bn, "Daily chart & creatives", "দৈনিক চার্ট ও ক্রিয়েটিভ"),
+                secondary = true,
+                onClick = { analyticsCampaign = campaign },
+                modifier = Modifier.fillMaxWidth(),
+            )
             }
         }
 
         item { Spacer(Modifier.height(24.dp)) }
+    }
+
+    if (showWalletLedger) {
+        AdWalletLedgerSheet(
+            repository = repository,
+            bn = bn,
+            onDismiss = { showWalletLedger = false },
+        )
+    }
+
+    if (showCreditTopUp) {
+        AdCreditTopUpSheet(
+            repository = repository,
+            bn = bn,
+            onDismiss = { showCreditTopUp = false },
+            onRequested = { scope.launch { reload() } },
+        )
+    }
+
+    analyticsCampaign?.let { active ->
+        CampaignDetailAnalyticsSheet(
+            campaignId = active.id,
+            campaignName = active.name,
+            repository = repository,
+            bn = bn,
+            onDismiss = { analyticsCampaign = null },
+        )
     }
 }
 

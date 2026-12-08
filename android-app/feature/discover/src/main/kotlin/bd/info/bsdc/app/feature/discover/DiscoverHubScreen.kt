@@ -25,6 +25,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Event
@@ -656,15 +658,29 @@ fun DiscoverHubScreen(
                                     syncedSavedSearches.forEach { saved ->
                                         AssistChip(
                                             onClick = { executeSearch(saved.query) },
-                                            label = {
-                                                Text(
-                                                    if (saved.alertEnabled) {
-                                                        "${saved.query} • ${if (bn) "অ্যালার্ট" else "Alert"}"
-                                                    } else {
-                                                        saved.query
+                                            leadingIcon = {
+                                                IconButton(
+                                                    onClick = {
+                                                        val nextAlert = !saved.alertEnabled
+                                                        scope.launch {
+                                                            repository.setSavedSearchAlert(saved.id, nextAlert)
+                                                                .onSuccess {
+                                                                    syncedSavedSearches = syncedSavedSearches.map { item ->
+                                                                        if (item.id == saved.id) item.copy(alertEnabled = nextAlert) else item
+                                                                    }
+                                                                }
+                                                        }
                                                     },
-                                                )
+                                                    modifier = Modifier.size(18.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (saved.alertEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
+                                                        contentDescription = if (bn) "অ্যালার্ট টগল" else "Toggle match alert",
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
                                             },
+                                            label = { Text(saved.query) },
                                             trailingIcon = {
                                                 IconButton(
                                                     onClick = {

@@ -2501,6 +2501,43 @@ export type Database = {
         };
         Relationships: [];
       };
+      mk_wishlist: {
+        Row: {
+          id: string;
+          uid: string;
+          product_id: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          uid: string;
+          product_id: string;
+          created_at?: string;
+        };
+        Update: never;
+        Relationships: [];
+      };
+      mk_recently_viewed: {
+        Row: {
+          id: string;
+          uid: string;
+          product_id: string;
+          viewed_at: string;
+          view_count: number;
+        };
+        Insert: {
+          id?: string;
+          uid: string;
+          product_id: string;
+          viewed_at?: string;
+          view_count?: number;
+        };
+        Update: {
+          viewed_at?: string;
+          view_count?: number;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<never, never>;
     Functions: {

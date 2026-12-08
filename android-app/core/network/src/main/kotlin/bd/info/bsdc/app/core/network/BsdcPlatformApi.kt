@@ -356,6 +356,66 @@ class BsdcPlatformApi(
         return edgeRevoked
     }
 
+    /** Returns the ISO timestamp when the caller may next rename their `@handle`, or null if eligible now. */
+    suspend fun fetchNextUsernameChange(): Result<String?> = runCatching {
+        val raw = supabase.rpcText(
+            functionName = "next_username_change",
+            params = buildJsonObject {},
+            requireAuth = true,
+        ).trim()
+        if (raw.isEmpty() || raw == "null") null else raw.trim('"')
+    }
+
+    /** Standalone handle rename via `claim_username(p_username)` for `HandleCard`. */
+    suspend fun claimHandle(username: String): Result<String> = runCatching {
+        val clean = username.trim().lowercase()
+        val raw = supabase.rpcText(
+            functionName = "claim_username",
+            params = buildJsonObject { put("p_username", clean) },
+            requireAuth = true,
+        )
+        val row = if (raw.trim().startsWith("[")) {
+            json.decodeFromString<List<ProfileRowDto>>(raw).firstOrNull()
+        } else {
+            runCatching { json.decodeFromString<ProfileRowDto>(raw) }.getOrNull()
+        }
+        row?.username?.takeIf { it.isNotBlank() } ?: clean
+    }
+
+    /** Lists the signed-in member's moderation history (`my_moderation_history` RPC). */
+    suspend fun fetchMyModerationHistory(limit: Int = 50): Result<List<MyModerationCaseDto>> = runCatching {
+        val raw = supabase.rpcText(
+            functionName = "my_moderation_history",
+            params = buildJsonObject { put("p_limit", limit.coerceIn(1, 200)) },
+            requireAuth = true,
+        )
+        json.decodeFromString<List<MyModerationCaseDto>>(raw)
+    }
+
+    /** Loads one moderation case receipt by report UUID and UTC date (`my_moderation_case` RPC). */
+    suspend fun fetchMyModerationCase(reportId: String, utcDate: String): Result<MyModerationCaseDto?> = runCatching {
+        val raw = supabase.rpcText(
+            functionName = "my_moderation_case",
+            params = buildJsonObject {
+                put("p_report_id", reportId.trim())
+                put("p_utc_date", utcDate.trim())
+            },
+            requireAuth = true,
+        )
+        json.decodeFromString<List<MyModerationCaseDto>>(raw).firstOrNull()
+    }
+
+    /** Checks live suspension/ban access standing (`my_security_access` RPC). */
+    suspend fun fetchMySecurityAccess(): Result<SecurityAccessDto> = runCatching {
+        val raw = supabase.rpcText(
+            functionName = "my_security_access",
+            params = buildJsonObject {},
+            requireAuth = true,
+        )
+        json.decodeFromString<List<SecurityAccessDto>>(raw).firstOrNull()
+            ?: SecurityAccessDto(allowed = true)
+    }
+
     private fun stringJsonArray(values: List<String>): JsonArray = buildJsonArray {
         values.map { it.trim().take(32) }
             .filter { it.isNotEmpty() }
@@ -364,3 +424,25 @@ class BsdcPlatformApi(
             .forEach { add(JsonPrimitive(it)) }
     }
 }
+
+@Serializable
+data class MyModerationCaseDto(
+    val id: String = "",
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("subject_type") val subjectType: String = "",
+    @SerialName("subject_id") val subjectId: String = "",
+    @SerialName("event_type") val eventType: String = "subject",
+    val reason: String = "",
+    val details: String = "",
+    val status: String = "open",
+    val action: String? = null,
+    val resolution: String = "",
+    @SerialName("handled_at") val handledAt: String? = null,
+)
+
+@Serializable
+data class SecurityAccessDto(
+    val allowed: Boolean = true,
+    val reason: String? = null,
+    @SerialName("legal_notice") val legalNotice: String? = null,
+)

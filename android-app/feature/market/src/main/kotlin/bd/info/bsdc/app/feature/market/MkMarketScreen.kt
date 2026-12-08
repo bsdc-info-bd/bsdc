@@ -109,10 +109,18 @@ fun MkMarketScreen(
     onOpenGoogleMaps: (String) -> Unit = onOpenExternal,
     onOpenAds: () -> Unit,
     initialSection: MarketSection = MarketSection.SHOP,
+    initialDeepRoute: MkRoute? = null,
     modifier: Modifier = Modifier,
 ) {
     val bn = language == AppLanguage.BN
-    val stack = remember { mutableStateListOf<MkRoute>(initialSection.toRoute()) }
+    val stack = remember {
+        mutableStateListOf<MkRoute>().apply {
+            add(initialSection.toRoute())
+            if (initialDeepRoute != null && initialDeepRoute != first()) {
+                add(initialDeepRoute)
+            }
+        }
+    }
     val current = stack.last()
 
     fun push(route: MkRoute) {
@@ -124,9 +132,12 @@ fun MkMarketScreen(
         stack.add(route)
     }
 
-    // Deep links (/cart, /orders, /vendor) change the section while this screen is already open.
-    LaunchedEffect(initialSection) {
+    // Deep links (/cart, /orders, /vendor, /marketplace/shop/:slug, /product/:id, /checkout/:slug)
+    LaunchedEffect(initialSection, initialDeepRoute) {
         switchTab(initialSection.toRoute())
+        if (initialDeepRoute != null && initialDeepRoute != stack.lastOrNull()) {
+            push(initialDeepRoute)
+        }
         if (initialSection == MarketSection.ADS) onOpenAds()
     }
 

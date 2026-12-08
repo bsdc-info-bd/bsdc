@@ -96,6 +96,30 @@ sealed interface BsdcRoute {
 
     @Serializable
     data object SavedOpportunities : BsdcRoute
+
+    @Serializable
+    data class SettingsPanel(val panel: String = "account") : BsdcRoute
+
+    @Serializable
+    data class UserModeration(val utcDate: String? = null, val reportId: String? = null) : BsdcRoute
+
+    @Serializable
+    data class AccessRestricted(val reason: String = "", val legalNotice: String = "") : BsdcRoute
+
+    @Serializable
+    data class LegalPage(val slug: String) : BsdcRoute
+
+    @Serializable
+    data class MarketShop(val slug: String) : BsdcRoute
+
+    @Serializable
+    data class MarketVendor(val slug: String) : BsdcRoute
+
+    @Serializable
+    data class MarketProduct(val productId: String) : BsdcRoute
+
+    @Serializable
+    data class MarketCheckout(val slug: String) : BsdcRoute
 }
 
 /**
@@ -179,11 +203,36 @@ internal fun resolveNativePath(rawPath: String): ResolvedDeepLink {
                 ResolvedDeepLink(allowGuest = true, tab = MainTab.HOME)
             }
         }
-        p.startsWith("/notifications") || p.startsWith("/moderation") -> {
+        p.startsWith("/notifications") -> {
             ResolvedDeepLink(stack = listOf(BsdcRoute.Notifications))
         }
+        p.startsWith("/moderation") || p.startsWith("/u/moderation") -> {
+            val clean = p.substringBefore('?').substringBefore('#').trimEnd('/')
+            val rest = clean.removePrefix("/u").removePrefix("/moderation").trim('/')
+            val parts = rest.split('/').filter { it.isNotBlank() }
+            if (parts.size >= 2) {
+                ResolvedDeepLink(stack = listOf(BsdcRoute.UserModeration(utcDate = parts[0], reportId = parts[1])))
+            } else {
+                ResolvedDeepLink(stack = listOf(BsdcRoute.UserModeration()))
+            }
+        }
+        p.startsWith("/access-restricted") -> {
+            ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.AccessRestricted()))
+        }
+        p.startsWith("/settings/") -> {
+            val panel = p.removePrefix("/settings/").substringBefore('?').substringBefore('#').trim('/')
+                .ifBlank { "account" }
+            ResolvedDeepLink(stack = listOf(BsdcRoute.SettingsPanel(panel)))
+        }
         p.startsWith("/settings") -> {
-            ResolvedDeepLink(stack = listOf(BsdcRoute.Settings))
+            ResolvedDeepLink(stack = listOf(BsdcRoute.SettingsPanel("account")))
+        }
+        p.startsWith("/system-check") -> {
+            ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.Settings))
+        }
+        p == "/about" || p == "/guidelines" || p == "/privacy" || p == "/terms" ||
+            p == "/account-deletion" || p == "/contact" -> {
+            ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.LegalPage(p.trim('/'))))
         }
         p.startsWith("/verify") -> {
             ResolvedDeepLink(allowGuest = true, tab = MainTab.VERIFY)
@@ -230,6 +279,38 @@ internal fun resolveNativePath(rawPath: String): ResolvedDeepLink {
         }
         p.startsWith("/ads") -> {
             ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.AdsDashboard))
+        }
+        p.startsWith("/marketplace/shop/") -> {
+            val slug = p.removePrefix("/marketplace/shop/").substringBefore('?').substringBefore('#').trim('/')
+            if (slug.isNotBlank()) {
+                ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.MarketShop(slug)))
+            } else {
+                ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.Marketplace(MarketSection.SHOP.name)))
+            }
+        }
+        p.startsWith("/marketplace/vendor/") -> {
+            val slug = p.removePrefix("/marketplace/vendor/").substringBefore('?').substringBefore('#').trim('/')
+            if (slug.isNotBlank()) {
+                ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.MarketVendor(slug)))
+            } else {
+                ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.Marketplace(MarketSection.SHOP.name)))
+            }
+        }
+        p.startsWith("/marketplace/product/") -> {
+            val pid = p.removePrefix("/marketplace/product/").substringBefore('?').substringBefore('#').trim('/')
+            if (pid.isNotBlank()) {
+                ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.MarketProduct(pid)))
+            } else {
+                ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.Marketplace(MarketSection.SHOP.name)))
+            }
+        }
+        p.startsWith("/marketplace/checkout/") -> {
+            val slug = p.removePrefix("/marketplace/checkout/").substringBefore('?').substringBefore('#').trim('/')
+            if (slug.isNotBlank()) {
+                ResolvedDeepLink(stack = listOf(BsdcRoute.MarketCheckout(slug)))
+            } else {
+                ResolvedDeepLink(stack = listOf(BsdcRoute.Marketplace(MarketSection.CART.name)))
+            }
         }
         p.startsWith("/marketplace") || p.startsWith("/shop") || p.startsWith("/cart") ||
             p.startsWith("/orders") || p.startsWith("/vendor") || p.startsWith("/checkout") -> {

@@ -194,6 +194,9 @@ export async function logout(): Promise<void> {
   void import('@/lib/trust/trust-repository')
     .then(({ clearVerificationHistory }) => clearVerificationHistory())
     .catch(() => undefined);
+  void import('@/lib/mk/wishlist-repository')
+    .then(({ clearLocalMarketplaceMemory }) => clearLocalMarketplaceMemory())
+    .catch(() => undefined);
 }
 
 /**
