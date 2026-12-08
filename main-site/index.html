@@ -7,6 +7,11 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover, minimum-scale=1"
     />
     <meta name="theme-color" content="#1B4332" />
+    <!--
+      The deployment stamp (`<meta name="bsdc-build">`) that the no-store
+      /recover.js bootstrap reads is injected into every prerendered document
+      by scripts/prerender.mjs, because the prerender replaces this head whole.
+    -->
     <meta name="color-scheme" content="light dark" />
     <meta name="application-name" content="BSDC" />
     <meta name="format-detection" content="telephone=no" />
@@ -176,6 +181,14 @@
         </p>
       </div>
     </noscript>
+    <!--
+      Stable-name bootstrap, served no-store, that runs before the hashed
+      module entry: a document cached from an earlier deployment would find
+      every chunk name below missing, so it notices the mismatch itself and
+      navigates once to the current deployment instead of rendering a shell
+      with no styles and no content.
+    -->
+    <script defer src="/recover.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

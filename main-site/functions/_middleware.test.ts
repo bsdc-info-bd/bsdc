@@ -9,7 +9,7 @@ import {
   resetEdgeIpCacheForTests,
   type EdgeIpEnv,
 } from './_edge-ip-security';
-import { isPublicBuildAssetPath, onRequest, seoLookupPathFor } from './_middleware';
+import { applyCachePolicy, isPublicBuildAssetPath, onRequest, seoLookupPathFor } from './_middleware';
 import { onRequestGet as healthGet } from './api/health';
 import { onRequestPost as sessionPost } from './api/security/session';
 import { resetRateLimitsForTests } from './_rate-limit';
@@ -330,5 +330,73 @@ describe('/api/health diagnostics, /api/security/session auth check, and CSP hea
     expect(res.headers.get('access-control-allow-origin')).toBe(
       'https://a1b2c3d4.bsdc-admin.pages.dev',
     );
+  });
+});
+
+describe('deployment cache policy (a cached document must never ask for dead chunks)', () => {
+  const html = (headers: Record<string, string> = {}, status = 200) =>
+    new Response('<!doctype html><html><head></head><body>shell</body></html>', {
+      status,
+      headers: { 'content-type': 'text/html; charset=utf-8', ...headers },
+    });
+
+  it('forces every HTML document to revalidate on each navigation', () => {
+    const out = applyCachePolicy('/marketplace/shop/some-vendor', html());
+    expect(out.headers.get('cache-control')).toBe('no-cache');
+    expect(out.status).toBe(200);
+  });
+
+  it('keeps edge caching of the home feed but never serves a document stale', () => {
+    const out = applyCachePolicy(
+      '/',
+      html({ 'cache-control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=600' }),
+    );
+    const value = out.headers.get('cache-control') ?? '';
+    expect(value).toContain('s-maxage=300');
+    expect(value).toContain('max-age=0');
+    expect(value).toContain('must-revalidate');
+    expect(value).not.toContain('stale-while-revalidate');
+  });
+
+  it('answers a missing build asset with no-store so an absence is never cached', () => {
+    const out = applyCachePolicy(
+      '/assets/index-stalehash.js',
+      html({ 'cache-control': 'public, max-age=31536000, immutable' }, 404),
+    );
+    expect(out.status).toBe(404);
+    expect(out.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('leaves shipped assets and deliberate no-store documents exactly as they are', () => {
+    const asset = new Response('export{}', {
+      headers: {
+        'content-type': 'text/javascript',
+        'cache-control': 'public, max-age=31536000, immutable',
+      },
+    });
+    expect(applyCachePolicy('/assets/index-newhash.js', asset).headers.get('cache-control')).toBe(
+      'public, max-age=31536000, immutable',
+    );
+    const runner = html({ 'cache-control': 'no-store' });
+    expect(applyCachePolicy('/playground/runner', runner).headers.get('cache-control')).toBe(
+      'no-store',
+    );
+  });
+
+  it('ships the no-store recovery bootstrap and reads it before the hashed entry', () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const headers = readFileSync(resolve(here, '../public/_headers'), 'utf8');
+    expect(headers).toMatch(/\/recover\.js\s+Cache-Control: no-store/);
+    expect(headers).toMatch(/\/build-id\.json\s+Cache-Control: no-store/);
+    const document = readFileSync(resolve(here, '../index.html'), 'utf8');
+    expect(document.indexOf('<script defer src="/recover.js">')).toBeLessThan(
+      document.indexOf('<script type="module" src="/src/main.tsx">'),
+    );
+  });
+
+  it('stamps every prerendered document so recover.js can detect a stale shell', async () => {
+    const { renderHead } = await import('../scripts/prerender.mjs');
+    const head = renderHead({ path: '/', title: 't', description: 'd', type: 'website' });
+    expect(head).toMatch(/<meta name="bsdc-build" content="(dev|[0-9a-f]{7,40})" \/>/);
   });
 });

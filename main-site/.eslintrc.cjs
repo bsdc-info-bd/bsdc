@@ -19,7 +19,9 @@ module.exports = {
   },
   plugins: ['@typescript-eslint', 'react-refresh'],
   settings: { react: { version: 'detect' } },
-  ignorePatterns: ['dist', 'dev-dist', 'node_modules', '.eslintrc.cjs', 'postcss.config.js', 'functions', 'coverage'],
+  // `public` ships verbatim: recover.js is a deliberately build-free ES5-style
+  // bootstrap that must run even when every hashed chunk name has gone stale.
+  ignorePatterns: ['dist', 'dev-dist', 'node_modules', '.eslintrc.cjs', 'postcss.config.js', 'functions', 'coverage', 'public'],
   rules: {
     '@typescript-eslint/no-explicit-any': 'error',
     '@typescript-eslint/consistent-type-imports': ['error', { prefer: 'type-imports' }],

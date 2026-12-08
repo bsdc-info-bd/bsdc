@@ -82,3 +82,6 @@ __pycache__/
 # Undal build output
 undal/apps/site/dist/
 undal/workers/*/.wrangler/
+
+# Generated at build time by main-site/scripts/write-build-id.mjs (stale-deploy recovery stamp)
+main-site/public/build-id.json

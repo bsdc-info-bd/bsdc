@@ -16,6 +16,18 @@
 /sw.js
   Cache-Control: no-cache
 
+# The recovery bootstrap and the build stamp it reads are the pair that lets a
+# document cached from an earlier deployment notice the deployment it missed.
+# Caching either of them would defeat the only mechanism that heals a stale
+# shell, so both are always refetched.
+/recover.js
+  Cache-Control: no-store
+  X-Content-Type-Options: nosniff
+
+/build-id.json
+  Cache-Control: no-store
+  X-Content-Type-Options: nosniff
+
 # The manifest decides whether an install is possible at all — on iOS it is the
 # difference between a home-screen web app that can be woken and a bookmark that
 # cannot — so a wrong one must not sit in a cache for a week after the fix ships.

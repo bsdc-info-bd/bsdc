@@ -417,7 +417,53 @@ function attachResponseHeaders(response: Response, extra: Record<string, string>
   });
 }
 
-export const onRequest: PagesFunction<EdgeIpEnv> = async (context) => {
+/**
+ * The cache invariants a deploy cannot live without, applied to every response
+ * above whatever `_headers` expresses per path.
+ *
+ * A document served from a cache is a document that asks for chunk names the
+ * next deployment does not ship: every module script then answers with a 404
+ * HTML page ("Failed to load module script ... text/html") and the site renders
+ * with no styles and no content while the very same build works fine on a
+ * preview alias nobody had cached. Two rules therefore hold everywhere:
+ *
+ *   1. Every HTML document revalidates on each navigation (`no-cache`). A
+ *      document may still live at the edge (`s-maxage`) — the home feed is one
+ *      query per five minutes for everybody — but a browser must never be
+ *      handed a document stale: `stale-while-revalidate` on a document is
+ *      precisely how a pre-deploy shell survives the deploy that replaces it.
+ *   2. A build asset that does not exist answers `no-store`. Caching an
+ *      absence under the year-long immutable `/assets/*` rule would pin a 404
+ *      HTML page in front of a hash a later deployment ships again.
+ *
+ * Responses that already carry `no-store` (the Firebase auth helper, the
+ * playground runner) are deliberate and are left exactly as they are.
+ */
+export function applyCachePolicy(pathname: string, response: Response): Response {
+  const contentType = response.headers.get('content-type') ?? '';
+  const isHtml = contentType.includes('text/html');
+  const missingAsset = isPublicBuildAssetPath(pathname) && response.status >= 400;
+  if (!isHtml && !missingAsset) return response;
+  const current = response.headers.get('cache-control') ?? '';
+  if (!missingAsset && current.includes('no-store')) return response;
+  const headers = new Headers(response.headers);
+  if (missingAsset) {
+    headers.set('cache-control', 'no-store');
+  } else {
+    const edge = /s-maxage=(\d+)/.exec(current);
+    headers.set(
+      'cache-control',
+      edge?.[1] ? `public, max-age=0, must-revalidate, s-maxage=${edge[1]}` : 'no-cache',
+    );
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
   const url = new URL(context.request.url);
   const pathname = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : '/';
   const isPreviewOrLocal = isPreviewOrLocalHost(url.hostname);
@@ -521,10 +567,13 @@ export const onRequest: PagesFunction<EdgeIpEnv> = async (context) => {
           .on('head', new AppendHtml(renderHomeFeedJsonLd(posts, origin)))
           .transform(response);
         // Five minutes at the edge: the page is the same for everybody, and the
-        // feed is one query per five minutes rather than one per visitor.
+        // feed is one query per five minutes rather than one per visitor. The
+        // browser side is `max-age=0, must-revalidate` on purpose — a document
+        // served stale across a deploy asks for chunk names that no longer
+        // exist, which renders the whole site without styles or scripts.
         return attachResponseHeaders(transformed, {
           ...extraHeaders,
-          'cache-control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=600',
+          'cache-control': 'public, max-age=0, must-revalidate, s-maxage=300',
         });
       }
     } catch {
@@ -653,6 +702,15 @@ export const onRequest: PagesFunction<EdgeIpEnv> = async (context) => {
   } catch {
     return attachResponseHeaders(response, extraHeaders);
   }
+};
+
+/**
+ * Every answer of the middleware passes through the deployment cache policy:
+ * documents always revalidate, and an asset that is not there is never cached.
+ */
+export const onRequest: PagesFunction<EdgeIpEnv> = async (context) => {
+  const response = await runOnRequest(context);
+  return applyCachePolicy(new URL(context.request.url).pathname, response);
 };
 
 /** The shell's own not-found view, with a 404 status and a noindex directive. */
