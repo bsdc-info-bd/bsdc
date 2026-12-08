@@ -471,7 +471,10 @@ export default function SearchPage() {
           topic={state.text.trim().length > 0 ? state.text.trim() : undefined}
           topics={
             state.text.trim().length > 0
-              ? state.text.trim().split(/[\s,/]+/).filter(Boolean)
+              ? state.text
+                  .trim()
+                  .split(/[\s,/]+/)
+                  .filter(Boolean)
               : undefined
           }
           slotIndex={0}

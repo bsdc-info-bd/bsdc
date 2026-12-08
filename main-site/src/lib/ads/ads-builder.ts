@@ -175,12 +175,16 @@ export function toCreatePayload(input: NewCampaignInput, now: Date): CreatePaylo
   const cities = splitTags(input.citiesText, 15);
   const topics = splitTags(input.topicsText, 20);
   const parsedFreq = input.freqCapDaily ? Math.round(Number(input.freqCapDaily)) : 8;
-  const freqCap = Number.isFinite(parsedFreq) && parsedFreq >= 1 && parsedFreq <= 50 ? parsedFreq : 8;
+  const freqCap =
+    Number.isFinite(parsedFreq) && parsedFreq >= 1 && parsedFreq <= 50 ? parsedFreq : 8;
   const accent = input.accentColor?.trim() ?? '';
   const safeAccent = /^#[0-9a-fA-F]{6}$/.test(accent) ? accent : '';
   const secUrl = input.secondaryCtaUrl?.trim() ?? '';
   const safeSecUrl = /^https:\/\/\S+$/.test(secUrl) && secUrl.length >= 12 ? secUrl : '';
-  const utm = (input.utmCampaign ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  const utm = (input.utmCampaign ?? '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 64);
 
   return {
     name: input.name.trim(),

@@ -58,7 +58,9 @@ function asNum(value: unknown, fallback = 0): number {
 }
 
 function asStringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
 }
 
 function asNumberArray(value: unknown): number[] {
@@ -339,9 +341,10 @@ export async function fetchAdDiagnostics(campaignId: string): Promise<AdDelivery
     p_campaign_id: campaignId,
   });
   if (error) throw toDataError(error);
-  const raw = (data && typeof data === 'object' && !Array.isArray(data)
-    ? data
-    : {}) as Record<string, unknown>;
+  const raw = (data && typeof data === 'object' && !Array.isArray(data) ? data : {}) as Record<
+    string,
+    unknown
+  >;
   const checksRaw = Array.isArray(raw.checks) ? raw.checks : [];
   const checks: AdDiagnosticCheck[] = checksRaw
     .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
@@ -437,9 +440,10 @@ export async function estimateAdReach(params: {
     p_daily_budget: Math.max(0, Math.round(params.dailyBudgetPoisha)),
   });
   if (error) throw toDataError(error);
-  const raw = (data && typeof data === 'object' && !Array.isArray(data)
-    ? data
-    : {}) as Record<string, unknown>;
+  const raw = (data && typeof data === 'object' && !Array.isArray(data) ? data : {}) as Record<
+    string,
+    unknown
+  >;
   const band = asText(raw.audience_band, 'balanced');
   const comp = asText(raw.competition, 'low');
   return {

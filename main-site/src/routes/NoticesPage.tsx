@@ -1,10 +1,4 @@
-import {
-  BellRing,
-  CheckCheck,
-  Pin,
-  RefreshCw,
-  ShieldCheck,
-} from 'lucide-react';
+import { BellRing, CheckCheck, Pin, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -76,11 +70,7 @@ export default function NoticesPage() {
   }, [load]);
 
   const urgentUnacked = useMemo(
-    () =>
-      notices.filter(
-        (n) =>
-          (n.priority === 'urgent' || n.requiresAck) && !n.acknowledged,
-      ),
+    () => notices.filter((n) => (n.priority === 'urgent' || n.requiresAck) && !n.acknowledged),
     [notices],
   );
 
@@ -96,7 +86,9 @@ export default function NoticesPage() {
   async function handleAck(notice: PublicNotice) {
     if (!isSignedIn) {
       toast.info(
-        bn ? 'নোটিশ নিশ্চিত করতে অনুগ্রহ করে সাইন ইন করুন।' : 'Please sign in to acknowledge notices.',
+        bn
+          ? 'নোটিশ নিশ্চিত করতে অনুগ্রহ করে সাইন ইন করুন।'
+          : 'Please sign in to acknowledge notices.',
       );
       return;
     }

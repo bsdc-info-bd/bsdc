@@ -189,7 +189,9 @@ export function QrScannerPanel({ onDetected }: QrScannerPanelProps) {
         }
       } catch {
         setErrorMsg(
-          bn ? 'ছবিটি পড়া যায়নি। অন্য ছবি চেষ্টা করুন।' : 'Could not decode the selected image file.',
+          bn
+            ? 'ছবিটি পড়া যায়নি। অন্য ছবি চেষ্টা করুন।'
+            : 'Could not decode the selected image file.',
         );
       }
     },
@@ -250,7 +252,13 @@ export function QrScannerPanel({ onDetected }: QrScannerPanelProps) {
                   }}
                 >
                   <Flashlight size={14} aria-hidden="true" />
-                  {bn ? (torchOn ? 'ফ্ল্যাশ বন্ধ' : 'ফ্ল্যাশ চালু') : torchOn ? 'Torch on' : 'Torch'}
+                  {bn
+                    ? torchOn
+                      ? 'ফ্ল্যাশ বন্ধ'
+                      : 'ফ্ল্যাশ চালু'
+                    : torchOn
+                      ? 'Torch on'
+                      : 'Torch'}
                 </Button>
               ) : null}
               <Button type="button" size="sm" variant="outline" onClick={stopCamera}>

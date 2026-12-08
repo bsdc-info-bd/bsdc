@@ -31,15 +31,20 @@ const DIGEST_MODES = new Set<NotificationDigestMode>([
   'off',
 ]);
 
-function coerceRow(raw: {
-  quiet_hours_enabled?: boolean;
-  quiet_hours_start?: string;
-  quiet_hours_end?: string;
-  quiet_hours_tz?: string;
-  bypass_order_alarm?: boolean;
-  bypass_security?: boolean;
-  notification_digest_mode?: string;
-} | null | undefined): QuietHoursPrefs {
+function coerceRow(
+  raw:
+    | {
+        quiet_hours_enabled?: boolean;
+        quiet_hours_start?: string;
+        quiet_hours_end?: string;
+        quiet_hours_tz?: string;
+        bypass_order_alarm?: boolean;
+        bypass_security?: boolean;
+        notification_digest_mode?: string;
+      }
+    | null
+    | undefined,
+): QuietHoursPrefs {
   if (!raw) return DEFAULT_QUIET_HOURS;
   const mode = (raw.notification_digest_mode ?? 'instant') as NotificationDigestMode;
   return {
@@ -63,9 +68,7 @@ export async function fetchMyQuietHours(): Promise<QuietHoursPrefs> {
 }
 
 /** Updates Quiet Hours, bypass toggles & digest mode atomically in Postgres. */
-export async function saveMyQuietHours(
-  patch: Partial<QuietHoursPrefs>,
-): Promise<QuietHoursPrefs> {
+export async function saveMyQuietHours(patch: Partial<QuietHoursPrefs>): Promise<QuietHoursPrefs> {
   if (!isConfigured.supabase) return { ...DEFAULT_QUIET_HOURS, ...patch };
   const { data, error } = await getSupabase().rpc('update_quiet_hours', {
     ...(patch.enabled !== undefined ? { p_enabled: patch.enabled } : {}),

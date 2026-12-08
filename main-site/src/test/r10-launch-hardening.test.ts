@@ -102,12 +102,7 @@ describe('R10 Offline-First Store & Sync Policy (G-01..G-03 compliant)', () => {
     expect(OFFLINE_BUCKETS).toHaveLength(9);
     await ensureOfflineOwner('uid-a');
     await putOfflineRecord('feed', 'home-1', { items: [1, 2, 3] }, { ownerUid: 'uid-a' });
-    await putOfflineRecord(
-      'drafts',
-      'expired-1',
-      { body: 'old' },
-      { ownerUid: 'uid-a', ttlMs: 0 },
-    );
+    await putOfflineRecord('drafts', 'expired-1', { body: 'old' }, { ownerUid: 'uid-a', ttlMs: 0 });
 
     const hit = await getOfflineRecord<{ items: number[] }>('feed', 'home-1', 'uid-a');
     expect(hit).toEqual({ items: [1, 2, 3] });
@@ -273,7 +268,11 @@ describe('R10 Android PLAY-01 & /api/app/version', () => {
     expect(response.status).toBe(200);
     const json = (await response.json()) as {
       ok: boolean;
-      android: { minSupportedVersionCode: number; latestVersionCode: number; latestVersionName: string };
+      android: {
+        minSupportedVersionCode: number;
+        latestVersionCode: number;
+        latestVersionName: string;
+      };
       web: { version: string };
     };
     expect(json.ok).toBe(true);
@@ -284,14 +283,8 @@ describe('R10 Android PLAY-01 & /api/app/version', () => {
   });
 
   it('hardens Android build.gradle.kts version resolver and proguard-rules.pro', () => {
-    const gradle = readFileSync(
-      resolve(REPO_ROOT, 'android-app/app/build.gradle.kts'),
-      'utf8',
-    );
-    const proguard = readFileSync(
-      resolve(REPO_ROOT, 'android-app/app/proguard-rules.pro'),
-      'utf8',
-    );
+    const gradle = readFileSync(resolve(REPO_ROOT, 'android-app/app/build.gradle.kts'), 'utf8');
+    const proguard = readFileSync(resolve(REPO_ROOT, 'android-app/app/proguard-rules.pro'), 'utf8');
     expect(gradle).toContain('ANDROID_VERSION_CODE');
     expect(gradle).toContain('ANDROID_VERSION_TAG');
     expect(gradle).toContain('GITHUB_RUN_NUMBER');

@@ -184,8 +184,12 @@ export function evaluateSmartAlertSignals(
       dedupeKey: `mk:pending-orders:${count}`,
       domain: 'commerce',
       severity: 'order-alarm',
-      title: count === 1 ? 'New order awaiting confirmation' : `${count} orders awaiting confirmation`,
-      titleBn: count === 1 ? 'নতুন অর্ডার নিশ্চিতকরণের অপেক্ষায়' : `${count}টি অর্ডার নিশ্চিতকরণের অপেক্ষায়`,
+      title:
+        count === 1 ? 'New order awaiting confirmation' : `${count} orders awaiting confirmation`,
+      titleBn:
+        count === 1
+          ? 'নতুন অর্ডার নিশ্চিতকরণের অপেক্ষায়'
+          : `${count}টি অর্ডার নিশ্চিতকরণের অপেক্ষায়`,
       body: 'Open Vendor Console to review, accept, or dispatch immediately.',
       bodyBn: 'দ্রুত পর্যালোচনা ও নিশ্চিত করতে ভেন্ডর কনসোল খুলুন।',
       primaryAction: { label: 'Open Console', labelBn: 'কনসোল খুলুন', href: '/vendor/console' },
@@ -253,9 +257,7 @@ export function evaluateSmartAlertSignals(
     });
   }
 
-  return alerts.sort(
-    (a, b) => SEVERITY_PRIORITY[b.severity] - SEVERITY_PRIORITY[a.severity],
-  );
+  return alerts.sort((a, b) => SEVERITY_PRIORITY[b.severity] - SEVERITY_PRIORITY[a.severity]);
 }
 
 /** True when a notification target URL explicitly requests the vendor order alarm. */

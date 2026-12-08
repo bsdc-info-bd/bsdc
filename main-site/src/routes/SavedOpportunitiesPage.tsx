@@ -13,7 +13,11 @@ import {
 import { ROUTES } from '@/lib/site';
 import { dataErrorKey } from '@/lib/supabase/errors';
 
-const FILTER_KINDS: ReadonlyArray<{ key: SavedOpportunityKind | 'all'; labelEn: string; labelBn: string }> = [
+const FILTER_KINDS: ReadonlyArray<{
+  key: SavedOpportunityKind | 'all';
+  labelEn: string;
+  labelBn: string;
+}> = [
   { key: 'all', labelEn: 'All', labelBn: 'সব' },
   { key: 'job', labelEn: 'Jobs', labelBn: 'চাকরি' },
   { key: 'gig', labelEn: 'Gigs', labelBn: 'গিগ' },

@@ -367,10 +367,11 @@ export async function shrinkForUpload(
     ) {
       return { blob: file, name: file.name, width: decoded.width, height: decoded.height };
     }
-    const base = (file.name.replace(/\.[^.]+$/, '') || 'image')
-      .replace(/[^a-zA-Z0-9_-]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 48) || 'image';
+    const base =
+      (file.name.replace(/\.[^.]+$/, '') || 'image')
+        .replace(/[^a-zA-Z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48) || 'image';
 
     const qualityLadder = oversized ? [quality, 0.72, 0.58, 0.46] : [quality];
     let currentMaxEdge = maxEdge;

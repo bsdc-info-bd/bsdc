@@ -160,7 +160,8 @@ export function useAdSlot(placement: AdPlacement, options: AdSlotOptions = {}): 
     (creativeId: string, viewable: boolean): Promise<boolean> => {
       if (reported.current && impressionPromise.current) return impressionPromise.current;
       reported.current = true;
-      const dwellMs = visibleSince.current !== null ? Math.max(0, Date.now() - visibleSince.current) : 0;
+      const dwellMs =
+        visibleSince.current !== null ? Math.max(0, Date.now() - visibleSince.current) : 0;
       const pending = repository()
         .then(async (mod) =>
           mod.recordEvent(creativeId, 'impression', {
@@ -367,7 +368,8 @@ export function useUpdateAdCampaignSettings() {
     }: {
       campaignId: string;
       patch: AdCampaignSettingsPatch;
-    }) => forOwner(uid, async () => (await repository()).updateAdCampaignSettings(campaignId, patch)),
+    }) =>
+      forOwner(uid, async () => (await repository()).updateAdCampaignSettings(campaignId, patch)),
     onSuccess: async (_data, vars) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['ad-diagnostics', uid, vars.campaignId] }),

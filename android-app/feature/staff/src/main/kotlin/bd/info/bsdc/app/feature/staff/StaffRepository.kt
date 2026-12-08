@@ -83,7 +83,7 @@ class StaffRepository(
     suspend fun fetchAudit(limit: Int = 50): Result<List<StaffAuditRowDto>> = runCatching {
         val raw = supabase.rpcText(
             "admin_audit",
-            body = buildJsonObject { put("p_limit", limit.coerceIn(1, 200)) },
+            params = buildJsonObject { put("p_limit", limit.coerceIn(1, 200)) },
             requireAuth = true,
         )
         raw.asObjectList(json).map { obj ->
@@ -107,7 +107,7 @@ class StaffRepository(
     ): Result<List<StaffModerationRowDto>> = runCatching {
         val raw = supabase.rpcText(
             "moderation_queue",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_status", status)
                 put("p_limit", limit.coerceIn(1, 100))
             },
@@ -130,7 +130,7 @@ class StaffRepository(
     suspend fun claimReport(reportId: String): Result<String> = runCatching {
         supabase.rpcText(
             "claim_report",
-            body = buildJsonObject { put("p_report_id", reportId.trim()) },
+            params = buildJsonObject { put("p_report_id", reportId.trim()) },
             requireAuth = true,
         )
     }
@@ -143,7 +143,7 @@ class StaffRepository(
         val cleanReason = requireReason(reason)
         supabase.rpcText(
             "resolve_report",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_report_id", reportId.trim())
                 put("p_action", action.trim())
                 put("p_reason", cleanReason)
@@ -160,7 +160,7 @@ class StaffRepository(
     ): Result<List<StaffPersonRowDto>> = runCatching {
         val raw = supabase.rpcText(
             "admin_people",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 if (search.isNotBlank()) put("p_search", search.trim())
                 put("p_limit", limit.coerceIn(1, 100))
             },
@@ -181,7 +181,7 @@ class StaffRepository(
     suspend fun fetchPersonIpAddresses(uid: String): Result<List<StaffPersonIpDto>> = runCatching {
         val raw = supabase.rpcText(
             "admin_person_ip_addresses",
-            body = buildJsonObject { put("p_uid", uid.trim()) },
+            params = buildJsonObject { put("p_uid", uid.trim()) },
             requireAuth = true,
         )
         raw.asObjectList(json).map { obj ->
@@ -196,7 +196,7 @@ class StaffRepository(
     suspend fun setUserRole(uid: String, role: String): Result<String> = runCatching {
         supabase.rpcText(
             "set_user_role",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_uid", uid.trim())
                 put("p_role", role.trim().lowercase())
             },
@@ -212,7 +212,7 @@ class StaffRepository(
         val cleanReason = requireReason(reason)
         supabase.rpcText(
             "set_account_status",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_uid", uid.trim())
                 put("p_status", status.trim().lowercase())
                 put("p_reason", cleanReason)
@@ -225,7 +225,7 @@ class StaffRepository(
         val cleanReason = requireReason(reason)
         supabase.rpcText(
             "permanently_ban_account",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_uid", uid.trim())
                 put("p_reason", cleanReason)
             },
@@ -237,7 +237,7 @@ class StaffRepository(
         val cleanReason = requireReason(reason)
         supabase.rpcText(
             "permanently_ban_ip",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_ip", ip.trim())
                 put("p_reason", cleanReason)
             },
@@ -249,7 +249,7 @@ class StaffRepository(
         val cleanReason = requireReason(reason)
         supabase.rpcText(
             "revoke_permanent_ip_ban",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_ip", ip.trim())
                 put("p_reason", cleanReason)
             },
@@ -265,7 +265,7 @@ class StaffRepository(
     ): Result<List<StaffMarketApplicationDto>> = runCatching {
         val raw = supabase.rpcText(
             "mk_admin_list_applications",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_status", status)
                 put("p_limit", limit.coerceIn(1, 100))
             },
@@ -297,7 +297,7 @@ class StaffRepository(
         }
         supabase.rpcText(
             "mk_admin_decide_application",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_application_id", applicationId.trim())
                 put("p_decision", cleanDecision)
                 if (cleanNote.isNotEmpty()) put("p_note", cleanNote)
@@ -312,7 +312,7 @@ class StaffRepository(
     ): Result<List<StaffMarketCreditPurchaseDto>> = runCatching {
         val raw = supabase.rpcText(
             "mk_admin_list_credit_purchases",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_status", status)
                 put("p_limit", limit.coerceIn(1, 100))
             },
@@ -345,7 +345,7 @@ class StaffRepository(
         }
         supabase.rpcText(
             "mk_admin_decide_credit_purchase",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_purchase_id", purchaseId.trim())
                 put("p_decision", cleanDecision)
                 if (cleanNote.isNotEmpty()) put("p_note", cleanNote)
@@ -374,7 +374,7 @@ class StaffRepository(
     ): Result<String> = runCatching {
         supabase.rpcText(
             "mk_admin_set_package",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_code", code.trim())
                 put("p_orders", orders)
                 put("p_price_poisha", pricePoisha)
@@ -387,7 +387,7 @@ class StaffRepository(
     suspend fun setMarketSetting(key: String, value: String): Result<String> = runCatching {
         supabase.rpcText(
             "mk_admin_set_setting",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_key", key.trim())
                 put("p_value", value.trim())
             },
@@ -403,7 +403,7 @@ class StaffRepository(
     ): Result<List<StaffAdCreditRowDto>> = runCatching {
         val raw = supabase.rpcText(
             "ad_credit_queue",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_status", status)
                 put("p_limit", limit.coerceIn(1, 100))
             },
@@ -436,7 +436,7 @@ class StaffRepository(
         }
         supabase.rpcText(
             "decide_ad_credit_request",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_purchase_id", purchaseId.trim())
                 put("p_decision", cleanDecision)
                 if (cleanNote.isNotEmpty()) put("p_note", cleanNote)
@@ -450,7 +450,7 @@ class StaffRepository(
     suspend fun fetchAnalyticsGrowth(days: Int = 30): Result<List<StaffMetricPointDto>> = runCatching {
         val raw = supabase.rpcText(
             "analytics_growth",
-            body = buildJsonObject { put("p_days", days.coerceIn(7, 365)) },
+            params = buildJsonObject { put("p_days", days.coerceIn(7, 365)) },
             requireAuth = true,
         )
         raw.asObjectList(json).map { obj ->
@@ -465,7 +465,7 @@ class StaffRepository(
     suspend fun fetchAnalyticsRevenue(days: Int = 30): Result<List<StaffMetricPointDto>> = runCatching {
         val raw = supabase.rpcText(
             "analytics_revenue",
-            body = buildJsonObject { put("p_days", days.coerceIn(7, 365)) },
+            params = buildJsonObject { put("p_days", days.coerceIn(7, 365)) },
             requireAuth = true,
         )
         raw.asObjectList(json).map { obj ->
@@ -480,7 +480,7 @@ class StaffRepository(
     suspend fun fetchAnalyticsModeration(days: Int = 30): Result<List<StaffMetricPointDto>> = runCatching {
         val raw = supabase.rpcText(
             "analytics_moderation",
-            body = buildJsonObject { put("p_days", days.coerceIn(7, 365)) },
+            params = buildJsonObject { put("p_days", days.coerceIn(7, 365)) },
             requireAuth = true,
         )
         raw.asObjectList(json).map { obj ->
@@ -495,7 +495,7 @@ class StaffRepository(
     suspend fun fetchAnalyticsRetention(weeks: Int = 8): Result<List<StaffMetricPointDto>> = runCatching {
         val raw = supabase.rpcText(
             "analytics_retention",
-            body = buildJsonObject { put("p_weeks", weeks.coerceIn(2, 52)) },
+            params = buildJsonObject { put("p_weeks", weeks.coerceIn(2, 52)) },
             requireAuth = true,
         )
         raw.asObjectList(json).map { obj ->
@@ -511,7 +511,7 @@ class StaffRepository(
         runCatching {
             val raw = supabase.rpcText(
                 "analytics_top_content",
-                body = buildJsonObject {
+                params = buildJsonObject {
                     put("p_days", days.coerceIn(1, 365))
                     put("p_limit", limit.coerceIn(1, 50))
                 },
@@ -533,7 +533,7 @@ class StaffRepository(
     ): Result<String> = runCatching {
         supabase.rpcText(
             "create_report_snapshot",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_kind", kind.trim())
                 put("p_title", title.trim().ifBlank { "Snapshot ($kind)" })
                 put("p_days", days.coerceIn(1, 365))
@@ -545,7 +545,7 @@ class StaffRepository(
     suspend fun listReportSnapshots(limit: Int = 25): Result<List<StaffSnapshotDto>> = runCatching {
         val raw = supabase.rpcText(
             "report_snapshots_list",
-            body = buildJsonObject { put("p_limit", limit.coerceIn(1, 100)) },
+            params = buildJsonObject { put("p_limit", limit.coerceIn(1, 100)) },
             requireAuth = true,
         )
         raw.asObjectList(json).map { obj ->
@@ -561,7 +561,7 @@ class StaffRepository(
     suspend fun fetchReportSnapshot(id: String): Result<StaffSnapshotDto> = runCatching {
         val raw = supabase.rpcText(
             "report_snapshot",
-            body = buildJsonObject { put("p_id", id.trim()) },
+            params = buildJsonObject { put("p_id", id.trim()) },
             requireAuth = true,
         )
         val obj = raw.asObjectList(json).firstOrNull()
@@ -593,7 +593,7 @@ class StaffRepository(
     suspend fun setPluginEnabled(key: String, enabled: Boolean): Result<String> = runCatching {
         supabase.rpcText(
             "set_plugin_enabled",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_key", key.trim())
                 put("p_enabled", enabled)
             },
@@ -608,7 +608,7 @@ class StaffRepository(
     ): Result<String> = runCatching {
         supabase.rpcText(
             "set_plugin_rollout",
-            body = buildJsonObject {
+            params = buildJsonObject {
                 put("p_key", key.trim())
                 put("p_percent", percent.coerceIn(0, 100))
                 if (audience.isNullOrBlank()) {

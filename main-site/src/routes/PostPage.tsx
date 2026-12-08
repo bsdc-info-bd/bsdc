@@ -345,33 +345,35 @@ export default function PostPage() {
             />
           ) : null}
 
-          {post.body.length > 0 ? (() => {
-            const articleTopics = [
-              ...post.tags,
-              post.kind,
-              ...(post.codeLanguage ? [post.codeLanguage] : []),
-            ];
-            const splitIndex = findInlineAdSplit(post.body, post.kind);
-            if (splitIndex > 0) {
-              return (
-                <>
-                  <MarkdownView markdown={post.body.slice(0, splitIndex)} className="mt-5" />
-                  <AdSlot
-                    placement="article"
-                    topic={post.tags[0]}
-                    topics={articleTopics}
-                    contentLanguage={post.language}
-                    slotIndex={0}
-                    slotContext="article_inline"
-                    variant="editorial"
-                    className="my-6"
-                  />
-                  <MarkdownView markdown={post.body.slice(splitIndex)} className="mt-4" />
-                </>
-              );
-            }
-            return <MarkdownView markdown={post.body} className="mt-5" />;
-          })() : null}
+          {post.body.length > 0
+            ? (() => {
+                const articleTopics = [
+                  ...post.tags,
+                  post.kind,
+                  ...(post.codeLanguage ? [post.codeLanguage] : []),
+                ];
+                const splitIndex = findInlineAdSplit(post.body, post.kind);
+                if (splitIndex > 0) {
+                  return (
+                    <>
+                      <MarkdownView markdown={post.body.slice(0, splitIndex)} className="mt-5" />
+                      <AdSlot
+                        placement="article"
+                        topic={post.tags[0]}
+                        topics={articleTopics}
+                        contentLanguage={post.language}
+                        slotIndex={0}
+                        slotContext="article_inline"
+                        variant="editorial"
+                        className="my-6"
+                      />
+                      <MarkdownView markdown={post.body.slice(splitIndex)} className="mt-4" />
+                    </>
+                  );
+                }
+                return <MarkdownView markdown={post.body} className="mt-5" />;
+              })()
+            : null}
 
           {post.kind === 'snippet' && post.code.length > 0 ? (
             <MarkdownView
@@ -457,11 +459,7 @@ export default function PostPage() {
           <AdSlot
             placement="article"
             topic={post.tags[0]}
-            topics={[
-              ...post.tags,
-              post.kind,
-              ...(post.codeLanguage ? [post.codeLanguage] : []),
-            ]}
+            topics={[...post.tags, post.kind, ...(post.codeLanguage ? [post.codeLanguage] : [])]}
             contentLanguage={post.language}
             slotIndex={findInlineAdSplit(post.body, post.kind) > 0 ? 1 : 0}
             slotContext="article_footer"

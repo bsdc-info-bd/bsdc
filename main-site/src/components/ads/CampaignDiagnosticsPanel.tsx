@@ -107,7 +107,10 @@ export function CampaignDiagnosticsPanel({
 
   async function saveSettings(): Promise<void> {
     const parsedCap = Math.max(1, Math.min(50, Math.round(Number(freqCap) || 8)));
-    const cleanUtm = utm.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+    const cleanUtm = utm
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 64);
     try {
       await updater.mutateAsync({
         campaignId,
@@ -223,12 +226,12 @@ export function CampaignDiagnosticsPanel({
         </div>
         <div className="rounded-lg border border-border bg-surface p-2">
           <p className="text-[11px] text-muted">{bn ? 'অনুমিত pCTR' : 'Predicted CTR'}</p>
-          <p className="text-sm font-semibold text-text">
-            {(d.predictedCtrBps / 100).toFixed(2)}%
-          </p>
+          <p className="text-sm font-semibold text-text">{(d.predictedCtrBps / 100).toFixed(2)}%</p>
         </div>
         <div className="rounded-lg border border-border bg-surface p-2">
-          <p className="text-[11px] text-muted">{bn ? '২৪ ঘণ্টা ভিউ / হাইড' : '24h imps / hides'}</p>
+          <p className="text-[11px] text-muted">
+            {bn ? '২৪ ঘণ্টা ভিউ / হাইড' : '24h imps / hides'}
+          </p>
           <p className="text-sm font-semibold text-text">
             {formatNumber(d.impressions24h, language)} / {formatNumber(d.hidesTotal, language)}
           </p>
@@ -281,10 +284,7 @@ export function CampaignDiagnosticsPanel({
       </ul>
 
       {d.recommendations.length > 0 ? (
-        <Alert
-          tone="info"
-          title={bn ? 'অ্যালগরিদমিক পরামর্শ' : 'Optimization recommendations'}
-        >
+        <Alert tone="info" title={bn ? 'অ্যালগরিদমিক পরামর্শ' : 'Optimization recommendations'}>
           <ul className="mt-1 list-disc space-y-0.5 ps-4 text-xs">
             {d.recommendations.map((rec) => (
               <li key={rec}>{rec}</li>
@@ -374,7 +374,10 @@ export function CampaignDiagnosticsPanel({
               value={abRotation}
               onChange={(event) => setAbRotation(event.target.value as AdAbRotation)}
               options={[
-                { value: 'bandit', label: bn ? 'মাল্টি-আর্মড ব্যান্ডিট (AI)' : 'Multi-armed bandit' },
+                {
+                  value: 'bandit',
+                  label: bn ? 'মাল্টি-আর্মড ব্যান্ডিট (AI)' : 'Multi-armed bandit',
+                },
                 { value: 'even', label: bn ? 'সমান রোটেশন' : 'Even split' },
                 { value: 'weighted', label: bn ? 'ওয়েইটেড' : 'Weighted' },
               ]}

@@ -1583,13 +1583,7 @@ export type DbAdStatus =
   | 'rejected'
   | 'completed';
 export type DbAdPlacement = 'feed' | 'sidebar' | 'shop' | 'search' | 'article';
-export type DbAdLayout =
-  | 'banner'
-  | 'card'
-  | 'compact'
-  | 'native'
-  | 'spotlight'
-  | 'inline_article';
+export type DbAdLayout = 'banner' | 'card' | 'compact' | 'native' | 'spotlight' | 'inline_article';
 export type DbAdPlatform = 'web' | 'android';
 export type DbAdPricing = 'cpm' | 'cpc';
 export type DbAdEventKind = 'impression' | 'click';

@@ -22,13 +22,7 @@ export type AdStatus = 'draft' | 'pending_review' | 'active' | 'rejected' | 'pau
 
 export type AdPlacement = 'feed' | 'sidebar' | 'search' | 'shop' | 'article';
 
-export type AdLayout =
-  | 'banner'
-  | 'card'
-  | 'compact'
-  | 'native'
-  | 'spotlight'
-  | 'inline_article';
+export type AdLayout = 'banner' | 'card' | 'compact' | 'native' | 'spotlight' | 'inline_article';
 
 export type AdPlatform = 'web' | 'android';
 

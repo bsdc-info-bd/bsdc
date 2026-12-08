@@ -63,7 +63,9 @@ export function CampaignDailyChart({ days }: CampaignDailyChartProps) {
       <div
         className="flex h-28 items-end gap-1.5 overflow-x-auto pt-2"
         role="img"
-        aria-label={bn ? 'দৈনিক বিজ্ঞাপন পারফরম্যান্স চার্ট' : 'Daily campaign performance bar chart'}
+        aria-label={
+          bn ? 'দৈনিক বিজ্ঞাপন পারফরম্যান্স চার্ট' : 'Daily campaign performance bar chart'
+        }
       >
         {series.map((point) => {
           const val = point[metric];

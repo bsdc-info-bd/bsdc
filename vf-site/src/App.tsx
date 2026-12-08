@@ -21,11 +21,7 @@ import {
   verifyReportPdf,
   type VerificationResult,
 } from '@kit';
-import {
-  HolographicSeal,
-  LocalPdfSha256Card,
-  QrScannerCard,
-} from './QrAndPdfTools';
+import { HolographicSeal, LocalPdfSha256Card, QrScannerCard } from './QrAndPdfTools';
 import {
   advice,
   allowanceNote,

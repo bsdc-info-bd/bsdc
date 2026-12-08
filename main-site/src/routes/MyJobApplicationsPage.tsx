@@ -110,8 +110,7 @@ function ApplicationHistoryCard({
   const [confirming, setConfirming] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const status = application.status;
-  const canWithdraw =
-    status === 'submitted' || status === 'reviewing' || status === 'shortlisted';
+  const canWithdraw = status === 'submitted' || status === 'reviewing' || status === 'shortlisted';
 
   async function handleWithdraw() {
     if (withdrawing) return;
@@ -279,12 +278,7 @@ function ApplicationHistoryCard({
               </Button>
             </div>
           ) : (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setConfirming(true)}
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
               <Undo2 size={14} aria-hidden="true" />
               {isBn ? 'আবেদন প্রত্যাহার' : 'Withdraw'}
             </Button>

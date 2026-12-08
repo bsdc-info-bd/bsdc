@@ -367,7 +367,9 @@ export default function CoursePage() {
                     value={progress}
                     label={t('learn.progressLabel', { percent: progress })}
                   />
-                  <p className="mt-1.5 text-sm">{t('learn.progressLabel', { percent: progress })}</p>
+                  <p className="mt-1.5 text-sm">
+                    {t('learn.progressLabel', { percent: progress })}
+                  </p>
                 </div>
               </div>
               {remaining > 0 ? (

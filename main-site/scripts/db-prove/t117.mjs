@@ -20,8 +20,11 @@
  *  - Re-run idempotency of `0207_bsdc_quantum_ads_engine.sql`
  */
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { makeDb } from './lib.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
 
 let pass = 0;
 const bad = [];
@@ -410,7 +413,7 @@ check(houseImp.rows[0]?.ok === true && Number(houseSpend) === 0, 'house ad impre
 
 // 13. Idempotency check: re-running migration 0207 cleanly succeeds
 const migSql = readFileSync(
-  resolve(process.cwd(), 'supabase/migrations/0207_bsdc_quantum_ads_engine.sql'),
+  resolve(HERE, '../../../supabase/migrations/0207_bsdc_quantum_ads_engine.sql'),
   'utf8',
 );
 let replayOk = true;

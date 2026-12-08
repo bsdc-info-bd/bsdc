@@ -411,10 +411,11 @@ export async function savePost(
       // in every case, so the composer's decision is what the save honours.
       channel_id: draft.channelId,
       // Double-submit idempotency key for new posts (SEC-18, migration 0204).
-      ...(draft.id === undefined && typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ...(draft.id === undefined &&
+      typeof crypto !== 'undefined' &&
+      typeof crypto.randomUUID === 'function'
         ? {
-            client_id:
-              (draft as { clientId?: string }).clientId ?? crypto.randomUUID(),
+            client_id: (draft as { clientId?: string }).clientId ?? crypto.randomUUID(),
           }
         : {}),
     },

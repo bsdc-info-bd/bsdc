@@ -67,7 +67,11 @@ export function SavedOpportunityButton({
         void handleToggle();
       }}
     >
-      {saved ? <BookmarkCheck size={15} aria-hidden="true" /> : <Bookmark size={15} aria-hidden="true" />}
+      {saved ? (
+        <BookmarkCheck size={15} aria-hidden="true" />
+      ) : (
+        <Bookmark size={15} aria-hidden="true" />
+      )}
       {saved ? (isBn ? 'সংরক্ষিত' : 'Saved') : isBn ? 'সংরক্ষণ' : 'Save'}
     </Button>
   );

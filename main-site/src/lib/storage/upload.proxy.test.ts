@@ -308,8 +308,18 @@ describe('uploading through the edge', () => {
 
   it('retries transient HTTP 502 and 429 proxy responses and succeeds when upstream recovers', async () => {
     answers = [
-      { match: PROXY, status: 502, body: { ok: false, errorKey: 'media.errors.failed' }, once: true },
-      { match: PROXY, status: 429, body: { ok: false, errorKey: 'media.errors.failed' }, once: true },
+      {
+        match: PROXY,
+        status: 502,
+        body: { ok: false, errorKey: 'media.errors.failed' },
+        once: true,
+      },
+      {
+        match: PROXY,
+        status: 429,
+        body: { ok: false, errorKey: 'media.errors.failed' },
+        once: true,
+      },
       { match: PROXY, status: 200, body: PROXY_OK },
     ];
 

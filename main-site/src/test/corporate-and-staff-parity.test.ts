@@ -72,11 +72,11 @@ describe('Response 9 — Corporate Spatial Emerald 2.0, vf-site & Android :featu
     const drawer = readRepo(
       'android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAccountDrawerSheet.kt',
     );
-    expect(drawer).toContain('if (signedIn && !staffRoleLabel.isNullOrBlank() && onOpenStaffConsole != null)');
-
-    const shell = readRepo(
-      'android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt',
+    expect(drawer).toContain(
+      'if (signedIn && !staffRoleLabel.isNullOrBlank() && onOpenStaffConsole != null)',
     );
+
+    const shell = readRepo('android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt');
     expect(shell).toContain('container.platformApi.fetchMyRole()');
     expect(shell).toContain('composable<BsdcRoute.StaffConsole>');
   });

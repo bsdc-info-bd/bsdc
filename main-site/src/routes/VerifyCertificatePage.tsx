@@ -432,18 +432,10 @@ export default function VerifyCertificatePage() {
               ) : null}
 
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  disabled={!canSubmitTyped}
-                  onClick={() => submitCode(typed)}
-                >
+                <Button type="button" disabled={!canSubmitTyped} onClick={() => submitCode(typed)}>
                   {t('verify.check')}
                 </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setActiveTab('qr')}
-                >
+                <Button type="button" variant="secondary" onClick={() => setActiveTab('qr')}>
                   <QrCode size={15} aria-hidden="true" />
                   {bn ? 'QR স্ক্যান করুন' : 'Scan QR'}
                 </Button>
@@ -537,9 +529,7 @@ export default function VerifyCertificatePage() {
                   </div>
                   <div>
                     <dt className="text-muted">{bn ? 'মোট যাচাই' : 'Verifications'}</dt>
-                    <dd className="mt-0.5 font-semibold text-text">
-                      {trustResult.verifications}
-                    </dd>
+                    <dd className="mt-0.5 font-semibold text-text">{trustResult.verifications}</dd>
                   </div>
                 </dl>
 
@@ -691,9 +681,7 @@ export default function VerifyCertificatePage() {
               <Card className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-base font-bold text-text">
-                      {report.title || report.app}
-                    </h3>
+                    <h3 className="text-base font-bold text-text">{report.title || report.app}</h3>
                     <p className="text-xs text-muted">
                       {report.app} · {report.days}d · {report.generatedAt.slice(0, 10)}
                     </p>
@@ -711,10 +699,13 @@ export default function VerifyCertificatePage() {
                 <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface-2 p-6 text-center transition hover:border-primary">
                   <Upload size={22} className="text-primary" aria-hidden="true" />
                   <span className="text-sm font-semibold text-text">
-                    {bn ? 'তুলনা করার জন্য PDF ফাইল নির্বাচন করুন' : 'Drop or choose PDF file to verify'}
+                    {bn
+                      ? 'তুলনা করার জন্য PDF ফাইল নির্বাচন করুন'
+                      : 'Drop or choose PDF file to verify'}
                   </span>
                   <span className="text-xs text-muted">
-                    {pdfFileName || (bn ? 'সর্বোচ্চ ২৫ মেগাবাইট · সম্পূর্ণ লোকাল' : 'Max 25 MB · hashed locally')}
+                    {pdfFileName ||
+                      (bn ? 'সর্বোচ্চ ২৫ মেগাবাইট · সম্পূর্ণ লোকাল' : 'Max 25 MB · hashed locally')}
                   </span>
                   <input
                     type="file"
@@ -729,7 +720,10 @@ export default function VerifyCertificatePage() {
                 </label>
 
                 {pdfState === 'hashing' ? (
-                  <Alert tone="info" title={bn ? 'SHA-256 হিসাব করা হচ্ছে...' : 'Computing SHA-256 locally...'} />
+                  <Alert
+                    tone="info"
+                    title={bn ? 'SHA-256 হিসাব করা হচ্ছে...' : 'Computing SHA-256 locally...'}
+                  />
                 ) : null}
                 {pdfState === 'match' ? (
                   <Alert
@@ -787,7 +781,9 @@ export default function VerifyCertificatePage() {
                   onClick={() => {
                     void clearVerificationHistory().then(() => {
                       setHistory([]);
-                      toast.success(bn ? 'ইতিহাস মুছে ফেলা হয়েছে' : 'Verification history cleared');
+                      toast.success(
+                        bn ? 'ইতিহাস মুছে ফেলা হয়েছে' : 'Verification history cleared',
+                      );
                     });
                   }}
                 >

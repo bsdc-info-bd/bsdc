@@ -310,7 +310,11 @@ export function MediaImage({
     nextKey.current += 1;
     setGaveUp(false);
     setLoaded(false);
-    setPainting({ url: canProxy ? proxyUrlFor(primary) : primary, attempt: 1, key: nextKey.current });
+    setPainting({
+      url: canProxy ? proxyUrlFor(primary) : primary,
+      attempt: 1,
+      key: nextKey.current,
+    });
   }, [primary, canProxy, clearTimer]);
 
   const handleManualRetry = useCallback(

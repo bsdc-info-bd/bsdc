@@ -22,9 +22,8 @@ vi.mock('./upload', () => ({
   },
 }));
 
-const recordMediaAsset = vi.fn<
-  (uid: string, result: unknown, purpose?: unknown) => Promise<unknown>
->();
+const recordMediaAsset =
+  vi.fn<(uid: string, result: unknown, purpose?: unknown) => Promise<unknown>>();
 vi.mock('@/lib/data/media-repository', () => ({
   recordMediaAsset: (uid: string, result: unknown, purpose?: unknown) =>
     recordMediaAsset(uid, result, purpose),

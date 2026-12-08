@@ -75,11 +75,17 @@ export default function GalleryPage() {
               label={isBn ? 'গ্যালারি খুঁজুন' : 'Search gallery'}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={isBn ? 'অল্ট টেক্সট বা উদ্দেশ্য লিখুন…' : 'Filter by alt text or purpose…'}
+              placeholder={
+                isBn ? 'অল্ট টেক্সট বা উদ্দেশ্য লিখুন…' : 'Filter by alt text or purpose…'
+              }
             />
           </div>
 
-          <div className="flex flex-wrap gap-2" role="group" aria-label={isBn ? 'ফিল্টার' : 'Filter by purpose'}>
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label={isBn ? 'ফিল্টার' : 'Filter by purpose'}
+          >
             {GALLERY_FILTERS.map((filter) => {
               const active = purpose === filter;
               return (
@@ -103,13 +109,18 @@ export default function GalleryPage() {
         {feed.failed ? (
           <Card>
             <p className="text-sm text-danger-text">
-              {isBn ? 'গ্যালারি লোড করা যায়নি। পুনরায় চেষ্টা করুন।' : 'Could not load your gallery. Please try again.'}
+              {isBn
+                ? 'গ্যালারি লোড করা যায়নি। পুনরায় চেষ্টা করুন।'
+                : 'Could not load your gallery. Please try again.'}
             </p>
           </Card>
         ) : feed.loading && feed.items.length === 0 ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {Array.from({ length: 8 }).map((_, idx) => (
-              <div key={idx} className="h-48 animate-pulse rounded-xl border border-border bg-surface-2" />
+              <div
+                key={idx}
+                className="h-48 animate-pulse rounded-xl border border-border bg-surface-2"
+              />
             ))}
           </div>
         ) : feed.items.length === 0 ? (

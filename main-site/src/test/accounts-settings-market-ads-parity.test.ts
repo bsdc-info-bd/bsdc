@@ -57,9 +57,7 @@ describe('Response 8 — Accounts, 8 Settings Panels, Moderation, Marketplace & 
   });
 
   it('replaces broken /moderation redirect with dedicated UserModeration & AccessRestricted routes', () => {
-    const nav = readRepo(
-      'android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt',
-    );
+    const nav = readRepo('android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt');
     expect(nav).not.toContain('p.startsWith("/notifications") || p.startsWith("/moderation")');
     expect(nav).toContain('data class UserModeration(');
     expect(nav).toContain('data class AccessRestricted(');
@@ -68,9 +66,7 @@ describe('Response 8 — Accounts, 8 Settings Panels, Moderation, Marketplace & 
   });
 
   it('wires direct Marketplace deep links for shop, vendor, product, and checkout', () => {
-    const nav = readRepo(
-      'android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt',
-    );
+    const nav = readRepo('android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt');
     for (const route of [
       'data class MarketShop(',
       'data class MarketVendor(',

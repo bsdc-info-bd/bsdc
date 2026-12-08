@@ -206,39 +206,21 @@
     position: absolute;
     inset: -40%;
     pointer-events: none;
-    background: linear-gradient(
-      115deg,
-      transparent 35%,
-      var(--bsdc-specular) 50%,
-      transparent 65%
-    );
+    background: linear-gradient(115deg, transparent 35%, var(--bsdc-specular) 50%, transparent 65%);
     transform: translateX(-60%) rotate(12deg);
     animation: bsdc-foil-sweep 5.5s ease-in-out infinite;
   }
 
   .bsdc-aurora-mesh {
     position: absolute;
-    inset: 0;
+    inset: -12%;
     pointer-events: none;
     overflow: hidden;
     border-radius: inherit;
-    background-image: radial-gradient(
-        58% 64% at 14% 18%,
-        var(--bsdc-aurora-1),
-        transparent 72%
-      ),
-      radial-gradient(
-        48% 58% at 86% 24%,
-        var(--bsdc-aurora-2),
-        transparent 74%
-      ),
-      radial-gradient(
-        52% 62% at 52% 94%,
-        var(--bsdc-aurora-3),
-        transparent 72%
-      );
-    background-size: 130% 130%;
-    animation: bsdc-aurora-drift 16s ease-in-out infinite alternate;
+    background-image: radial-gradient(58% 64% at 14% 18%, var(--bsdc-aurora-1), transparent 72%),
+      radial-gradient(48% 58% at 86% 24%, var(--bsdc-aurora-2), transparent 74%),
+      radial-gradient(52% 62% at 52% 94%, var(--bsdc-aurora-3), transparent 72%);
+    animation: bsdc-aurora-drift 18s ease-in-out infinite alternate;
   }
 
   .bsdc-floating-bottom-nav {
@@ -291,13 +273,13 @@
 
 @keyframes bsdc-aurora-drift {
   0% {
-    background-position: 0% 0%;
+    transform: translate3d(-2%, -2%, 0) scale(1);
   }
   50% {
-    background-position: 65% 35%;
+    transform: translate3d(2%, 1%, 0) scale(1.03);
   }
   100% {
-    background-position: 100% 100%;
+    transform: translate3d(1%, 2%, 0) scale(1);
   }
 }
 

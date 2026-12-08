@@ -186,9 +186,7 @@ export function analyzeComposerDraft(
     if (suggested.length >= 5) break;
   }
 
-  const missingAltTextCount = attachments.filter(
-    (a) => !a.alt || a.alt.trim().length < 2,
-  ).length;
+  const missingAltTextCount = attachments.filter((a) => !a.alt || a.alt.trim().length < 2).length;
   const words = text.trim().length === 0 ? 0 : text.trim().split(/\s+/).length;
   const readTimeMinutes = words === 0 ? 0 : Math.max(1, Math.ceil(words / 180));
 

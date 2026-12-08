@@ -21,7 +21,11 @@ export interface WishlistButtonProps {
  * Synced Marketplace Wishlist heart toggle backed by `0206` `public.mk_wishlist`.
  * Optimistic across all mounted cards and cleared atomically on sign-out.
  */
-export function WishlistButton({ productId, compact = false, className = '' }: WishlistButtonProps) {
+export function WishlistButton({
+  productId,
+  compact = false,
+  className = '',
+}: WishlistButtonProps) {
   const { t, i18n } = useTranslation();
   const bn = i18n.language === 'bn';
   const uid = useAuthStore((s) => s.user?.uid ?? null);

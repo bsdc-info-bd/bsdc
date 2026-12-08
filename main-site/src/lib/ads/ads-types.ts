@@ -33,12 +33,7 @@ export const AD_LAYOUTS: readonly AdLayout[] = [
   'inline_article',
 ] as const;
 
-export type AdObjective =
-  | 'awareness'
-  | 'traffic'
-  | 'engagement'
-  | 'conversions'
-  | 'app_installs';
+export type AdObjective = 'awareness' | 'traffic' | 'engagement' | 'conversions' | 'app_installs';
 
 export type AdBiddingStrategy = 'manual' | 'auto_ecpm' | 'maximize_clicks' | 'target_cpc';
 export type AdPacingMode = 'even' | 'accelerated';

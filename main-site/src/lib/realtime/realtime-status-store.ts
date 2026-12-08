@@ -28,8 +28,7 @@ export const useRealtimeStatusStore = create<RealtimeStatusState>((set) => ({
       status,
       reconnectAttempts: status === 'live' ? 0 : prev.reconnectAttempts,
     })),
-  recordLatency: (ms) =>
-    set({ latencyMs: Math.max(0, Math.min(60_000, Math.round(ms))) }),
+  recordLatency: (ms) => set({ latencyMs: Math.max(0, Math.min(60_000, Math.round(ms))) }),
   recordEvent: () => set({ lastEventAt: Date.now() }),
   setReconnectAttempts: (reconnectAttempts) => set({ reconnectAttempts }),
 }));

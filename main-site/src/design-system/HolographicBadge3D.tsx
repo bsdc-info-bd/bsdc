@@ -89,7 +89,9 @@ export function HolographicBadge3D({
       </span>
       <span className="relative z-[1] flex min-w-0 flex-col leading-tight">
         <span className="truncate">{label}</span>
-        {subtitle ? <span className="truncate text-2xs font-normal text-muted">{subtitle}</span> : null}
+        {subtitle ? (
+          <span className="truncate text-2xs font-normal text-muted">{subtitle}</span>
+        ) : null}
       </span>
     </span>
   );

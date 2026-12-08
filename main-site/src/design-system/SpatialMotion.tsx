@@ -285,9 +285,7 @@ export function SpringReactionDock({
           onClick={() => onSelect(item.id)}
           className={cn(
             'inline-flex h-9 min-w-[2.25rem] items-center justify-center gap-1 rounded-full px-2 text-sm font-semibold transition-colors',
-            item.active
-              ? 'bg-primary text-on-primary'
-              : 'text-text hover:bg-surface-2',
+            item.active ? 'bg-primary text-on-primary' : 'text-text hover:bg-surface-2',
           )}
         >
           <span aria-hidden="true" className="text-base leading-none">
@@ -400,11 +398,7 @@ export function GlassModal3D({
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            initial={
-              off
-                ? { opacity: 1 }
-                : { opacity: 0, y: 14, scale: 0.96, rotateX: 4 }
-            }
+            initial={off ? { opacity: 1 } : { opacity: 0, y: 14, scale: 0.96, rotateX: 4 }}
             animate={{ opacity: 1, y: 0, scale: 1, rotateX: 0 }}
             exit={off ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.97 }}
             transition={BSDC_SPRINGS.spatial}
@@ -419,9 +413,7 @@ export function GlassModal3D({
                 <h2 id={titleId} className="text-lg font-bold text-text">
                   {title}
                 </h2>
-                {description ? (
-                  <p className="mt-1 text-sm text-muted">{description}</p>
-                ) : null}
+                {description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
               </div>
               <button
                 type="button"
@@ -474,13 +466,7 @@ export function StaggerList({ children, staggerMs = 45, className }: StaggerList
   );
 }
 
-export function StaggerItem({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
+export function StaggerItem({ children, className }: { children: ReactNode; className?: string }) {
   const off = useIsMotionOff();
   if (off) return <div className={className}>{children}</div>;
   return (

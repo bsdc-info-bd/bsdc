@@ -165,7 +165,12 @@ export default function MarketplacePage() {
         placement="shop"
         topic={debounced.trim() || type || undefined}
         topics={[
-          ...(debounced.trim() ? debounced.trim().split(/[\s,/]+/).filter(Boolean) : []),
+          ...(debounced.trim()
+            ? debounced
+                .trim()
+                .split(/[\s,/]+/)
+                .filter(Boolean)
+            : []),
           ...(type ? [type] : []),
           'marketplace',
           'shop',

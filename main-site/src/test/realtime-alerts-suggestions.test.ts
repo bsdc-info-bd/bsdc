@@ -170,13 +170,25 @@ describe('Response 4 — Vendor continuous order alarm controller', () => {
 
 describe('Response 4 — Quiet hours client mirror', () => {
   it('handles overnight wraparound (22:00 -> 07:00 Asia/Dhaka) and same-day windows', () => {
-    const overnight = { ...DEFAULT_QUIET_HOURS, enabled: true, start: '22:00', end: '07:00', timezone: 'Asia/Dhaka' };
+    const overnight = {
+      ...DEFAULT_QUIET_HOURS,
+      enabled: true,
+      start: '22:00',
+      end: '07:00',
+      timezone: 'Asia/Dhaka',
+    };
     // 18:00 UTC = 00:00 Asia/Dhaka
     expect(isWithinQuietHours(overnight, new Date('2026-12-07T18:00:00Z'))).toBe(true);
     // 04:00 UTC = 10:00 Asia/Dhaka
     expect(isWithinQuietHours(overnight, new Date('2026-12-07T04:00:00Z'))).toBe(false);
 
-    const sameDay = { ...DEFAULT_QUIET_HOURS, enabled: true, start: '13:00', end: '15:00', timezone: 'UTC' };
+    const sameDay = {
+      ...DEFAULT_QUIET_HOURS,
+      enabled: true,
+      start: '13:00',
+      end: '15:00',
+      timezone: 'UTC',
+    };
     expect(isWithinQuietHours(sameDay, new Date('2026-12-07T14:00:00Z'))).toBe(true);
     expect(isWithinQuietHours(sameDay, new Date('2026-12-07T15:00:00Z'))).toBe(false);
   });
@@ -219,17 +231,20 @@ describe('Response 4 — Smart Suggestions engine', () => {
   });
 
   it('detects Bangla/English/mixed draft script, suggests tags, and flags missing alt text', () => {
-    const bnDraft = analyzeComposerDraft('সিলেট শহরে নতুন অ্যান্ড্রয়েড চাকরি নিয়োগ বিজ্ঞপ্তি', [], [
-      { alt: '' },
-      { alt: 'Banner image' },
-    ]);
+    const bnDraft = analyzeComposerDraft(
+      'সিলেট শহরে নতুন অ্যান্ড্রয়েড চাকরি নিয়োগ বিজ্ঞপ্তি',
+      [],
+      [{ alt: '' }, { alt: 'Banner image' }],
+    );
     expect(bnDraft.detectedLanguage).toBe('bn');
     expect(bnDraft.suggestedTags).toContain('jobs');
     expect(bnDraft.suggestedTags).toContain('bangladesh');
     expect(bnDraft.missingAltTextCount).toBe(1);
     expect(bnDraft.readTimeMinutes).toBe(1);
 
-    const enDraft = analyzeComposerDraft('Shipping #Compose with Kotlin and Supabase Postgres', ['kotlin']);
+    const enDraft = analyzeComposerDraft('Shipping #Compose with Kotlin and Supabase Postgres', [
+      'kotlin',
+    ]);
     expect(enDraft.detectedLanguage).toBe('en');
     expect(enDraft.suggestedTags).toContain('compose');
     expect(enDraft.suggestedTags).toContain('android');

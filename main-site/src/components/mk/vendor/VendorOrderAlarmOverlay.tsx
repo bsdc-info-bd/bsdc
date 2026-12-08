@@ -62,7 +62,10 @@ export function VendorOrderAlarmToggle() {
         <button
           type="button"
           onClick={() => {
-            startVendorOrderAlarm('test', isBn ? 'পরীক্ষামূলক অর্ডার অ্যালার্ম' : 'Test order alarm');
+            startVendorOrderAlarm(
+              'test',
+              isBn ? 'পরীক্ষামূলক অর্ডার অ্যালার্ম' : 'Test order alarm',
+            );
           }}
           className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 font-medium text-muted transition hover:bg-surface-2 hover:text-text"
         >

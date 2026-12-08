@@ -1,13 +1,4 @@
-import {
-  Bell,
-  Camera,
-  CheckCircle2,
-  MapPin,
-  Mic,
-  ShieldCheck,
-  Volume2,
-  X,
-} from 'lucide-react';
+import { Bell, Camera, CheckCircle2, MapPin, Mic, ShieldCheck, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Button, Card } from '@/design-system';
@@ -24,7 +15,9 @@ interface PermissionSnapshot {
 
 const DISMISS_KEY = 'bsdc.permissions.banner.dismissed.v1';
 
-async function queryBrowserPermission(name: 'camera' | 'microphone' | 'geolocation'): Promise<PermState> {
+async function queryBrowserPermission(
+  name: 'camera' | 'microphone' | 'geolocation',
+): Promise<PermState> {
   if (typeof navigator === 'undefined') return 'unsupported';
   if (name === 'geolocation' && !('geolocation' in navigator)) return 'unsupported';
   if ((name === 'camera' || name === 'microphone') && !navigator.mediaDevices?.getUserMedia) {
@@ -123,7 +116,10 @@ function usePermissionSnapshot(): {
   return { snapshot, refresh, requestPermission };
 }
 
-function statusBadge(state: PermState, bn: boolean): { label: string; tone: 'green' | 'warn' | 'danger' | 'neutral' } {
+function statusBadge(
+  state: PermState,
+  bn: boolean,
+): { label: string; tone: 'green' | 'warn' | 'danger' | 'neutral' } {
   switch (state) {
     case 'granted':
       return { label: bn ? 'অনুমোদিত' : 'Ready', tone: 'green' };

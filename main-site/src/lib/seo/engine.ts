@@ -378,7 +378,11 @@ export function buildCollectionPageJsonLd(
     readonly name: string;
     readonly description: string;
     readonly path: string;
-    readonly items?: readonly { readonly name: string; readonly path: string; readonly description?: string }[];
+    readonly items?: readonly {
+      readonly name: string;
+      readonly path: string;
+      readonly description?: string;
+    }[];
   },
   origin: string = SITE.url,
 ): Record<string, unknown> {

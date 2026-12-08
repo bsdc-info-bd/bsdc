@@ -59,7 +59,11 @@ export function HolographicSeal({
   readonly kindLabel: string;
 }): ReactElement {
   return (
-    <div className="kit-holo-shield" role="img" aria-label={`Verified authentic ${kindLabel} ${code}`}>
+    <div
+      className="kit-holo-shield"
+      role="img"
+      aria-label={`Verified authentic ${kindLabel} ${code}`}
+    >
       <div className="kit-holo-badge">VERIFIED</div>
       <div className="kit-holo-meta">
         <strong>BSDC Authentic {kindLabel}</strong>
@@ -270,7 +274,10 @@ export function LocalPdfSha256Card(): ReactElement {
     }
   };
 
-  const cleanExpected = expected.trim().toLowerCase().replace(/^sha256:/, '');
+  const cleanExpected = expected
+    .trim()
+    .toLowerCase()
+    .replace(/^sha256:/, '');
   const hasComparison = actual !== '' && /^[0-9a-f]{64}$/.test(cleanExpected);
   const matched = hasComparison && actual === cleanExpected;
 
@@ -308,7 +315,10 @@ export function LocalPdfSha256Card(): ReactElement {
         </Banner>
       )}
       {actual !== '' && !busy && (
-        <p className="kit-mono kit-small" style={{ marginTop: 'var(--sp-3)', overflowWrap: 'anywhere' }}>
+        <p
+          className="kit-mono kit-small"
+          style={{ marginTop: 'var(--sp-3)', overflowWrap: 'anywhere' }}
+        >
           SHA-256: {actual}
         </p>
       )}

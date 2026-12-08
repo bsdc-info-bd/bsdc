@@ -57,9 +57,7 @@ describe('Response 6 — Communities & Opportunities parity contracts', () => {
     const screen = readRepo(
       'android-app/feature/discover/src/main/kotlin/bd/info/bsdc/app/feature/discover/GroupDetailScreen.kt',
     );
-    const shell = readRepo(
-      'android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt',
-    );
+    const shell = readRepo('android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt');
     expect(screen).toContain('GroupTab.REQUESTS');
     expect(screen).toContain('decideJoinRequest');
     expect(screen).toContain('setGroupRole');
@@ -98,9 +96,7 @@ describe('Response 6 — Communities & Opportunities parity contracts', () => {
   });
 
   it('exposes all 25 typed routes including R6 deep links in BsdcNavGraph.kt', () => {
-    const nav = readRepo(
-      'android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt',
-    );
+    const nav = readRepo('android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt');
     for (const route of [
       'data object MyJobApplications',
       'data class JobApplications(',
@@ -118,7 +114,12 @@ describe('Response 6 — Communities & Opportunities parity contracts', () => {
 
   it('enforces FORCE ROW LEVEL SECURITY on all four 0206 saved/wishlist tables', () => {
     const sql = readRepo('supabase/migrations/0206_bsdc_saved_items_and_wishlist.sql');
-    for (const table of ['saved_opportunities', 'saved_searches', 'mk_wishlist', 'mk_recently_viewed']) {
+    for (const table of [
+      'saved_opportunities',
+      'saved_searches',
+      'mk_wishlist',
+      'mk_recently_viewed',
+    ]) {
       expect(sql).toContain(`alter table public.${table} force row level security;`);
     }
   });

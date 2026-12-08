@@ -289,7 +289,9 @@ describe('CampaignDiagnosticsPanel & builder enterprise payload', () => {
       clicks24h: 7,
       hidesTotal: 0,
       spamRejections24h: 2,
-      checks: [{ code: 'placements', level: 'warn', label: 'Not targeting article slots directly' }],
+      checks: [
+        { code: 'placements', level: 'warn', label: 'Not targeting article slots directly' },
+      ],
       recommendations: ['Enable Advantage+ Smart Placements to reach Article slots.'],
     };
 

@@ -202,7 +202,9 @@ export default function ProjectPage() {
                     url={`${SITE.url}${projectPath(project.slug)}`}
                     size="md"
                   />
-                  {isSignedIn ? <SavedOpportunityButton kind="project" targetId={project.id} /> : null}
+                  {isSignedIn ? (
+                    <SavedOpportunityButton kind="project" targetId={project.id} />
+                  ) : null}
                   <Button
                     variant={project.starred ? 'secondary' : 'outline'}
                     size="md"

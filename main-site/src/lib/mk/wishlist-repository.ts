@@ -85,10 +85,7 @@ export async function fetchMyWishlistIds(limit = 100): Promise<string[]> {
  * Optimistically toggles a product in `public.mk_wishlist` (`0206`, owner-only RLS).
  * Returns `true` when the product is now wishlisted, `false` when removed.
  */
-export async function toggleWishlistProduct(
-  uid: string,
-  productId: string,
-): Promise<boolean> {
+export async function toggleWishlistProduct(uid: string, productId: string): Promise<boolean> {
   const before = new Set(readCachedWishlistIds());
   const wasSaved = before.has(productId);
   const next = new Set(before);
@@ -124,10 +121,7 @@ export async function toggleWishlistProduct(
 }
 
 /** Records a product view in `public.mk_recently_viewed` (`0206`, owner-only RLS). */
-export async function recordRecentlyViewedProduct(
-  uid: string,
-  productId: string,
-): Promise<void> {
+export async function recordRecentlyViewedProduct(uid: string, productId: string): Promise<void> {
   const now = new Date().toISOString();
   const { data: existing } = await getSupabase()
     .from('mk_recently_viewed')

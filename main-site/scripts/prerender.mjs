@@ -220,11 +220,15 @@ export function renderJsonLd(route, origin = SITE_URL) {
 const HERO_SHAPES = {
   home: ({ eyebrow, title, description }) =>
     [
+      '<div class="rounded-3xl border border-border bg-surface p-6 shadow-sm sm:p-8">',
+      '<div class="max-w-[60ch] sm:pe-44">',
       eyebrow
         ? `<p class="text-xs font-semibold uppercase tracking-wide text-green-700">${escapeHtml(eyebrow)}</p>`
         : '',
       `<h1 class="mt-2 text-4xl">${escapeHtml(title)}</h1>`,
-      `<p class="mt-3 max-w-[60ch] text-base text-muted">${escapeHtml(description)}</p>`,
+      `<p class="mt-3 text-base text-muted">${escapeHtml(description)}</p>`,
+      '</div>',
+      '</div>',
     ]
       .filter(Boolean)
       .join(''),

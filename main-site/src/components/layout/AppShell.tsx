@@ -1,13 +1,16 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
 import { VerifyEmailBanner } from '@/components/auth/VerifyEmailBanner';
+import { useAlertIslandStore } from '@/lib/alerts/smart-alerts';
 import { cn } from '@/lib/cn';
 import { chromeFor } from '@/lib/layout/chrome';
+import { useOrderAlarmStore } from '@/lib/mk/order-alarm';
 import { useCommandPaletteHotkey } from '@/hooks/use-command-palette-hotkey';
 import { useNotificationRealtime } from '@/hooks/use-notification-realtime';
 import { usePublishPresence } from '@/hooks/use-presence';
 import { useStaleBuildRecovery } from '@/hooks/use-stale-build-recovery';
 import { useSystemThemeSync } from '@/hooks/use-system-theme-sync';
+import { useUiStore } from '@/store/ui-store';
 import { AppBar } from './AppBar';
 import { BottomNav } from './BottomNav';
 import { Footer } from './Footer';
@@ -61,6 +64,22 @@ export function AppShell() {
   // Recover there, before the router can turn a click into an error screen.
   useStaleBuildRecovery();
   const chrome = chromeFor(useLocation().pathname);
+  // Gate heavy overlay chunks (CommandPalette ~50 kB, SmartAlertIsland + framer-motion
+  // ~114 kB, VendorOrderAlarmOverlay) until first activation so public pages never pay
+  // unused-JS parse/hydration cost on initial load.
+  const commandPaletteOpen = useUiStore((state) => state.commandPaletteOpen);
+  const hasAlerts = useAlertIslandStore((state) => state.queue.length > 0);
+  const alarmRinging = useOrderAlarmStore((state) => state.ringing);
+  const [commandPaletteMounted, setCommandPaletteMounted] = useState(commandPaletteOpen);
+  const [alertsMounted, setAlertsMounted] = useState(hasAlerts);
+
+  useEffect(() => {
+    if (commandPaletteOpen) setCommandPaletteMounted(true);
+  }, [commandPaletteOpen]);
+
+  useEffect(() => {
+    if (hasAlerts) setAlertsMounted(true);
+  }, [hasAlerts]);
 
   return (
     <div className="flex min-h-[100dvh] flex-col">
@@ -86,18 +105,24 @@ export function AppShell() {
       </main>
       {chrome.footer ? <Footer /> : null}
       {chrome.bottomNav ? <BottomNav /> : null}
-      <Suspense fallback={null}>
-        <CommandPalette />
-      </Suspense>
+      {commandPaletteMounted || commandPaletteOpen ? (
+        <Suspense fallback={null}>
+          <CommandPalette />
+        </Suspense>
+      ) : null}
       <Suspense fallback={null}>
         <Toaster />
       </Suspense>
-      <Suspense fallback={null}>
-        <SmartAlertIsland />
-      </Suspense>
-      <Suspense fallback={null}>
-        <VendorOrderAlarmOverlay />
-      </Suspense>
+      {alertsMounted || hasAlerts ? (
+        <Suspense fallback={null}>
+          <SmartAlertIsland />
+        </Suspense>
+      ) : null}
+      {alarmRinging ? (
+        <Suspense fallback={null}>
+          <VendorOrderAlarmOverlay />
+        </Suspense>
+      ) : null}
       <ScrollRestoration />
     </div>
   );

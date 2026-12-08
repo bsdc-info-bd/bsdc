@@ -164,10 +164,9 @@ export function CreateCampaignForm({ onCreated, onCancel }: CreateCampaignFormPr
   const previewCtaStyle: CSSProperties | undefined = validAccent
     ? { backgroundColor: validAccent, color: readableInkOn(validAccent) }
     : undefined;
-  const previewImg =
-    /^https:\/\/(i\.)?ibb\.co(\.com)?\/\S+$/i.test(values.imageUrl.trim())
-      ? values.imageUrl.trim()
-      : '';
+  const previewImg = /^https:\/\/(i\.)?ibb\.co(\.com)?\/\S+$/i.test(values.imageUrl.trim())
+    ? values.imageUrl.trim()
+    : '';
 
   // Instant zero-latency audience breadth indicator (before clicking live server auction check)
   const localBid = takaToPoisha(values.bidTaka) ?? 200;
@@ -190,9 +189,7 @@ export function CreateCampaignForm({ onCreated, onCancel }: CreateCampaignFormPr
           </h2>
           <p className="mt-1 text-sm text-muted">{t('ads.builder.formIntro')}</p>
         </div>
-        <Badge tone="green">
-          {bn ? 'স্মার্ট অকশন ইঞ্জিন ২.০' : 'Smart Auction Engine 2.0'}
-        </Badge>
+        <Badge tone="green">{bn ? 'স্মার্ট অকশন ইঞ্জিন ২.০' : 'Smart Auction Engine 2.0'}</Badge>
       </div>
 
       <form className="grid gap-5" onSubmit={onSubmit} noValidate>
@@ -222,11 +219,12 @@ export function CreateCampaignForm({ onCreated, onCancel }: CreateCampaignFormPr
             <SelectField
               label={bn ? 'বিডিং কৌশল' : 'Bidding strategy'}
               value={values.biddingStrategy ?? 'auto_ecpm'}
-              onChange={(event) =>
-                set('biddingStrategy', event.target.value as AdBiddingStrategy)
-              }
+              onChange={(event) => set('biddingStrategy', event.target.value as AdBiddingStrategy)}
               options={[
-                { value: 'auto_ecpm', label: bn ? 'অটো eCPM (সুপারিশকৃত)' : 'Auto eCPM (Recommended)' },
+                {
+                  value: 'auto_ecpm',
+                  label: bn ? 'অটো eCPM (সুপারিশকৃত)' : 'Auto eCPM (Recommended)',
+                },
                 { value: 'maximize_clicks', label: bn ? 'সর্বাধিক ক্লিক' : 'Maximize clicks' },
                 { value: 'target_cpc', label: bn ? 'টার্গেট CPC' : 'Target CPC' },
                 { value: 'manual', label: bn ? 'ম্যানুয়াল বিড' : 'Manual bid' },
@@ -582,7 +580,9 @@ export function CreateCampaignForm({ onCreated, onCancel }: CreateCampaignFormPr
                   </p>
                 </div>
                 <div className="rounded-lg border border-border bg-surface p-2">
-                  <p className="text-muted">{bn ? 'উইন রেট / প্রতিযোগিতা' : 'Win rate / competition'}</p>
+                  <p className="text-muted">
+                    {bn ? 'উইন রেট / প্রতিযোগিতা' : 'Win rate / competition'}
+                  </p>
                   <p className="font-semibold text-text">
                     {forecast.winRatePct}% · {forecast.competition}
                   </p>

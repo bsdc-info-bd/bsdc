@@ -54,7 +54,7 @@ paths = [
   '''push-worker/src/fcm\.test\.ts$''',
   '''docs/deploying\.md$''',
   '''main-site/src/lib/push/support\.test\.ts$''',
-  '''main-site/scripts/db-prove/t[3-9][0-9]\.mjs$''',
+  '''main-site/scripts/db-prove/t([3-9][0-9]|[1-9][0-9]{2,})\.mjs$''',
   # Undal, Responses 12 and 15. Both hold the *shape* of a Firebase service-account
   # key where it is parsed or compared, never used: `fcm.test.ts` generates an
   # ephemeral RSA keypair per run and wraps it in PEM headers, and
@@ -81,6 +81,13 @@ regexes = [
   # twenty digits of a standard's example as a credential. Ignoring the *value* rather
   # than the file keeps the scan active for any real key pasted beside it.
   '''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ''',
+  # Non-secret client-side localStorage / SharedPreferences key names matched by
+  # the generic-api-key rule across git history (`5d500aed`, `9fc47a5d`, `9885f147`).
+  # Ignoring only the exact key-name strings keeps every file fully scanned for
+  # any real credentials.
+  '''bsdc\.mk\.recent\.v1''',
+  '''bsdc\.permissions\.banner\.dismissed\.v1''',
+  '''hidden_creatives_v1''',
 ]
 
 # The one-line, publicly licensed Noto font is canonical base64 of a binary

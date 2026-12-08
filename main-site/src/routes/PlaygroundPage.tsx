@@ -77,7 +77,10 @@ export default function PlaygroundPage() {
       title: title.trim() || t('playground.untitled'),
     });
     try {
-      sessionStorage.setItem('bsdc:playground:handoff', JSON.stringify({ code, language: sketchLanguage }));
+      sessionStorage.setItem(
+        'bsdc:playground:handoff',
+        JSON.stringify({ code, language: sketchLanguage }),
+      );
     } catch {
       // Storage may be unavailable in private windows; navigation still opens snippet mode.
     }
@@ -237,7 +240,8 @@ export default function PlaygroundPage() {
             </div>
             {running === null ? (
               <p className="mt-3 text-sm text-muted">
-                {t('playground.notRunYet')} ({isBn ? 'শর্টকাট: Ctrl/Cmd+Enter' : 'Shortcut: Ctrl/Cmd+Enter'})
+                {t('playground.notRunYet')} (
+                {isBn ? 'শর্টকাট: Ctrl/Cmd+Enter' : 'Shortcut: Ctrl/Cmd+Enter'})
               </p>
             ) : (
               <iframe

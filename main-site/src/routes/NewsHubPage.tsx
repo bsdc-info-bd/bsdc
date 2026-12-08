@@ -1,11 +1,4 @@
-import {
-  ArrowUpRight,
-  BookOpen,
-  Minus,
-  Newspaper,
-  Plus,
-  ShieldCheck,
-} from 'lucide-react';
+import { ArrowUpRight, BookOpen, Minus, Newspaper, Plus, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdSlot } from '@/components/ads/AdSlot';
@@ -178,9 +171,7 @@ export default function NewsHubPage() {
                     <h2 className="text-base font-bold text-text">
                       {bn ? desk.titleBn : desk.titleEn}
                     </h2>
-                    <p className="text-sm text-muted">
-                      {bn ? desk.summaryBn : desk.summaryEn}
-                    </p>
+                    <p className="text-sm text-muted">{bn ? desk.summaryBn : desk.summaryEn}</p>
                   </div>
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <a

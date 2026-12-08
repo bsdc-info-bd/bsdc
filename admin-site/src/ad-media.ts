@@ -281,7 +281,14 @@ function resolveAdImageMime(file: File): string {
   if (aliased.length > 0 && aliased !== 'application/octet-stream') return aliased;
   const dot = file.name.lastIndexOf('.');
   if (dot < 0) return aliased;
-  return AD_EXT_MIMES[file.name.slice(dot + 1).trim().toLowerCase()] ?? aliased;
+  return (
+    AD_EXT_MIMES[
+      file.name
+        .slice(dot + 1)
+        .trim()
+        .toLowerCase()
+    ] ?? aliased
+  );
 }
 
 const TRANSIENT_AD_UPLOAD_STATUSES = new Set([408, 425, 429, 502, 503, 504]);

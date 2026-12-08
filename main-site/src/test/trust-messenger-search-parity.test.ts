@@ -119,7 +119,12 @@ describe('Response 7 — Cross-platform Messenger, Search, Trust, Notices & News
 
   it('closes all 4 previously android-only RPCs on Web and verify_certificate on Android', () => {
     const webTrust = readRepo('main-site/src/lib/trust/trust-repository.ts');
-    for (const rpc of ['verify_code', 'verify_performance_report', 'notice_feed', 'acknowledge_notice']) {
+    for (const rpc of [
+      'verify_code',
+      'verify_performance_report',
+      'notice_feed',
+      'acknowledge_notice',
+    ]) {
       expect(webTrust).toContain(`'${rpc}'`);
     }
     const androidVerify = readRepo(

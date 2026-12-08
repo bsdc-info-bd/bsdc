@@ -181,9 +181,7 @@ function Dashboard() {
         <div className="mt-3">
           <Alert
             tone="warning"
-            title={
-              language === 'bn' ? 'অ্যাড ওয়ালেটে ব্যালেন্স কম' : 'Low ad wallet balance'
-            }
+            title={language === 'bn' ? 'অ্যাড ওয়ালেটে ব্যালেন্স কম' : 'Low ad wallet balance'}
           >
             {language === 'bn'
               ? 'ব্যালেন্স ৳১০০-এর নিচে — ৳০ হলে চলমান ক্যাম্পেইন স্বয়ংক্রিয়ভাবে বিরতিতে যাবে।'
@@ -372,7 +370,9 @@ function Dashboard() {
                     <>
                       <CampaignDiagnosticsPanel
                         campaignId={campaign.id}
-                        canOptimize={campaign.status !== 'completed' && campaign.status !== 'rejected'}
+                        canOptimize={
+                          campaign.status !== 'completed' && campaign.status !== 'rejected'
+                        }
                       />
                       {campaign.status === 'active'
                         ? (() => {
@@ -395,26 +395,26 @@ function Dashboard() {
                         <div className="mt-2 space-y-3">
                           <CampaignDailyChart days={detail.daily} />
                           <div className="overflow-x-auto">
-                          <table className="w-full text-left text-sm">
-                            <thead>
-                              <tr>
-                                <th>{t('ads.day')}</th>
-                                <th>{t('ads.views')}</th>
-                                <th>{t('ads.clicks')}</th>
-                                <th>{t('ads.spend')}</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {detail.daily.map((day) => (
-                                <tr key={day.day} className="border-t border-border">
-                                  <td className="py-2">{day.day}</td>
-                                  <td>{formatNumber(day.impressions, language)}</td>
-                                  <td>{formatNumber(day.clicks, language)}</td>
-                                  <td>{formatTaka(day.spend, language)}</td>
+                            <table className="w-full text-left text-sm">
+                              <thead>
+                                <tr>
+                                  <th>{t('ads.day')}</th>
+                                  <th>{t('ads.views')}</th>
+                                  <th>{t('ads.clicks')}</th>
+                                  <th>{t('ads.spend')}</th>
                                 </tr>
-                              ))}
-                            </tbody>
-                          </table>
+                              </thead>
+                              <tbody>
+                                {detail.daily.map((day) => (
+                                  <tr key={day.day} className="border-t border-border">
+                                    <td className="py-2">{day.day}</td>
+                                    <td>{formatNumber(day.impressions, language)}</td>
+                                    <td>{formatNumber(day.clicks, language)}</td>
+                                    <td>{formatTaka(day.spend, language)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
                           </div>
                         </div>
                       )}
