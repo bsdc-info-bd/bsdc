@@ -119,4 +119,121 @@ class NotificationsRepository(
             queryPairs = listOf("uid" to "eq.$uid"),
         )
     }
+
+    /** Loads Quiet Hours & digest schedule from migration `0205` (`my_quiet_hours`). */
+    suspend fun fetchQuietHours(): QuietHoursPrefs = withContext(Dispatchers.IO) {
+        val raw = runCatching {
+            supabase.rpcText("my_quiet_hours", requireAuth = true)
+        }.getOrNull() ?: return@withContext QuietHoursPrefs()
+        val rows = runCatching {
+            BsdcHttpClientFactory.json.decodeFromString<List<QuietHoursRowDto>>(raw)
+        }.getOrDefault(emptyList())
+        rows.firstOrNull()?.toModel() ?: QuietHoursPrefs()
+    }
+
+    /** Updates Quiet Hours, urgent bypass flags & digest mode (`update_quiet_hours`). */
+    suspend fun updateQuietHours(prefs: QuietHoursPrefs): QuietHoursPrefs = withContext(Dispatchers.IO) {
+        val params = buildJsonObject {
+            put("p_enabled", prefs.enabled)
+            put("p_start", prefs.start)
+            put("p_end", prefs.end)
+            put("p_tz", prefs.timezone)
+            put("p_bypass_order_alarm", prefs.bypassOrderAlarm)
+            put("p_bypass_security", prefs.bypassSecurity)
+            put("p_digest_mode", prefs.digestMode)
+        }
+        val raw = supabase.rpcText("update_quiet_hours", params, requireAuth = true)
+        val rows = runCatching {
+            BsdcHttpClientFactory.json.decodeFromString<List<QuietHoursRowDto>>(raw)
+        }.getOrDefault(emptyList())
+        rows.firstOrNull()?.toModel() ?: prefs
+    }
+
+    /** Lists the member's registered Web Push browser devices (`my_push_devices` parity). */
+    suspend fun fetchWebPushDevices(): List<RegisteredWebPushDevice> = withContext(Dispatchers.IO) {
+        val raw = runCatching {
+            supabase.rpcText("my_push_devices", requireAuth = true)
+        }.getOrNull() ?: return@withContext emptyList()
+        runCatching {
+            BsdcHttpClientFactory.json.decodeFromString<List<WebPushDeviceDto>>(raw)
+                .map { dto ->
+                    RegisteredWebPushDevice(
+                        endpoint = dto.endpoint,
+                        userAgent = dto.userAgent,
+                        language = dto.language,
+                        createdAt = dto.createdAt,
+                        lastUsedAt = dto.lastUsedAt,
+                        state = dto.state,
+                    )
+                }
+        }.getOrDefault(emptyList())
+    }
+
+    /** Remotely revokes a registered Web Push browser subscription (`forget_push_device`). */
+    suspend fun forgetWebPushDevice(endpoint: String): Unit = withContext(Dispatchers.IO) {
+        supabase.rpcText(
+            functionName = "forget_push_device",
+            params = buildJsonObject { put("p_endpoint", endpoint) },
+            requireAuth = true,
+        )
+    }
+
+    /** Remotely revokes an FCM Android/web device token (`forget_fcm_device`). */
+    suspend fun forgetFcmDevice(tokenHash: String): Unit = withContext(Dispatchers.IO) {
+        supabase.rpcText(
+            functionName = "forget_fcm_device",
+            params = buildJsonObject { put("p_token_hash", tokenHash) },
+            requireAuth = true,
+        )
+    }
 }
+
+data class QuietHoursPrefs(
+    val enabled: Boolean = false,
+    val start: String = "22:00",
+    val end: String = "07:00",
+    val timezone: String = "Asia/Dhaka",
+    val bypassOrderAlarm: Boolean = true,
+    val bypassSecurity: Boolean = true,
+    val digestMode: String = "instant",
+)
+
+data class RegisteredWebPushDevice(
+    val endpoint: String,
+    val userAgent: String,
+    val language: String,
+    val createdAt: String,
+    val lastUsedAt: String,
+    val state: String,
+)
+
+@Serializable
+private data class QuietHoursRowDto(
+    @SerialName("quiet_hours_enabled") val enabled: Boolean = false,
+    @SerialName("quiet_hours_start") val start: String = "22:00",
+    @SerialName("quiet_hours_end") val end: String = "07:00",
+    @SerialName("quiet_hours_tz") val timezone: String = "Asia/Dhaka",
+    @SerialName("bypass_order_alarm") val bypassOrderAlarm: Boolean = true,
+    @SerialName("bypass_security") val bypassSecurity: Boolean = true,
+    @SerialName("notification_digest_mode") val digestMode: String = "instant",
+) {
+    fun toModel(): QuietHoursPrefs = QuietHoursPrefs(
+        enabled = enabled,
+        start = start,
+        end = end,
+        timezone = timezone,
+        bypassOrderAlarm = bypassOrderAlarm,
+        bypassSecurity = bypassSecurity,
+        digestMode = digestMode,
+    )
+}
+
+@Serializable
+private data class WebPushDeviceDto(
+    val endpoint: String = "",
+    @SerialName("user_agent") val userAgent: String = "",
+    val language: String = "bn",
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("last_used_at") val lastUsedAt: String = "",
+    val state: String = "live",
+)

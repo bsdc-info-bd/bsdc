@@ -40,6 +40,18 @@ const Toaster = lazy(() =>
   import('@/design-system/Toaster').then((module) => ({ default: module.Toaster })),
 );
 
+const SmartAlertIsland = lazy(() =>
+  import('@/components/alerts/SmartAlertIsland').then((module) => ({
+    default: module.SmartAlertIsland,
+  })),
+);
+
+const VendorOrderAlarmOverlay = lazy(() =>
+  import('@/components/mk/vendor/VendorOrderAlarmOverlay').then((module) => ({
+    default: module.VendorOrderAlarmOverlay,
+  })),
+);
+
 export function AppShell() {
   useCommandPaletteHotkey();
   useNotificationRealtime();
@@ -79,6 +91,12 @@ export function AppShell() {
       </Suspense>
       <Suspense fallback={null}>
         <Toaster />
+      </Suspense>
+      <Suspense fallback={null}>
+        <SmartAlertIsland />
+      </Suspense>
+      <Suspense fallback={null}>
+        <VendorOrderAlarmOverlay />
       </Suspense>
       <ScrollRestoration />
     </div>

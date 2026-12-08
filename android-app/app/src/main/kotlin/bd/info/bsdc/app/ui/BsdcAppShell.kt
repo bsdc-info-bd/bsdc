@@ -76,6 +76,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcMotionSpecs
 import bd.info.bsdc.app.core.designsystem.BsdcNavCapsuleItem
 import bd.info.bsdc.app.core.designsystem.BsdcPalette
 import bd.info.bsdc.app.core.designsystem.BsdcSharedTransitionHost
+import bd.info.bsdc.app.core.designsystem.BsdcSmartAlertIsland
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.model.AppLanguage
@@ -959,6 +960,21 @@ fun BsdcAppShell(
             }
         }
     }
+
+    BsdcSmartAlertIsland(
+        isBangla = language == AppLanguage.BN,
+        onNavigateRoute = { path ->
+            when {
+                path.startsWith("/vendor") -> openRoute(BsdcRoute.Marketplace(MarketSection.VENDOR.name))
+                path.startsWith("/market") -> openRoute(BsdcRoute.Marketplace(MarketSection.SHOP.name))
+                path.startsWith("/ads") -> openRoute(BsdcRoute.AdsDashboard)
+                path.startsWith("/settings") -> openRoute(BsdcRoute.Settings)
+                path.startsWith("/notifications") -> openRoute(BsdcRoute.Notifications)
+                path.startsWith("/messages") -> returnToTab(MainTab.MESSAGES)
+                else -> returnToTab(MainTab.HOME)
+            }
+        },
+    )
 
     if (showCommandPalette) {
         BsdcCommandPaletteSheet(

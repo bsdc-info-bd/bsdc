@@ -3330,6 +3330,38 @@ export type Database = {
         Args: Record<string, never>;
         Returns: Json;
       };
+      my_quiet_hours: {
+        Args: Record<string, never>;
+        Returns: Array<{
+          quiet_hours_enabled: boolean;
+          quiet_hours_start: string;
+          quiet_hours_end: string;
+          quiet_hours_tz: string;
+          bypass_order_alarm: boolean;
+          bypass_security: boolean;
+          notification_digest_mode: string;
+        }>;
+      };
+      update_quiet_hours: {
+        Args: {
+          p_enabled?: boolean | null;
+          p_start?: string | null;
+          p_end?: string | null;
+          p_tz?: string | null;
+          p_bypass_order_alarm?: boolean | null;
+          p_bypass_security?: boolean | null;
+          p_digest_mode?: string | null;
+        };
+        Returns: Array<{
+          quiet_hours_enabled: boolean;
+          quiet_hours_start: string;
+          quiet_hours_end: string;
+          quiet_hours_tz: string;
+          bypass_order_alarm: boolean;
+          bypass_security: boolean;
+          notification_digest_mode: string;
+        }>;
+      };
       record_vitals_batch: {
         Args: { p_vitals?: Json; p_errors?: Json };
         Returns: number;

@@ -37,7 +37,7 @@ export function useMyAddresses(enabled: boolean) {
   useEffect(() => {
     if (uid === null || !enabled) return undefined;
     const channel = getSupabase()
-      .channel(`mk-addresses-${uid}`)
+      .channel(`mk-addresses:${uid}`, { config: { private: true } })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'mk_addresses' }, () => {
         void queryClient.invalidateQueries({ queryKey: KEYS.addresses });
       })
@@ -136,7 +136,7 @@ export function useVendorOrders(enabled: boolean) {
   useEffect(() => {
     if (uid === null || !enabled) return undefined;
     const channel = getSupabase()
-      .channel(`mk-vendor-orders-${uid}`)
+      .channel(`mk-vendor-orders:${uid}`, { config: { private: true } })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'mk_orders' }, () => {
         void queryClient.invalidateQueries({ queryKey: KEYS.orders });
         void queryClient.invalidateQueries({ queryKey: KEYS.dashboard });
@@ -380,7 +380,7 @@ export function useMyOrders() {
   useEffect(() => {
     if (uid === null) return undefined;
     const channel = getSupabase()
-      .channel(`mk-my-orders-${uid}`)
+      .channel(`mk-my-orders:${uid}`, { config: { private: true } })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'mk_orders' }, () => {
         void queryClient.invalidateQueries({ queryKey: ['mk', 'orders'] });
       })

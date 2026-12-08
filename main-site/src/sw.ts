@@ -127,21 +127,40 @@ async function show(
   icon?: string,
 ): Promise<void> {
   const alarm = isOrderAlarmUrl(url);
+  const lang = language();
+  const isMessage = url.startsWith('/messages');
+  const actions: Array<{ action: string; title: string }> = alarm
+    ? [
+        { action: 'view_order', title: lang === 'en' ? 'View order' : 'অর্ডার দেখুন' },
+        { action: 'mark_read', title: lang === 'en' ? 'Dismiss' : 'বন্ধ করুন' },
+      ]
+    : isMessage
+      ? [
+          { action: 'reply', title: lang === 'en' ? 'Reply' : 'উত্তর দিন' },
+          { action: 'mark_read', title: lang === 'en' ? 'Mark read' : 'পঠিত' },
+        ]
+      : [
+          { action: 'open', title: lang === 'en' ? 'Open' : 'খুলুন' },
+          { action: 'mark_read', title: lang === 'en' ? 'Mark read' : 'পঠিত' },
+        ];
+
   const options: NotificationOptions & {
     renotify?: boolean;
     requireInteraction?: boolean;
     vibrate?: number[];
+    actions?: Array<{ action: string; title: string }>;
   } = {
     body,
     tag,
     icon: icon !== undefined && icon.length > 0 ? icon : ICON,
     badge: BADGE,
-    lang: language(),
+    lang,
     dir: 'ltr',
     silent: false,
     renotify: alarm,
     requireInteraction: alarm,
-    data: { url, alarm },
+    actions,
+    data: { url, alarm, tag },
   };
   if (alarm) {
     options.vibrate = [400, 200, 400, 200, 600];
@@ -356,8 +375,23 @@ self.addEventListener('notificationclick', (event: NotificationEvent) => {
   // click target. Leave that event to the SDK rather than navigating twice.
   if (fcmEnabled && data !== null && typeof data === 'object' && 'FCM_MSG' in data) return;
   const url = urlOf(event.notification);
+  const action = event.action || 'open';
   event.notification.close();
-  event.waitUntil(openTarget(url));
+
+  if (action === 'mark_read') {
+    const tag = event.notification.tag;
+    event.waitUntil(
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+        for (const client of clients) {
+          client.postMessage({ type: 'bsdc:notification-mark-read', tag, url });
+        }
+      }),
+    );
+    return;
+  }
+
+  const resolvedUrl = action === 'view_order' ? '/vendor/console' : url;
+  event.waitUntil(openTarget(resolvedUrl));
 });
 
 self.addEventListener('notificationclose', (event: NotificationEvent) => {

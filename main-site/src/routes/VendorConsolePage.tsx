@@ -17,6 +17,7 @@ import { CatalogPanel } from '@/components/mk/vendor/CatalogPanel';
 import { OrdersPanel } from '@/components/mk/vendor/OrdersPanel';
 import { CreditsPanel, ShopProfilePanel } from '@/components/mk/vendor/ShopPanels';
 import { DeliveryPanel } from '@/components/mk/vendor/DeliveryPanel';
+import { VendorOrderAlarmToggle } from '@/components/mk/vendor/VendorOrderAlarmOverlay';
 import { Alert, Button, Card, EmptyState, PageSkeleton, StatCard } from '@/design-system';
 import { useMyApplication, useVendorDashboard } from '@/hooks/use-mk';
 import { useAuthStore } from '@/store/auth-store';
@@ -113,15 +114,18 @@ export default function VendorConsolePage() {
             <h1 className="truncate text-2xl font-bold sm:text-3xl">{shop.name}</h1>
             <p className="mt-1 text-sm text-on-hero/85">{copy.typeLabels[shop.vendor_type]}</p>
           </div>
-          <motion.span
-            layout
-            className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-semibold ${listed ? 'bg-on-hero text-hero-from' : 'bg-danger text-on-danger'}`}
-            animate={reduceMotion ? {} : { scale: [1, 1.04, 1] }}
-            transition={{ duration: 0.5 }}
-          >
-            {listed ? <CheckCircle2 size={16} aria-hidden /> : <XCircle size={16} aria-hidden />}
-            {listed ? copy.listed : copy.unlisted}
-          </motion.span>
+          <div className="flex flex-wrap items-center gap-3">
+            <VendorOrderAlarmToggle />
+            <motion.span
+              layout
+              className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-semibold ${listed ? 'bg-on-hero text-hero-from' : 'bg-danger text-on-danger'}`}
+              animate={reduceMotion ? {} : { scale: [1, 1.04, 1] }}
+              transition={{ duration: 0.5 }}
+            >
+              {listed ? <CheckCircle2 size={16} aria-hidden /> : <XCircle size={16} aria-hidden />}
+              {listed ? copy.listed : copy.unlisted}
+            </motion.span>
+          </div>
         </div>
       </header>
 

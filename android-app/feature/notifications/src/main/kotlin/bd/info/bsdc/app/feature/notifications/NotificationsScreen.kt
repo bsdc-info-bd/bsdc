@@ -95,6 +95,8 @@ fun NotificationsScreen(
 
     var items by remember { mutableStateOf<List<NotificationInboxItem>>(emptyList()) }
     var devices by remember { mutableStateOf<List<RegisteredFcmDevice>>(emptyList()) }
+    var webDevices by remember { mutableStateOf<List<RegisteredWebPushDevice>>(emptyList()) }
+    var quietHours by remember { mutableStateOf(QuietHoursPrefs()) }
     var prefs by remember(initialPrefs) { mutableStateOf(initialPrefs) }
     var filter by rememberSaveable { mutableStateOf(NotificationsFilterEngine.CategoryFilter.ALL) }
     var refreshing by remember { mutableStateOf(false) }
@@ -126,6 +128,8 @@ fun NotificationsScreen(
             }
             .onFailure { err -> errorMsg = err.message }
         devices = runCatching { pushManager.listMyDevices() }.getOrDefault(emptyList())
+        webDevices = runCatching { repository.fetchWebPushDevices() }.getOrDefault(emptyList())
+        quietHours = runCatching { repository.fetchQuietHours() }.getOrDefault(quietHours)
         refreshing = false
     }
 
@@ -437,10 +441,60 @@ fun NotificationsScreen(
                         }
                     },
                 )
-                if (devices.isNotEmpty()) {
+                HorizontalDivider()
+                Text(
+                    text = if (bn) "নীরব সময় (Quiet Hours)" else "Quiet hours & digest",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                PrefToggleRow(
+                    title = if (bn) "নীরব সময় (${quietHours.start}–${quietHours.end})" else "Quiet hours (${quietHours.start}–${quietHours.end})",
+                    checked = quietHours.enabled,
+                    onCheckedChange = { enabled ->
+                        val prev = quietHours
+                        val next = quietHours.copy(enabled = enabled)
+                        quietHours = next
+                        scope.launch {
+                            runCatching { repository.updateQuietHours(next) }
+                                .onSuccess { quietHours = it }
+                                .onFailure { err ->
+                                    quietHours = prev
+                                    pushMsg = err.message ?: (if (bn) "নীরব সময় সংরক্ষণ ব্যর্থ" else "Could not save quiet hours.")
+                                }
+                        }
+                    },
+                )
+                PrefToggleRow(
+                    title = if (bn) "অর্ডার অ্যালার্ম সবসময় বাজবে" else "Always ring vendor order alarms",
+                    checked = quietHours.bypassOrderAlarm,
+                    onCheckedChange = { bypass ->
+                        val prev = quietHours
+                        val next = quietHours.copy(bypassOrderAlarm = bypass)
+                        quietHours = next
+                        scope.launch {
+                            runCatching { repository.updateQuietHours(next) }
+                                .onSuccess { quietHours = it }
+                                .onFailure { quietHours = prev }
+                        }
+                    },
+                )
+                PrefToggleRow(
+                    title = if (bn) "নিরাপত্তা সতর্কতা সবসময় আসবে" else "Always deliver security alerts",
+                    checked = quietHours.bypassSecurity,
+                    onCheckedChange = { bypass ->
+                        val prev = quietHours
+                        val next = quietHours.copy(bypassSecurity = bypass)
+                        quietHours = next
+                        scope.launch {
+                            runCatching { repository.updateQuietHours(next) }
+                                .onSuccess { quietHours = it }
+                                .onFailure { quietHours = prev }
+                        }
+                    },
+                )
+                if (devices.isNotEmpty() || webDevices.isNotEmpty()) {
                     HorizontalDivider()
                     Text(
-                        text = if (bn) "নিবন্ধিত পুশ ডিভাইস" else "Registered FCM devices",
+                        text = if (bn) "সকল পুশ ডিভাইস (FCM ও ওয়েব)" else "All push devices (FCM & Web)",
                         style = MaterialTheme.typography.titleMedium,
                     )
                     devices.forEach { dev ->
@@ -453,7 +507,7 @@ fun NotificationsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(dev.userAgent.ifBlank { dev.platform }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    "${dev.platform} · ${dev.language}",
+                                    "FCM · ${dev.platform} · ${dev.language}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = BsdcThemeTokens.colors.mutedText,
                                 )
@@ -466,6 +520,61 @@ fun NotificationsScreen(
                                     else -> BsdcTone.BAD
                                 },
                             )
+                            IconButton(
+                                onClick = {
+                                    scope.launch {
+                                        runCatching { repository.forgetFcmDevice(dev.tokenHash) }
+                                            .onSuccess {
+                                                devices = devices.filterNot { it.tokenHash == dev.tokenHash }
+                                            }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DeleteSweep,
+                                    contentDescription = if (bn) "ডিভাইস মুছুন" else "Revoke device",
+                                )
+                            }
+                        }
+                    }
+                    webDevices.forEach { dev ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(dev.userAgent.ifBlank { "Web browser" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "Web Push · ${dev.language}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = BsdcThemeTokens.colors.mutedText,
+                                )
+                            }
+                            BsdcBadge(
+                                label = dev.state,
+                                tone = when (dev.state) {
+                                    "live" -> BsdcTone.OK
+                                    "invalid" -> BsdcTone.WARN
+                                    else -> BsdcTone.BAD
+                                },
+                            )
+                            IconButton(
+                                onClick = {
+                                    scope.launch {
+                                        runCatching { repository.forgetWebPushDevice(dev.endpoint) }
+                                            .onSuccess {
+                                                webDevices = webDevices.filterNot { it.endpoint == dev.endpoint }
+                                            }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DeleteSweep,
+                                    contentDescription = if (bn) "ব্রাউজার মুছুন" else "Revoke browser",
+                                )
+                            }
                         }
                     }
                 }

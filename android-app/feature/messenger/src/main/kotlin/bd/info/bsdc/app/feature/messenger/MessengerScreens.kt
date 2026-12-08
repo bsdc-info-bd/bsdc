@@ -833,6 +833,7 @@ private fun ConversationThreadScreen(
             }
             draftSeeded = true
             errorBanner = null
+            runCatching { repository.markConversationRead(conversationId) }
             msgs.lastOrNull { it.senderUid != viewerUid }?.let { lastIncoming ->
                 runCatching { repository.markMessageRead(lastIncoming.id) }
             }

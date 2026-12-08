@@ -148,7 +148,7 @@ function openConversationChannel(
     ? `${canonicalTopic}:recovery:${channelPrefix}:${++channelSequence}`
     : canonicalTopic;
   const channel = supabase.channel(topic, {
-    config: { presence: { key: uid }, broadcast: { self: false } },
+    config: { private: true, presence: { key: uid }, broadcast: { self: false } },
   });
   let live = false;
   let stopped = false;
@@ -401,7 +401,9 @@ export function joinInbox(uid: string, handlers: InboxChannelHandlers): () => vo
   let stopped = false;
 
   const channel = supabase
-    .channel(`inbox:${uid}:${channelPrefix}:${++channelSequence}`)
+    .channel(`inbox:${uid}:${channelPrefix}:${++channelSequence}`, {
+      config: { private: true },
+    })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => {
       if (!stopped) handlers.onActivity?.();
     })
