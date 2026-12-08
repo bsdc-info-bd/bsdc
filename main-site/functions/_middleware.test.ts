@@ -9,7 +9,12 @@ import {
   resetEdgeIpCacheForTests,
   type EdgeIpEnv,
 } from './_edge-ip-security';
-import { applyCachePolicy, isPublicBuildAssetPath, onRequest, seoLookupPathFor } from './_middleware';
+import {
+  applyCachePolicy,
+  isPublicBuildAssetPath,
+  onRequest,
+  seoLookupPathFor,
+} from './_middleware';
 import { onRequestGet as healthGet } from './api/health';
 import { onRequestPost as sessionPost } from './api/security/session';
 import { resetRateLimitsForTests } from './_rate-limit';
@@ -65,7 +70,12 @@ afterEach(() => {
 
 describe('host classification (strict prod fail-closed vs preview/local)', () => {
   it('treats canonical production hosts as fail-closed and never preview', () => {
-    for (const host of ['bsdc.info.bd', 'www.bsdc.info.bd', 'admin.main.bsdc.info.bd', 'bsdc.pages.dev']) {
+    for (const host of [
+      'bsdc.info.bd',
+      'www.bsdc.info.bd',
+      'admin.main.bsdc.info.bd',
+      'bsdc.pages.dev',
+    ]) {
       expect(isCanonicalProductionHost(host)).toBe(true);
       expect(isPreviewOrLocalHost(host)).toBe(false);
     }
@@ -172,9 +182,13 @@ describe('edge IP evaluation, retry, and stale-on-error resilience', () => {
 
 describe('_middleware onRequest availability & security invariants', () => {
   it('allows Cloudflare Pages preview to load cleanly (200 + noindex) when Preview secrets are absent', async () => {
-    const { ctx, next } = makeContext('https://arena-230811ac-bsdc.bsdc.pages.dev/', {}, {
-      'cf-connecting-ip': '203.0.113.20',
-    });
+    const { ctx, next } = makeContext(
+      'https://arena-230811ac-bsdc.bsdc.pages.dev/',
+      {},
+      {
+        'cf-connecting-ip': '203.0.113.20',
+      },
+    );
     const res = await onRequest(ctx);
     expect(res.status).toBe(200);
     expect(next).toHaveBeenCalledOnce();
@@ -185,12 +199,14 @@ describe('_middleware onRequest availability & security invariants', () => {
   it('STILL enforces HTTP 403 permanent IP bans on preview when secrets ARE configured', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify([{ banned: true, reason: 'Spam network', legal_notice: 'Banned.' }]),
-          { status: 200 },
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            JSON.stringify([{ banned: true, reason: 'Spam network', legal_notice: 'Banned.' }]),
+            { status: 200 },
+          ),
         ),
-      ),
     );
     const { ctx, next } = makeContext('https://arena-230811ac-bsdc.bsdc.pages.dev/', PROD_ENV, {
       'cf-connecting-ip': '203.0.113.21',
@@ -201,9 +217,13 @@ describe('_middleware onRequest availability & security invariants', () => {
   });
 
   it('fails closed with HTTP 503 on canonical production host when secret or client IP is missing', async () => {
-    const missingSecret = makeContext('https://www.bsdc.info.bd/', {}, {
-      'cf-connecting-ip': '203.0.113.22',
-    });
+    const missingSecret = makeContext(
+      'https://www.bsdc.info.bd/',
+      {},
+      {
+        'cf-connecting-ip': '203.0.113.22',
+      },
+    );
     const res1 = await onRequest(missingSecret.ctx);
     expect(res1.status).toBe(503);
     expect(res1.headers.get('x-bsdc-edge-ip')).toBe('missing-secret');
@@ -216,9 +236,13 @@ describe('_middleware onRequest availability & security invariants', () => {
   });
 
   it('fails closed with HTTP 503 on unknown custom domains (zero domain-alias bypass)', async () => {
-    const { ctx } = makeContext('https://untrusted.example.org/', {}, {
-      'cf-connecting-ip': '203.0.113.23',
-    });
+    const { ctx } = makeContext(
+      'https://untrusted.example.org/',
+      {},
+      {
+        'cf-connecting-ip': '203.0.113.23',
+      },
+    );
     const res = await onRequest(ctx);
     expect(res.status).toBe(503);
   });

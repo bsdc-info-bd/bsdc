@@ -8,11 +8,7 @@ import {
   type HomeFeedPost,
 } from '../src/lib/seo/home-feed';
 import { isEdgeNoindexPath, matchAppRoute } from '../src/lib/seo/app-routes';
-import {
-  evaluateEdgeIp,
-  isPreviewOrLocalHost,
-  type EdgeIpEnv,
-} from './_edge-ip-security';
+import { evaluateEdgeIp, isPreviewOrLocalHost, type EdgeIpEnv } from './_edge-ip-security';
 import {
   fetchWithTimeout,
   resolveSupabasePublic,

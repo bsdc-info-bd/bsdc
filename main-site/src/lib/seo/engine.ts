@@ -515,7 +515,8 @@ export function buildVendorStoreJsonLd(
  * same rule, and engine.test asserts the two heads stay byte-identical.
  */
 export function buildStamp(): string {
-  const sha = typeof import.meta.env.VITE_BUILD_SHA === 'string' ? import.meta.env.VITE_BUILD_SHA.trim() : '';
+  const sha =
+    typeof import.meta.env.VITE_BUILD_SHA === 'string' ? import.meta.env.VITE_BUILD_SHA.trim() : '';
   return /^[0-9a-f]{7,40}$/i.test(sha) ? sha : 'dev';
 }
 
