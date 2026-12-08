@@ -79,6 +79,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcSharedTransitionHost
 import bd.info.bsdc.app.core.designsystem.BsdcSmartAlertIsland
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.media.BsdcAvatar
+import bd.info.bsdc.app.core.media.BsdcMediaGalleryStudioScreen
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.BsdcHosts
 import bd.info.bsdc.app.core.model.FeedPost
@@ -715,6 +716,7 @@ fun BsdcAppShell(
                     },
                     onOpenProfile = { target -> openRoute(BsdcRoute.MemberProfile(target)) },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onEditPost = { postId -> openRoute(BsdcRoute.EditPost(postId)) },
                 )
             }
 
@@ -956,6 +958,87 @@ fun BsdcAppShell(
                     },
                     motionPreference = motionPreference,
                     onChangeMotion = onChangeMotion,
+                )
+            }
+
+            composable<BsdcRoute.TagFeed> { entry ->
+                val route = entry.toRoute<BsdcRoute.TagFeed>()
+                bd.info.bsdc.app.feature.feed.TagFeedScreen(
+                    tagSlug = route.slug,
+                    repository = container.feedRepository,
+                    language = language,
+                    onBack = { navController.popBackStack() },
+                    onOpenPost = { post ->
+                        cachedDetailPost = post
+                        openRoute(BsdcRoute.PostDetail(post.slug.ifBlank { post.id }))
+                    },
+                )
+            }
+
+            composable<BsdcRoute.Bookmarks> {
+                bd.info.bsdc.app.feature.feed.BookmarksScreen(
+                    viewerUid = authState.session?.uid,
+                    repository = container.feedRepository,
+                    language = language,
+                    onBack = { navController.popBackStack() },
+                    onOpenPost = { post ->
+                        cachedDetailPost = post
+                        openRoute(BsdcRoute.PostDetail(post.slug.ifBlank { post.id }))
+                    },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.Trash> {
+                bd.info.bsdc.app.feature.feed.TrashScreen(
+                    viewerUid = authState.session?.uid,
+                    repository = container.feedRepository,
+                    language = language,
+                    onBack = { navController.popBackStack() },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.EditPost> { entry ->
+                val route = entry.toRoute<BsdcRoute.EditPost>()
+                val uid = authState.session?.uid
+                if (uid != null) {
+                    bd.info.bsdc.app.feature.compose.PostComposerScreen(
+                        authorUid = uid,
+                        composeRepository = container.composeRepository,
+                        mediaRepository = container.mediaRepository,
+                        imageLoader = container.imageLoader,
+                        language = language,
+                        editPostId = route.postId,
+                        onPublished = { published ->
+                            navController.popBackStack()
+                            val slug = published.slug.ifBlank { published.id }
+                            if (slug.isNotBlank()) openRoute(BsdcRoute.PostDetail(slug))
+                        },
+                    )
+                } else {
+                    showAuthModal = true
+                    navController.popBackStack()
+                }
+            }
+
+            composable<BsdcRoute.MediaGallery> {
+                BsdcMediaGalleryStudioScreen(
+                    mediaRepository = container.mediaRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable<BsdcRoute.Playground> {
+                bd.info.bsdc.app.feature.discover.PlaygroundScreen(
+                    language = language,
+                    onBack = { navController.popBackStack() },
+                    onPostAsSnippet = { _, _ ->
+                        navController.popBackStack()
+                        returnToTab(MainTab.CREATE)
+                    },
                 )
             }
         }

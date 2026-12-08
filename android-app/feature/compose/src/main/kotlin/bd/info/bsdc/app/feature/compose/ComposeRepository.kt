@@ -18,6 +18,11 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.Instant
 
@@ -478,6 +483,70 @@ class ComposeRepository(
         )
         supabase.wakePushDelivery("group-created")
         slug
+    }
+
+    /**
+     * Loads an existing published/draft post into a [PostComposerDraft] for editing (`/compose/:postId`).
+     * Preserves `channelTouched = false` so `save_post` never accidentally pulls a post out of its
+     * group channel unless the member explicitly interacts with the channel selector.
+     */
+    suspend fun fetchPostDraftForEdit(postId: String): Pair<PostComposerDraft, Boolean> = withContext(Dispatchers.IO) {
+        val raw = supabase.getJson(
+            table = "posts",
+            queryPairs = listOf(
+                "select" to "id,kind,visibility,channel_id,lang,title,body,cover_url,code,code_language,tags,poll_options,poll_total_votes",
+                "id" to "eq.$postId",
+                "limit" to "1",
+            ),
+            requireAuth = true,
+        )
+        val rows = json.parseToJsonElement(raw).jsonArray
+        val obj = rows.firstOrNull()?.jsonObject
+            ?: error("Post not found or you do not have permission to edit it.")
+        val kindWire = obj["kind"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val parsedKind = PostKind.entries.firstOrNull {
+            it.name.equals(kindWire, ignoreCase = true)
+        } ?: PostKind.POST
+        val langWire = obj["lang"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val parsedLang = if (langWire.equals("en", ignoreCase = true)) AppLanguage.EN else AppLanguage.BN
+        val tags = obj["tags"]?.let { el ->
+            if (el is kotlinx.serialization.json.JsonArray) {
+                el.mapNotNull { it.jsonPrimitive.contentOrNull }
+            } else {
+                emptyList()
+            }
+        }.orEmpty()
+        val pollOpts = obj["poll_options"]?.let { el ->
+            if (el is kotlinx.serialization.json.JsonArray) {
+                el.mapNotNull { item ->
+                    when (item) {
+                        is kotlinx.serialization.json.JsonObject ->
+                            item["label"]?.jsonPrimitive?.contentOrNull
+                                ?: item["text"]?.jsonPrimitive?.contentOrNull
+                        else -> item.jsonPrimitive.contentOrNull
+                    }
+                }
+            } else {
+                emptyList()
+            }
+        }.orEmpty().ifEmpty { listOf("", "") }
+        val totalVotes = obj["poll_total_votes"]?.jsonPrimitive?.intOrNull ?: 0
+        val draft = PostComposerDraft(
+            remotePostId = obj["id"]?.jsonPrimitive?.contentOrNull ?: postId,
+            kind = parsedKind,
+            visibility = obj["visibility"]?.jsonPrimitive?.contentOrNull ?: "public",
+            channelId = obj["channel_id"]?.jsonPrimitive?.contentOrNull,
+            channelTouched = false,
+            language = parsedLang,
+            title = obj["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            body = obj["body"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            coverUrl = obj["cover_url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            code = obj["code"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            codeLanguage = obj["code_language"]?.jsonPrimitive?.contentOrNull ?: "kotlin",
+            tags = tags,
+            pollOptions = pollOpts,
+        )
+        draft to (totalVotes > 0)
     }
 
     /**

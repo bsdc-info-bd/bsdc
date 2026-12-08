@@ -40,7 +40,6 @@
     "permanently_ban_ip",
     "plugin_registry",
     "push_public_config",
-    "record_feed_impression",
     "register_push_subscription",
     "report_snapshot",
     "report_snapshots_list",

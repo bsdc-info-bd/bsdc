@@ -63,6 +63,24 @@ sealed interface BsdcRoute {
 
     @Serializable
     data object Settings : BsdcRoute
+
+    @Serializable
+    data class TagFeed(val slug: String) : BsdcRoute
+
+    @Serializable
+    data object Bookmarks : BsdcRoute
+
+    @Serializable
+    data object Trash : BsdcRoute
+
+    @Serializable
+    data class EditPost(val postId: String) : BsdcRoute
+
+    @Serializable
+    data object MediaGallery : BsdcRoute
+
+    @Serializable
+    data object Playground : BsdcRoute
 }
 
 /**
@@ -155,8 +173,36 @@ internal fun resolveNativePath(rawPath: String): ResolvedDeepLink {
         p.startsWith("/verify") -> {
             ResolvedDeepLink(allowGuest = true, tab = MainTab.VERIFY)
         }
+        p.startsWith("/compose/") -> {
+            val postId = p.removePrefix("/compose/").substringBefore('?').substringBefore('#').trim('/')
+            if (postId.isNotBlank()) {
+                ResolvedDeepLink(stack = listOf(BsdcRoute.EditPost(postId)))
+            } else {
+                ResolvedDeepLink(tab = MainTab.CREATE)
+            }
+        }
         p.startsWith("/compose") || p.startsWith("/create") -> {
             ResolvedDeepLink(tab = MainTab.CREATE)
+        }
+        p.startsWith("/tag/") -> {
+            val slug = p.removePrefix("/tag/").substringBefore('?').substringBefore('#').trim('/')
+            if (slug.isNotBlank()) {
+                ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.TagFeed(slug)))
+            } else {
+                ResolvedDeepLink(allowGuest = true, tab = MainTab.HOME)
+            }
+        }
+        p.startsWith("/bookmarks") -> {
+            ResolvedDeepLink(stack = listOf(BsdcRoute.Bookmarks))
+        }
+        p.startsWith("/trash") -> {
+            ResolvedDeepLink(stack = listOf(BsdcRoute.Trash))
+        }
+        p.startsWith("/gallery") -> {
+            ResolvedDeepLink(stack = listOf(BsdcRoute.MediaGallery))
+        }
+        p.startsWith("/playground") -> {
+            ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.Playground))
         }
         p.startsWith("/messages") -> {
             ResolvedDeepLink(tab = MainTab.MESSAGES)

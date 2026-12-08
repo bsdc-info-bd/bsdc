@@ -625,3 +625,101 @@
   touch-action: manipulation;
   overscroll-behavior: contain;
 }
+
+/* ---------------------------------------------------------------------------
+   Response 5 — Unified Markdown GFM task checkboxes & code block toolbar.
+   --------------------------------------------------------------------------- */
+.bsdc-markdown .md-task-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  margin-inline-end: 0.35rem;
+  border-radius: 0.25rem;
+  border: 1.5px solid var(--bsdc-border);
+  background: transparent;
+  vertical-align: -0.15em;
+}
+
+.bsdc-markdown .md-task-box.md-task-checked {
+  border-color: var(--bsdc-primary);
+  background: var(--bsdc-primary);
+}
+
+.bsdc-markdown .md-task-box.md-task-checked::after {
+  content: '';
+  display: block;
+  width: 0.3rem;
+  height: 0.55rem;
+  border: solid var(--bsdc-on-primary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translate(-0.5px, -0.5px);
+}
+
+.bsdc-markdown .md-code-frame {
+  margin-block: 0.85rem;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  border: 1px solid var(--bsdc-border);
+  background: var(--bsdc-surface-2);
+}
+
+.bsdc-markdown .md-code-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.75rem;
+  border-bottom: 1px solid var(--bsdc-border);
+  font-size: 0.72rem;
+  color: var(--bsdc-text-muted);
+}
+
+.bsdc-markdown .md-code-lang {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--bsdc-primary);
+}
+
+.bsdc-markdown .md-code-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.bsdc-markdown .md-code-btn {
+  border: 1px solid var(--bsdc-border);
+  border-radius: 0.4rem;
+  background: var(--bsdc-surface);
+  color: var(--bsdc-text);
+  padding: 0.12rem 0.48rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bsdc-markdown .md-code-btn:hover {
+  border-color: var(--bsdc-primary);
+}
+
+.bsdc-markdown .md-code-frame > pre.bsdc-code {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.bsdc-markdown .md-code-numbered > pre.bsdc-code {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.bsdc-markdown .md-code-gutter {
+  user-select: none;
+  text-align: right;
+  opacity: 0.55;
+  white-space: pre;
+  min-width: 1.5rem;
+  padding-inline-end: 0.5rem;
+  border-inline-end: 1px solid var(--bsdc-border);
+}

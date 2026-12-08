@@ -21,6 +21,10 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.Instant
 
@@ -570,6 +574,76 @@ class FeedRepository(
         }
     }
 
+    /**
+     * Records a feed viewport impression (`record_feed_impression` — 4-stage ranking telemetry,
+     * 100% parity with Web `feed-repository.ts`). Fire-and-forget safe.
+     */
+    suspend fun recordFeedImpression(postId: String) = withContext(Dispatchers.IO) {
+        if (postId.isBlank()) return@withContext
+        runCatching {
+            supabase.rpcText(
+                "record_feed_impression",
+                buildJsonObject { put("p_post_id", postId) },
+                requireAuth = false,
+            )
+        }
+    }
+
+    /** Inline comment edit (sets `body` + `edited_at`, obeying author-only RLS). */
+    suspend fun updateComment(commentId: String, body: String) = withContext(Dispatchers.IO) {
+        val clean = body.trim()
+        require(clean.isNotEmpty()) { "Comment body cannot be empty." }
+        supabase.patchJson(
+            table = "comments",
+            body = buildJsonObject {
+                put("body", clean)
+                put("edited_at", Instant.now().toString())
+            },
+            queryPairs = listOf("id" to "eq.$commentId"),
+            prefer = "return=minimal",
+        )
+    }
+
+    /** Loads posts matching a specific tag slug for the dedicated `/tag/:slug` screen. */
+    suspend fun fetchPostsByTag(tagSlug: String, limit: Int = 30): List<FeedPost> = withContext(Dispatchers.IO) {
+        val clean = tagSlug.trim().lowercase().removePrefix("#")
+        if (clean.isEmpty()) return@withContext emptyList()
+        val raw = supabase.getJson(
+            table = "posts",
+            queryPairs = listOf(
+                "select" to "id",
+                "tags" to "cs.{$clean}",
+                "status" to "eq.published",
+                "deleted_at" to "is.null",
+                "order" to "created_at.desc",
+                "limit" to limit.coerceIn(1, 50).toString(),
+            ),
+        )
+        val ids = json.parseToJsonElement(raw).jsonArray.mapNotNull { el ->
+            el.jsonObject["id"]?.jsonPrimitive?.contentOrNull
+        }
+        if (ids.isEmpty()) emptyList() else hydratePostsByIds(ids)
+    }
+
+    /** Loads the signed-in member's bookmarked posts for the dedicated `/bookmarks` screen. */
+    suspend fun fetchMyBookmarks(viewerUid: String, limit: Int = 40): List<FeedPost> = withContext(Dispatchers.IO) {
+        if (viewerUid.isBlank()) return@withContext emptyList()
+        val raw = supabase.getJson(
+            table = "bookmarks",
+            queryPairs = listOf(
+                "select" to "post_id",
+                "uid" to "eq.$viewerUid",
+                "order" to "created_at.desc",
+                "limit" to limit.coerceIn(1, 60).toString(),
+            ),
+            requireAuth = true,
+        )
+        val ids = json.parseToJsonElement(raw).jsonArray.mapNotNull { el ->
+            el.jsonObject["post_id"]?.jsonPrimitive?.contentOrNull
+        }
+        if (ids.isEmpty()) emptyList() else hydratePostsByIds(ids)
+    }
+
     suspend fun fetchComments(postId: String, viewerUid: String?): List<FeedComment> =
         withContext(Dispatchers.IO) {
             val raw = supabase.getJsonText(
@@ -750,6 +824,15 @@ class FeedRepository(
             body = buildJsonObject { put("deleted_at", JsonNull) },
             queryPairs = listOf("id" to "eq.${item.id}"),
             prefer = "return=minimal",
+        )
+    }
+
+    /** Permanently deletes a trashed post or comment immediately (author-only RLS). */
+    suspend fun deleteTrashItemForever(item: FeedTrashItem) = withContext(Dispatchers.IO) {
+        val table = if (item.kind == "comment") "comments" else "posts"
+        supabase.deleteRows(
+            table = table,
+            queryPairs = listOf("id" to "eq.${item.id}"),
         )
     }
 

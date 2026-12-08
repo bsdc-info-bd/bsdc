@@ -120,6 +120,8 @@ fun PostComposerScreen(
      */
     initialChannelId: String? = null,
     initialChannelName: String? = null,
+    /** When non-null, loads an existing post via [ComposeRepository.fetchPostDraftForEdit] for `/compose/:postId`. */
+    editPostId: String? = null,
     onPublished: (PublishedResult) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -128,9 +130,31 @@ fun PostComposerScreen(
     val bn = language == AppLanguage.BN
 
     var draft by remember { mutableStateOf(initialDraft) }
+    var pollVoteLocked by remember { mutableStateOf(false) }
     // The body field keeps its own selection so the formatting buttons can act on
     // what is selected; the draft keeps the text, which is what gets saved.
     var bodyField by remember { mutableStateOf(TextFieldValue(initialDraft.body)) }
+
+    LaunchedEffect(editPostId) {
+        val targetId = editPostId?.trim().orEmpty()
+        if (targetId.isEmpty() || draft.remotePostId == targetId) return@LaunchedEffect
+        runCatching { composeRepository.fetchPostDraftForEdit(targetId) }
+            .onSuccess { (loaded, locked) ->
+                draft = loaded
+                bodyField = TextFieldValue(loaded.body)
+                pollVoteLocked = locked
+                if (locked) {
+                    statusMsg = if (bn) {
+                        "এই পোলে ইতোমধ্যে ভোট পড়েছে — বিকল্পসমূহ লক করা আছে।"
+                    } else {
+                        "Poll options are locked because votes have already been cast."
+                    }
+                }
+            }
+            .onFailure { err ->
+                errorMsg = err.message ?: if (bn) "পোস্ট লোড করা যায়নি।" else "Could not load post for editing."
+            }
+    }
 
     fun applyMarkdown(edit: MarkdownEdit?) {
         if (edit == null) return

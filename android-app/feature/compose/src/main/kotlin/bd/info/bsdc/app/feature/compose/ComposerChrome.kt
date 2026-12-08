@@ -514,14 +514,14 @@ internal fun markdownNoteText(kind: MarkdownNoteKind, line: Int, bn: Boolean): S
         "Line $line: an unmatched ** — it will print as typed."
     }
     MarkdownNoteKind.HEADING_TOO_DEEP -> if (bn) {
-        "লাইন $line: তিন স্তরের বেশি হেডিং এই অ্যাপে সাধারণ লেখা হিসেবে দেখাবে।"
+        "লাইন $line: ছয় স্তরের (######) বেশি হেডিং সাধারণ লেখা হিসেবে দেখাবে।"
     } else {
-        "Line $line: the app styles three heading levels; deeper ones read as plain text."
+        "Line $line: Markdown supports six heading levels (H1–H6); deeper markers stay plain text."
     }
     MarkdownNoteKind.TABLE -> if (bn) {
-        "লাইন $line: টেবিল অ্যাপের রিডারে নেই — লাইনগুলো সাধারণ লেখা থাকবে।"
+        "লাইন $line: টেবিলের গঠন যাচাই করুন (হেডার ও |---| সারি প্রয়োজন)।"
     } else {
-        "Line $line: pipe tables are not part of this reader; the rows will stay plain text."
+        "Line $line: check table formatting (requires a header row and |---| alignment row)."
     }
     MarkdownNoteKind.EMPTY_HEADING -> if (bn) {
         "লাইন $line: হেডিংয়ের পর কিছু লেখা নেই।"

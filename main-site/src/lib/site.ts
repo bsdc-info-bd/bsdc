@@ -72,6 +72,7 @@ export const ROUTES = {
   notifications: '/notifications',
   bookmarks: '/bookmarks',
   trash: '/trash',
+  gallery: '/gallery',
   messages: '/messages',
   groups: '/groups',
   events: '/events',

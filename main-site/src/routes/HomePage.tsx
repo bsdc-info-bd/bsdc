@@ -21,6 +21,8 @@ import {
   SpatialCard3D,
 } from '@/design-system';
 import { FeedRail, TrendingTags } from '@/components/feed/FeedRail';
+import { ProfileCompletenessCard } from '@/components/suggestions/SmartSuggestionsCard';
+import { useProfileStore } from '@/store/profile-store';
 import { FeedTabs } from '@/components/feed/FeedTabs';
 import { ComposeBox } from '@/components/content/ComposeBox';
 import { FollowSuggestions } from '@/components/social/FollowSuggestions';
@@ -42,6 +44,7 @@ export default function HomePage() {
   const { t, i18n } = useTranslation();
   const language = i18n.language === 'bn' ? 'bn' : 'en';
   const isSignedIn = useAuthStore(selectIsSignedIn);
+  const myProfile = useProfileStore((state) => state.profile);
 
   if (isSignedIn) {
     return (
@@ -51,6 +54,20 @@ export default function HomePage() {
           rail={
             <>
               <FeedRail />
+              {myProfile ? (
+                <div className="mt-6">
+                  <ProfileCompletenessCard
+                    profile={{
+                      displayName: myProfile.displayName,
+                      bio: myProfile.bio,
+                      avatarUrl: myProfile.avatarUrl,
+                      skills: myProfile.skills,
+                      location: myProfile.location,
+                      emailVerified: isSignedIn,
+                    }}
+                  />
+                </div>
+              ) : null}
               <TrendingTags className="mt-6" />
               <AdSlot placement="sidebar" className="mt-6" />
               {/* A member who follows nobody has no ranking signals, so the feed

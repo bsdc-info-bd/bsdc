@@ -41,7 +41,20 @@ const ALLOWED_TAGS = [
   'figcaption',
 ];
 
-const ALLOWED_ATTR = ['href', 'title', 'alt', 'src', 'class', 'target', 'rel', 'loading'];
+const ALLOWED_ATTR = [
+  'href',
+  'title',
+  'alt',
+  'src',
+  'class',
+  'target',
+  'rel',
+  'loading',
+  'role',
+  'aria-checked',
+  'aria-label',
+  'align',
+];
 
 let configured = false;
 
@@ -126,6 +139,15 @@ renderer.code = ({ text, lang }: Tokens.Code): string => {
   return `<pre class="bsdc-code"><code${className}>${escapeHtml(text)}</code></pre>`;
 };
 
+// Render GFM task list boxes (`- [ ]` / `- [x]`) as accessible non-interactive spans
+// so `FORBID_TAGS: ['input']` stays intact for zero-trust XSS protection (SEC-16).
+renderer.checkbox = ({ checked }: Tokens.Checkbox): string => {
+  const cls = checked ? 'md-task-box md-task-checked' : 'md-task-box';
+  const aria = checked ? 'true' : 'false';
+  const label = checked ? 'Completed' : 'Incomplete';
+  return `<span class="${cls}" role="checkbox" aria-checked="${aria}" aria-label="${label}"></span> `;
+};
+
 marked.use({
   renderer,
   gfm: true,
@@ -145,6 +167,25 @@ function linkEntities(markdown: string): string {
   const parts = markdown.split(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)/g);
   return parts.map((part, index) => (index % 2 === 1 ? part : linkProse(part))).join('');
 }
+
+/** 15 syntax-highlighted languages — 100% parity with Android `PostSyntaxHighlighter.kt`. */
+export const MARKDOWN_HIGHLIGHT_LANGUAGES = [
+  'typescript',
+  'javascript',
+  'php',
+  'python',
+  'dart',
+  'java',
+  'kotlin',
+  'go',
+  'rust',
+  'sql',
+  'bash',
+  'json',
+  'xml',
+  'css',
+  'yaml',
+] as const;
 
 /** Markdown to sanitised HTML. Never returns script-bearing output. */
 export function renderMarkdown(markdown: string): string {

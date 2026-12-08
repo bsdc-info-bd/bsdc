@@ -314,11 +314,17 @@ fun FeedScreen(
                 }
 
                 else -> {
+                    val sentImpressions = remember { mutableSetOf<String>() }
                     LazyColumn(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         itemsIndexed(visiblePosts, key = { _, item -> item.id }) { index, post ->
+                            LaunchedEffect(post.id) {
+                                if (sentImpressions.add(post.id)) {
+                                    repository.recordFeedImpression(post.id)
+                                }
+                            }
                             val state = interactionOverrides[post.id] ?: PostInteractionState()
                             val chosenPollOption = pollVoteLocalChoice[post.id]
                             val showFeedAdAfter =

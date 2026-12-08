@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -98,10 +99,13 @@ fun PostDetailScreen(
     onBack: () -> Unit,
     onOpenProfile: (String) -> Unit = {},
     onOpenExternal: (String) -> Unit = {},
+    onEditPost: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val tokens = BsdcThemeTokens.colors
     val context = LocalContext.current
+    var editingComment by remember { mutableStateOf<FeedComment?>(null) }
+    var editingCommentText by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     var post by remember { mutableStateOf(initialPost) }
@@ -212,6 +216,14 @@ fun PostDetailScreen(
                                 contentDescription = "Bookmark",
                                 tint = if (interaction.bookmarked) tokens.brandStrong else tokens.mutedText,
                             )
+                        }
+                        if (onEditPost != null && viewerUid != null && viewerUid == activePost.author?.uid) {
+                            IconButton(onClick = { onEditPost(activePost.id) }) {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = if (language == AppLanguage.BN) "পোস্ট সম্পাদনা" else "Edit post",
+                                )
+                            }
                         }
                         IconButton(
                             onClick = {
@@ -722,6 +734,10 @@ fun PostDetailScreen(
                                         }
                                 }
                             },
+                            onEdit = {
+                                editingComment = comment
+                                editingCommentText = comment.body
+                            },
                             onDelete = {
                                 scope.launch {
                                     runCatching { repository.moveCommentToTrash(comment.id) }
@@ -740,6 +756,52 @@ fun PostDetailScreen(
             }
             }
         }
+    }
+
+    editingComment?.let { target ->
+        val bn = language == AppLanguage.BN
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { editingComment = null },
+            title = { Text(if (bn) "মন্তব্য সম্পাদনা" else "Edit comment") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = editingCommentText,
+                    onValueChange = { editingCommentText = it },
+                    minLines = 3,
+                    maxLines = 8,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (bn) "আপনার মন্তব্য" else "Your comment") },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = editingCommentText.trim().isNotEmpty(),
+                    onClick = {
+                        val updated = editingCommentText.trim()
+                        editingComment = null
+                        scope.launch {
+                            runCatching { repository.updateComment(target.id, updated) }
+                                .onSuccess {
+                                    val nowIso = java.time.Instant.now().toString()
+                                    comments = comments.map { c ->
+                                        if (c.id == target.id) c.copy(body = updated, editedAt = nowIso) else c
+                                    }
+                                }
+                                .onFailure { err ->
+                                    bannerMessage = err.message ?: "Could not update comment."
+                                }
+                        }
+                    },
+                ) {
+                    Text(if (bn) "সংরক্ষণ" else "Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingComment = null }) {
+                    Text(if (bn) "বাতিল" else "Cancel")
+                }
+            },
+        )
     }
 
     lightboxData?.let { (url, caption) ->
@@ -790,6 +852,7 @@ private fun CommentRow(
     onLike: () -> Unit,
     onReply: () -> Unit,
     onToggleAnswer: () -> Unit,
+    onEdit: () -> Unit = {},
     onDelete: () -> Unit,
     onOpenImage: (String, String) -> Unit,
     modifier: Modifier = Modifier,
@@ -848,6 +911,13 @@ private fun CommentRow(
                         text = comment.author?.displayName ?: "Member",
                         style = MaterialTheme.typography.titleMedium,
                     )
+                    if (!comment.editedAt.isNullOrBlank()) {
+                        Text(
+                            text = if (language == AppLanguage.BN) "(সম্পাদিত)" else "(edited)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tokens.mutedText,
+                        )
+                    }
                 }
                 if (comment.isAnswer) {
                     BsdcBadge(
@@ -967,6 +1037,14 @@ private fun CommentRow(
                 }
 
                 if (isCommentOwner) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = if (language == AppLanguage.BN) "মন্তব্য সম্পাদনা" else "Edit comment",
+                        tint = tokens.mutedText,
+                        modifier = Modifier
+                            .size(17.dp)
+                            .clickable(onClick = onEdit),
+                    )
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = "Delete comment",

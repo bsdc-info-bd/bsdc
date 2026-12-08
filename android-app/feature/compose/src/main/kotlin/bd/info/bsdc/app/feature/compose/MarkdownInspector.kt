@@ -69,10 +69,8 @@ object MarkdownInspector {
     // analysis sees has already been trimmed: a heading whose words were deleted arrives here as `##`,
     // with no space left to match. `\s+` inside the group is what keeps CommonMark's rule — `#tag` is
     // not a heading — while `##` on its own still is one, and is the case worth warning about.
-    private val HEADING = Regex("""^\s*(#{1,3})(?:\s+(.*))?$""")
-    private val DEEP_HEADING = Regex("""^\s*(#{4,})\s*(.*)$""")
-    private val TABLE_ROW = Regex("""^\s*\|.*\|""")
-    private val TABLE_DIVIDER = Regex("""^\s*\|?[\s:|-]{3,}\|?\s*$""")
+    private val HEADING = Regex("""^\s*(#{1,6})(?:\s+(.*))?$""")
+    private val DEEP_HEADING = Regex("""^\s*(#{7,})\s*(.*)$""")
     private val EMPTY_IMAGE = Regex("""!\[[^\]]*]\(\s*\)""")
 
     /**
@@ -116,10 +114,6 @@ object MarkdownInspector {
             }
             if (DEEP_HEADING.matches(line)) {
                 notes += MarkdownNote(MarkdownNoteKind.HEADING_TOO_DEEP, number)
-            }
-            val looksLikeTable = TABLE_ROW.matches(line) || (line.contains('|') && TABLE_DIVIDER.matches(line))
-            if (looksLikeTable) {
-                notes += MarkdownNote(MarkdownNoteKind.TABLE, number)
             }
             if (EMPTY_IMAGE.containsMatchIn(line)) {
                 notes += MarkdownNote(MarkdownNoteKind.IMAGE_WITHOUT_URL, number)

@@ -70,6 +70,7 @@ const MarketCheckoutPage = lazy(() => import('@/routes/MarketCheckoutPage'));
 const MarketOrdersPage = lazy(() => import('@/routes/MarketOrdersPage'));
 const LearnPage = lazy(() => import('@/routes/LearnPage'));
 const CoursePage = lazy(() => import('@/routes/CoursePage'));
+const GalleryPage = lazy(() => import('@/routes/GalleryPage'));
 const VerifyCertificatePage = lazy(() => import('@/routes/VerifyCertificatePage'));
 const SystemCheckPage = lazy(() => import('@/routes/SystemCheckPage'));
 const AccessRestrictedPage = lazy(() => import('@/routes/AccessRestrictedPage'));
@@ -156,6 +157,7 @@ const router = createBrowserRouter([
           { path: ROUTES.myJobApplications, element: withSuspense(<MyJobApplicationsPage />) },
           { path: ROUTES.bookmarks, element: withSuspense(<BookmarksPage />) },
           { path: ROUTES.trash, element: withSuspense(<TrashPage />) },
+          { path: ROUTES.gallery, element: withSuspense(<GalleryPage />) },
           { path: ROUTES.messages, element: withSuspense(<MessagesPage />) },
           { path: '/messages/:id', element: withSuspense(<MessagesPage />) },
 
