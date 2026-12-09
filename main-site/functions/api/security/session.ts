@@ -38,7 +38,11 @@ export const onRequestOptions: PagesFunction<EdgeIpEnv> = ({ request }) =>
 export const onRequestPost: PagesFunction<EdgeIpEnv> = async ({ request, env }) => {
   const origin = request.headers.get('origin');
   const corsOptions = corsOptionsForRequest(request.url);
-  const verdict = checkRateLimit('security-session', clientIpOf(request), 60, 60_000);
+  // A signed-in dashboard verifies standing at session cadence (the client
+  // caches a positive check for five minutes), but shared NATs — a school or
+  // office full of members — still burst through this on every page load, so
+  // the ceiling is flood control, not session policy.
+  const verdict = checkRateLimit('security-session', clientIpOf(request), 600, 60_000);
   if (!verdict.allowed) {
     return rateLimitedResponse(verdict.retryAfterSeconds, corsHeadersFor(origin, corsOptions));
   }

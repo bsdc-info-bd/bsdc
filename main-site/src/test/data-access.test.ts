@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { IdTokenResult, User } from 'firebase/auth';
-import { bootstrapRole, ensureDataAccess } from '@/lib/auth/data-access';
+import { bootstrapRole, ensureDataAccess, resetAccessChecksForTests } from '@/lib/auth/data-access';
 
 function token(claims: Record<string, unknown>): IdTokenResult {
   return { claims } as IdTokenResult;
@@ -16,6 +16,8 @@ function memberUser(getIdTokenResult: ReturnType<typeof vi.fn>): User {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+  resetAccessChecksForTests();
 });
 
 describe('bootstrapRole', () => {
@@ -88,11 +90,12 @@ describe('database access recovery', () => {
   it('fails closed on a failed claims endpoint and allows a later retry', async () => {
     const getIdTokenResult = vi.fn().mockResolvedValue(token({}));
     const user = memberUser(getIdTokenResult);
+    // The standing check passes once and is then cached for the session
+    // window, so the retry goes straight to the claims endpoint.
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce({ ok: true, status: 200 })
       .mockResolvedValueOnce({ ok: false, status: 503 })
-      .mockResolvedValueOnce({ ok: true, status: 200 })
       .mockResolvedValueOnce({ ok: true, status: 200 });
     vi.stubGlobal('fetch', fetchMock);
     await expect(ensureDataAccess(user)).rejects.toMatchObject({ status: 503 });
@@ -102,12 +105,65 @@ describe('database access recovery', () => {
     await expect(ensureDataAccess(user)).resolves.toMatchObject({
       claims: { role: 'authenticated' },
     });
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('refuses a refreshed token that still lacks the required database role', async () => {
     const user = memberUser(vi.fn().mockResolvedValue(token({})));
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
     await expect(ensureDataAccess(user)).rejects.toMatchObject({ status: 502 });
+  });
+});
+
+describe('standing check cadence', () => {
+  it('verifies standing once per session window, not once per database request', async () => {
+    const getIdTokenResult = vi.fn().mockResolvedValue(token({ role: 'authenticated' }));
+    const user = memberUser(getIdTokenResult);
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal('fetch', fetchMock);
+    await ensureDataAccess(user);
+    await ensureDataAccess(user);
+    await ensureDataAccess(user);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/security/session');
+  });
+
+  it('re-checks after the window and rides out a throttle inside the grace window', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-09T00:00:00Z'));
+    const getIdTokenResult = vi.fn().mockResolvedValue(token({ role: 'authenticated' }));
+    const user = memberUser(getIdTokenResult);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200 })
+      .mockResolvedValueOnce({ ok: false, status: 429 });
+    vi.stubGlobal('fetch', fetchMock);
+    await ensureDataAccess(user);
+    vi.advanceTimersByTime(6 * 60_000);
+    await expect(ensureDataAccess(user)).resolves.toMatchObject({
+      claims: { role: 'authenticated' },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails closed when standing was never established and the check is throttled', async () => {
+    const user = memberUser(vi.fn().mockResolvedValue(token({ role: 'authenticated' })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 429 }));
+    await expect(ensureDataAccess(user)).rejects.toMatchObject({ status: 429 });
+  });
+
+  it('never softens a rejected token, even with a recent positive check', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-09T00:00:00Z'));
+    const getIdTokenResult = vi.fn().mockResolvedValue(token({ role: 'authenticated' }));
+    const user = memberUser(getIdTokenResult);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200 })
+      .mockResolvedValueOnce({ ok: false, status: 401 });
+    vi.stubGlobal('fetch', fetchMock);
+    await ensureDataAccess(user);
+    vi.advanceTimersByTime(6 * 60_000);
+    await expect(ensureDataAccess(user)).rejects.toMatchObject({ status: 401 });
   });
 });
