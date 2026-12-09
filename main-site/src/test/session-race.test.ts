@@ -14,6 +14,16 @@ const mocks = vi.hoisted(() => ({
   tokenCallback: (_user: User | null) => {},
   ensure: vi.fn(),
   profile: vi.fn(),
+  mirror: { fetchProfile: vi.fn() },
+  DataAccessBootstrapError: class DataAccessBootstrapError extends Error {
+    constructor(
+      readonly status: number,
+      readonly restricted = false,
+    ) {
+      super('auth/data-access-bootstrap-failed');
+      this.name = 'DataAccessBootstrapError';
+    }
+  },
 }));
 vi.mock('firebase/auth', () => ({
   getRedirectResult: vi.fn().mockResolvedValue(null),
@@ -33,6 +43,11 @@ vi.mock('@/lib/firebase', async (original) => ({
 vi.mock('@/lib/auth/data-access', () => ({
   ensureDataAccess: mocks.ensure,
   recordCurrentAccess: vi.fn().mockResolvedValue(undefined),
+  DataAccessBootstrapError: mocks.DataAccessBootstrapError,
+}));
+vi.mock('@/lib/env', () => ({ isConfigured: { firebase: true, supabase: true } }));
+vi.mock('@/lib/profile/firestore-backend', () => ({
+  firestoreProfileBackend: { fetchProfile: mocks.mirror.fetchProfile },
 }));
 vi.mock('@/lib/profile/profile-service', () => ({
   fetchProfile: mocks.profile,
@@ -225,5 +240,58 @@ describe('redirect completion errors', () => {
     stop();
     await flush();
     expect(callbacks.onRedirectError).not.toHaveBeenCalled();
+  });
+});
+
+describe('transient bootstrap failure soft landing', () => {
+  const longFlush = async () => {
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+  };
+
+  // clearAllMocks keeps queued once-implementations; a hard denial never
+  // consults the mirror, so its queued answer would leak into the next test.
+  beforeEach(() => {
+    mocks.mirror.fetchProfile.mockReset();
+  });
+
+  it('publishes the Firestore mirror instead of walling when the bootstrap fails transiently', async () => {
+    mocks.ensure.mockRejectedValue(new mocks.DataAccessBootstrapError(503));
+    const mirrored = { uid: user.uid, username: 'ada_dev' };
+    mocks.mirror.fetchProfile.mockResolvedValueOnce(mirrored);
+    const callbacks = handlers();
+    const stop = startAuthListener(callbacks);
+    mocks.authCallback(user);
+    await longFlush();
+    expect(callbacks.onProfileError).not.toHaveBeenCalled();
+    expect(callbacks.onProfile).toHaveBeenCalledWith(mirrored);
+    expect(callbacks.onSession).toHaveBeenCalledWith(user, DEFAULT_CLAIMS);
+    expect(callbacks.onProfileSettled).toHaveBeenCalledOnce();
+    stop();
+  });
+
+  it('never soft-lands a hard denial', async () => {
+    mocks.ensure.mockRejectedValue(new mocks.DataAccessBootstrapError(451, true));
+    mocks.mirror.fetchProfile.mockResolvedValueOnce({ uid: user.uid });
+    const callbacks = handlers();
+    const stop = startAuthListener(callbacks);
+    mocks.authCallback(user);
+    await longFlush();
+    expect(callbacks.onProfile).not.toHaveBeenCalled();
+    expect(mocks.mirror.fetchProfile).not.toHaveBeenCalled();
+    expect(callbacks.onProfileError).toHaveBeenCalledWith('profile/access-failed:http-451');
+    expect(callbacks.onProfileSettled).toHaveBeenCalledOnce();
+    stop();
+  });
+
+  it('walls with the diagnostic code when there is no mirror to fall back to', async () => {
+    mocks.ensure.mockRejectedValue(new mocks.DataAccessBootstrapError(502));
+    mocks.mirror.fetchProfile.mockResolvedValueOnce(null);
+    const callbacks = handlers();
+    const stop = startAuthListener(callbacks);
+    mocks.authCallback(user);
+    await longFlush();
+    expect(callbacks.onProfile).not.toHaveBeenCalled();
+    expect(callbacks.onProfileError).toHaveBeenCalledWith('profile/access-failed:http-502');
+    stop();
   });
 });

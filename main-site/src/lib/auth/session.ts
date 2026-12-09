@@ -2,7 +2,11 @@ import { getRedirectResult, onAuthStateChanged, onIdTokenChanged, type User } fr
 import { getFirebaseAuth } from '@/lib/firebase';
 import { clearQueryCache } from '@/lib/query-client';
 import { bootstrapDisplayName, ensureProfile, fetchProfile } from '@/lib/profile/profile-service';
-import { ensureDataAccess, recordCurrentAccess } from '@/lib/auth/data-access';
+import {
+  DataAccessBootstrapError,
+  ensureDataAccess,
+  recordCurrentAccess,
+} from '@/lib/auth/data-access';
 import { syncRoleWithDatabase } from '@/lib/auth/db-role';
 import { authErrorKey } from '@/lib/auth/errors';
 import {
@@ -11,6 +15,7 @@ import {
   hasPendingOAuthRedirect,
 } from '@/lib/auth/oauth-state';
 import { readClaims } from '@/lib/auth/session-claims';
+import { isConfigured } from '@/lib/env';
 import { DEFAULT_CLAIMS, type SessionClaims } from '@/store/auth-store';
 import type { Profile } from '@/lib/profile/profile-service';
 
@@ -55,6 +60,30 @@ function profileFailureCode(error: unknown): string {
 
 function accessFailure(code?: string): string {
   return code ? `profile/access-failed:${code}` : 'profile/access-failed';
+}
+
+/**
+ * Last net under a failing bootstrap. When the failure is transient — a
+ * throttle, an edge 5xx, a claims outage — the member's own profile is
+ * usually still in the Firestore mirror, and publishing it turns a hard wall
+ * into a degraded but usable app: every Supabase call re-runs the bootstrap
+ * underneath, so database access still fails closed. A hard denial
+ * (restricted, unauthenticated, forbidden, blocked) never soft-lands.
+ */
+async function mirrorFallbackProfile(user: User, error: unknown): Promise<Profile | null> {
+  if (
+    error instanceof DataAccessBootstrapError &&
+    (error.restricted || error.status === 401 || error.status === 403 || error.status === 451)
+  ) {
+    return null;
+  }
+  if (!isConfigured.firebase) return null;
+  try {
+    const { firestoreProfileBackend } = await import('@/lib/profile/firestore-backend');
+    return await firestoreProfileBackend.fetchProfile(user.uid);
+  } catch {
+    return null;
+  }
 }
 
 async function loadOrBootstrapProfile(user: User): Promise<ProfileOutcome> {
@@ -191,10 +220,17 @@ export function startAuthListener(handlers: SessionHandlers): () => void {
         }
         handlers.onProfileSettled();
       })
-      .catch((error: unknown) => {
+      .catch(async (error: unknown) => {
+        if (!isCurrent()) return;
+        const mirrored = await mirrorFallbackProfile(user, error);
         if (!isCurrent()) return;
         handlers.onSession(user, DEFAULT_CLAIMS);
-        handlers.onProfileError(accessFailure(profileFailureCode(error)));
+        if (mirrored) {
+          handlers.onProfile(mirrored);
+          publishedUid = user.uid;
+        } else {
+          handlers.onProfileError(accessFailure(profileFailureCode(error)));
+        }
         handlers.onProfileSettled();
       });
   });
@@ -291,6 +327,13 @@ export async function retryProfileSync(): Promise<boolean> {
     return false;
   } catch (error) {
     if (auth.currentUser === user) {
+      const mirrored = await mirrorFallbackProfile(user, error);
+      if (auth.currentUser !== user) return false;
+      if (mirrored) {
+        useProfileStore.getState().setProfile(mirrored);
+        useAuthStore.getState().setProfileLoaded(true);
+        return true;
+      }
       useProfileStore.getState().setError(accessFailure(profileFailureCode(error)));
       useAuthStore.getState().setProfileLoaded(true);
     }

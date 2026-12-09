@@ -67,6 +67,13 @@ await probe(
   401,
 );
 
+await probe(
+  'claims endpoint rejects anonymous (401)',
+  `${baseUrl}/api/auth/claims`,
+  { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+  401,
+);
+
 if (anonKey && restBase) {
   await probe(
     'rest profiles readable anon',

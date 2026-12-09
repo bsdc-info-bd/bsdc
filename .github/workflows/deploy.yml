@@ -458,6 +458,8 @@ jobs:
           select set_config('request.jwt.claims', jsonb_build_object('sub', '$MEMBER_UID', 'role', 'authenticated')::text, true);
           select 'status=' || coalesce(status::text, '?') || ' identity_matches=' || (uid = bsdc.current_uid())::text from public.profiles where uid = '$MEMBER_UID';
           select 'own_profile_visible=' || count(*)::text from public.profiles where uid = bsdc.current_uid();
+          select 'grants: my_role=' || has_function_privilege('authenticated', 'public.my_role()', 'execute')::text || ' claim_bootstrap_role=' || has_function_privilege('authenticated', 'public.claim_bootstrap_role()', 'execute')::text;
+          select 'my_role=' || coalesce((select row_to_json(r)::text from public.my_role() r limit 1), 'none');
           rollback;
           SQL
               )
