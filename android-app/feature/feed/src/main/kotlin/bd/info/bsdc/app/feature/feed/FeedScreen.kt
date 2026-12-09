@@ -521,6 +521,10 @@ fun FeedScreen(
                             val showFeedAdAfter = isFirstFeedAd || isRecurringFeedAd
                             val feedAdSlotIndex = if (isFirstFeedAd) 0 else (index - 3) / 8
                             FeedPostCard(
+                                // Hiding a post, tapping "new posts", or a re-rank all move rows.
+                                // Placement animation shows that as movement instead of a repaint,
+                                // matching the discover and notifications lists.
+                                modifier = Modifier.animateItem(),
                                 post = post,
                                 interaction = state,
                                 rankingReasons = reasonsByPostId[post.id].orEmpty(),

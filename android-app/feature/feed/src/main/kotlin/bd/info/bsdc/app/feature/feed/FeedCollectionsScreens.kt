@@ -145,6 +145,7 @@ fun TagFeedScreen(
                 items(posts, key = { it.id }) { post ->
                     BsdcSpatialCard3D(
                         modifier = Modifier
+                            .animateItem()
                             .fillMaxWidth()
                             .clickable { onOpenPost(post) },
                     ) {
@@ -306,7 +307,10 @@ fun BookmarksScreen(
                 }
                 items(filtered, key = { it.id }) { post ->
                     BsdcCard(
+                        // Un-saving here removes the row: animate it so the member sees the
+                        // consequence of the tap rather than a list that silently shortens.
                         modifier = Modifier
+                            .animateItem()
                             .fillMaxWidth()
                             .clickable { onOpenPost(post) },
                     ) {
@@ -461,7 +465,11 @@ fun TrashScreen(
                     }
                     val fraction = (daysLeft / 30f).coerceIn(0f, 1f)
 
-                    BsdcCard(modifier = Modifier.fillMaxWidth()) {
+                    BsdcCard(
+                        modifier = Modifier
+                            .animateItem()
+                            .fillMaxWidth(),
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,

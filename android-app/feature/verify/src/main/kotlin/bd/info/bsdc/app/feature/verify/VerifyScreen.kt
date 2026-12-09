@@ -624,7 +624,7 @@ fun VerifyHubScreen(
                     }
                 } else {
                     items(notices, key = { it.id }) { notice ->
-                        BsdcCard {
+                        BsdcCard(modifier = Modifier.animateItem()) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -763,6 +763,9 @@ fun VerifyHubScreen(
                 } else {
                     items(history, key = { it.code }) { entry ->
                         HistoryRowCard(
+                            // Every verification run prepends a row: animate it in so the
+                            // member sees their own action land at the top of the list.
+                            modifier = Modifier.animateItem(),
                             entry = entry,
                             language = language,
                             onSelect = {
@@ -907,6 +910,7 @@ private fun VerificationResultCard(
 
 @Composable
 private fun HistoryRowCard(
+    modifier: Modifier = Modifier,
     entry: VerificationHistoryEntity,
     language: AppLanguage,
     onSelect: () -> Unit,
@@ -917,7 +921,7 @@ private fun HistoryRowCard(
         "EXPIRED", "WITHDRAWN" -> BsdcTone.WARN
         else -> BsdcTone.BAD
     }
-    BsdcCard(modifier = Modifier.clickable(onClick = onSelect)) {
+    BsdcCard(modifier = modifier.clickable(onClick = onSelect)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

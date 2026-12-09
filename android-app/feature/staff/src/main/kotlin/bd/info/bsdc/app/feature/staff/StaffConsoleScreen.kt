@@ -425,7 +425,9 @@ fun StaffConsoleScreen(
                         )
                     }
                     items(auditRows, key = { it.id.ifBlank { "${it.createdAt}-${it.action}" } }) { row ->
-                        BsdcCard {
+                        // The audit log grows newest-first on every refresh: rows slide in
+                        // instead of the list repainting in place.
+                        BsdcCard(modifier = Modifier.animateItem()) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -470,7 +472,9 @@ fun StaffConsoleScreen(
                         }
                     } else {
                         items(modRows, key = { it.id }) { report ->
-                            BsdcCard {
+                            // Resolving a report removes the row — animate that so the queue
+                            // visibly answers the action.
+                            BsdcCard(modifier = Modifier.animateItem()) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -622,7 +626,9 @@ fun StaffConsoleScreen(
                         }
                     }
                     items(peopleRows, key = { it.uid }) { person ->
-                        BsdcCard {
+                        // The directory is filtered live; movement is the feedback that the
+                        // filter matched.
+                        BsdcCard(modifier = Modifier.animateItem()) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),

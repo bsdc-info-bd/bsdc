@@ -180,6 +180,9 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
+    // Compiles the merged baseline profile (src/main/baseline-prof.txt) with ART on
+    // first launch: cold start and the first feed scrolls run AOT, not interpreted.
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
