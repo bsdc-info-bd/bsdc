@@ -1,0 +1,130 @@
+#!/usr/bin/env node
+/**
+ * Black-box diagnosis of the signed-in member 401, run from a GitHub runner
+ * (full internet) against a live deployment. Read-only; the only tokens sent
+ * are self-made fakes with an invalid signature — no real member data.
+ *
+ * Answers three questions the sandbox cannot:
+ *  1. Which Firebase projectId is the deployed client bundle actually built
+ *     with? (aud mismatch against the edge binding 401s every member.)
+ *  2. Does the edge reach Google's securetoken JWKS and answer a well-formed
+ *     fake token quickly (signature stage) or slowly (JWKS fetch failing)?
+ *  3. Is Google's JWKS endpoint itself healthy right now?
+ *
+ * Findings are printed and condensed into one ::notice annotation.
+ */
+import { Buffer } from 'node:buffer';
+
+const BASE = (process.env.DIAG_BASE_URL || 'https://www.bsdc.info.bd').replace(/\/+$/, '');
+const findings = [];
+
+function note(name, detail) {
+  findings.push(`${name}=${detail}`);
+  console.log(`${name}: ${detail}`);
+}
+
+function b64url(value) {
+  return Buffer.from(JSON.stringify(value)).toString('base64url');
+}
+
+function fakeToken(aud) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64url({ alg: 'RS256', typ: 'JWT', kid: 'diag-fake-kid-000' });
+  const payload = b64url({
+    iss: `https://securetoken.google.com/${aud}`,
+    aud,
+    sub: 'diag-fake-uid-000',
+    exp: now + 600,
+    iat: now,
+    auth_time: now,
+  });
+  return `${header}.${payload}.ZmFrZS1zaWduYXR1cmU`;
+}
+
+async function timedPost(name, url, token, body) {
+  const started = Date.now();
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const ms = Date.now() - started;
+    const text = (await response.text()).slice(0, 140).replace(/[\n\r]+/g, ' ');
+    note(name, `status=${response.status} ms=${ms} body=${text}`);
+  } catch (error) {
+    note(name, `ERROR ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+// 1) What is the deployed bundle built with?
+let clientProject = '';
+let clientAuthDomain = '';
+let assetsScanned = 0;
+try {
+  const htmlResponse = await fetch(`${BASE}/`, { headers: { 'user-agent': 'Mozilla/5.0' } });
+  const html = await htmlResponse.text();
+  const assets = [...new Set([...html.matchAll(/\/assets\/[A-Za-z0-9._-]+\.js/g)].map((m) => m[0]))];
+  note('html', `status=${htmlResponse.status} assets=${assets.length}`);
+  for (const asset of assets) {
+    if (clientProject && clientAuthDomain) break;
+    if (assetsScanned >= 12) break;
+    assetsScanned += 1;
+    try {
+      const js = await (await fetch(`${BASE}${asset}`)).text();
+      const project = js.match(/projectId\s*[:=]\s*"([a-z0-9-]{3,60})"/i);
+      const domain = js.match(/authDomain\s*[:=]\s*"([a-z0-9.-]{3,80})"/i);
+      const host = js.match(/"([a-z0-9-]+)\.firebaseapp\.com"/i);
+      if (project && !clientProject) clientProject = project[1];
+      if (domain && !clientAuthDomain) clientAuthDomain = domain[1];
+      if (!clientAuthDomain && host) clientAuthDomain = `${host[1]}.firebaseapp.com`;
+      if (clientProject && js.includes('securetoken')) note('bundle-note', asset);
+    } catch {
+      // One unreadable chunk must not end the diagnosis.
+    }
+  }
+} catch (error) {
+  note('html', `ERROR ${error instanceof Error ? error.message : String(error)}`);
+}
+note(
+  'client-firebase',
+  `projectId=${clientProject || '?'} authDomain=${clientAuthDomain || '?'} scanned=${assetsScanned}`,
+);
+
+// 2) Edge behaviour against well-formed fake tokens (invalid signature).
+await timedPost('session-fake-bsdc-bd', `${BASE}/api/security/session`, fakeToken('bsdc-bd'), {
+  checkOnly: true,
+});
+if (clientProject && clientProject !== 'bsdc-bd') {
+  await timedPost(
+    'session-fake-client-project',
+    `${BASE}/api/security/session`,
+    fakeToken(clientProject),
+    { checkOnly: true },
+  );
+}
+await timedPost(
+  'claims-fake-bsdc-bd',
+  `${BASE}/api/auth/claims`,
+  fakeToken('bsdc-bd'),
+  { uid: 'diag-fake-uid-000', role: 'member', vendor: false, staff: false },
+);
+
+// 3) Google JWKS sanity from the runner.
+try {
+  const jwksResponse = await fetch(
+    'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com',
+  );
+  const jwks = await jwksResponse.json();
+  note('google-jwks', `status=${jwksResponse.status} keys=${jwks?.keys?.length ?? '?'}`);
+} catch (error) {
+  note('google-jwks', `ERROR ${error instanceof Error ? error.message : String(error)}`);
+}
+
+const summary = findings.join(' | ').replace(/[\n\r]+/g, ' ');
+console.log(`::notice title=Auth edge diagnosis::${summary}`);
+if (clientProject && clientProject !== 'bsdc-bd') {
+  console.log(
+    `::warning title=Firebase project mismatch::The deployed client bundle is built for project "${clientProject}" but the edge verifies tokens for "bsdc-bd". Every member token is rejected with 401. Fix VITE_FB_PROJECT_ID/VITE_FB_API_KEY/VITE_FB_AUTH_DOMAIN to the bsdc-bd project (or the edge binding to ${clientProject}).`,
+  );
+}
