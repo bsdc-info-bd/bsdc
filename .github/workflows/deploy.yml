@@ -427,6 +427,10 @@ jobs:
           set -uo pipefail
           oneline() { printf '%s' "${1//$'\n'/,}"; }
 
+          echo "== Auth edge diagnosis (read-only, fake-signature tokens only) =="
+          DIAG_OUT=$(node "$GITHUB_WORKSPACE/scripts/diagnose-auth-edge.mjs" 2>&1) || true
+          echo "$DIAG_OUT"
+
           echo "== HTTPS member-path probes =="
           PROBE_OUT=$(node scripts/probe-member-paths.mjs 2>&1) && PROBE_RC=0 || PROBE_RC=$?
           echo "$PROBE_OUT"
