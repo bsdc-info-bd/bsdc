@@ -12,6 +12,9 @@
  *   SUPABASE_ANON_KEY / PROBE_ANON_KEY  (optional; REST probes are skipped without it)
  */
 const baseUrl = (process.env.PROBE_BASE_URL || 'https://www.bsdc.info.bd').replace(/\/+$/, '');
+// The browser client talks to Supabase's own origin for /rest/v1; the site
+// origin does not proxy PostgREST, so REST probes target that URL directly.
+const restBase = (process.env.PROBE_SUPABASE_URL || '').replace(/\/+$/, '');
 const anonKey = process.env.PROBE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
 
 const results = [];
@@ -64,30 +67,34 @@ await probe(
   401,
 );
 
-if (anonKey) {
+if (anonKey && restBase) {
   await probe(
     'rest profiles readable anon',
-    `${baseUrl}/rest/v1/profiles?select=uid&limit=1`,
+    `${restBase}/rest/v1/profiles?select=uid&limit=1`,
     { headers: restHeaders },
     200,
     (rows) => `rows=${Array.isArray(rows) ? rows.length : '?'}`,
   );
   await probe(
     'rest posts readable anon',
-    `${baseUrl}/rest/v1/posts?select=id&limit=1`,
+    `${restBase}/rest/v1/posts?select=id&limit=1`,
     { headers: restHeaders },
     200,
     (rows) => `rows=${Array.isArray(rows) ? rows.length : '?'}`,
   );
   await probe(
     'home feed rpc answers anon',
-    `${baseUrl}/rest/v1/rpc/feed_candidates?p_limit=5`,
+    `${restBase}/rest/v1/rpc/feed_candidates?p_limit=5`,
     { headers: restHeaders },
     200,
     (rows) => `rows=${Array.isArray(rows) ? rows.length : '?'}`,
   );
 } else {
-  record('rest probes', false, 'no anon key supplied; REST probes skipped');
+  record(
+    'rest probes',
+    false,
+    `skipped (anon key: ${anonKey ? 'yes' : 'no'}, supabase url: ${restBase ? 'yes' : 'no'})`,
+  );
 }
 
 const failed = results.filter((result) => !result.ok);

@@ -421,6 +421,7 @@ jobs:
         working-directory: main-site
         env:
           SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_ANON_KEY }}
+          PROBE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           set -uo pipefail
@@ -465,6 +466,7 @@ jobs:
               FEED_LINE=$(psql "$SUPABASE_DB_URL" -At <<SQL 2>&1 || true
           begin;
           set local role anon;
+          select set_config('request.jwt.claims', '{"role":"anon"}', true);
           select 'anon_feed_rows=' || count(*)::text from public.feed_candidates(5, null::timestamptz);
           rollback;
           SQL
