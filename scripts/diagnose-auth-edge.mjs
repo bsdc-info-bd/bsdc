@@ -14,6 +14,7 @@
  * Findings are printed and condensed into one ::notice annotation.
  */
 import { Buffer } from 'node:buffer';
+import { randomBytes } from 'node:crypto';
 
 const BASE = (process.env.DIAG_BASE_URL || 'https://www.bsdc.info.bd').replace(/\/+$/, '');
 const findings = [];
@@ -64,6 +65,7 @@ async function timedPost(name, url, token, body) {
 let clientProject = '';
 let clientAuthDomain = '';
 let clientApiKey = '';
+let clientApiKeyRaw = '';
 let assetsScanned = 0;
 const assets = [];
 for (const path of ['/auth/login', '/', '/about']) {
@@ -104,7 +106,10 @@ for (const asset of assets) {
     if (project && !clientProject) clientProject = project[1];
     if (domain && !clientAuthDomain) clientAuthDomain = domain[1];
     if (!clientAuthDomain && host) clientAuthDomain = `${host[1]}.firebaseapp.com`;
-    if (key && !clientApiKey) clientApiKey = `${key[1].slice(0, 12)}…(${key[1].length})`;
+    if (key && !clientApiKey) {
+      clientApiKeyRaw = key[1];
+      clientApiKey = `${key[1].slice(0, 12)}…(${key[1].length})`;
+    }
   } catch {
     // One unreadable chunk must not end the diagnosis.
   }
@@ -133,7 +138,75 @@ await timedPost(
   { uid: 'diag-fake-uid-000', role: 'member', vendor: false, staff: false },
 );
 
-// 3) Google JWKS sanity from the runner.
+// 3) End-to-end with a REAL throwaway token: an anonymous Firebase account
+// minted through the project's public web API key (the same key the deployed
+// bundle carries). This is the only way to prove whether the edge accepts a
+// genuine Google-signed bsdc-bd token, and whether Supabase accepts it too.
+const supabaseBase = (process.env.PROBE_SUPABASE_URL || '').replace(/\/+$/, '');
+const anonKey = process.env.SUPABASE_ANON_KEY || '';
+let realToken = '';
+let diagUid = '';
+if (clientApiKeyRaw) {
+  const randomPassword = randomBytes(18).toString('base64url');
+  const signUp = `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${clientApiKeyRaw}`;
+  try {
+    let response = await fetch(signUp, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+    let body = await response.json().catch(() => ({}));
+    if (!response.ok || !body?.idToken) {
+      const email = `bsdc-edge-diagnosis-${Date.now()}@example.invalid`;
+      response = await fetch(signUp, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email, password: randomPassword, returnSecureToken: true }),
+      });
+      body = await response.json().catch(() => ({}));
+    }
+    realToken = typeof body?.idToken === 'string' ? body.idToken : '';
+    diagUid = typeof body?.localId === 'string' ? body.localId : '';
+    note(
+      'real-token',
+      realToken
+        ? `minted uid=${diagUid} (throwaway diagnosis account, safe to delete)`
+        : `FAILED status=${response.status} body=${JSON.stringify(body).slice(0, 160)}`,
+    );
+  } catch (error) {
+    note('real-token', `ERROR ${error instanceof Error ? error.message : String(error)}`);
+  }
+} else {
+  note('real-token', 'SKIPPED no api key extracted from the bundle');
+}
+
+if (realToken) {
+  await timedPost('session-real-token', `${BASE}/api/security/session`, realToken, {
+    checkOnly: true,
+  });
+  await timedPost('claims-real-token', `${BASE}/api/auth/claims`, realToken, {
+    uid: diagUid,
+    role: 'member',
+    vendor: false,
+    staff: false,
+  });
+  if (supabaseBase && anonKey) {
+    const started = Date.now();
+    try {
+      const response = await fetch(`${supabaseBase}/rest/v1/profiles?select=uid&limit=1`, {
+        headers: { apikey: anonKey, authorization: `Bearer ${realToken}` },
+      });
+      const text = (await response.text()).slice(0, 160).replace(/[\n\r]+/g, ' ');
+      note('supabase-member-jwt', `status=${response.status} ms=${Date.now() - started} body=${text}`);
+    } catch (error) {
+      note('supabase-member-jwt', `ERROR ${error instanceof Error ? error.message : String(error)}`);
+    }
+  } else {
+    note('supabase-member-jwt', 'SKIPPED missing supabase url/key env');
+  }
+}
+
+// 4) Google JWKS sanity from the runner.
 try {
   const jwksResponse = await fetch(
     'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com',
