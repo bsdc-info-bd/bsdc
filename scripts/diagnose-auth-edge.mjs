@@ -76,7 +76,10 @@ for (const path of ['/auth/login', '/', '/about']) {
       });
       const html = await htmlResponse.text();
       if (htmlResponse.status >= 400 && attempt === 3) {
-        note(`html${path}`, `status=${htmlResponse.status} body=${html.slice(0, 180).replace(/[\n\r]+/g, ' ')}`);
+        note(
+          `html${path}`,
+          `status=${htmlResponse.status} body=${html.slice(0, 180).replace(/[\n\r]+/g, ' ')}`,
+        );
       }
       for (const match of html.matchAll(/\/assets\/[A-Za-z0-9._-]+\.js/g)) {
         if (!assets.includes(match[0])) assets.push(match[0]);
@@ -131,12 +134,12 @@ if (clientProject && clientProject !== 'bsdc-bd') {
     { checkOnly: true },
   );
 }
-await timedPost(
-  'claims-fake-bsdc-bd',
-  `${BASE}/api/auth/claims`,
-  fakeToken('bsdc-bd'),
-  { uid: 'diag-fake-uid-000', role: 'member', vendor: false, staff: false },
-);
+await timedPost('claims-fake-bsdc-bd', `${BASE}/api/auth/claims`, fakeToken('bsdc-bd'), {
+  uid: 'diag-fake-uid-000',
+  role: 'member',
+  vendor: false,
+  staff: false,
+});
 
 // 3) End-to-end with a REAL throwaway token: an anonymous Firebase account
 // minted through the project's public web API key (the same key the deployed
@@ -197,12 +200,48 @@ if (realToken) {
         headers: { apikey: anonKey, authorization: `Bearer ${realToken}` },
       });
       const text = (await response.text()).slice(0, 160).replace(/[\n\r]+/g, ' ');
-      note('supabase-member-jwt', `status=${response.status} ms=${Date.now() - started} body=${text}`);
+      note(
+        'supabase-member-jwt',
+        `status=${response.status} ms=${Date.now() - started} body=${text}`,
+      );
     } catch (error) {
-      note('supabase-member-jwt', `ERROR ${error instanceof Error ? error.message : String(error)}`);
+      note(
+        'supabase-member-jwt',
+        `ERROR ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   } else {
     note('supabase-member-jwt', 'SKIPPED missing supabase url/key env');
+  }
+}
+
+// 3b) In-situ: ask the deployed Pages Function itself to fetch Google's JWKS
+// under all three redirect policies — this is the ground truth for what the
+// member-token verifier experiences inside Cloudflare's network.
+try {
+  const response = await fetch(`${BASE}/api/diag/jwks`);
+  const body = await response.json().catch(() => null);
+  note(
+    'edge-jwks-diag',
+    `status=${response.status} results=${JSON.stringify(body?.results ?? body).slice(0, 420)}`,
+  );
+} catch (error) {
+  note('edge-jwks-diag', `ERROR ${error instanceof Error ? error.message : String(error)}`);
+}
+
+// 3c) Runner-side redirect posture of the same URL, for comparison.
+for (const mode of ['manual', 'error']) {
+  try {
+    const response = await fetch(
+      'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com',
+      { redirect: mode },
+    );
+    note(
+      `runner-jwks-${mode}`,
+      `status=${response.status} location=${response.headers.get('location') ?? '-'}`,
+    );
+  } catch (error) {
+    note(`runner-jwks-${mode}`, `THROWS ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 

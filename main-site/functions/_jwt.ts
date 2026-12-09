@@ -136,6 +136,28 @@ function parseMaxAgeMs(cacheControl: string | null): number {
   return Math.max(MIN_JWKS_TTL_MS, Math.min(ms, MAX_JWKS_TTL_MS));
 }
 
+/**
+ * Google answers its JWKS endpoint with a redirect from some networks and
+ * regions. `redirect: 'error'` turned every such answer into a thrown fetch —
+ * and because this module is the only verifier both the session and the claims
+ * endpoints use, that single strictness rejected every real member token with
+ * 401 while the rest of the platform (Supabase, static pages) stayed healthy.
+ * Following one https redirect that stays on `www.googleapis.com` keeps the
+ * SSRF posture the strict option was chosen for without failing closed against
+ * Google's own infrastructure.
+ */
+function allowedJwksRedirect(location: string | null): string | null {
+  if (location === null) return null;
+  try {
+    const url = new URL(location, GOOGLE_JWKS_URL);
+    return url.protocol === 'https:' && url.hostname === 'www.googleapis.com'
+      ? url.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 async function loadJwks(
   forceRefresh: boolean,
   fetcher: typeof fetch,
@@ -154,11 +176,21 @@ async function loadJwks(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), JWKS_TIMEOUT_MS);
   try {
-    const response = await fetcher(targetUrl, {
+    let response = await fetcher(targetUrl, {
       method: 'GET',
-      redirect: 'error',
+      redirect: 'manual',
       signal: controller.signal,
     });
+    if (response.status >= 300 && response.status < 400) {
+      const follow = allowedJwksRedirect(response.headers.get('location'));
+      void response.body?.cancel().catch(() => undefined);
+      if (follow === null) throw new JwtVerificationError('jwks-fetch-failed');
+      response = await fetcher(follow, {
+        method: 'GET',
+        redirect: 'error',
+        signal: controller.signal,
+      });
+    }
     if (!response.ok) {
       void response.body?.cancel().catch(() => undefined);
       throw new JwtVerificationError('jwks-fetch-failed');
@@ -244,7 +276,9 @@ export async function verifyFirebaseJwt(
   const authTime = claims['auth_time'];
   if (
     authTime !== undefined &&
-    (typeof authTime !== 'number' || !Number.isFinite(authTime) || authTime > nowSec + CLOCK_SKEW_SECONDS)
+    (typeof authTime !== 'number' ||
+      !Number.isFinite(authTime) ||
+      authTime > nowSec + CLOCK_SKEW_SECONDS)
   ) {
     throw new JwtVerificationError('bad-auth-time');
   }
