@@ -424,39 +424,58 @@ jobs:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           set -uo pipefail
+          oneline() { printf '%s' "${1//$'\n'/,}"; }
+
           echo "== HTTPS member-path probes =="
-          node scripts/probe-member-paths.mjs \
-            || echo "::warning title=Member-path probe failed::One or more read-only production probes failed; see the log above."
+          PROBE_OUT=$(node scripts/probe-member-paths.mjs 2>&1) && PROBE_RC=0 || PROBE_RC=$?
+          echo "$PROBE_OUT"
+          PROBE_SUMMARY=$(printf '%s\n' "$PROBE_OUT" | grep -E '^(PASS|FAIL)' | tr '\n' ';')
+          if [ "$PROBE_RC" -ne 0 ]; then
+            echo "::warning title=Member-path probe failed::$(oneline "$PROBE_SUMMARY")"
+          else
+            echo "::notice title=Member-path probe::$(oneline "$PROBE_SUMMARY")"
+          fi
 
           echo "== Member-impersonation RLS probe (read-only) =="
           if [ -z "${SUPABASE_DB_URL:-}" ] || ! command -v psql >/dev/null 2>&1; then
             echo "SUPABASE_DB_URL or psql unavailable; skipping the SQL probe."
+            echo "::warning title=Member SQL probe skipped::SUPABASE_DB_URL or psql unavailable."
           else
-            echo "Profile status distribution (aggregate only):"
-            psql "$SUPABASE_DB_URL" -Atc "select status, count(*) from public.profiles group by status order by status" \
-              || echo "::warning title=Profile status probe failed::Could not aggregate public.profiles status."
+            STATUS_DIST=$(psql "$SUPABASE_DB_URL" -Atc "select status || '=' || count(*) from public.profiles group by status order by status" || true)
+            echo "Profile status distribution: $STATUS_DIST"
+            MEMBER_LINE=""
+            FEED_LINE=""
             MEMBER_UID=$(psql "$SUPABASE_DB_URL" -Atc "select uid from public.profiles order by created_at limit 1" || true)
             if [ -z "$MEMBER_UID" ]; then
               echo "No member rows yet; nothing to impersonate."
+              MEMBER_LINE="no-member-rows"
             else
               echo "Impersonating the oldest member row as role=authenticated:"
-              psql "$SUPABASE_DB_URL" -At <<SQL \
-                || echo "::warning title=Member RLS probe failed::The authenticated-role read of the member's own profile row did not succeed."
+              MEMBER_LINE=$(psql "$SUPABASE_DB_URL" -At <<SQL || true
           begin;
           set local role authenticated;
           select set_config('request.jwt.claims', jsonb_build_object('sub', '$MEMBER_UID', 'role', 'authenticated')::text, true);
-          select status as member_status, (uid = bsdc.current_uid()) as rls_identity_matches from public.profiles where uid = '$MEMBER_UID';
-          select count(*) as own_profile_visible from public.profiles where uid = bsdc.current_uid();
+          select 'status=' || coalesce(status::text, '?') || ' identity_matches=' || (uid = bsdc.current_uid())::text from public.profiles where uid = '$MEMBER_UID';
+          select 'own_profile_visible=' || count(*)::text from public.profiles where uid = bsdc.current_uid();
           rollback;
           SQL
+              )
+              echo "$MEMBER_LINE"
               echo "Impersonating anonymous traffic for the home feed RPC:"
-              psql "$SUPABASE_DB_URL" -At <<SQL \
-                || echo "::warning title=Anonymous feed probe failed::feed_candidates did not answer for the anon role."
+              FEED_LINE=$(psql "$SUPABASE_DB_URL" -At <<SQL || true
           begin;
           set local role anon;
-          select count(*) as anon_feed_rows from public.feed_candidates(5, null);
+          select 'anon_feed_rows=' || count(*)::text from public.feed_candidates(5, null);
           rollback;
           SQL
+              )
+              echo "$FEED_LINE"
+            fi
+            SQL_SUMMARY="dist=[$(oneline "$STATUS_DIST")] member=[$(oneline "$MEMBER_LINE")] feed=[$(oneline "$FEED_LINE")]"
+            if [ -z "$STATUS_DIST" ] && [ -z "$MEMBER_LINE" ]; then
+              echo "::warning title=Member SQL probe failed::$SQL_SUMMARY"
+            else
+              echo "::notice title=Member SQL probe::$SQL_SUMMARY"
             fi
           fi
 
