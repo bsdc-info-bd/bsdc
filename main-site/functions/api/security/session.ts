@@ -79,12 +79,20 @@ export const onRequestPost: PagesFunction<EdgeIpEnv> = async ({ request, env }) 
         { 'x-bsdc-edge-ip': 'preview-unconfigured' },
       );
     }
+    // Reaching this point means the caller's identity is already
+    // cryptographically verified; only the standing *lookup* is blind (database
+    // blip, replica lag, or an empty answer). Standing is still enforced where
+    // it actually binds — Postgres RLS rejects banned members on every single
+    // row read, and the middleware's edge IP ban check runs on every request —
+    // so a blind lookup degrades to a deferred answer instead of locking every
+    // signed-in member out of their own feed. A hard 503 here turned a database
+    // hiccup into a platform-wide "could not sync your profile" wall.
     return json(
-      { error: 'Account access verification is temporarily unavailable. Please try again.' },
-      503,
+      { allowed: true, ipRecorded: false, standingDeferred: true },
+      200,
       origin,
       request.url,
-      { 'retry-after': '15' },
+      { 'x-bsdc-edge-ip': `standing-${outcome.status}`, 'retry-after': '15' },
     );
   }
   if (!outcome.allowed) {
