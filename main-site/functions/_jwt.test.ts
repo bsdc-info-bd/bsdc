@@ -23,7 +23,9 @@ function base64UrlJson(value: unknown): string {
   return base64Url(new TextEncoder().encode(JSON.stringify(value)));
 }
 
-async function mintRealToken(kid: string): Promise<{ token: string; jwk: JsonWebKey }> {
+async function mintRealToken(
+  kid: string,
+): Promise<{ token: string; jwk: Record<string, unknown> }> {
   const pair = (await crypto.subtle.generateKey(
     {
       name: 'RSASSA-PKCS1-v1_5',
@@ -49,11 +51,14 @@ async function mintRealToken(kid: string): Promise<{ token: string; jwk: JsonWeb
     pair.privateKey,
     new TextEncoder().encode(`${header}.${payload}`),
   );
-  const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  const jwk = (await crypto.subtle.exportKey('jwk', pair.publicKey)) as unknown as Record<
+    string,
+    unknown
+  >;
   return { token: `${header}.${payload}.${base64Url(signature)}`, jwk: { ...jwk, kid } };
 }
 
-function jwksResponse(keys: JsonWebKey[]): Response {
+function jwksResponse(keys: readonly Record<string, unknown>[]): Response {
   return new Response(JSON.stringify({ keys }), {
     status: 200,
     headers: { 'content-type': 'application/json', 'cache-control': 'max-age=120' },

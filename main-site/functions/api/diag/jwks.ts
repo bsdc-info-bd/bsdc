@@ -28,7 +28,7 @@ interface AttemptResult {
   error?: string;
 }
 
-async function attempt(mode: RequestRedirect): Promise<AttemptResult> {
+async function attempt(mode: 'error' | 'manual' | 'follow'): Promise<AttemptResult> {
   const started = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
