@@ -409,6 +409,57 @@ jobs:
           fi
           rm -f /tmp/bsdc-wake-check.json
 
+      # Read-only truth serum for the signed-in member path: the same reads a
+      # member's browser makes (REST with the anon key, the session endpoint)
+      # plus one psql impersonation of a real member row through
+      # bsdc.current_uid() and RLS. Prints counts and statuses only — never
+      # member data. continue-on-error so a probe failure reports without
+      # masking an otherwise successful publish.
+      - name: Probe production member data paths
+        if: steps.scope.outputs.run == 'true' && matrix.app == 'main-site' && steps.target.outputs.is_prod == 'true'
+        continue-on-error: true
+        working-directory: main-site
+        env:
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -uo pipefail
+          echo "== HTTPS member-path probes =="
+          node scripts/probe-member-paths.mjs \
+            || echo "::warning title=Member-path probe failed::One or more read-only production probes failed; see the log above."
+
+          echo "== Member-impersonation RLS probe (read-only) =="
+          if [ -z "${SUPABASE_DB_URL:-}" ] || ! command -v psql >/dev/null 2>&1; then
+            echo "SUPABASE_DB_URL or psql unavailable; skipping the SQL probe."
+          else
+            echo "Profile status distribution (aggregate only):"
+            psql "$SUPABASE_DB_URL" -Atc "select status, count(*) from public.profiles group by status order by status" \
+              || echo "::warning title=Profile status probe failed::Could not aggregate public.profiles status."
+            MEMBER_UID=$(psql "$SUPABASE_DB_URL" -Atc "select uid from public.profiles order by created_at limit 1" || true)
+            if [ -z "$MEMBER_UID" ]; then
+              echo "No member rows yet; nothing to impersonate."
+            else
+              echo "Impersonating the oldest member row as role=authenticated:"
+              psql "$SUPABASE_DB_URL" -At <<SQL \
+                || echo "::warning title=Member RLS probe failed::The authenticated-role read of the member's own profile row did not succeed."
+          begin;
+          set local role authenticated;
+          select set_config('request.jwt.claims', jsonb_build_object('sub', '$MEMBER_UID', 'role', 'authenticated')::text, true);
+          select status as member_status, (uid = bsdc.current_uid()) as rls_identity_matches from public.profiles where uid = '$MEMBER_UID';
+          select count(*) as own_profile_visible from public.profiles where uid = bsdc.current_uid();
+          rollback;
+          SQL
+              echo "Impersonating anonymous traffic for the home feed RPC:"
+              psql "$SUPABASE_DB_URL" -At <<SQL \
+                || echo "::warning title=Anonymous feed probe failed::feed_candidates did not answer for the anon role."
+          begin;
+          set local role anon;
+          select count(*) as anon_feed_rows from public.feed_candidates(5, null);
+          rollback;
+          SQL
+            fi
+          fi
+
       - name: Record where it went
         if: steps.scope.outputs.run == 'true'
         run: |

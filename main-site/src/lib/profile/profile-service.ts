@@ -39,8 +39,57 @@ export function resetProfileBackend(): void {
   cached = null;
 }
 
+/** One short retry before consulting the mirror: most hiccups are sub-second. */
+const FETCH_RETRY_DELAY_MS = 250;
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/**
+ * Keeps the Firestore mirror of the member's own profile warm so the fallback
+ * read below almost always has fresh data. Fire-and-forget: a cache failure
+ * must never fail the read the member is waiting on.
+ */
+function refreshProfileMirror(uid: string, profile: Profile | null): void {
+  if (!profile?.username || !isConfigured.firebase) return;
+  void import('./firestore-backend')
+    .then((module) => module.firestoreProfileBackend.saveProfile(uid, profile))
+    .catch(() => undefined);
+}
+
+/**
+ * The member's own profile, resiliently. Postgres is the authority, but a
+ * signed-in member must never be walled off the platform by one transient
+ * database failure: retry once, then answer from the Firestore mirror the
+ * facade keeps in step on every successful read and write. Only falls through
+ * to the original error when the mirror has nothing either.
+ */
 export async function fetchProfile(uid: string): Promise<Profile | null> {
-  return (await backend()).fetchProfile(uid);
+  const active = await backend();
+  let failure: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt > 0) await delay(FETCH_RETRY_DELAY_MS);
+    try {
+      const profile = await active.fetchProfile(uid);
+      if (active.name === 'supabase') refreshProfileMirror(uid, profile);
+      return profile;
+    } catch (error) {
+      failure = error;
+    }
+  }
+  if (active.name === 'supabase' && isConfigured.firebase) {
+    try {
+      const { firestoreProfileBackend } = await import('./firestore-backend');
+      const mirrored = await firestoreProfileBackend.fetchProfile(uid);
+      if (mirrored) return mirrored;
+    } catch {
+      // The mirror is a fallback, never a second failure surface.
+    }
+  }
+  throw failure;
 }
 
 export async function fetchProfileByUsername(username: string): Promise<Profile | null> {

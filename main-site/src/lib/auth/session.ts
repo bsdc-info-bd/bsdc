@@ -35,14 +35,34 @@ export const AUTH_CHANNEL = 'bsdc.auth';
 export type ProfileOutcome =
   | { kind: 'profile'; profile: Profile }
   | { kind: 'none' }
-  | { kind: 'failed' };
+  | { kind: 'failed'; code: string };
+
+/**
+ * Short diagnostic code for a failed profile read, surfaced in the retry UI so
+ * a member's screenshot says what actually broke instead of a generic wall.
+ */
+function profileFailureCode(error: unknown): string {
+  const record = (error ?? {}) as { code?: unknown; status?: unknown; message?: unknown };
+  if (typeof record.status === 'number') return `http-${record.status}`;
+  if (typeof record.code === 'string' && record.code.length > 0) {
+    return record.code.slice(0, 32);
+  }
+  const message =
+    typeof record.message === 'string' ? record.message : typeof error === 'string' ? error : '';
+  if (/failed to fetch|network|timeout|aborted/i.test(message)) return 'network';
+  return 'unknown';
+}
+
+function accessFailure(code?: string): string {
+  return code ? `profile/access-failed:${code}` : 'profile/access-failed';
+}
 
 async function loadOrBootstrapProfile(user: User): Promise<ProfileOutcome> {
   let existing: Profile | null;
   try {
     existing = await fetchProfile(user.uid);
-  } catch {
-    return { kind: 'failed' };
+  } catch (error) {
+    return { kind: 'failed', code: profileFailureCode(error) };
   }
   if (existing) return { kind: 'profile', profile: existing };
 
@@ -52,8 +72,8 @@ async function loadOrBootstrapProfile(user: User): Promise<ProfileOutcome> {
     // member's avatar and preferences are on screen from the first render.
     const created = await fetchProfile(user.uid);
     return created ? { kind: 'profile', profile: created } : { kind: 'none' };
-  } catch {
-    return { kind: 'failed' };
+  } catch (error) {
+    return { kind: 'failed', code: profileFailureCode(error) };
   }
 }
 
@@ -167,14 +187,14 @@ export function startAuthListener(handlers: SessionHandlers): () => void {
           publishedUid = user.uid;
         } else {
           // The read did not complete. Say so, and keep what is on screen.
-          handlers.onProfileError('profile/access-failed');
+          handlers.onProfileError(accessFailure(result.outcome.code));
         }
         handlers.onProfileSettled();
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!isCurrent()) return;
         handlers.onSession(user, DEFAULT_CLAIMS);
-        handlers.onProfileError('profile/access-failed');
+        handlers.onProfileError(accessFailure(profileFailureCode(error)));
         handlers.onProfileSettled();
       });
   });
@@ -189,9 +209,9 @@ export function startAuthListener(handlers: SessionHandlers): () => void {
           handlers.onSession(user, readClaims(token.claims));
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (active && generation === currentGeneration && auth.currentUser === user) {
-          handlers.onProfileError('profile/access-failed');
+          handlers.onProfileError(accessFailure(profileFailureCode(error)));
         }
       });
   });
@@ -266,12 +286,12 @@ export async function retryProfileSync(): Promise<boolean> {
       useAuthStore.getState().setProfileLoaded(true);
       return true;
     }
-    useProfileStore.getState().setError('profile/access-failed');
+    useProfileStore.getState().setError(accessFailure(outcome.code));
     useAuthStore.getState().setProfileLoaded(true);
     return false;
-  } catch {
+  } catch (error) {
     if (auth.currentUser === user) {
-      useProfileStore.getState().setError('profile/access-failed');
+      useProfileStore.getState().setError(accessFailure(profileFailureCode(error)));
       useAuthStore.getState().setProfileLoaded(true);
     }
     return false;

@@ -116,7 +116,7 @@ describe('session ordering', () => {
     // A read that did not complete is not a member with no profile: the
     // picture stays, and the failure is reported as a failure.
     expect(callbacks.onProfile).not.toHaveBeenCalled();
-    expect(callbacks.onProfileError).toHaveBeenCalledWith('profile/access-failed');
+    expect(callbacks.onProfileError).toHaveBeenCalledWith('profile/access-failed:network');
     expect(callbacks.onProfileSettled).toHaveBeenCalledOnce();
     stop();
   });
