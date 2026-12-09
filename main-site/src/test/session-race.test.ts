@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   tokenCallback: (_user: User | null) => {},
   ensure: vi.fn(),
   profile: vi.fn(),
+  ensureProfile: vi.fn(),
   mirror: { fetchProfile: vi.fn() },
   DataAccessBootstrapError: class DataAccessBootstrapError extends Error {
     constructor(
@@ -51,7 +52,7 @@ vi.mock('@/lib/profile/firestore-backend', () => ({
 }));
 vi.mock('@/lib/profile/profile-service', () => ({
   fetchProfile: mocks.profile,
-  ensureProfile: vi.fn().mockResolvedValue(undefined),
+  ensureProfile: mocks.ensureProfile,
   bootstrapDisplayName: () => 'Member',
 }));
 
@@ -77,6 +78,7 @@ beforeEach(() => {
   testQueryClient.clear();
   mocks.auth.currentUser = user;
   mocks.profile.mockResolvedValue({ uid: user.uid });
+  mocks.ensureProfile.mockResolvedValue(undefined);
 });
 
 describe('session ordering', () => {
@@ -279,6 +281,23 @@ describe('transient bootstrap failure soft landing', () => {
     expect(callbacks.onProfile).not.toHaveBeenCalled();
     expect(mocks.mirror.fetchProfile).not.toHaveBeenCalled();
     expect(callbacks.onProfileError).toHaveBeenCalledWith('profile/access-failed:http-451');
+    expect(callbacks.onProfileSettled).toHaveBeenCalledOnce();
+    stop();
+  });
+
+  it('soft-lands on the mirror when a hidden row refuses the bootstrap upsert', async () => {
+    mocks.ensure.mockResolvedValue(token);
+    // An RLS-hidden row reads as "no profile", and the upsert then throws.
+    mocks.profile.mockResolvedValue(null);
+    mocks.ensureProfile.mockRejectedValueOnce(new Error('permission denied for table profiles'));
+    const mirrored = { uid: user.uid, username: 'ada_dev' };
+    mocks.mirror.fetchProfile.mockResolvedValueOnce(mirrored);
+    const callbacks = handlers();
+    const stop = startAuthListener(callbacks);
+    mocks.authCallback(user);
+    await longFlush();
+    expect(callbacks.onProfileError).not.toHaveBeenCalled();
+    expect(callbacks.onProfile).toHaveBeenCalledWith(mirrored);
     expect(callbacks.onProfileSettled).toHaveBeenCalledOnce();
     stop();
   });

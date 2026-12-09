@@ -102,6 +102,12 @@ async function loadOrBootstrapProfile(user: User): Promise<ProfileOutcome> {
     const created = await fetchProfile(user.uid);
     return created ? { kind: 'profile', profile: created } : { kind: 'none' };
   } catch (error) {
+    // A row RLS hides (a status that is not 'active' makes current_uid()
+    // null) reads as "no row" and then refuses the bootstrap upsert. The
+    // member's own mirror copy still describes them: soft-land on it for
+    // anything that is not a hard denial, wall with the code otherwise.
+    const mirrored = await mirrorFallbackProfile(user, error);
+    if (mirrored) return { kind: 'profile', profile: mirrored };
     return { kind: 'failed', code: profileFailureCode(error) };
   }
 }
