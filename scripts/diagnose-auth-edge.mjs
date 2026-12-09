@@ -57,38 +57,61 @@ async function timedPost(name, url, token, body) {
   }
 }
 
-// 1) What is the deployed bundle built with?
+// 1) What is the deployed bundle built with? Every prerendered document
+// references the same hashed assets, so a route that answers is enough; `/`
+// is tried too, and a 4xx/5xx body is captured because that is itself a
+// production symptom worth naming.
 let clientProject = '';
 let clientAuthDomain = '';
+let clientApiKey = '';
 let assetsScanned = 0;
-try {
-  const htmlResponse = await fetch(`${BASE}/`, { headers: { 'user-agent': 'Mozilla/5.0' } });
-  const html = await htmlResponse.text();
-  const assets = [...new Set([...html.matchAll(/\/assets\/[A-Za-z0-9._-]+\.js/g)].map((m) => m[0]))];
-  note('html', `status=${htmlResponse.status} assets=${assets.length}`);
-  for (const asset of assets) {
-    if (clientProject && clientAuthDomain) break;
-    if (assetsScanned >= 12) break;
-    assetsScanned += 1;
+const assets = [];
+for (const path of ['/auth/login', '/', '/about']) {
+  for (let attempt = 1; attempt <= 3 && assets.length === 0; attempt += 1) {
     try {
-      const js = await (await fetch(`${BASE}${asset}`)).text();
-      const project = js.match(/projectId\s*[:=]\s*"([a-z0-9-]{3,60})"/i);
-      const domain = js.match(/authDomain\s*[:=]\s*"([a-z0-9.-]{3,80})"/i);
-      const host = js.match(/"([a-z0-9-]+)\.firebaseapp\.com"/i);
-      if (project && !clientProject) clientProject = project[1];
-      if (domain && !clientAuthDomain) clientAuthDomain = domain[1];
-      if (!clientAuthDomain && host) clientAuthDomain = `${host[1]}.firebaseapp.com`;
-      if (clientProject && js.includes('securetoken')) note('bundle-note', asset);
-    } catch {
-      // One unreadable chunk must not end the diagnosis.
+      const htmlResponse = await fetch(`${BASE}${path}`, {
+        headers: { 'user-agent': 'Mozilla/5.0 (diagnose-auth-edge)' },
+      });
+      const html = await htmlResponse.text();
+      if (htmlResponse.status >= 400 && attempt === 3) {
+        note(`html${path}`, `status=${htmlResponse.status} body=${html.slice(0, 180).replace(/[\n\r]+/g, ' ')}`);
+      }
+      for (const match of html.matchAll(/\/assets\/[A-Za-z0-9._-]+\.js/g)) {
+        if (!assets.includes(match[0])) assets.push(match[0]);
+      }
+      if (assets.length > 0) {
+        note(`html${path}`, `status=${htmlResponse.status} assets=${assets.length}`);
+        break;
+      }
+    } catch (error) {
+      if (attempt === 3) {
+        note(`html${path}`, `ERROR ${error instanceof Error ? error.message : String(error)}`);
+      }
     }
   }
-} catch (error) {
-  note('html', `ERROR ${error instanceof Error ? error.message : String(error)}`);
+  if (assets.length > 0) break;
+}
+for (const asset of assets) {
+  if (clientProject && clientAuthDomain) break;
+  if (assetsScanned >= 12) break;
+  assetsScanned += 1;
+  try {
+    const js = await (await fetch(`${BASE}${asset}`)).text();
+    const project = js.match(/projectId\s*[:=]\s*"([a-z0-9-]{3,60})"/i);
+    const domain = js.match(/authDomain\s*[:=]\s*"([a-z0-9.-]{3,80})"/i);
+    const host = js.match(/"([a-z0-9-]+)\.firebaseapp\.com"/i);
+    const key = js.match(/apiKey\s*[:=]\s*"(AIza[A-Za-z0-9_-]{10,60})"/);
+    if (project && !clientProject) clientProject = project[1];
+    if (domain && !clientAuthDomain) clientAuthDomain = domain[1];
+    if (!clientAuthDomain && host) clientAuthDomain = `${host[1]}.firebaseapp.com`;
+    if (key && !clientApiKey) clientApiKey = `${key[1].slice(0, 12)}…(${key[1].length})`;
+  } catch {
+    // One unreadable chunk must not end the diagnosis.
+  }
 }
 note(
   'client-firebase',
-  `projectId=${clientProject || '?'} authDomain=${clientAuthDomain || '?'} scanned=${assetsScanned}`,
+  `projectId=${clientProject || '?'} authDomain=${clientAuthDomain || '?'} apiKey=${clientApiKey || '?'} scanned=${assetsScanned}`,
 );
 
 // 2) Edge behaviour against well-formed fake tokens (invalid signature).
