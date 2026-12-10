@@ -114,11 +114,18 @@ class FeedPagingContractTest {
         assertEquals(1, occurrences(repository, "nextCursor = page.nextCursor"))
         assertTrue(repository.contains("private data class RemoteFeedPage("))
         assertTrue(repository.contains("val nextCursor: String?,"))
-        // Both branches must supply it, or a tab would page once and then stop.
+        // Both remote branches must supply it, or that tab would page once and then stop. Counted
+        // per branch rather than repo-wide: the room timeline pages too, and its own cursor
+        // assignment is none of this test's business.
         assertEquals(
-            "both remote branches must produce a cursor",
-            2,
-            occurrences(repository, "nextCursor = "),
+            "the ranked branch must hand its page cursor on",
+            1,
+            occurrences(repository, "RemoteFeedPage(hydrated, reasonsMap, outcome.emptyReason, pageCursor)"),
+        )
+        assertEquals(
+            "the format tabs must derive a cursor of their own",
+            1,
+            occurrences(repository, "nextCursor = FeedPagination.nextCursor("),
         )
     }
 
