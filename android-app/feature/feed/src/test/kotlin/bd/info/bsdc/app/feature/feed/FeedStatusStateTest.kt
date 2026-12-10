@@ -1,10 +1,9 @@
 package bd.info.bsdc.app.feature.feed
 
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.snapshots.Snapshot
+import java.io.File
 import java.util.Collections
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,14 +63,36 @@ class FeedStatusStateTest {
      * not consider it stable, that call site is non-skippable and `FeedScreen` recomposes the
      * strip - and with it re-reads the state - on every body pass, which is exactly the cost
      * this class was introduced to remove.
+     *
+     * `@Stable` is declared with BINARY retention, so it is written into the class file for the
+     * Compose compiler but is not visible to runtime reflection: reading it back from
+     * `FeedStatusState::class.java` always returns null, which is how the first version of this
+     * test failed. The annotation is therefore asserted on the source instead.
      */
     @Test
     fun holderIsAnnotatedStable() {
-        assertNotNull(
+        val source = readStripSource()
+        val annotated = Regex("""@Stable\s*(?:@\w+\s*)*class\s+FeedStatusState\b""")
+        assertTrue(
             "FeedStatusState lost @Stable: FeedScreen would recompose FeedStatusStrip on every " +
                 "body pass, undoing the recomposition isolation",
-            FeedStatusState::class.java.getAnnotation(Stable::class.java),
+            annotated.containsMatchIn(source),
         )
+        assertTrue(
+            "@Stable must stay imported in FeedStatusStrip.kt or the annotation resolves to " +
+                "nothing and the compiler silently treats the holder as unstable",
+            source.contains("import androidx.compose.runtime.Stable"),
+        )
+    }
+
+    /** Gradle runs unit tests with the module directory as the working directory. */
+    private fun readStripSource(): String {
+        val relative = "src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedStatusStrip.kt"
+        val file = listOf(File(relative), File("feature/feed/$relative")).firstOrNull { it.isFile }
+            ?: throw IllegalStateException(
+                "cannot find FeedStatusStrip.kt from ${File("").absolutePath}",
+            )
+        return file.readText()
     }
 
     /**
