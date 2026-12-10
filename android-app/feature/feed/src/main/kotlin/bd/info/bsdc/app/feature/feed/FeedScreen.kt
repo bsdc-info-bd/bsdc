@@ -69,6 +69,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,7 +104,9 @@ import bd.info.bsdc.app.core.model.PollOptionModel
 import bd.info.bsdc.app.core.model.PostKind
 import bd.info.bsdc.app.core.model.ReactionKind
 import coil3.ImageLoader
+import coil3.request.ImageRequest
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -384,6 +387,29 @@ fun FeedScreen(
             val hiddenCount = hiddenPostIds.size
             val visiblePosts = remember(posts, hiddenCount) {
                 posts.filter { hiddenPostIds[it.id] != true }
+            }
+
+            // Warm the image cache with the pictures just below the viewport, so a fling paints a
+            // decoded image instead of an empty 216dp frame. The scroll position is read inside
+            // snapshotFlow and never during composition: reading it in the body would recompose
+            // the feed on every scroll event, which is the opposite of the point.
+            LaunchedEffect(listState, visiblePosts) {
+                val warmed = HashSet<String>()
+                snapshotFlow {
+                    FeedImagePrefetchPolicy.urlsToWarm(
+                        posts = visiblePosts,
+                        firstVisibleIndex = listState.firstVisibleItemIndex,
+                        visibleCount = listState.layoutInfo.visibleItemsInfo.size,
+                    )
+                }
+                    .distinctUntilChanged()
+                    .collect { urls ->
+                        urls.forEach { url ->
+                            if (warmed.add(url)) {
+                                imageLoader.enqueue(ImageRequest.Builder(context).data(url).build())
+                            }
+                        }
+                    }
             }
 
             when {

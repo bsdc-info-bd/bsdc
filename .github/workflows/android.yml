@@ -144,20 +144,25 @@ jobs:
           if grep -q 'android.permission.RECORD_AUDIO' "$manifest"; then echo "::error::RECORD_AUDIO declared but unused (voice search uses the system recogniser)"; exit 1; fi
           echo "Native manifest invariants verified."
 
-      # Strong skipping is what makes the feed's post cards skippable; without it the compiler
-      # marks FeedPostCard (20 lambda params, unstable data class) non-skippable and every
-      # visible card recomposes on any parent pass. Removing the flag would not fail a single
-      # test - the app would just start dropping frames - so it is asserted here.
-      - name: Check the feed path compiles with strong skipping
+      # Strong skipping is what makes a composable skippable when its parameters are lambdas or
+      # unstable data classes - which describes every screen in this app. Removing the flag fails
+      # no test and crashes nothing; the app just starts dropping frames. So it is asserted here,
+      # before Gradle, because a two-second check should not wait nine minutes behind a build.
+      # The module list is derived, not enumerated: a new Compose module is covered on day one.
+      - name: Check every Compose module compiles with strong skipping
         run: |
           set -euo pipefail
-          for module in feature/feed core/designsystem; do
-            grep -q "ComposeFeatureFlag.StrongSkipping" "android-app/$module/build.gradle.kts" || {
-              echo "::error file=android-app/$module/build.gradle.kts::Compose strong skipping was removed from $module, so its composables are no longer skippable. See the comment in feature/feed/build.gradle.kts for why the feed needs it."
-              exit 1
-            }
+          modules=$(grep -rl "alias(libs.plugins.kotlin.compose)" --include=build.gradle.kts android-app \
+            | grep -v '^android-app/build.gradle.kts$' | sort)
+          missing=0
+          for module in $modules; do
+            if ! grep -q "ComposeFeatureFlag.StrongSkipping" "$module"; then
+              echo "::error file=$module::Compose strong skipping is not enabled here, so this module's composables are compiled as non-skippable. Add the composeCompiler block; see feature/feed/build.gradle.kts for why the feed needs it."
+              missing=1
+            fi
           done
-          echo "compose strong skipping: enabled for feature/feed and core/designsystem"
+          [ "$missing" -eq 0 ] || exit 1
+          echo "compose strong skipping: enabled in all $(echo "$modules" | wc -l | tr -d ' ') Compose modules"
 
       - name: Prepare debug Firebase configuration
         working-directory: android-app

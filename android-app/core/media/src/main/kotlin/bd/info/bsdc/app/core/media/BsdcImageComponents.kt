@@ -276,7 +276,7 @@ fun BsdcImgbbImage(
     contentDescription: String?,
     imageLoader: ImageLoader,
     modifier: Modifier = Modifier,
-    targetWidthPx: Int = 640,
+    targetWidthPx: Int = BsdcImageUrlResolver.DEFAULT_TARGET_WIDTH_PX,
     contentScale: ContentScale = ContentScale.Crop,
     cornerRadiusDp: Int = 14,
     onTapOpenLightbox: (() -> Unit)? = null,
@@ -284,9 +284,10 @@ fun BsdcImgbbImage(
 ) {
     val context = LocalContext.current
     val colors = BsdcThemeTokens.colors
+    // BsdcImageUrlResolver owns this choice so the feed's prefetcher warms exactly the URL
+    // this painter is about to request instead of a variant nobody will ask for.
     val preferredUrl = remember(fullUrl, thumbUrl, targetWidthPx) {
-        val raw = ImgbbUrlAllowlist.selectResponsiveUrl(fullUrl, thumbUrl, targetWidthPx)
-        ImgbbUrlAllowlist.normalizeImageUrl(raw).ifEmpty { raw.trim() }
+        BsdcImageUrlResolver.preferredUrl(fullUrl, thumbUrl, targetWidthPx)
     }
     var useProxyRepair by remember(preferredUrl) { mutableStateOf(false) }
     var loadFailed by remember(preferredUrl, useProxyRepair) { mutableStateOf(false) }
