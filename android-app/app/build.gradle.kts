@@ -89,6 +89,22 @@ android {
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabaseKey\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+
+        // A debug APK assembles fine with these empty, but at runtime SupabaseRestClient throws
+        // 503 "Supabase is not configured in this build" on every call, so each networked screen
+        // (feed, jobs, gigs, events, projects, market, messenger, staff console) renders its
+        // "could not be loaded" empty state forever. Release builds refuse to assemble without them
+        // (prepare-backend-env.mjs --require-supabase); debug builds only warn, so say it loudly here
+        // rather than let a contributor stare at blank screens. See README -> Backend configuration.
+        if (supabaseUrl.isBlank() || supabaseKey.isBlank()) {
+            logger.warn(
+                "BSDC: ANDROID_SUPABASE_URL / ANDROID_SUPABASE_PUBLISHABLE_KEY are not set, so " +
+                    "BuildConfig.SUPABASE_URL is empty and every networked screen will fail to load at " +
+                    "runtime with \"Supabase is not configured in this build\". Export both env vars " +
+                    "before :app:assembleDebug (or install the CI-built APK). See android-app/README.md " +
+                    "-> \"Backend configuration\".",
+            )
+        }
     }
 
     val releaseKeystorePath = providers.environmentVariable("BSDC_KEYSTORE_PATH").orNull

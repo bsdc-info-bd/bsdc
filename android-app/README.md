@@ -34,9 +34,16 @@ Zero Capacitor, zero Flutter, zero web wrappers (except the isolated `news.bsdc.
 ## Building & Signing (GitHub Actions / Android Studio)
 
 - **Android Studio:** Open `android-app/` directly (JDK 21 + Android SDK 35). Debug builds generate a non-secret placeholder `app/google-services.json` via `node scripts/prepare-firebase.mjs`.
+- **Backend configuration (required for any networked screen):** `BuildConfig.SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are read from the `ANDROID_SUPABASE_URL` and `ANDROID_SUPABASE_PUBLISHABLE_KEY` **environment variables** at build time and default to **empty**. An empty config still assembles, but at runtime `SupabaseRestClient` throws `503 "Supabase is not configured in this build"` on every call, so the feed, jobs, gigs, events, projects, market, messenger and staff console all render their "could not be loaded" empty state — the screen looks blank even though navigation and the back button are fine. CI resolves both from GitHub Secrets via `node scripts/prepare-backend-env.mjs` (that script writes to `GITHUB_ENV`, so it is **CI-only** and does nothing for a local shell); release builds refuse to assemble without them (`--require-supabase`). For a **local debug build, export them yourself first** — the project's Supabase URL and its `publishable`/`anon` key:
+  ```bash
+  export ANDROID_SUPABASE_URL="https://<project-ref>.supabase.co"
+  export ANDROID_SUPABASE_PUBLISHABLE_KEY="<publishable-or-anon-key>"
+  ```
+  `:app:assembleDebug` prints a `BSDC:` warning when either is missing, so a blank debug build is never silent.
 - **Debug APK & Unit Tests:**
   ```bash
   node scripts/prepare-firebase.mjs
+  # export ANDROID_SUPABASE_URL / ANDROID_SUPABASE_PUBLISHABLE_KEY first (see Backend configuration)
   gradle test testDebugUnitTest :app:lintDebug :app:assembleDebug
   ```
 - **Signed Release APK & Play Store AAB:**
