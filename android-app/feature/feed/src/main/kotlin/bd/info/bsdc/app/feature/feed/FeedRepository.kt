@@ -13,6 +13,7 @@ import bd.info.bsdc.app.core.model.PostMediaModel
 import bd.info.bsdc.app.core.model.ReactionKind
 import bd.info.bsdc.app.core.network.BsdcHttpClientFactory
 import bd.info.bsdc.app.core.network.SupabaseRestClient
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -212,6 +213,9 @@ class FeedRepository(
     private val json = BsdcHttpClientFactory.sharedJson
 
     companion object {
+        /** How many ids the degraded tag path is allowed to carry into a single `in.(...)` filter. */
+        private const val TAG_FALLBACK_ID_LIMIT = 100
+
         private const val POST_SELECT =
             "*,profiles:author_uid(uid,username,display_name,avatar_url),post_tags(tag_slug),poll_options(id,label,votes,position),post_media(media_id,position,alt_text,media_assets(url,thumb_url,width,height))" +
                 // The room the post was written in, and the group that owns it. `posts.channel_id` has
@@ -655,16 +659,20 @@ class FeedRepository(
         )
     }
 
-    /** Loads posts matching a specific tag slug for the dedicated `/tag/:slug` screen. */
     /**
-     * One page of a tag timeline.
+     * One page of the tag timeline behind `/tag/:slug`, newest first, cursored on `published_at`.
      *
-     * The list is ordered by `created_at`, so `created_at` is the column the cursor is taken from
-     * and filtered on. Paging it by `published_at` would look identical in a test and skip rows in
-     * production, because the two columns are close but not equal - an edited or back-dated post
-     * sorts differently in each.
+     * Tag membership lives in the `post_tags` join (migration 0003) - `posts` has no `tags` column
+     * at all, which is why an earlier version of this asked `posts?tags=cs.{slug}` and PostgREST
+     * answered that it could not find the column. Every tag page in the app failed with that error
+     * while the same tag worked on the website, which reads `post_tags` and always has.
      *
-     * @param before the `created_at` cursor from the previous page's [FeedListPage.nextCursor].
+     * The join has to be an inner one for the filter to reach the posts: `post_tags!inner(tag_slug)`
+     * narrows the rows instead of decorating them. If a server ever refuses that, [fetchTagPageByIds]
+     * reproduces the website's own two-query path, so the screen still shows a first page rather
+     * than an error - it just cannot cursor, because the id list is not in time order.
+     *
+     * @param before the `published_at` cursor from the previous page's [FeedListPage.nextCursor].
      */
     suspend fun fetchPostsByTag(
         tagSlug: String,
@@ -675,30 +683,70 @@ class FeedRepository(
         if (clean.isEmpty()) return@withContext FeedListPage(emptyList())
         val pageSize = limit.coerceIn(1, 50)
         val cursor = before?.trim()?.takeIf { it.isNotEmpty() }
+        runCatching {
+            val raw = supabase.getJsonText(
+                table = "posts",
+                queryPairs = listOf(
+                    "select" to "id,published_at,post_tags!inner(tag_slug)",
+                    "post_tags.tag_slug" to "eq.$clean",
+                    "status" to "eq.published",
+                    "deleted_at" to "is.null",
+                    "order" to "published_at.desc.nullslast",
+                    "limit" to pageSize.toString(),
+                ) + (cursor?.let { listOf("published_at" to "lt.$it") } ?: emptyList()),
+            )
+            val rows = json.parseToJsonElement(raw).jsonArray
+            val ids = rows.mapNotNull { el -> el.jsonObject["id"]?.jsonPrimitive?.contentOrNull }
+            FeedListPage(
+                posts = if (ids.isEmpty()) emptyList() else hydratePostsByIds(ids),
+                nextCursor = FeedPagination.nextCursor(
+                    fetchedOnPage = rows.size,
+                    pageSize = pageSize,
+                    orderedTimestamps = rows.mapNotNull { el ->
+                        el.jsonObject["published_at"]?.jsonPrimitive?.contentOrNull
+                    },
+                ),
+            )
+        }.getOrElse { error ->
+            // Cancellation is not a failed query: a screen that went away must not be answered by
+            // a second request it can no longer render.
+            if (error is CancellationException) throw error
+            fetchTagPageByIds(clean, pageSize)
+        }
+    }
+
+    /**
+     * The tag page the website builds: the ids from `post_tags`, then those posts newest first.
+     *
+     * One page and no cursor, because `post_tags` carries no timestamp to page on and an id list
+     * long enough to cover a busy tag would not fit in a URL. This is the degraded path, and it is
+     * still better than the error the inner join replaced.
+     */
+    private suspend fun fetchTagPageByIds(cleanTag: String, pageSize: Int): FeedListPage {
+        val links = supabase.getJsonText(
+            table = "post_tags",
+            queryPairs = listOf(
+                "select" to "post_id",
+                "tag_slug" to "eq.$cleanTag",
+                // Bounded so the second query's `in.(...)` filter stays well inside a URL limit.
+                "limit" to TAG_FALLBACK_ID_LIMIT.toString(),
+            ),
+        )
+        val ids = json.parseToJsonElement(links).jsonArray.mapNotNull { el ->
+            el.jsonObject["post_id"]?.jsonPrimitive?.contentOrNull
+        }
+        if (ids.isEmpty()) return FeedListPage(emptyList())
         val raw = supabase.getJsonText(
             table = "posts",
             queryPairs = listOf(
-                "select" to "id,created_at",
-                "tags" to "cs.{$clean}",
+                "select" to POST_SELECT,
+                "id" to "in.(${ids.joinToString(",")})",
                 "status" to "eq.published",
-                "deleted_at" to "is.null",
-                "order" to "created_at.desc",
+                "order" to "published_at.desc.nullslast",
                 "limit" to pageSize.toString(),
-            ) + (cursor?.let { listOf("created_at" to "lt.$it") } ?: emptyList()),
+            ),
         )
-        val rows = json.parseToJsonElement(raw).jsonArray
-        val ids = rows.mapNotNull { el -> el.jsonObject["id"]?.jsonPrimitive?.contentOrNull }
-        val nextCursor = FeedPagination.nextCursor(
-            fetchedOnPage = rows.size,
-            pageSize = pageSize,
-            orderedTimestamps = rows.mapNotNull { el ->
-                el.jsonObject["created_at"]?.jsonPrimitive?.contentOrNull
-            },
-        )
-        FeedListPage(
-            posts = if (ids.isEmpty()) emptyList() else hydratePostsByIds(ids),
-            nextCursor = nextCursor,
-        )
+        return FeedListPage(decodeJoinedPosts(raw))
     }
 
     /**

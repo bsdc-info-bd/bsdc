@@ -64,6 +64,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -444,6 +445,14 @@ fun FeedScreen(
                 posts.filter { hiddenPostIds[it.id] != true }
             }
 
+            // Which posts this viewer has already been recorded as seeing, and which have been seen
+            // but not written yet because the list is still moving. Both live beside the collectors
+            // that read them rather than inside the loaded branch: the collectors watch the list
+            // whatever is on screen, and a remember inside the branch would be forgotten every time
+            // the feed went back to loading - re-sending impressions for posts already counted.
+            val sentImpressions = remember { mutableSetOf<String>() }
+            val pendingImpressions = remember { mutableStateListOf<String>() }
+
             // Warm the image cache with the pictures just below the viewport, so a fling paints a
             // decoded image instead of an empty 216dp frame. The scroll position is read inside
             // snapshotFlow and never during composition: reading it in the body would recompose
@@ -464,6 +473,65 @@ fun FeedScreen(
                                 imageLoader.enqueue(ImageRequest.Builder(context).data(url).build())
                             }
                         }
+                    }
+            }
+
+            // Record what the member actually looked at, once the list has stopped moving.
+            //
+            // This used to be a LaunchedEffect inside the item, so every card entering composition
+            // fired its own RPC: a fling sent a dozen writes a second, each one taking time from
+            // the frames being drawn, and each one marking as "seen" a post that had crossed the
+            // edge of the screen for a few pixels. Both the dropped frames and the polluted
+            // feed_seen came from the same line. The decision is now in FeedImpressionPolicy and
+            // the scroll state is read inside snapshotFlow, never during composition.
+            LaunchedEffect(listState, visiblePosts) {
+                snapshotFlow {
+                    val info = listState.layoutInfo
+                    val top = info.viewportStartOffset + info.beforeContentPadding
+                    val bottom = info.viewportEndOffset - info.afterContentPadding
+                    info.visibleItemsInfo.mapNotNull { item ->
+                        if (item.index < 0 || item.index >= visiblePosts.size) return@mapNotNull null
+                        if (!FeedImpressionPolicy.isSubstantiallyVisible(
+                                itemStart = item.offset,
+                                itemSize = item.size,
+                                viewportStart = top,
+                                viewportEnd = bottom,
+                            )
+                        ) {
+                            return@mapNotNull null
+                        }
+                        visiblePosts[item.index].id
+                    }
+                }
+                    .distinctUntilChanged()
+                    .collect { seen ->
+                        val fresh = seen.filter { sentImpressions.add(it) }
+                        if (fresh.isEmpty()) return@collect
+                        if (FeedImpressionPolicy.shouldSendImmediately(listState.isScrollInProgress)) {
+                            fresh.forEach { repository.recordFeedImpression(it) }
+                        } else {
+                            pendingImpressions.addAll(fresh)
+                        }
+                    }
+            }
+
+            // Write the queue once the list settles, in bounded batches, so a long fling produces a
+            // handful of writes after it stops instead of one per card while it runs.
+            LaunchedEffect(listState) {
+                snapshotFlow {
+                    FeedImpressionPolicy.shouldFlush(listState.isScrollInProgress, pendingImpressions.size)
+                }
+                    .distinctUntilChanged()
+                    .collect { ready ->
+                        if (!ready) return@collect
+                        delay(FeedImpressionPolicy.SETTLE_DELAY)
+                        // The member may have started scrolling again during the pause.
+                        if (listState.isScrollInProgress || pendingImpressions.isEmpty()) return@collect
+                        val batch = FeedImpressionPolicy.nextBatch(pendingImpressions.toList())
+                        repeat(batch.size) {
+                            if (pendingImpressions.isNotEmpty()) pendingImpressions.removeAt(0)
+                        }
+                        batch.forEach { repository.recordFeedImpression(it) }
                     }
             }
 
@@ -524,7 +592,6 @@ fun FeedScreen(
                 }
 
                 else -> {
-                    val sentImpressions = remember { mutableSetOf<String>() }
                     LazyColumn(
                         state = listState,
                         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 20.dp),
@@ -535,11 +602,6 @@ fun FeedScreen(
                             key = { _, item -> item.id },
                             contentType = { _, item -> item.kind },
                         ) { index, post ->
-                            LaunchedEffect(post.id) {
-                                if (sentImpressions.add(post.id)) {
-                                    repository.recordFeedImpression(post.id)
-                                }
-                            }
                             val state = interactionOverrides[post.id] ?: PostInteractionState()
                             val chosenPollOption = pollVoteLocalChoice[post.id]
                             val isFirstFeedAd =

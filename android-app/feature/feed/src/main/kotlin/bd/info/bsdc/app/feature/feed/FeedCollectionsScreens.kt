@@ -49,6 +49,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcEmptyState
 import bd.info.bsdc.app.core.designsystem.BsdcProgressRing3D
+import bd.info.bsdc.app.core.designsystem.BsdcResponsiveContainer
 import bd.info.bsdc.app.core.designsystem.BsdcSpatialCard3D
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
@@ -161,85 +162,95 @@ fun TagFeedScreen(
             )
         },
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = loading,
-            onRefresh = { nonce++ },
+        // Caps the reading width on a tablet, a foldable's inner screen or a landscape phone.
+        // Below 760dp - which is every phone held in portrait - widthIn(max) does nothing at all,
+        // so these lists look exactly as they did on the device nearly everyone is holding.
+        BsdcResponsiveContainer(
+            maxWidth = 760.dp,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            PullToRefreshBox(
+                isRefreshing = loading,
+                onRefresh = { nonce++ },
+                // The Scaffold's inner padding is already applied by the responsive container
+                // outside; applying it twice would inset the list by the status bar twice.
+                modifier = Modifier.fillMaxSize(),
             ) {
-                errorMsg?.let { msg ->
-                    item {
-                        BsdcStatusBanner(
-                            title = if (bn) "লোড ব্যর্থ" else "Could not load",
-                            body = msg,
-                            tone = BsdcTone.BAD,
-                        )
-                    }
-                }
-                if (!loading && posts.isEmpty()) {
-                    item {
-                        BsdcEmptyState(
-                            icon = Icons.Rounded.Tag,
-                            title = if (bn) "#$cleanTag ট্যাগে কোনো পোস্ট নেই" else "No posts tagged #$cleanTag",
-                            subtitle = if (bn) "প্রথম পোস্টটি আপনিই লিখতে পারেন।" else "Be the first member to publish under this tag.",
-                        )
-                    }
-                }
-                items(posts, key = { it.id }) { post ->
-                    BsdcSpatialCard3D(
-                        modifier = Modifier
-                            .animateItem()
-                            .fillMaxWidth()
-                            .clickable { onOpenPost(post) },
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = post.title.ifBlank { post.body.take(80) },
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    errorMsg?.let { msg ->
+                        item {
+                            BsdcStatusBanner(
+                                title = if (bn) "লোড ব্যর্থ" else "Could not load",
+                                body = msg,
+                                tone = BsdcTone.BAD,
                             )
-                            if (post.body.isNotBlank()) {
-                                Text(
-                                    text = post.body,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = tokens.mutedText,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                        }
+                    }
+                    if (!loading && posts.isEmpty()) {
+                        item {
+                            BsdcEmptyState(
+                                icon = Icons.Rounded.Tag,
+                                title = if (bn) "#$cleanTag ট্যাগে কোনো পোস্ট নেই" else "No posts tagged #$cleanTag",
+                                subtitle = if (bn) "প্রথম পোস্টটি আপনিই লিখতে পারেন।" else "Be the first member to publish under this tag.",
+                            )
+                        }
+                    }
+                    items(posts, key = { it.id }) { post ->
+                        BsdcSpatialCard3D(
+                            modifier = Modifier
+                                .animateItem()
+                                .fillMaxWidth()
+                                .clickable { onOpenPost(post) },
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = post.author?.displayName.orEmpty().ifBlank { "BSDC" },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = tokens.brandStrong,
+                                    text = post.title.ifBlank { post.body.take(80) },
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                                BsdcBadge(label = "#$cleanTag", tone = BsdcTone.OK)
+                                if (post.body.isNotBlank()) {
+                                    Text(
+                                        text = post.body,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = tokens.mutedText,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = post.author?.displayName.orEmpty().ifBlank { "BSDC" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = tokens.brandStrong,
+                                    )
+                                    BsdcBadge(label = "#$cleanTag", tone = BsdcTone.OK)
+                                }
                             }
                         }
                     }
-                }
 
-                // Always composed and zero height when idle, exactly as in the main feed.
-                item(contentType = "paging-footer") {
-                    FeedLoadMoreFooter(state = paging, language = language)
+                    // Always composed and zero height when idle, exactly as in the main feed.
+                    item(contentType = "paging-footer") {
+                        FeedLoadMoreFooter(state = paging, language = language)
+                    }
                 }
             }
-            // PullToRefreshBox is a BoxScope, so the affordance floats over the list without a
-            // wrapper Box around the screen.
+            // BsdcResponsiveContainer is a BoxScope, so the affordance floats over the
+            // capped list without a wrapper Box around the screen.
             FeedScrollToTopButton(
                 listState = listState,
                 language = language,
@@ -381,102 +392,112 @@ fun BookmarksScreen(
             return@Scaffold
         }
 
-        PullToRefreshBox(
-            isRefreshing = loading,
-            onRefresh = { nonce++ },
+        // Caps the reading width on a tablet, a foldable's inner screen or a landscape phone.
+        // Below 760dp - which is every phone held in portrait - widthIn(max) does nothing at all,
+        // so these lists look exactly as they did on the device nearly everyone is holding.
+        BsdcResponsiveContainer(
+            maxWidth = 760.dp,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            PullToRefreshBox(
+                isRefreshing = loading,
+                onRefresh = { nonce++ },
+                // The Scaffold's inner padding is already applied by the responsive container
+                // outside; applying it twice would inset the list by the status bar twice.
+                modifier = Modifier.fillMaxSize(),
             ) {
-                item {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        label = { Text(if (bn) "বুকমার্ক খুঁজুন" else "Filter bookmarks") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                errorMsg?.let { msg ->
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     item {
-                        BsdcStatusBanner(
-                            title = if (bn) "লোড ব্যর্থ" else "Could not load",
-                            body = msg,
-                            tone = BsdcTone.BAD,
-                        )
-                    }
-                }
-                if (!loading && filtered.isEmpty()) {
-                    item {
-                        BsdcEmptyState(
-                            icon = Icons.Rounded.BookmarkRemove,
-                            title = if (bn) "কোনো সংরক্ষিত পোস্ট নেই" else "No saved posts yet",
-                            subtitle = if (bn) "ফিড থেকে পছন্দের পোস্ট বুকমার্ক করে রাখুন।" else "Tap the bookmark icon on any post to save it here.",
-                        )
-                    }
-                }
-                items(filtered, key = { it.id }) { post ->
-                    BsdcCard(
-                        // Un-saving here removes the row: animate it so the member sees the
-                        // consequence of the tap rather than a list that silently shortens.
-                        modifier = Modifier
-                            .animateItem()
-                            .fillMaxWidth()
-                            .clickable { onOpenPost(post) },
-                    ) {
-                        Row(
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            label = { Text(if (bn) "বুকমার্ক খুঁজুন" else "Filter bookmarks") },
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        )
+                    }
+                    errorMsg?.let { msg ->
+                        item {
+                            BsdcStatusBanner(
+                                title = if (bn) "লোড ব্যর্থ" else "Could not load",
+                                body = msg,
+                                tone = BsdcTone.BAD,
+                            )
+                        }
+                    }
+                    if (!loading && filtered.isEmpty()) {
+                        item {
+                            BsdcEmptyState(
+                                icon = Icons.Rounded.BookmarkRemove,
+                                title = if (bn) "কোনো সংরক্ষিত পোস্ট নেই" else "No saved posts yet",
+                                subtitle = if (bn) "ফিড থেকে পছন্দের পোস্ট বুকমার্ক করে রাখুন।" else "Tap the bookmark icon on any post to save it here.",
+                            )
+                        }
+                    }
+                    items(filtered, key = { it.id }) { post ->
+                        BsdcCard(
+                            // Un-saving here removes the row: animate it so the member sees the
+                            // consequence of the tap rather than a list that silently shortens.
+                            modifier = Modifier
+                                .animateItem()
+                                .fillMaxWidth()
+                                .clickable { onOpenPost(post) },
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = post.title.ifBlank { post.body.take(80) },
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (post.body.isNotBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = post.body,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = tokens.mutedText,
+                                        text = post.title.ifBlank { post.body.take(80) },
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                }
-                            }
-                            IconButton(
-                                onClick = {
-                                    scope.launch {
-                                        runCatching { repository.toggleBookmark(post) }
-                                            .onSuccess { saved ->
-                                                if (!saved) posts = posts.filterNot { it.id == post.id }
-                                            }
+                                    if (post.body.isNotBlank()) {
+                                        Text(
+                                            text = post.body,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = tokens.mutedText,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
-                                },
-                            ) {
-                                Icon(
-                                    Icons.Rounded.BookmarkRemove,
-                                    contentDescription = if (bn) "বুকমার্ক সরান" else "Remove bookmark",
-                                )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        scope.launch {
+                                            runCatching { repository.toggleBookmark(post) }
+                                                .onSuccess { saved ->
+                                                    if (!saved) posts = posts.filterNot { it.id == post.id }
+                                                }
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.BookmarkRemove,
+                                        contentDescription = if (bn) "বুকমার্ক সরান" else "Remove bookmark",
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                // Always composed and zero height when idle, exactly as in the main feed.
-                item(contentType = "paging-footer") {
-                    FeedLoadMoreFooter(state = paging, language = language)
+                    // Always composed and zero height when idle, exactly as in the main feed.
+                    item(contentType = "paging-footer") {
+                        FeedLoadMoreFooter(state = paging, language = language)
+                    }
                 }
             }
-            // PullToRefreshBox is a BoxScope, so the affordance floats over the list without a
-            // wrapper Box around the screen.
+            // BsdcResponsiveContainer is a BoxScope, so the affordance floats over the
+            // capped list without a wrapper Box around the screen.
             FeedScrollToTopButton(
                 listState = listState,
                 language = language,
@@ -557,106 +578,116 @@ fun TrashScreen(
             return@Scaffold
         }
 
-        PullToRefreshBox(
-            isRefreshing = loading,
-            onRefresh = { nonce++ },
+        // Caps the reading width on a tablet, a foldable's inner screen or a landscape phone.
+        // Below 760dp - which is every phone held in portrait - widthIn(max) does nothing at all,
+        // so these lists look exactly as they did on the device nearly everyone is holding.
+        BsdcResponsiveContainer(
+            maxWidth = 760.dp,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            PullToRefreshBox(
+                isRefreshing = loading,
+                onRefresh = { nonce++ },
+                // The Scaffold's inner padding is already applied by the responsive container
+                // outside; applying it twice would inset the list by the status bar twice.
+                modifier = Modifier.fillMaxSize(),
             ) {
-                errorMsg?.let { msg ->
-                    item {
-                        BsdcStatusBanner(
-                            title = if (bn) "লোড ব্যর্থ" else "Could not load",
-                            body = msg,
-                            tone = BsdcTone.BAD,
-                        )
-                    }
-                }
-                if (!loading && items.isEmpty()) {
-                    item {
-                        BsdcEmptyState(
-                            icon = Icons.Rounded.RestoreFromTrash,
-                            title = if (bn) "ট্র্যাশ খালি" else "Trash is empty",
-                            subtitle = if (bn) "মুছে ফেলা পোস্ট ও মন্তব্য ৩০ দিন এখানে সংরক্ষিত থাকে।" else "Deleted posts and comments stay recoverable here for 30 days.",
-                        )
-                    }
-                }
-                items(items, key = { "${it.kind}:${it.id}" }) { entry ->
-                    val daysLeft = remember(entry.expiresAt) {
-                        runCatching {
-                            val exp = Instant.parse(entry.expiresAt)
-                            Duration.between(Instant.now(), exp).toDays().coerceIn(0L, 30L).toInt()
-                        }.getOrDefault(0)
-                    }
-                    val fraction = (daysLeft / 30f).coerceIn(0f, 1f)
-
-                    BsdcCard(
-                        modifier = Modifier
-                            .animateItem()
-                            .fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            BsdcProgressRing3D(
-                                progress = fraction,
-                                size = 48.dp,
-                                label = "${daysLeft}d",
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    errorMsg?.let { msg ->
+                        item {
+                            BsdcStatusBanner(
+                                title = if (bn) "লোড ব্যর্থ" else "Could not load",
+                                body = msg,
+                                tone = BsdcTone.BAD,
                             )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                        }
+                    }
+                    if (!loading && items.isEmpty()) {
+                        item {
+                            BsdcEmptyState(
+                                icon = Icons.Rounded.RestoreFromTrash,
+                                title = if (bn) "ট্র্যাশ খালি" else "Trash is empty",
+                                subtitle = if (bn) "মুছে ফেলা পোস্ট ও মন্তব্য ৩০ দিন এখানে সংরক্ষিত থাকে।" else "Deleted posts and comments stay recoverable here for 30 days.",
+                            )
+                        }
+                    }
+                    items(items, key = { "${it.kind}:${it.id}" }) { entry ->
+                        val daysLeft = remember(entry.expiresAt) {
+                            runCatching {
+                                val exp = Instant.parse(entry.expiresAt)
+                                Duration.between(Instant.now(), exp).toDays().coerceIn(0L, 30L).toInt()
+                            }.getOrDefault(0)
+                        }
+                        val fraction = (daysLeft / 30f).coerceIn(0f, 1f)
+
+                        BsdcCard(
+                            modifier = Modifier
+                                .animateItem()
+                                .fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                BsdcBadge(
-                                    label = if (entry.kind == "comment") {
-                                        if (bn) "মন্তব্য" else "Comment"
-                                    } else {
-                                        if (bn) "পোস্ট" else "Post"
-                                    },
-                                    tone = if (daysLeft <= 5) BsdcTone.WARN else BsdcTone.INFO,
+                                BsdcProgressRing3D(
+                                    progress = fraction,
+                                    size = 48.dp,
+                                    label = "${daysLeft}d",
                                 )
-                                Text(
-                                    text = entry.title.ifBlank { entry.preview.ifBlank { entry.id } },
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = if (bn) "বাকি $daysLeft দিন" else "$daysLeft day(s) left to restore",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = tokens.mutedText,
-                                )
-                            }
-                            if (entry.restorable) {
-                                IconButton(
-                                    onClick = {
-                                        scope.launch {
-                                            runCatching { repository.restoreTrashItem(entry) }
-                                                .onSuccess { items = items.filterNot { it.id == entry.id } }
-                                                .onFailure { errorMsg = it.message }
-                                        }
-                                    },
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.RestoreFromTrash,
-                                        contentDescription = if (bn) "পুনরুদ্ধার" else "Restore",
-                                        tint = tokens.brandStrong,
+                                    BsdcBadge(
+                                        label = if (entry.kind == "comment") {
+                                            if (bn) "মন্তব্য" else "Comment"
+                                        } else {
+                                            if (bn) "পোস্ট" else "Post"
+                                        },
+                                        tone = if (daysLeft <= 5) BsdcTone.WARN else BsdcTone.INFO,
+                                    )
+                                    Text(
+                                        text = entry.title.ifBlank { entry.preview.ifBlank { entry.id } },
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = if (bn) "বাকি $daysLeft দিন" else "$daysLeft day(s) left to restore",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = tokens.mutedText,
                                     )
                                 }
-                            }
-                            IconButton(onClick = { pendingDelete = entry }) {
-                                Icon(
-                                    Icons.Rounded.DeleteForever,
-                                    contentDescription = if (bn) "স্থায়ীভাবে মুছুন" else "Delete forever",
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
+                                if (entry.restorable) {
+                                    IconButton(
+                                        onClick = {
+                                            scope.launch {
+                                                runCatching { repository.restoreTrashItem(entry) }
+                                                    .onSuccess { items = items.filterNot { it.id == entry.id } }
+                                                    .onFailure { errorMsg = it.message }
+                                            }
+                                        },
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.RestoreFromTrash,
+                                            contentDescription = if (bn) "পুনরুদ্ধার" else "Restore",
+                                            tint = tokens.brandStrong,
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = { pendingDelete = entry }) {
+                                    Icon(
+                                        Icons.Rounded.DeleteForever,
+                                        contentDescription = if (bn) "স্থায়ীভাবে মুছুন" else "Delete forever",
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                }
                             }
                         }
                     }

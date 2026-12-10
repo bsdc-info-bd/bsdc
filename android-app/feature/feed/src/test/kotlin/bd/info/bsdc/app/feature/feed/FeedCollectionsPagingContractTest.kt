@@ -11,9 +11,10 @@ import java.io.File
  *
  * They are separate from [FeedPagingContractTest] because they fail differently. The main feed
  * pages a ranked RPC whose cursor must come from the candidate rows; these page plain PostgREST
- * selects, where the classic mistake is paging by the wrong column - a tag timeline ordered by
- * `created_at` and paged by `published_at` looks correct in a test and skips rows in production,
- * because the two columns are close but not equal.
+ * selects, where the classic mistake is asking for a column the table does not have, or paging by
+ * a column the query does not order by. Both compile, both render an empty or short list, and
+ * neither says what went wrong - which is why the tag timeline's filter is asserted below against
+ * the join table it actually reads.
  */
 class FeedCollectionsPagingContractTest {
 
@@ -46,22 +47,67 @@ class FeedCollectionsPagingContractTest {
     }
 
     /**
-     * The cursor column has to be the column the query orders by. Both lists order by
-     * `created_at`, so both select it, filter on it and take the cursor from it - and neither
-     * takes it from the hydrated posts, whose `published_at` is a different column.
+     * The cursor column has to be the column the query orders by, and the two lists order by
+     * different ones: the shelf pages the bookmark row's own `created_at`, the tag timeline pages
+     * `published_at`. Neither takes its cursor from the hydrated posts.
      */
     @Test
     fun bothListsPageByTheColumnTheyOrderBy() {
-        assertEquals(2, occurrences(repository, "\"order\" to \"created_at.desc\","))
-        assertEquals(2, occurrences(repository, "listOf(\"created_at\" to \"lt.\$it\")"))
-        assertTrue("the tag timeline must select the column it pages by",
-            repository.contains("\"select\" to \"id,created_at\","))
+        assertEquals(
+            "the shelf orders by the bookmark row's created_at",
+            1,
+            occurrences(repository, "\"order\" to \"created_at.desc\","),
+        )
+        assertEquals(
+            "and filters the next page by that same column",
+            1,
+            occurrences(repository, "listOf(\"created_at\" to \"lt.\$it\")"),
+        )
         assertTrue("the shelf must select the bookmark row's own timestamp",
             repository.contains("\"select\" to \"post_id,created_at\","))
+        assertTrue("the tag timeline must select the column it pages by",
+            repository.contains("\"select\" to \"id,published_at,post_tags!inner(tag_slug)\","))
+        assertEquals(
+            "the tag timeline pages by published_at, matching the column it orders by",
+            2,
+            occurrences(repository, "listOf(\"published_at\" to \"lt.\$it\")"),
+        )
         assertEquals(
             "each page takes its cursor from the raw rows, not from the hydrated posts",
-            2,
+            1,
             occurrences(repository, "el.jsonObject[\"created_at\"]?.jsonPrimitive?.contentOrNull"),
+        )
+        assertEquals(
+            1,
+            occurrences(repository, "el.jsonObject[\"published_at\"]?.jsonPrimitive?.contentOrNull"),
+        )
+    }
+
+    /**
+     * `posts` has no `tags` column - tag membership lives in the `post_tags` join created by
+     * migration 0003. Filtering `posts?tags=cs.{slug}` made PostgREST answer that it could not find
+     * the column, so every tag page in the app failed while the same tag worked on the website,
+     * which reads the join and always has.
+     */
+    @Test
+    fun theTagTimelineReadsTheJoinTableNotAColumnThatDoesNotExist() {
+        assertFalse(
+            "posts.tags does not exist; this filter is what made every tag page fail to load",
+            repository.contains("\"tags\" to \"cs.{"),
+        )
+        assertTrue("the filter goes to the join, and !inner is what makes it narrow the posts",
+            repository.contains("\"post_tags.tag_slug\" to \"eq.\$clean\","))
+        assertEquals(2, occurrences(repository, "post_tags!inner(tag_slug)"))
+        // If a server ever refuses the inner join, the website's own two-query path still answers.
+        assertEquals(1, occurrences(repository, "private suspend fun fetchTagPageByIds("))
+        assertEquals(1, occurrences(repository, "table = \"post_tags\","))
+        assertTrue(repository.contains("\"tag_slug\" to \"eq.\$cleanTag\","))
+        assertTrue("the id list carried into in.(...) has to stay bounded",
+            repository.contains("TAG_FALLBACK_ID_LIMIT"))
+        assertEquals(
+            "a cancelled screen must not be answered by the fallback query",
+            1,
+            occurrences(repository, "if (error is CancellationException) throw error"),
         )
     }
 
@@ -104,6 +150,40 @@ class FeedCollectionsPagingContractTest {
             "the bin must not grow a cursor parameter the RPC cannot answer",
             repository.contains("fetchTrash(limit: Int = 40, before: String?"),
         )
+    }
+
+    /**
+     * These three lists show the same cards as the main feed, so they cap their reading width the
+     * way the feed does. The cap is `widthIn(max = 760.dp)`, which does nothing at all below
+     * 760dp - every phone held in portrait - so it changes only tablets, foldables and landscape.
+     *
+     * The Scaffold's inner padding belongs on the container and nowhere else: applying it again to
+     * the refresh box inside would inset the list by the status bar twice, which compiles and looks
+     * like a layout bug nobody can explain.
+     */
+    @Test
+    fun theCollectionListsCapTheirReadingWidthLikeTheFeedDoes() {
+        assertEquals(3, occurrences(collections, "BsdcResponsiveContainer("))
+        assertEquals(3, occurrences(collections, "maxWidth = 760.dp,"))
+        assertEquals(3, occurrences(collections, "PullToRefreshBox("))
+        assertEquals(
+            "the container takes the Scaffold's padding, once",
+            3,
+            occurrences(collections, ".padding(padding),\n        ) {"),
+        )
+        assertEquals(
+            "the refresh box inside it must not take that padding again",
+            3,
+            occurrences(collections, "modifier = Modifier.fillMaxSize(),\n            ) {"),
+        )
+        assertFalse(
+            "padding applied twice insets the list by the status bar twice",
+            collections.contains(".fillMaxSize()\n                    .padding(padding),\n            ) {"),
+        )
+        // The jump-to-top affordance rides the container's BoxScope, so it floats over the capped
+        // list rather than over the whole window on a wide screen.
+        assertEquals(2, occurrences(collections, "BsdcResponsiveContainer is a BoxScope"))
+        assertEquals(2, occurrences(collections, "FeedScrollToTopButton("))
     }
 
     @Test
