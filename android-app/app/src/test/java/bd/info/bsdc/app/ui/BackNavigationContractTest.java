@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -71,7 +72,7 @@ public class BackNavigationContractTest {
      * action is signing out - offering "back" into an app the member cannot use would be a lie.
      */
     private static final Set<String> DESTINATIONS_WITHOUT_BACK =
-        Set.of("TabRoot", "AccessRestricted");
+        new LinkedHashSet<>(Arrays.asList("TabRoot", "AccessRestricted"));
 
     @Test
     public void everyScreenThatTakesABackParamOffersAWayBack() throws IOException {
@@ -147,24 +148,28 @@ public class BackNavigationContractTest {
     @Test
     public void everyNavigableDestinationWiresOnBack() throws IOException {
         String shell = read(shellPath());
-        List<Matcher> matches = new ArrayList<>();
+        // A Matcher is stateful, so the route and the offset are copied out during the single pass
+        // over the file; keeping the Matcher itself and asking it later would throw.
+        List<String> routes = new ArrayList<>();
+        List<Integer> starts = new ArrayList<>();
         Matcher matcher = DESTINATION.matcher(shell);
         while (matcher.find()) {
-            matches.add(matcher);
+            routes.add(matcher.group(1));
+            starts.add(matcher.start());
         }
         assertTrue(
-            "only " + matches.size() + " destinations were found in the nav graph; the scan is "
+            "only " + routes.size() + " destinations were found in the nav graph; the scan is "
                 + "broken and this test would pass vacuously",
-            matches.size() >= 25);
+            routes.size() >= 25);
 
         List<String> unwired = new ArrayList<>();
-        for (int i = 0; i < matches.size(); i++) {
-            String route = matches.get(i).group(1);
+        for (int i = 0; i < routes.size(); i++) {
+            String route = routes.get(i);
             if (DESTINATIONS_WITHOUT_BACK.contains(route)) {
                 continue;
             }
-            int end = i + 1 < matches.size() ? matches.get(i + 1).start() : shell.length();
-            String block = shell.substring(matches.get(i).start(), end);
+            int end = i + 1 < routes.size() ? starts.get(i + 1) : shell.length();
+            String block = shell.substring(starts.get(i), end);
             if (!block.contains("onBack")) {
                 unwired.add(route);
             }
@@ -254,7 +259,7 @@ public class BackNavigationContractTest {
         String graph = read(androidRoot().resolve(
             "app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt"));
         Map<String, String> transitions = declarations(graph, true);
-        for (String direction : List.of("enter", "exit", "popEnter", "popExit")) {
+        for (String direction : Arrays.asList("enter", "exit", "popEnter", "popExit")) {
             String body = transitions.get(direction);
             assertTrue(
                 "BsdcNavTransitions." + direction + " is missing: the NavHost asks for all four",
@@ -269,7 +274,7 @@ public class BackNavigationContractTest {
                 body.contains(".None"));
         }
         String shell = read(shellPath());
-        for (String slot : List.of("enterTransition", "exitTransition",
+        for (String slot : Arrays.asList("enterTransition", "exitTransition",
             "popEnterTransition", "popExitTransition")) {
             assertTrue(
                 "the NavHost must pass " + slot + " through BsdcNavTransitions, or back feels "
@@ -438,8 +443,21 @@ public class BackNavigationContractTest {
         return sources;
     }
 
+    /**
+     * Reads a source file line by line.
+     *
+     * Not {@code Files.readString}: unit tests compile against {@code android.jar} as well as the
+     * JDK, and Android's {@code java.nio.file.Files} carries the OpenJDK 8 surface, so a Java 11
+     * method is "cannot find symbol" here even though the toolchain is 21 and {@code Path.of} -
+     * added to Android in API 33 - resolves fine. {@code readAllLines} is the exact API the
+     * neighbouring baseline-profile contract test already compiles and runs with.
+     */
     private String read(Path path) throws IOException {
-        return Files.readString(path, StandardCharsets.UTF_8);
+        StringBuilder out = new StringBuilder();
+        for (String line : Files.readAllLines(path, StandardCharsets.UTF_8)) {
+            out.append(line).append('\n');
+        }
+        return out.toString();
     }
 
     /** Gradle runs unit tests with the module directory as the working directory. */
