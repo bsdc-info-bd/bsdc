@@ -321,7 +321,7 @@ public class BackNavigationContractTest {
                 return total;
             }
             total++;
-            from = at + needle.length;
+            from = at + needle.length();
         }
     }
 
