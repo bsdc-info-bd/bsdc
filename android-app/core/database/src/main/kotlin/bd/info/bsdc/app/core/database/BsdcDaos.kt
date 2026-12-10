@@ -29,6 +29,9 @@ interface PostDao {
     @Query("DELETE FROM posts_cache WHERE cachedAtEpochMs < :olderThanEpochMs")
     suspend fun pruneOlderThan(olderThanEpochMs: Long)
 
+    @Query("SELECT COUNT(*) FROM posts_cache WHERE algorithm = :algorithm")
+    suspend fun countFeed(algorithm: String): Int
+
     @Query("SELECT COUNT(*) FROM posts_cache")
     suspend fun countAll(): Int
 

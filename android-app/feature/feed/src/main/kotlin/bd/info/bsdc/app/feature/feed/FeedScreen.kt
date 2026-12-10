@@ -105,6 +105,7 @@ import bd.info.bsdc.app.core.model.PostKind
 import bd.info.bsdc.app.core.model.ReactionKind
 import coil3.ImageLoader
 import coil3.request.ImageRequest
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -144,6 +145,9 @@ fun FeedScreen(
     // write this and one small strip reads it: keeping the state in a holder means a bookmark
     // tap recomposes FeedStatusStrip, not the whole body and every visible post card.
     val status = rememberFeedStatusState()
+    // Cursor, in-flight flag and end-of-feed for the next page. Same shape as the status strip:
+    // the body writes these, only the footer row reads them.
+    val paging = rememberFeedPagingState()
 
     var lightboxData by remember { mutableStateOf<Pair<String, String>?>(null) }
     var actionSheetPost by remember { mutableStateOf<FeedPost?>(null) }
@@ -278,6 +282,9 @@ fun FeedScreen(
 
     suspend fun load(tab: FeedTab, refreshMode: Boolean) {
         if (refreshMode) isRefreshing = true else isLoading = true
+        // Clear the previous page one's cursor before awaiting, so the trigger cannot start a
+        // continuation for the tab being replaced while this load is still in flight.
+        paging.reset()
         val bundle = repository.loadFeed(tab = tab, viewerUid = viewerUid)
         posts = bundle.posts
         reasonsByPostId = bundle.reasonsByPostId
@@ -286,8 +293,56 @@ fun FeedScreen(
         }
         status.fromCache = bundle.isFromOfflineCache
         status.newPostCount = 0
+        paging.nextCursor = bundle.nextCursor
+        // An offline page is the cache, not the end of the feed: saying "you are all caught up"
+        // over 45 cached rows would be a lie the member cannot check.
+        paging.reachedEnd = !bundle.isFromOfflineCache &&
+            bundle.nextCursor == null &&
+            bundle.posts.isNotEmpty()
+        paging.isLoadingMore = false
         isLoading = false
         isRefreshing = false
+    }
+
+    /**
+     * The next page, appended below what is already on screen.
+     *
+     * A repeated id is not a cosmetic fault here: `items(key = { it.id })` throws on a duplicate,
+     * so the merge goes through [FeedPagination.append]. The flag is cleared in a `finally`
+     * because the trigger effect restarts when the tab changes and cancels whatever is in flight -
+     * a flag left set by a cancelled page would end pagination for the session.
+     */
+    suspend fun loadMore(tab: FeedTab) {
+        val cursor = paging.nextCursor ?: return
+        if (paging.isLoadingMore) return
+        // Page one is being fetched or replaced: appending to a list that is about to be swapped
+        // would leave a stale page under a fresh one.
+        if (isLoading || isRefreshing) return
+        paging.isLoadingMore = true
+        try {
+            val bundle = repository.loadFeed(tab = tab, viewerUid = viewerUid, before = cursor)
+            posts = FeedPagination.append(posts, bundle.posts)
+            reasonsByPostId = reasonsByPostId + bundle.reasonsByPostId
+            bundle.interactions.forEach { (id, state) ->
+                interactionOverrides[id] = state
+            }
+            paging.nextCursor = bundle.nextCursor
+            paging.reachedEnd = bundle.nextCursor == null && posts.isNotEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // A page that stopped answering is the end of the list, not a reason to lose the posts
+            // already on screen - the same call the room timeline makes.
+            paging.nextCursor = null
+            paging.reachedEnd = posts.isNotEmpty()
+            status.message = error.message ?: if (bn) {
+                "আরও পোস্ট লোড করা যায়নি।"
+            } else {
+                "Could not load more posts."
+            }
+        } finally {
+            paging.isLoadingMore = false
+        }
     }
 
     LaunchedEffect(selectedTab, viewerUid) {
@@ -409,6 +464,25 @@ fun FeedScreen(
                                 imageLoader.enqueue(ImageRequest.Builder(context).data(url).build())
                             }
                         }
+                    }
+            }
+
+            // Start the next page before the member reaches the end, so the spinner is never what
+            // they scroll into. Keyed on the visible list as well as the scroll state: without it
+            // the flow would keep the pre-append item count and page straight through the feed.
+            // Both numbers come from layoutInfo, read inside snapshotFlow and never in composition.
+            LaunchedEffect(listState, selectedTab, visiblePosts) {
+                snapshotFlow {
+                    FeedPagination.shouldRequestNextPage(
+                        itemCount = listState.layoutInfo.totalItemsCount,
+                        lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1,
+                        hasNextPage = paging.nextCursor != null,
+                        isRequesting = paging.isLoadingMore,
+                    )
+                }
+                    .distinctUntilChanged()
+                    .collect { shouldFetch ->
+                        if (shouldFetch) loadMore(selectedTab)
                     }
             }
 
@@ -571,11 +645,30 @@ fun FeedScreen(
                                 )
                             }
                         }
+
+                        // Always composed and zero height when idle, so paging never changes the
+                        // list's item structure and the body never reads the paging state to decide
+                        // whether to emit it.
+                        item(contentType = "paging-footer") {
+                            FeedLoadMoreFooter(state = paging, language = language)
+                        }
                     }
                 }
             }
         }
         }
+
+        // Rides the responsive container's BoxScope, so it floats over the list without a wrapper
+        // Box around 250 lines of feed. Tapping the selected tab already jumps to the top; this is
+        // the affordance a member can actually see.
+        FeedScrollToTopButton(
+            listState = listState,
+            language = language,
+            onScrollToTop = { scope.launch { listState.animateScrollToItem(0) } },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 18.dp),
+        )
     }
 
     lightboxData?.let { (url, caption) ->

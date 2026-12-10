@@ -79,6 +79,12 @@ data class FeedLoadBundle(
     val reasonsByPostId: Map<String, List<String>>,
     val isFromOfflineCache: Boolean,
     val emptyReason: FeedRankingEngine.EmptyReason = FeedRankingEngine.EmptyReason.NONE,
+    /**
+     * The `published_at` cursor for the page below this one, or `null` when the feed is exhausted.
+     * Always `null` for a page served from the offline cache: Room holds one page, and pretending
+     * otherwise would offer a load-more that cannot be answered.
+     */
+    val nextCursor: String? = null,
 )
 
 enum class ReportReason(val wireValue: String, val labelEn: String, val labelBn: String) {

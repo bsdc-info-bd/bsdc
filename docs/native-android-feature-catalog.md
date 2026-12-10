@@ -225,7 +225,7 @@
 ## Domain 7 — Offline Room Storage & Smart Auto-Download Feed Sync (`AND-0175` – `AND-0196`)
 
 - `AND-0175`: Room SQLite database (`BsdcDatabase`) with encrypted preference flags, WAL mode enabled, and destructive-free schema version migration hooks.
-- `AND-0176`: `CachedPostEntity` + `FeedRemoteKeyEntity` powering Paging 3 `RemoteMediator` so Home Feed renders instantly offline on cold launch.
+- `AND-0176`: `CachedPostEntity` keyed by algorithm with a continuous `feedOrder`, so the Home Feed renders from Room on cold launch and while offline. The feed pages by `published_at` cursor (`FeedPagination`, `AND-0509`) rather than through Paging 3: no `RemoteMediator` and no remote-key table exist in `android-app`, and an earlier revision of this line claimed both.
 - `AND-0177`: `CachedPostDetailEntity` caching Markdown article content, poll options, and top comments for offline reading.
 - `AND-0178`: `CachedThreadEntity` & `CachedMessageEntity` maintaining the latest inbox list + 500 recent messages per active thread offline.
 - `AND-0179`: `PendingOutboxMessageEntity` queueing offline chat sends, edits, and reactions with deterministic `client_id` UUID for `send_message_once`.
@@ -279,9 +279,9 @@
 - `AND-0222`: Structured Content Report dialog submitting reason category + detail notes to Postgres `reports` table.
 - `AND-0223`: Related Posts / "Continue Reading" footer shelf at bottom of Post Detail.
 - `AND-0224`: Smart scroll-position memory preserving exact vertical feed offset when opening and backing out of posts.
-- `AND-0225`: Floating Quick-Scroll-to-Top button appearing subtly when scrolled deep into feed.
+- `AND-0225`: Floating Quick-Scroll-to-Top button appearing subtly when scrolled deep into feed. Proof: `FeedScrollToTopButton` (`FeedPagingChrome.kt`) offers itself from `FeedPagination.shouldOfferScrollToTop` and is tested by `FeedPaginationTest.offersTheJumpToTopOnlyAfterAScreenAndAHalf`.
 - `AND-0226`: Copyable snippet "Open in Playground" action button directly on code blocks inside posts.
-- `AND-0227`: Feed loading state tests, error/retry tests, and Paging 3 RemoteMediator tests.
+- `AND-0227`: Feed loading state tests, error/retry tests, and cursor-pagination tests (`FeedPaginationTest`, `FeedPagingContractTest`).
 - `AND-0228`: Reaction burst state machine & optimistic rollback unit tests.
 - `AND-0229`: Poll voting state & percentage math unit tests.
 - `AND-0230`: Threaded comment tree flattening & collapse/expand unit tests.
@@ -583,7 +583,7 @@
 
 ---
 
-## Addendum — Ultra-Modern Redesign, Browsing Rules & Serialization Hardening (`AND-0481` – `AND-0508`)
+## Addendum — Ultra-Modern Redesign, Browsing Rules & Serialization Hardening (`AND-0481` – `AND-0513`)
 
 The items below were built after the 17 planned domains were counted. They do not add new product surface: each one replaces a plain list, a chip row or a decode path that already shipped, which is why the domain table above still reads `480`. Proof commands are listed per item; `node scripts/count-registry.mjs` reproduces the delivered totals.
 
@@ -624,6 +624,16 @@ The items below were built after the 17 planned domains were counted. They do no
 - `AND-0504`: Contract test `sharedJsonCoercesNullNumericTextAndArrayColumnsFromPostgrest` pins that behaviour, so a future `Json { }` block added elsewhere cannot silently reintroduce the bug.
 - `AND-0505`: DTO audit over every `@Serializable` class in `core/model`, `feature/discover`, `feature/compose`, `feature/market` and `feature/verify`: response DTOs that can arrive partial carry defaults (`MkStorefrontProductDto.price_poisha = 0`, `in_stock = false`, `DiscoverModels` rows with `= ""` / `= null`), while non-defaulted fields remain only where the backend column is `NOT NULL`.
 
+### Home Feed cursor pagination (`FeedPagination`, `FeedPagingChrome`)
+
+The feed asked for one page of 45 candidates and stopped: scrolling to the bottom of the app's most-used list simply ran out. These entries are that gap closing, with the paging decisions kept pure so each one is testable without a device.
+
+- `AND-0509`: `FeedPagination` — the feed's paging policy: `PAGE_SIZE = 45` for the ranked tabs and `KIND_PAGE_SIZE = 35` for the format tabs, `cursorFor` taking the oldest `published_at` compared as an instant (a `timestamptz` column does not guarantee one offset spelling, and ISO-8601 strings only sort lexicographically when the offsets match), `canLoadMore`, `nextCursor`, `append` dropping ids already in the feed, `shouldRequestNextPage` and `shouldOfferScrollToTop`. Proof: `FeedPaginationTest` — `comparesByInstantNotBySpelling`, `dropsIdsThatAreAlreadyInTheFeed`, `aShortPageEndsTheFeed`, `seeingTheLastRowInTheListAlwaysAsks`.
+- `AND-0510`: `FeedRepository.loadFeed(before)` — the cursor reaches the server in both shapes the feed uses: `feed_candidates.p_before` for For You / Following / Latest and `published_at=lt.<cursor>` for Questions / Polls / Snippets. The cursor is derived from the candidate rows, not from the ranked output, because the ranking engine drops and reorders rows and a cursor taken from its output would skip every post in between. Proof: `FeedPagingContractTest.theCursorComesFromTheCandidateSetNotTheRankedOutput`, `loadFeedAcceptsACursorAndForwardsItToBothQueryShapes`.
+- `AND-0511`: Offline cache continuity — page one owns the algorithm's cache slot, and a continuation appends below it at `PostDao.countFeed(algorithm)` so `feedOrder` stays continuous and an offline member gets the whole scroll instead of only the last page they reached. Proof: `FeedPagingContractTest.theFirstPageOwnsTheCacheAndAContinuationNeverWipesIt`.
+- `AND-0512`: Automatic next-page trigger — a `snapshotFlow` over `layoutInfo.totalItemsCount` and the last visible index, `distinctUntilChanged`, a four-item lead so the spinner is never what the member scrolls into, and an in-flight flag cleared in a `finally` because the effect is cancelled when the tab changes. Proof: `FeedPagingContractTest.theTriggerReadsScrollStateInsideSnapshotFlowNotInComposition`, `theScreenAppendsPagesInsteadOfReplacingTheFeed`.
+- `AND-0513`: `FeedPagingChrome` — `@Stable FeedPagingState` (cursor, in-flight flag, end-of-feed) written only by the feed body and read only by the footer row and the jump-to-top button, the always-composed load-more footer collapsing to zero height through `AnimatedVisibility` with a bilingual "You are all caught up" line, and reduced-motion variants of every animation. Proof: `FeedPagingContractTest.theFooterIsAlwaysInTheListAndCollapsesWhenIdle`, `thePagingHolderIsSnapshotBackedSoOnlyTheFooterAndTheButtonReadIt`, `theJumpToTopAffordanceIsFloatingAndOnlyReadsScrollThroughDerivedState`.
+
 ### Verification harness
 
 - `AND-0506`: `MkLogicTest` (18 tests) — the first test class for the market module, run under the same stubbed-JUnit harness as the discover rules. It covers sort order and tie-breaking, filter activation, taka↔poisha conversion, comparison row dropping and capping, cheapest/savings arithmetic, and both-language sort labels.
@@ -654,4 +664,4 @@ The items below were built after the 17 planned domains were counted. They do no
 | 16 | Marketplace, Cart, Orders, Vendor & Creator Ads | 30 | Phase 10 |
 | 17 | Settings, Diagnostics & Platform Info | 24 | Phase 10 |
 | **Total** | **Verified Non-Duplicated Native Capabilities** | **480** | **Phases 1 – 10** |
-| **Addendum** | **Redesign, browsing rules & serialization hardening** (documented separately, not added to the domain totals) | **28** | **Post-Phase 10** |
+| **Addendum** | **Redesign, browsing rules & serialization hardening** (documented separately, not added to the domain totals) | **33** | **Post-Phase 10** |

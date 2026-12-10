@@ -28,6 +28,19 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.Instant
 
+/**
+ * One page as the server returned it, before the offline-cache write.
+ *
+ * A record rather than a `Triple` because a page now carries four things, and a positional
+ * `Triple` with a fourth value bolted on is how a cursor ends up in the wrong slot.
+ */
+private data class RemoteFeedPage(
+    val posts: List<FeedPost>,
+    val reasonsByPostId: Map<String, List<String>>,
+    val emptyReason: FeedRankingEngine.EmptyReason,
+    val nextCursor: String?,
+)
+
 @Serializable
 private data class CandidateRpcRow(
     @SerialName("post_id") val postId: String = "",
@@ -212,12 +225,22 @@ class FeedRepository(
                 "profiles:author_uid(uid,username,display_name,avatar_url)"
     }
 
+    /**
+     * One page of the feed.
+     *
+     * @param before the `published_at` cursor from the previous page's [FeedLoadBundle.nextCursor],
+     *   or `null` for page one. Both the ranked tabs (`feed_candidates`, migration 0050) and the
+     *   kind tabs (`published_at.desc`) filter strictly below it, so pages never overlap by more
+     *   than a post published mid-scroll - which [FeedPagination.append] drops.
+     */
     suspend fun loadFeed(
         tab: FeedTab,
         viewerUid: String?,
         hideSeen: Boolean = false,
+        before: String? = null,
     ): FeedLoadBundle = withContext(Dispatchers.IO) {
         val cacheKey = tab.name.lowercase()
+        val cursor = before?.trim()?.takeIf { it.isNotEmpty() }
         val remoteAttempt = runCatching {
             when (tab) {
                 FeedTab.FOR_YOU, FeedTab.FOLLOWING, FeedTab.LATEST -> {
@@ -229,12 +252,22 @@ class FeedRepository(
                     val candidatesRaw = supabase.rpcText(
                         "feed_candidates",
                         buildJsonObject {
-                            put("p_limit", 45)
-                            put("p_before", JsonNull)
+                            put("p_limit", FeedPagination.PAGE_SIZE)
+                            put("p_before", cursor?.let { JsonPrimitive(it) } ?: JsonNull)
                         },
                         requireAuth = false,
                     )
-                    val candidates = json.decodeFromString<List<CandidateRpcRow>>(candidatesRaw)
+                    val candidateRows = json.decodeFromString<List<CandidateRpcRow>>(candidatesRaw)
+                    // The next page starts below the OLDEST candidate the server returned, not the
+                    // oldest post the ranking kept. The engine drops and reorders rows, so a cursor
+                    // taken from its output would skip every post in between - a feed that quietly
+                    // loses content one page at a time.
+                    val pageCursor = FeedPagination.nextCursor(
+                        fetchedOnPage = candidateRows.size,
+                        pageSize = FeedPagination.PAGE_SIZE,
+                        publishedAtValues = candidateRows.map { it.publishedAt.orEmpty() },
+                    )
+                    val candidates = candidateRows
                         .map { row ->
                             FeedRankingEngine.Candidate(
                                 row.postId,
@@ -283,7 +316,7 @@ class FeedRepository(
                     val orderedIds = outcome.ranked.map { it.candidate.postId }
                     val reasonsMap = outcome.ranked.associate { it.candidate.postId to it.reasons.toList() }
                     val hydrated = hydratePostsByIds(orderedIds)
-                    Triple(hydrated, reasonsMap, outcome.emptyReason)
+                    RemoteFeedPage(hydrated, reasonsMap, outcome.emptyReason, pageCursor)
                 }
 
                 FeedTab.QUESTIONS, FeedTab.POLLS, FeedTab.SNIPPETS -> {
@@ -301,36 +334,54 @@ class FeedRepository(
                             "deleted_at" to "is.null",
                             "kind" to "eq.$kindFilter",
                             "order" to "published_at.desc.nullslast",
-                            "limit" to "35",
-                        ),
+                            "limit" to FeedPagination.KIND_PAGE_SIZE.toString(),
+                        ) + (cursor?.let { listOf("published_at" to "lt.$it") } ?: emptyList()),
                         requireAuth = false,
                     )
                     val posts = decodeJoinedPosts(raw)
-                    Triple(posts, emptyMap(), FeedRankingEngine.EmptyReason.NONE)
+                    RemoteFeedPage(
+                        posts = posts,
+                        reasonsByPostId = emptyMap(),
+                        emptyReason = FeedRankingEngine.EmptyReason.NONE,
+                        nextCursor = FeedPagination.nextCursor(
+                            fetchedOnPage = posts.size,
+                            pageSize = FeedPagination.KIND_PAGE_SIZE,
+                            publishedAtValues = posts.map { it.publishedAt },
+                        ),
+                    )
                 }
             }
         }
 
-        remoteAttempt.onSuccess { (posts, reasons, emptyReason) ->
+        remoteAttempt.onSuccess { page ->
             val now = System.currentTimeMillis()
-            val entities = posts.mapIndexed { idx, post ->
-                BsdcDatabaseMappers.toEntity(post, cacheKey, idx, now)
+            // Page one owns the cache slot; a continuation appends below it and keeps feedOrder
+            // continuous, so an offline member gets the whole scroll instead of only the last page
+            // they happened to reach.
+            val positionOffset = if (cursor == null) {
+                database.postDao().clearAlgorithm(cacheKey)
+                0
+            } else {
+                database.postDao().countFeed(cacheKey)
             }
-            database.postDao().clearAlgorithm(cacheKey)
+            val entities = page.posts.mapIndexed { idx, post ->
+                BsdcDatabaseMappers.toEntity(post, cacheKey, positionOffset + idx, now)
+            }
             if (entities.isNotEmpty()) {
                 database.postDao().upsertAll(entities)
             }
-            val interactions = if (viewerUid != null && posts.isNotEmpty()) {
-                fetchInteractionState(posts.map { it.id })
+            val interactions = if (viewerUid != null && page.posts.isNotEmpty()) {
+                fetchInteractionState(page.posts.map { it.id })
             } else {
                 emptyMap()
             }
             return@withContext FeedLoadBundle(
-                posts = posts,
+                posts = page.posts,
                 interactions = interactions,
-                reasonsByPostId = reasons,
+                reasonsByPostId = page.reasonsByPostId,
                 isFromOfflineCache = false,
-                emptyReason = emptyReason,
+                emptyReason = page.emptyReason,
+                nextCursor = page.nextCursor,
             )
         }
 
