@@ -214,4 +214,30 @@ class FeedSuggestionsPolicyTest {
         assertTrue(FeedSuggestionsPolicy.FIRST_RAIL_AFTER >= 1)
         assertTrue(FeedSuggestionsPolicy.MAX_RAILS_PER_PAGE >= 1)
     }
+
+    // --- railIndexByPostIndex (how the feed places rails without shifting a post's index) ---
+
+    @Test
+    fun railIndexByPostIndexMapsEachPositionToItsRailOrder() {
+        assertEquals(
+            mapOf(3 to 0, 9 to 1, 15 to 2),
+            FeedSuggestionsPolicy.railIndexByPostIndex(postCount = 20, railCount = 4),
+        )
+        assertEquals(
+            mapOf(3 to 0, 9 to 1, 15 to 2, 21 to 3),
+            FeedSuggestionsPolicy.railIndexByPostIndex(postCount = 30, railCount = 4),
+        )
+    }
+
+    @Test
+    fun railIndexByPostIndexIsEmptyWhenNoRailFitsSoTheFeedIsUnchanged() {
+        assertEquals(
+            emptyMap<Int, Int>(),
+            FeedSuggestionsPolicy.railIndexByPostIndex(postCount = 2, railCount = 4),
+        )
+        assertEquals(
+            emptyMap<Int, Int>(),
+            FeedSuggestionsPolicy.railIndexByPostIndex(postCount = 20, railCount = 0),
+        )
+    }
 }

@@ -124,6 +124,8 @@ fun FeedScreen(
     onOpenExternal: (String) -> Unit = {},
     onEditPost: ((String) -> Unit)? = null,
     onOpenTag: ((String) -> Unit)? = null,
+    suggestionRails: List<FeedSuggestionRailData> = emptyList(),
+    onOpenSuggestion: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val tokens = BsdcThemeTokens.colors
@@ -445,6 +447,15 @@ fun FeedScreen(
                 posts.filter { hiddenPostIds[it.id] != true }
             }
 
+            // Which post index a suggestion rail renders *after*. Empty when the shell hands in no
+            // rails (the default) or the page is too short, so the feed is byte-for-byte unchanged
+            // until suggestions are wired. Rails ride inside the post item rather than becoming their
+            // own list item, so a rail never shifts a post's index and the impression, prefetch and
+            // pagination maths over `visiblePosts` stays exact.
+            val railAfterPost = remember(visiblePosts.size, suggestionRails.size) {
+                FeedSuggestionsPolicy.railIndexByPostIndex(visiblePosts.size, suggestionRails.size)
+            }
+
             // Which posts this viewer has already been recorded as seeing, and which have been seen
             // but not written yet because the list is still moving. Both live beside the collectors
             // that read them rather than inside the loaded branch: the collectors watch the list
@@ -704,6 +715,19 @@ fun FeedScreen(
                                     slotIndex = feedAdSlotIndex,
                                     slotContext = "android_feed_$feedAdSlotIndex",
                                     onOpenExternal = onOpenExternal,
+                                )
+                            }
+                            // A suggestion rail rides after this post when the policy placed one here.
+                            // Inside the same item, so the post's index - and every collector keyed on
+                            // it - is untouched.
+                            val railHere = railAfterPost[index]
+                            if (railHere != null && railHere < suggestionRails.size) {
+                                Spacer(Modifier.height(12.dp))
+                                FeedSuggestionRail(
+                                    rail = suggestionRails[railHere],
+                                    language = language,
+                                    imageLoader = imageLoader,
+                                    onOpenSuggestion = onOpenSuggestion,
                                 )
                             }
                         }

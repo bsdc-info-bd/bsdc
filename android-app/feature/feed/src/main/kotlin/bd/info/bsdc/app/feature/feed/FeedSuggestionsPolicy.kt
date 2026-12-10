@@ -157,4 +157,41 @@ object FeedSuggestionsPolicy {
         }
         return positions
     }
+
+    /**
+     * Maps a post index to the order-position of the rail that renders just *after* it, which is how
+     * the feed places rails without adding a separate list item - so a rail never shifts a post's
+     * index and the impression / prefetch / pagination maths over `visiblePosts` stays exact. Derived
+     * straight from [railInsertPositions]; an empty map means "no rails fit this page".
+     */
+    fun railIndexByPostIndex(
+        postCount: Int,
+        railCount: Int,
+        spacing: Int = RAIL_SPACING,
+        firstOffset: Int = FIRST_RAIL_AFTER,
+    ): Map<Int, Int> =
+        railInsertPositions(postCount, railCount, spacing, firstOffset)
+            .withIndex()
+            .associate { (railIndex, postIndex) -> postIndex to railIndex }
 }
+
+/**
+ * One renderable suggestion card. `routeToken` is an opaque `"<kind>:<id>"` string the app shell
+ * resolves to a navigation target, which keeps the feed module decoupled from the nav graph - the
+ * feed only ever hands the token back through `onOpenSuggestion`.
+ */
+data class FeedSuggestionItemData(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val imageUrl: String,
+    val routeToken: String,
+)
+
+/** A renderable rail: one kind, its localised heading, and its cards in display order. */
+data class FeedSuggestionRailData(
+    val kind: FeedSuggestionKind,
+    val titleEn: String,
+    val titleBn: String,
+    val items: List<FeedSuggestionItemData>,
+)
