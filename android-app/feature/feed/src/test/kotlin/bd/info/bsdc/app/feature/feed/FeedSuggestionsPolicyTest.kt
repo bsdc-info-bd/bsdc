@@ -240,4 +240,46 @@ class FeedSuggestionsPolicyTest {
             FeedSuggestionsPolicy.railIndexByPostIndex(postCount = 20, railCount = 0),
         )
     }
+
+    // --- personalisation helpers: interest + location affinity, recency, popularity ---
+
+    @Test
+    fun affinityRewardsSharedSkillsAndLiftsAMatchInTheSameCity() {
+        assertScore(
+            0.5,
+            FeedSuggestionsPolicy.affinity(listOf("kotlin", "android"), "Sylhet", listOf("kotlin", "android", "compose"), ""),
+        )
+        assertScore(
+            1.0,
+            FeedSuggestionsPolicy.affinity(listOf("kotlin"), "Sylhet", listOf("kotlin"), "sylhet"),
+        )
+        assertScore(
+            0.25,
+            FeedSuggestionsPolicy.affinity(listOf("java"), "Dhaka", listOf("kotlin"), "dhaka"),
+        )
+    }
+
+    @Test
+    fun affinityIsZeroWithoutSignalsAndNeverThrowsOnBlankInputs() {
+        assertScore(0.0, FeedSuggestionsPolicy.affinity(emptyList(), "Sylhet", listOf("kotlin"), ""))
+        assertScore(0.0, FeedSuggestionsPolicy.affinity(listOf("kotlin"), "", emptyList(), ""))
+        assertScore(0.0, FeedSuggestionsPolicy.affinity(emptyList(), "", emptyList(), ""))
+    }
+
+    @Test
+    fun recencyFallsWithListPositionAndIsSafeForTinyLists() {
+        assertScore(1.0, FeedSuggestionsPolicy.recencyByPosition(index = 0, count = 5))
+        assertScore(0.5, FeedSuggestionsPolicy.recencyByPosition(index = 2, count = 5))
+        assertScore(0.0, FeedSuggestionsPolicy.recencyByPosition(index = 4, count = 5))
+        assertScore(1.0, FeedSuggestionsPolicy.recencyByPosition(index = 0, count = 1))
+        assertScore(1.0, FeedSuggestionsPolicy.recencyByPosition(index = 0, count = 0))
+    }
+
+    @Test
+    fun popularitySaturatesTowardOneWithoutEverExceedingIt() {
+        assertScore(0.0, FeedSuggestionsPolicy.popularityFromCount(0))
+        assertScore(0.5, FeedSuggestionsPolicy.popularityFromCount(50))
+        assertScore(0.6667, FeedSuggestionsPolicy.popularityFromCount(100))
+        assertTrue(FeedSuggestionsPolicy.popularityFromCount(1_000_000) <= 1.0f)
+    }
 }

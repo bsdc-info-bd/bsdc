@@ -107,6 +107,7 @@ import bd.info.bsdc.app.feature.discover.MemberProfileScreen
 import bd.info.bsdc.app.feature.discover.ProjectDetailScreen
 import bd.info.bsdc.app.feature.feed.ChannelFeedScreen
 import bd.info.bsdc.app.feature.feed.FeedScreen
+import bd.info.bsdc.app.feature.feed.FeedSuggestionRailData
 import bd.info.bsdc.app.feature.feed.PostDetailScreen
 import bd.info.bsdc.app.feature.market.AdsDashboardScreen
 import bd.info.bsdc.app.feature.market.MarketSection
@@ -199,6 +200,24 @@ fun BsdcAppShell(
     var lastHandledNonce by rememberSaveable { mutableStateOf(-1L) }
 
     var lastBackAtMs by remember { mutableStateOf(0L) }
+
+    // Personalised home-feed suggestion rails. Keys are compared by value, so this refetches only
+    // when the signed-in member or their skills/city actually change - never per frame. It fails
+    // soft to an empty list, so a suggestion source can never blank or crash the feed itself.
+    var suggestionRails by remember { mutableStateOf<List<FeedSuggestionRailData>>(emptyList()) }
+    LaunchedEffect(authState.session?.uid, authState.profile?.skills, authState.profile?.location) {
+        if (authState.session?.uid == null && authState.profile == null) {
+            suggestionRails = emptyList()
+        } else {
+            suggestionRails = runCatching {
+                FeedSuggestionsAggregator.build(
+                    discover = container.discoverRepository,
+                    memberSkills = authState.profile?.skills ?: emptyList(),
+                    memberLocation = authState.profile?.location ?: "",
+                )
+            }.getOrDefault(emptyList())
+        }
+    }
 
     fun openRoute(route: BsdcRoute) {
         navController.navigate(route) {
@@ -667,6 +686,20 @@ fun BsdcAppShell(
                                         imageLoader = container.imageLoader,
                                         viewerUid = authState.session?.uid,
                                         language = language,
+                                        suggestionRails = suggestionRails,
+                                        onOpenSuggestion = { token ->
+                                            when (val i = token.indexOf(':')) {
+                                                -1 -> Unit
+                                                else -> when (token.substring(0, i)) {
+                                                    "person" -> openRoute(BsdcRoute.MemberProfile(token.substring(i + 1)))
+                                                    "job" -> openRoute(BsdcRoute.JobDetail(token.substring(i + 1)))
+                                                    "event" -> openRoute(BsdcRoute.EventDetail(token.substring(i + 1)))
+                                                    "gig" -> openRoute(BsdcRoute.GigDetail(token.substring(i + 1)))
+                                                    "group" -> openRoute(BsdcRoute.GroupDetail(token.substring(i + 1)))
+                                                    else -> Unit
+                                                }
+                                            }
+                                        },
                                         onOpenPost = ::openPostDetail,
                                         onOpenProfile = { target ->
                                             openRoute(BsdcRoute.MemberProfile(target))

@@ -173,6 +173,41 @@ object FeedSuggestionsPolicy {
         railInsertPositions(postCount, railCount, spacing, firstOffset)
             .withIndex()
             .associate { (railIndex, postIndex) -> postIndex to railIndex }
+
+    /**
+     * Personalisation score in 0..1 for one item against one member: how much of the item's own
+     * skill / interest vocabulary the member shares, lifted by a same-city match. Interest leads
+     * (0.75); a shared city adds the rest (0.25), so "near you" surfaces without drowning relevance.
+     * Blank inputs score 0 rather than throwing, so a guest with no profile still gets a sane feed.
+     */
+    fun affinity(
+        memberSkills: List<String>,
+        memberLocation: String,
+        itemSkills: List<String>,
+        itemLocation: String,
+    ): Float {
+        val mine = memberSkills.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val itemDistinct = itemSkills.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+        val interest = if (mine.isEmpty() || itemDistinct.isEmpty()) {
+            0f
+        } else {
+            itemDistinct.count { it in mine }.toFloat() / itemDistinct.size
+        }
+        val sameCity = memberLocation.isNotBlank() && itemLocation.isNotBlank() &&
+            itemLocation.trim().equals(memberLocation.trim(), ignoreCase = true)
+        return (0.75f * interest + if (sameCity) 0.25f else 0f).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Recency from list position: the suggestion sources arrive newest-first, so an earlier index is
+     * fresher. Avoids parsing timestamps - the order the database returned is the recency signal.
+     */
+    fun recencyByPosition(index: Int, count: Int): Float =
+        if (count <= 1) 1f else (1f - index.toFloat() / (count - 1)).coerceIn(0f, 1f)
+
+    /** A saturating 0..1 popularity from a raw engagement count - rises toward 1, never past it. */
+    fun popularityFromCount(count: Int, softCap: Int = 50): Float =
+        if (count <= 0) 0f else count.toFloat() / (count + softCap)
 }
 
 /**
