@@ -118,16 +118,16 @@ class FeedPaginationTest {
     @Test
     fun aShortPageEndsTheFeed() {
         val stamps = listOf("2026-01-02T05:00:00Z", "2026-01-01T05:00:00Z")
-        assertNull(FeedPagination.nextCursor(fetchedOnPage = 2, pageSize = 45, publishedAtValues = stamps))
+        assertNull(FeedPagination.nextCursor(fetchedOnPage = 2, pageSize = 45, orderedTimestamps = stamps))
         assertEquals(
             "2026-01-01T05:00:00Z",
-            FeedPagination.nextCursor(fetchedOnPage = 45, pageSize = 45, publishedAtValues = stamps),
+            FeedPagination.nextCursor(fetchedOnPage = 45, pageSize = 45, orderedTimestamps = stamps),
         )
     }
 
     @Test
     fun aFullPageWithoutTimestampsHasNoCursor() {
-        assertNull(FeedPagination.nextCursor(fetchedOnPage = 45, pageSize = 45, publishedAtValues = emptyList()))
+        assertNull(FeedPagination.nextCursor(fetchedOnPage = 45, pageSize = 45, orderedTimestamps = emptyList()))
     }
 
     // --- merging pages ------------------------------------------------------
@@ -185,6 +185,45 @@ class FeedPaginationTest {
         FeedPagination.append(existing, incoming)
         assertEquals(listOf("a"), existing.map { it.id })
         assertEquals(listOf("b"), incoming.map { it.id })
+    }
+
+    // --- the same merge for any list that keys its items --------------------
+
+    @Test
+    fun appendByIdWorksForAnyRowTheListKeysByAnId() {
+        data class Row(val id: String, val label: String)
+        val merged = FeedPagination.appendById(
+            existing = listOf(Row("a", "first"), Row("b", "second")),
+            incoming = listOf(Row("b", "duplicate"), Row("c", "third")),
+            idOf = { it.id },
+        )
+        assertEquals(listOf("a", "b", "c"), merged.map { it.id })
+        assertEquals("the first copy wins", "second", merged[1].label)
+    }
+
+    @Test
+    fun theFeedAppendIsTheGenericMerge() {
+        val existing = listOf(post("a"), post("b"))
+        val incoming = listOf(post("b"), post("c"))
+        assertEquals(
+            FeedPagination.append(existing, incoming).map { it.id },
+            FeedPagination.appendById(existing, incoming) { it.id }.map { it.id },
+        )
+    }
+
+    @Test
+    fun appendByIdReturnsTheExistingListUntouchedWhenThePageIsEmpty() {
+        data class Row(val id: String)
+        val existing = listOf(Row("a"))
+        assertSame(existing, FeedPagination.appendById(existing, emptyList()) { it.id })
+    }
+
+    @Test
+    fun collectionPageSizesStayInsideTheClampsTheQueriesApply() {
+        // The tag query clamps to 50 and the bookmark query to 60. A page size beyond the clamp
+        // would make canLoadMore true forever and the trigger would never rest.
+        assertTrue(FeedPagination.TAG_PAGE_SIZE in 1..50)
+        assertTrue(FeedPagination.BOOKMARK_PAGE_SIZE in 1..60)
     }
 
     // --- when to ask --------------------------------------------------------

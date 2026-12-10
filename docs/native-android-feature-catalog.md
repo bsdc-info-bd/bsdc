@@ -583,7 +583,7 @@
 
 ---
 
-## Addendum — Ultra-Modern Redesign, Browsing Rules & Serialization Hardening (`AND-0481` – `AND-0513`)
+## Addendum — Ultra-Modern Redesign, Browsing Rules & Serialization Hardening (`AND-0481` – `AND-0517`)
 
 The items below were built after the 17 planned domains were counted. They do not add new product surface: each one replaces a plain list, a chip row or a decode path that already shipped, which is why the domain table above still reads `480`. Proof commands are listed per item; `node scripts/count-registry.mjs` reproduces the delivered totals.
 
@@ -628,11 +628,20 @@ The items below were built after the 17 planned domains were counted. They do no
 
 The feed asked for one page of 45 candidates and stopped: scrolling to the bottom of the app's most-used list simply ran out. These entries are that gap closing, with the paging decisions kept pure so each one is testable without a device.
 
-- `AND-0509`: `FeedPagination` — the feed's paging policy: `PAGE_SIZE = 45` for the ranked tabs and `KIND_PAGE_SIZE = 35` for the format tabs, `cursorFor` taking the oldest `published_at` compared as an instant (a `timestamptz` column does not guarantee one offset spelling, and ISO-8601 strings only sort lexicographically when the offsets match), `canLoadMore`, `nextCursor`, `append` dropping ids already in the feed, `shouldRequestNextPage` and `shouldOfferScrollToTop`. Proof: `FeedPaginationTest` — `comparesByInstantNotBySpelling`, `dropsIdsThatAreAlreadyInTheFeed`, `aShortPageEndsTheFeed`, `seeingTheLastRowInTheListAlwaysAsks`.
+- `AND-0509`: `FeedPagination` — the feed's paging policy: `PAGE_SIZE = 45` for the ranked tabs and `KIND_PAGE_SIZE = 35` for the format tabs, `cursorFor` taking the oldest timestamp of whichever column the query ordered by, compared as an instant (a `timestamptz` column does not guarantee one offset spelling, and ISO-8601 strings only sort lexicographically when the offsets match), `canLoadMore`, `nextCursor`, `append` dropping ids already in the feed, `shouldRequestNextPage` and `shouldOfferScrollToTop`. Proof: `FeedPaginationTest` — `comparesByInstantNotBySpelling`, `dropsIdsThatAreAlreadyInTheFeed`, `aShortPageEndsTheFeed`, `seeingTheLastRowInTheListAlwaysAsks`.
 - `AND-0510`: `FeedRepository.loadFeed(before)` — the cursor reaches the server in both shapes the feed uses: `feed_candidates.p_before` for For You / Following / Latest and `published_at=lt.<cursor>` for Questions / Polls / Snippets. The cursor is derived from the candidate rows, not from the ranked output, because the ranking engine drops and reorders rows and a cursor taken from its output would skip every post in between. Proof: `FeedPagingContractTest.theCursorComesFromTheCandidateSetNotTheRankedOutput`, `loadFeedAcceptsACursorAndForwardsItToBothQueryShapes`.
 - `AND-0511`: Offline cache continuity — page one owns the algorithm's cache slot, and a continuation appends below it at `PostDao.countFeed(algorithm)` so `feedOrder` stays continuous and an offline member gets the whole scroll instead of only the last page they reached. Proof: `FeedPagingContractTest.theFirstPageOwnsTheCacheAndAContinuationNeverWipesIt`.
 - `AND-0512`: Automatic next-page trigger — a `snapshotFlow` over `layoutInfo.totalItemsCount` and the last visible index, `distinctUntilChanged`, a four-item lead so the spinner is never what the member scrolls into, and an in-flight flag cleared in a `finally` because the effect is cancelled when the tab changes. Proof: `FeedPagingContractTest.theTriggerReadsScrollStateInsideSnapshotFlowNotInComposition`, `theScreenAppendsPagesInsteadOfReplacingTheFeed`.
 - `AND-0513`: `FeedPagingChrome` — `@Stable FeedPagingState` (cursor, in-flight flag, end-of-feed) written only by the feed body and read only by the footer row and the jump-to-top button, the always-composed load-more footer collapsing to zero height through `AnimatedVisibility` with a bilingual "You are all caught up" line, and reduced-motion variants of every animation. Proof: `FeedPagingContractTest.theFooterIsAlwaysInTheListAndCollapsesWhenIdle`, `thePagingHolderIsSnapshotBackedSoOnlyTheFooterAndTheButtonReadIt`, `theJumpToTopAffordanceIsFloatingAndOnlyReadsScrollThroughDerivedState`.
+
+### Collection lists: the tag timeline and the bookmark shelf (`FeedListPage`)
+
+The feed was not the only list that stopped at its first page. A tag timeline fetched 30 posts and a bookmark shelf 40, and neither could show the member anything older - both are plain PostgREST selects, so both page on the column they order by.
+
+- `AND-0514`: `FeedListPage` and `FeedRepository.fetchPostsByTag(tagSlug, limit, before)` — the tag timeline pages on `created_at`, selecting it, filtering `created_at=lt.<cursor>` and taking the cursor from the raw rows rather than from the hydrated posts, whose `published_at` is a different column that sorts nearly-but-not-identically. Proof: `FeedCollectionsPagingContractTest.bothListsPageByTheColumnTheyOrderBy`, `aPageCarriesTheRowsAndTheCursorBelowThem`.
+- `AND-0515`: `FeedRepository.fetchMyBookmarks(viewerUid, limit, before)` — the shelf pages on the bookmark row's own `created_at`, because a saved list is ordered by when it was saved. Paging it by publication date would reshuffle the shelf between pages and repeat rows already seen. Proof: `FeedCollectionsPagingContractTest.bothListsPageByTheColumnTheyOrderBy`, `theShelfPagesWhatIsSavedNotWhatIsFiltered`.
+- `AND-0516`: Both screens wired end to end — an automatic `snapshotFlow` trigger measured against `totalItemsCount` (so the filter field, the error banner and the footer row do not shift the lead), an append that cannot produce a duplicate `LazyColumn` key, a continuation refused while page one loads, the in-flight flag cleared in a `finally`, the shared load-more footer and the floating jump-to-top inside `PullToRefreshBox`'s own `BoxScope`. Proof: `FeedCollectionsPagingContractTest.bothTriggersMeasureTheListItselfAndNeverAskTwice`, `bothListsCarryTheSameFooterAndTheSameJumpToTopAffordance`, `theShelfWillNotPageForASignedOutMember`.
+- `AND-0517`: `FeedPagination.appendById` — the merge generalised to any row a list keys by an id, with `append` for feed posts delegating to it, and the recorded reason the recovery bin does *not* page: `my_deleted_content` takes `p_limit` and no cursor (migration 0050), so a second page would need a new database function and a parity change. Proof: `FeedPaginationTest.appendByIdWorksForAnyRowTheListKeysByAnId`, `FeedCollectionsPagingContractTest.theTrashBinDoesNotPageAndSaysWhy`.
 
 ### Verification harness
 
@@ -664,4 +673,4 @@ The feed asked for one page of 45 candidates and stopped: scrolling to the botto
 | 16 | Marketplace, Cart, Orders, Vendor & Creator Ads | 30 | Phase 10 |
 | 17 | Settings, Diagnostics & Platform Info | 24 | Phase 10 |
 | **Total** | **Verified Non-Duplicated Native Capabilities** | **480** | **Phases 1 – 10** |
-| **Addendum** | **Redesign, browsing rules & serialization hardening** (documented separately, not added to the domain totals) | **33** | **Post-Phase 10** |
+| **Addendum** | **Redesign, browsing rules & serialization hardening** (documented separately, not added to the domain totals) | **37** | **Post-Phase 10** |

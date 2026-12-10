@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BookmarkRemove
@@ -37,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +55,8 @@ import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.FeedPost
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
@@ -77,19 +81,63 @@ fun TagFeedScreen(
     var loading by remember { mutableStateOf(true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var nonce by remember { mutableIntStateOf(0) }
+    val listState = rememberLazyListState()
+    val paging = rememberFeedPagingState()
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(cleanTag, nonce) {
         loading = true
+        paging.reset()
         runCatching { repository.fetchPostsByTag(cleanTag) }
-            .onSuccess { list ->
-                posts = list
+            .onSuccess { page ->
+                posts = page.posts
+                paging.nextCursor = page.nextCursor
+                paging.reachedEnd = page.nextCursor == null && page.posts.isNotEmpty()
                 errorMsg = null
-                list.take(10).forEach { post ->
+                page.posts.take(10).forEach { post ->
                     launch { repository.recordFeedImpression(post.id) }
                 }
             }
             .onFailure { err -> errorMsg = err.message }
         loading = false
+    }
+
+    /** The next page of the tag timeline, appended below what is on screen. */
+    suspend fun loadMore() {
+        val cursor = paging.nextCursor ?: return
+        if (paging.isLoadingMore || loading) return
+        paging.isLoadingMore = true
+        try {
+            val page = repository.fetchPostsByTag(cleanTag, before = cursor)
+            posts = FeedPagination.append(posts, page.posts)
+            paging.nextCursor = page.nextCursor
+            paging.reachedEnd = page.nextCursor == null && posts.isNotEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            paging.nextCursor = null
+            paging.reachedEnd = posts.isNotEmpty()
+            errorMsg = error.message
+        } finally {
+            paging.isLoadingMore = false
+        }
+    }
+
+    // Same trigger as the main feed: measured against the list's own item count, so the footer row
+    // and the error banner are accounted for instead of shifting the lead by however many there are.
+    LaunchedEffect(listState, cleanTag, posts) {
+        snapshotFlow {
+            FeedPagination.shouldRequestNextPage(
+                itemCount = listState.layoutInfo.totalItemsCount,
+                lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1,
+                hasNextPage = paging.nextCursor != null,
+                isRequesting = paging.isLoadingMore,
+            )
+        }
+            .distinctUntilChanged()
+            .collect { shouldFetch ->
+                if (shouldFetch) loadMore()
+            }
     }
 
     Scaffold(
@@ -121,6 +169,7 @@ fun TagFeedScreen(
                 .padding(padding),
         ) {
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -183,7 +232,22 @@ fun TagFeedScreen(
                         }
                     }
                 }
+
+                // Always composed and zero height when idle, exactly as in the main feed.
+                item(contentType = "paging-footer") {
+                    FeedLoadMoreFooter(state = paging, language = language)
+                }
             }
+            // PullToRefreshBox is a BoxScope, so the affordance floats over the list without a
+            // wrapper Box around the screen.
+            FeedScrollToTopButton(
+                listState = listState,
+                language = language,
+                onScrollToTop = { scope.launch { listState.animateScrollToItem(0) } },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 18.dp),
+            )
         }
     }
 }
@@ -211,16 +275,66 @@ fun BookmarksScreen(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var nonce by remember { mutableIntStateOf(0) }
 
+    val listState = rememberLazyListState()
+    val paging = rememberFeedPagingState()
+
     LaunchedEffect(viewerUid, nonce) {
         if (viewerUid.isNullOrBlank()) return@LaunchedEffect
         loading = true
+        paging.reset()
         runCatching { repository.fetchMyBookmarks(viewerUid) }
-            .onSuccess {
-                posts = it
+            .onSuccess { page ->
+                posts = page.posts
+                paging.nextCursor = page.nextCursor
+                paging.reachedEnd = page.nextCursor == null && page.posts.isNotEmpty()
                 errorMsg = null
             }
             .onFailure { errorMsg = it.message }
         loading = false
+    }
+
+    /**
+     * The next page of the shelf.
+     *
+     * A filter narrows what is on screen but not what is saved, so this appends to `posts` and lets
+     * the filter re-apply: paging the filtered list would ask the server for bookmarks matching a
+     * query it has never seen.
+     */
+    suspend fun loadMore() {
+        val uid = viewerUid
+        if (uid.isNullOrBlank()) return
+        val cursor = paging.nextCursor ?: return
+        if (paging.isLoadingMore || loading) return
+        paging.isLoadingMore = true
+        try {
+            val page = repository.fetchMyBookmarks(uid, before = cursor)
+            posts = FeedPagination.append(posts, page.posts)
+            paging.nextCursor = page.nextCursor
+            paging.reachedEnd = page.nextCursor == null && posts.isNotEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            paging.nextCursor = null
+            paging.reachedEnd = posts.isNotEmpty()
+            errorMsg = error.message
+        } finally {
+            paging.isLoadingMore = false
+        }
+    }
+
+    LaunchedEffect(listState, viewerUid, posts, query) {
+        snapshotFlow {
+            FeedPagination.shouldRequestNextPage(
+                itemCount = listState.layoutInfo.totalItemsCount,
+                lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1,
+                hasNextPage = paging.nextCursor != null,
+                isRequesting = paging.isLoadingMore,
+            )
+        }
+            .distinctUntilChanged()
+            .collect { shouldFetch ->
+                if (shouldFetch) loadMore()
+            }
     }
 
     val filtered = remember(posts, query) {
@@ -275,6 +389,7 @@ fun BookmarksScreen(
                 .padding(padding),
         ) {
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -354,7 +469,22 @@ fun BookmarksScreen(
                         }
                     }
                 }
+
+                // Always composed and zero height when idle, exactly as in the main feed.
+                item(contentType = "paging-footer") {
+                    FeedLoadMoreFooter(state = paging, language = language)
+                }
             }
+            // PullToRefreshBox is a BoxScope, so the affordance floats over the list without a
+            // wrapper Box around the screen.
+            FeedScrollToTopButton(
+                listState = listState,
+                language = language,
+                onScrollToTop = { scope.launch { listState.animateScrollToItem(0) } },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 18.dp),
+            )
         }
     }
 }

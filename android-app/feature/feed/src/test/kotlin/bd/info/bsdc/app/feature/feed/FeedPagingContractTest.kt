@@ -65,7 +65,7 @@ class FeedPagingContractTest {
     fun theCursorComesFromTheCandidateSetNotTheRankedOutput() {
         assertTrue(
             "the cursor must be built from candidateRows",
-            repository.contains("publishedAtValues = candidateRows.map { it.publishedAt.orEmpty() }"),
+            repository.contains("orderedTimestamps = candidateRows.map { it.publishedAt.orEmpty() }"),
         )
         assertFalse(
             "the ranked outcome must not be used as a paging window",
@@ -123,10 +123,11 @@ class FeedPagingContractTest {
             occurrences(repository, "RemoteFeedPage(hydrated, reasonsMap, outcome.emptyReason, pageCursor)"),
         )
         assertEquals(
-            "the format tabs must derive a cursor of their own",
-            1,
+            "every list that pages derives its cursor the same way",
+            3,
             occurrences(repository, "nextCursor = FeedPagination.nextCursor("),
         )
+        assertTrue(repository.contains("pageSize = FeedPagination.KIND_PAGE_SIZE,"))
     }
 
     @Test

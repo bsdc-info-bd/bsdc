@@ -265,7 +265,7 @@ class FeedRepository(
                     val pageCursor = FeedPagination.nextCursor(
                         fetchedOnPage = candidateRows.size,
                         pageSize = FeedPagination.PAGE_SIZE,
-                        publishedAtValues = candidateRows.map { it.publishedAt.orEmpty() },
+                        orderedTimestamps = candidateRows.map { it.publishedAt.orEmpty() },
                     )
                     val candidates = candidateRows
                         .map { row ->
@@ -346,7 +346,7 @@ class FeedRepository(
                         nextCursor = FeedPagination.nextCursor(
                             fetchedOnPage = posts.size,
                             pageSize = FeedPagination.KIND_PAGE_SIZE,
-                            publishedAtValues = posts.map { it.publishedAt },
+                            orderedTimestamps = posts.map { it.publishedAt },
                         ),
                     )
                 }
@@ -656,43 +656,91 @@ class FeedRepository(
     }
 
     /** Loads posts matching a specific tag slug for the dedicated `/tag/:slug` screen. */
-    suspend fun fetchPostsByTag(tagSlug: String, limit: Int = 30): List<FeedPost> = withContext(Dispatchers.IO) {
+    /**
+     * One page of a tag timeline.
+     *
+     * The list is ordered by `created_at`, so `created_at` is the column the cursor is taken from
+     * and filtered on. Paging it by `published_at` would look identical in a test and skip rows in
+     * production, because the two columns are close but not equal - an edited or back-dated post
+     * sorts differently in each.
+     *
+     * @param before the `created_at` cursor from the previous page's [FeedListPage.nextCursor].
+     */
+    suspend fun fetchPostsByTag(
+        tagSlug: String,
+        limit: Int = FeedPagination.TAG_PAGE_SIZE,
+        before: String? = null,
+    ): FeedListPage = withContext(Dispatchers.IO) {
         val clean = tagSlug.trim().lowercase().removePrefix("#")
-        if (clean.isEmpty()) return@withContext emptyList()
+        if (clean.isEmpty()) return@withContext FeedListPage(emptyList())
+        val pageSize = limit.coerceIn(1, 50)
+        val cursor = before?.trim()?.takeIf { it.isNotEmpty() }
         val raw = supabase.getJsonText(
             table = "posts",
             queryPairs = listOf(
-                "select" to "id",
+                "select" to "id,created_at",
                 "tags" to "cs.{$clean}",
                 "status" to "eq.published",
                 "deleted_at" to "is.null",
                 "order" to "created_at.desc",
-                "limit" to limit.coerceIn(1, 50).toString(),
-            ),
+                "limit" to pageSize.toString(),
+            ) + (cursor?.let { listOf("created_at" to "lt.$it") } ?: emptyList()),
         )
-        val ids = json.parseToJsonElement(raw).jsonArray.mapNotNull { el ->
-            el.jsonObject["id"]?.jsonPrimitive?.contentOrNull
-        }
-        if (ids.isEmpty()) emptyList() else hydratePostsByIds(ids)
+        val rows = json.parseToJsonElement(raw).jsonArray
+        val ids = rows.mapNotNull { el -> el.jsonObject["id"]?.jsonPrimitive?.contentOrNull }
+        val nextCursor = FeedPagination.nextCursor(
+            fetchedOnPage = rows.size,
+            pageSize = pageSize,
+            orderedTimestamps = rows.mapNotNull { el ->
+                el.jsonObject["created_at"]?.jsonPrimitive?.contentOrNull
+            },
+        )
+        FeedListPage(
+            posts = if (ids.isEmpty()) emptyList() else hydratePostsByIds(ids),
+            nextCursor = nextCursor,
+        )
     }
 
-    /** Loads the signed-in member's bookmarked posts for the dedicated `/bookmarks` screen. */
-    suspend fun fetchMyBookmarks(viewerUid: String, limit: Int = 40): List<FeedPost> = withContext(Dispatchers.IO) {
-        if (viewerUid.isBlank()) return@withContext emptyList()
+    /**
+     * One page of the signed-in member's bookmark shelf, for the dedicated `/bookmarks` screen.
+     *
+     * The cursor is the bookmark row's own `created_at`, because that is what the shelf is ordered
+     * by: when a post was saved, not when it was published. Paging a saved list by publication date
+     * would reshuffle the shelf between pages and repeat rows the member has already seen.
+     *
+     * @param before the `bookmarks.created_at` cursor from the previous page.
+     */
+    suspend fun fetchMyBookmarks(
+        viewerUid: String,
+        limit: Int = FeedPagination.BOOKMARK_PAGE_SIZE,
+        before: String? = null,
+    ): FeedListPage = withContext(Dispatchers.IO) {
+        if (viewerUid.isBlank()) return@withContext FeedListPage(emptyList())
+        val pageSize = limit.coerceIn(1, 60)
+        val cursor = before?.trim()?.takeIf { it.isNotEmpty() }
         val raw = supabase.getJsonText(
             table = "bookmarks",
             queryPairs = listOf(
-                "select" to "post_id",
+                "select" to "post_id,created_at",
                 "uid" to "eq.$viewerUid",
                 "order" to "created_at.desc",
-                "limit" to limit.coerceIn(1, 60).toString(),
-            ),
+                "limit" to pageSize.toString(),
+            ) + (cursor?.let { listOf("created_at" to "lt.$it") } ?: emptyList()),
             requireAuth = true,
         )
-        val ids = json.parseToJsonElement(raw).jsonArray.mapNotNull { el ->
-            el.jsonObject["post_id"]?.jsonPrimitive?.contentOrNull
-        }
-        if (ids.isEmpty()) emptyList() else hydratePostsByIds(ids)
+        val rows = json.parseToJsonElement(raw).jsonArray
+        val ids = rows.mapNotNull { el -> el.jsonObject["post_id"]?.jsonPrimitive?.contentOrNull }
+        val nextCursor = FeedPagination.nextCursor(
+            fetchedOnPage = rows.size,
+            pageSize = pageSize,
+            orderedTimestamps = rows.mapNotNull { el ->
+                el.jsonObject["created_at"]?.jsonPrimitive?.contentOrNull
+            },
+        )
+        FeedListPage(
+            posts = if (ids.isEmpty()) emptyList() else hydratePostsByIds(ids),
+            nextCursor = nextCursor,
+        )
     }
 
     suspend fun fetchComments(postId: String, viewerUid: String?): List<FeedComment> =
@@ -847,6 +895,14 @@ class FeedRepository(
         )
     }
 
+    /**
+     * The 30-day recovery bin.
+     *
+     * This one does not page. `my_deleted_content` takes `p_limit` and no cursor (migration 0050),
+     * so a second page would need a new database function and a parity change on the web side;
+     * 40 rows is deeper than a bin that empties itself after 30 days. The tag timeline and the
+     * bookmark shelf are plain selects, so they page on `created_at` like every other list here.
+     */
     suspend fun fetchTrash(limit: Int = 40): List<FeedTrashItem> = withContext(Dispatchers.IO) {
         val raw = supabase.rpcText(
             "my_deleted_content",

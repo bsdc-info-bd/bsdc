@@ -87,6 +87,17 @@ data class FeedLoadBundle(
     val nextCursor: String? = null,
 )
 
+/**
+ * One page of a simple list - a tag timeline or the bookmark shelf - and the cursor below it.
+ *
+ * Separate from [FeedLoadBundle] because those lists have no ranking reasons, no interaction map
+ * and no offline cache: a bundle with four empty fields is a type that lies about what it carries.
+ */
+data class FeedListPage(
+    val posts: List<FeedPost>,
+    val nextCursor: String? = null,
+)
+
 enum class ReportReason(val wireValue: String, val labelEn: String, val labelBn: String) {
     SPAM("spam", "Spam or promotional abuse", "স্প্যাম বা অযাচিত প্রচারণা"),
     HARASSMENT("harassment", "Harassment or abuse", "হয়রানি বা অপব্যবহার"),

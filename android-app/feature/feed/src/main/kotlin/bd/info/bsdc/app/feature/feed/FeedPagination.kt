@@ -25,6 +25,12 @@ object FeedPagination {
     /** Page size for the kind tabs (Questions, Polls, Snippets), which query `posts` directly. */
     const val KIND_PAGE_SIZE = 35
 
+    /** Page size for a tag timeline. The query clamps to 50; 30 is what the screen already asked. */
+    const val TAG_PAGE_SIZE = 30
+
+    /** Page size for the bookmark shelf. The query clamps to 60; 40 is what it already asked. */
+    const val BOOKMARK_PAGE_SIZE = 40
+
     /** How many posts before the end the next page starts loading, so the wait is not visible. */
     const val DEFAULT_LEAD = 4
 
@@ -32,17 +38,22 @@ object FeedPagination {
     const val DEFAULT_SCROLL_TO_TOP_THRESHOLD = 4
 
     /**
-     * The cursor for the page after this one: the oldest `published_at` in it.
+     * The cursor for the page after this one: the oldest timestamp in it.
      *
-     * Callers must pass the timestamps the *server returned*, not the ones the ranking engine
-     * kept. The engine drops and reorders rows, so the oldest surviving post is newer than the
-     * oldest candidate, and a cursor taken from the output would skip every post in between -
-     * a feed that quietly loses content one page at a time.
+     * [orderedTimestamps] must be the values of the column the query actually ordered by, taken
+     * from the rows the *server returned*. Two ways to get this wrong, both silent:
+     *
+     * - passing the timestamps of a re-ranked or filtered list. The feed's ranking engine drops and
+     *   reorders rows, so the oldest survivor is newer than the oldest row the server sent, and a
+     *   cursor taken from it skips every post in between;
+     * - passing the wrong column. The ranked tabs order by `published_at`, the tag timeline and the
+     *   bookmark shelf order by `created_at`. A cursor from one column filtering the other pages a
+     *   list nobody is looking at.
      *
      * `null` means stop: there is no timestamp to page below.
      */
-    fun cursorFor(publishedAtValues: Collection<String>): String? {
-        val values = publishedAtValues.map { it.trim() }.filter { it.isNotEmpty() }
+    fun cursorFor(orderedTimestamps: Collection<String>): String? {
+        val values = orderedTimestamps.map { it.trim() }.filter { it.isNotEmpty() }
         if (values.isEmpty()) return null
         val timed = values.mapNotNull { raw -> instantOf(raw)?.let { it to raw } }
         // ISO-8601 instants only sort lexicographically when every value carries the same offset,
@@ -61,8 +72,8 @@ object FeedPagination {
      * candidate count, not the number of posts that survived ranking, since a page where the
      * engine drops a third of the candidates still has more below it.
      */
-    fun nextCursor(fetchedOnPage: Int, pageSize: Int, publishedAtValues: Collection<String>): String? =
-        if (canLoadMore(fetchedOnPage, pageSize)) cursorFor(publishedAtValues) else null
+    fun nextCursor(fetchedOnPage: Int, pageSize: Int, orderedTimestamps: Collection<String>): String? =
+        if (canLoadMore(fetchedOnPage, pageSize)) cursorFor(orderedTimestamps) else null
 
     /**
      * Appends a page to the feed, dropping anything already in it.
@@ -72,27 +83,26 @@ object FeedPagination {
      * `items(key = { it.id })` throws on a repeated key - so the existing list is deduplicated on
      * the way through as well, which also protects against a duplicated id in one stored page.
      */
-    fun append(existing: List<FeedPost>, incoming: List<FeedPost>): List<FeedPost> {
+    fun append(existing: List<FeedPost>, incoming: List<FeedPost>): List<FeedPost> =
+        appendById(existing, incoming) { it.id }
+
+    /**
+     * [append] for any row a `LazyColumn` keys by an id.
+     *
+     * The rule is the same whatever the row type is, and every list in this app keys its items:
+     * a repeated key is an exception, not a warning.
+     */
+    fun <T> appendById(existing: List<T>, incoming: List<T>, idOf: (T) -> String): List<T> {
         if (incoming.isEmpty()) return existing
-        if (existing.isEmpty()) return dedupe(existing = incoming)
         val seen = HashSet<String>(existing.size + incoming.size)
-        val merged = ArrayList<FeedPost>(existing.size + incoming.size)
-        for (post in existing) {
-            if (seen.add(post.id)) merged.add(post)
+        val merged = ArrayList<T>(existing.size + incoming.size)
+        for (item in existing) {
+            if (seen.add(idOf(item))) merged.add(item)
         }
-        for (post in incoming) {
-            if (seen.add(post.id)) merged.add(post)
+        for (item in incoming) {
+            if (seen.add(idOf(item))) merged.add(item)
         }
         return merged
-    }
-
-    private fun dedupe(existing: List<FeedPost>): List<FeedPost> {
-        val seen = HashSet<String>(existing.size)
-        val out = ArrayList<FeedPost>(existing.size)
-        for (post in existing) {
-            if (seen.add(post.id)) out.add(post)
-        }
-        return out
     }
 
     /**
