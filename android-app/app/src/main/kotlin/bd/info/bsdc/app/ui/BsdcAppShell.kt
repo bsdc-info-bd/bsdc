@@ -137,6 +137,16 @@ enum class MainTab(
     EXPLORE(R.string.tab_explore, Icons.Rounded.Explore),
 }
 
+/**
+ * How long one back press guards against a second.
+ *
+ * The nav transitions run 180-220ms, so a member who taps an arrow and sees the screen still there
+ * for a frame often taps again; without a guard that second tap pops a second screen and skips
+ * something they wanted. The guard is armed only by a press that actually moved - see
+ * `safeNavigateBack`.
+ */
+private const val BACK_DEBOUNCE_MS = 180L
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BsdcAppShell(
@@ -208,14 +218,24 @@ fun BsdcAppShell(
 
     /**
      * Guaranteed back navigation for every top-bar arrow and `onBack` callback:
-     * debounces accidental rapid double-taps during a 180ms transition and falls back
+     * debounces accidental rapid double-taps during a transition and falls back
      * to `TabRoot` (Home) when opened directly from a deep link or notification.
+     *
+     * The debounce is armed *after* the press has moved somewhere, never before. Arming it first
+     * means a press that could not move - nothing left to pop while already on Home - still
+     * swallows the next one for 180ms, and a member who taps twice because the first tap looked
+     * dead gets two no-ops instead of one. That is the difference between "back is slow" and
+     * "back does nothing".
      */
     fun safeNavigateBack() {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastBackAtMs < 180L) return
-        lastBackAtMs = now
+        if (now - lastBackAtMs < BACK_DEBOUNCE_MS) return
         val popped = navController.popBackStack()
+        if (!popped && selectedTab == MainTab.HOME) {
+            // Nowhere to go: this press cannot change what is on screen, so it must not arm the
+            // guard and eat the member's next tap.
+            return
+        }
         if (!popped) {
             selectedTab = MainTab.HOME
             navController.navigate(BsdcRoute.TabRoot) {
@@ -223,6 +243,7 @@ fun BsdcAppShell(
                 launchSingleTop = true
             }
         }
+        lastBackAtMs = now
     }
 
     fun openPostDetail(post: FeedPost) {

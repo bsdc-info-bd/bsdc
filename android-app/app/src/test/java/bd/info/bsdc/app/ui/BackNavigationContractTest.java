@@ -203,7 +203,7 @@ public class BackNavigationContractTest {
         assertTrue(
             "safeNavigateBack is the single way back for every arrow; it must keep debouncing, or a "
                 + "double-tap during the 180ms transition pops two screens",
-            shell.contains("if (now - lastBackAtMs < 180L) return"));
+            shell.contains("if (now - lastBackAtMs < BACK_DEBOUNCE_MS) return"));
         assertTrue(
             "safeNavigateBack must pop the back stack",
             shell.contains("val popped = navController.popBackStack()"));
@@ -242,6 +242,33 @@ public class BackNavigationContractTest {
                 + "pass vacuously",
             arrows >= 20);
         assertEquals("these back arrows are wired to an empty onClick: " + dead, 0, dead.size());
+    }
+
+    /**
+     * The debounce must be armed by a press that moved, never before.
+     *
+     * <p>Arming it first means a press that could not move anywhere - nothing left to pop while
+     * already on Home - still swallows the next one, so a member who taps twice because the first
+     * tap looked dead gets two no-ops. That is the difference between "back is slow" and "back does
+     * nothing", which is how the report arrives.
+     */
+    @Test
+    public void aPressThatCannotMoveDoesNotArmTheDebounce() throws IOException {
+        String shell = read(shellPath());
+        assertTrue(
+            "the debounce window must be a named constant so the reason for it stays readable",
+            shell.contains("private const val BACK_DEBOUNCE_MS = 180L"));
+        assertTrue(shell.contains("if (now - lastBackAtMs < BACK_DEBOUNCE_MS) return"));
+        assertTrue(
+            "a press with nothing to pop while already on Home must return before arming the guard",
+            shell.contains("if (!popped && selectedTab == MainTab.HOME) {"));
+        assertEquals(
+            "the timestamp is written exactly once, after the press has moved somewhere",
+            1,
+            occurrences(shell, "lastBackAtMs = now"));
+        assertTrue(
+            "and that write must come after the pop, not before it",
+            shell.indexOf("lastBackAtMs = now") > shell.indexOf("navController.popBackStack()"));
     }
 
     @Test
@@ -284,6 +311,19 @@ public class BackNavigationContractTest {
     }
 
     // --- helpers -------------------------------------------------------------
+
+    private int occurrences(String haystack, String needle) {
+        int total = 0;
+        int from = 0;
+        while (true) {
+            int at = haystack.indexOf(needle, from);
+            if (at < 0) {
+                return total;
+            }
+            total++;
+            from = at + needle.length;
+        }
+    }
 
     /** The shared header a screen hands its back callback to, or {@code null} if it keeps its own. */
     private String delegatedBackTarget(String body, Set<String> rendersArrow) {
