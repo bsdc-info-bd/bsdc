@@ -144,6 +144,21 @@ jobs:
           if grep -q 'android.permission.RECORD_AUDIO' "$manifest"; then echo "::error::RECORD_AUDIO declared but unused (voice search uses the system recogniser)"; exit 1; fi
           echo "Native manifest invariants verified."
 
+      # Strong skipping is what makes the feed's post cards skippable; without it the compiler
+      # marks FeedPostCard (20 lambda params, unstable data class) non-skippable and every
+      # visible card recomposes on any parent pass. Removing the flag would not fail a single
+      # test - the app would just start dropping frames - so it is asserted here.
+      - name: Check the feed path compiles with strong skipping
+        run: |
+          set -euo pipefail
+          for module in feature/feed core/designsystem; do
+            grep -q "ComposeFeatureFlag.StrongSkipping" "android-app/$module/build.gradle.kts" || {
+              echo "::error file=android-app/$module/build.gradle.kts::Compose strong skipping was removed from $module, so its composables are no longer skippable. See the comment in feature/feed/build.gradle.kts for why the feed needs it."
+              exit 1
+            }
+          done
+          echo "compose strong skipping: enabled for feature/feed and core/designsystem"
+
       - name: Prepare debug Firebase configuration
         working-directory: android-app
         env:

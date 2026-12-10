@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
@@ -24,6 +25,17 @@ android {
     buildFeatures {
         compose = true
     }
+}
+
+// Strong skipping mode. FeedPostCard takes ~20 lambda parameters and a data-class post, so
+// under the default policy the compiler marks the card non-skippable: any recomposition of
+// the caller recomposes every visible card, however unrelated the change. With strong
+// skipping the compiler memoises lambda instances and compares unstable arguments with
+// equals(), so a card recomposes only when its own post or interaction actually changed.
+// Enabled in the feed path first (this module + core:designsystem, whose components the
+// cards are built from); the remaining modules follow once this is proven on a device.
+composeCompiler {
+    featureFlags.add(ComposeFeatureFlag.StrongSkipping)
 }
 
 dependencies {

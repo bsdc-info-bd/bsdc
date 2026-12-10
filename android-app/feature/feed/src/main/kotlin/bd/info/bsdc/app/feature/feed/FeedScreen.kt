@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -43,7 +42,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -59,7 +57,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -92,7 +89,6 @@ import bd.info.bsdc.app.core.designsystem.BsdcEmptyState
 import bd.info.bsdc.app.core.designsystem.BsdcIconPillButton
 import bd.info.bsdc.app.core.designsystem.BsdcMotionSpecs
 import bd.info.bsdc.app.core.designsystem.BsdcResponsiveContainer
-import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
 import bd.info.bsdc.app.core.designsystem.bsdcShimmerPlaceholder
@@ -141,9 +137,10 @@ fun FeedScreen(
     val pollVoteLocalChoice = remember { mutableStateMapOf<String, String>() }
     val hiddenPostIds = remember { mutableStateMapOf<String, Boolean>() }
     val revealedSensitiveIds = remember { mutableStateMapOf<String, Boolean>() }
-    var isFromCache by remember { mutableStateOf(false) }
-    var newPostsAvailable by remember { mutableIntStateOf(0) }
-    var feedbackBanner by remember { mutableStateOf<String?>(null) }
+    // Offline-cache notice, feedback toast and the "N new posts" pill. Seventeen interactions
+    // write this and one small strip reads it: keeping the state in a holder means a bookmark
+    // tap recomposes FeedStatusStrip, not the whole body and every visible post card.
+    val status = rememberFeedStatusState()
 
     var lightboxData by remember { mutableStateOf<Pair<String, String>?>(null) }
     var actionSheetPost by remember { mutableStateOf<FeedPost?>(null) }
@@ -152,14 +149,6 @@ fun FeedScreen(
     var trashSheetOpen by remember { mutableStateOf(false) }
     var trashItems by remember { mutableStateOf<List<FeedTrashItem>>(emptyList()) }
     var trashLoading by remember { mutableStateOf(false) }
-
-    // Auto-dismiss transient feedback toast banners cleanly.
-    LaunchedEffect(feedbackBanner) {
-        if (feedbackBanner != null) {
-            delay(3_200L)
-            feedbackBanner = null
-        }
-    }
 
     // Reliable layered Back button behavior across Feed sheets, dialogs, and sub-tabs.
     BackHandler(
@@ -185,7 +174,7 @@ fun FeedScreen(
 
     fun applyOptimisticReaction(post: FeedPost, kind: ReactionKind) {
         if (viewerUid == null) {
-            feedbackBanner = if (bn) {
+            status.message = if (bn) {
                 "রিঅ্যাক্ট করতে সাইন ইন করুন।"
             } else {
                 "Sign in to react to community posts."
@@ -223,7 +212,7 @@ fun FeedScreen(
                     posts = posts.map {
                         if (it.id == post.id) it.copy(likes = prevLikes) else it
                     }
-                    feedbackBanner = it.message ?: if (bn) {
+                    status.message = it.message ?: if (bn) {
                         "রিঅ্যাকশন আপডেট করা যায়নি।"
                     } else {
                         "Could not update reaction."
@@ -234,7 +223,7 @@ fun FeedScreen(
 
     fun applyOptimisticBookmark(post: FeedPost) {
         if (viewerUid == null) {
-            feedbackBanner = if (bn) {
+            status.message = if (bn) {
                 "বুকমার্ক করতে সাইন ইন করুন।"
             } else {
                 "Sign in to bookmark posts offline."
@@ -244,7 +233,7 @@ fun FeedScreen(
         val prev = interactionOverrides[post.id] ?: PostInteractionState()
         val optimisticSaved = !prev.bookmarked
         interactionOverrides[post.id] = prev.copy(bookmarked = optimisticSaved)
-        feedbackBanner = if (optimisticSaved) {
+        status.message = if (optimisticSaved) {
             if (bn) "অফলাইন বুকমার্কে সংরক্ষিত হয়েছে।" else "Saved to bookmarks."
         } else {
             if (bn) "বুকমার্ক থেকে সরানো হয়েছে।" else "Removed from bookmarks."
@@ -257,7 +246,7 @@ fun FeedScreen(
                 }
                 .onFailure {
                     interactionOverrides[post.id] = prev
-                    feedbackBanner = it.message ?: if (bn) {
+                    status.message = it.message ?: if (bn) {
                         "বুকমার্ক আপডেট ব্যর্থ হয়েছে।"
                     } else {
                         "Bookmark update failed."
@@ -281,7 +270,7 @@ fun FeedScreen(
         val shareUrl = "https://bsdc.info.bd/p/${post.slug.ifBlank { post.id }}"
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText("BSDC post link", shareUrl))
-        feedbackBanner = if (bn) "পোস্টের লিংক কপি হয়েছে।" else "Post link copied to clipboard."
+        status.message = if (bn) "পোস্টের লিংক কপি হয়েছে।" else "Post link copied to clipboard."
     }
 
     suspend fun load(tab: FeedTab, refreshMode: Boolean) {
@@ -292,8 +281,8 @@ fun FeedScreen(
         bundle.interactions.forEach { (id, state) ->
             interactionOverrides[id] = state
         }
-        isFromCache = bundle.isFromOfflineCache
-        newPostsAvailable = 0
+        status.fromCache = bundle.isFromOfflineCache
+        status.newPostCount = 0
         isLoading = false
         isRefreshing = false
     }
@@ -306,7 +295,7 @@ fun FeedScreen(
         val newest = posts.firstOrNull()?.publishedAt.orEmpty()
         if (newest.isBlank()) return@LaunchedEffect
         delay(25_000L)
-        newPostsAvailable = repository.fetchNewPostCount(newest)
+        status.newPostCount = repository.fetchNewPostCount(newest)
     }
 
     BsdcResponsiveContainer(
@@ -381,73 +370,11 @@ fun FeedScreen(
             }
         }
 
-        AnimatedVisibility(visible = isFromCache) {
-            BsdcStatusBanner(
-                title = if (language == AppLanguage.BN) {
-                    "অফলাইন ক্যাশ মোড"
-                } else {
-                    "Viewing offline cached feed"
-                },
-                body = if (language == AppLanguage.BN) {
-                    "ইন্টারনেট সংযোগ ফিরে এলে স্বয়ংক্রিয়ভাবে নতুন পোস্ট সিঙ্ক হবে।"
-                } else {
-                    "Pull down to refresh once connectivity returns."
-                },
-                tone = BsdcTone.WARN,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-
-        AnimatedVisibility(visible = feedbackBanner != null) {
-            feedbackBanner?.let { msg ->
-                BsdcStatusBanner(
-                    title = if (language == AppLanguage.BN) "তথ্য" else "Update",
-                    body = msg,
-                    tone = BsdcTone.INFO,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-        }
-
-        AnimatedVisibility(visible = newPostsAvailable > 0) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable {
-                        scope.launch { load(selectedTab, refreshMode = true) }
-                    },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        val countStr = BanglaDigitFormatter.formatCount(newPostsAvailable.toLong(), language)
-                        Text(
-                            text = if (language == AppLanguage.BN) {
-                                "${countStr}টি নতুন পোস্ট — রিফ্রেশ করুন"
-                            } else {
-                                "$countStr new posts — tap to load"
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    }
-                }
-            }
-        }
+        FeedStatusStrip(
+            state = status,
+            language = language,
+            onRefresh = { scope.launch { load(selectedTab, refreshMode = true) } },
+        )
 
         PullToRefreshBox(
             isRefreshing = isRefreshing,
@@ -545,7 +472,7 @@ fun FeedScreen(
                                 onToggleBookmark = { applyOptimisticBookmark(post) },
                                 onVotePoll = { optionId ->
                                     if (viewerUid == null) {
-                                        feedbackBanner = if (bn) {
+                                        status.message = if (bn) {
                                             "ভোট দিতে সাইন ইন করুন।"
                                         } else {
                                             "Sign in to cast your poll vote."
@@ -584,7 +511,7 @@ fun FeedScreen(
                                                 } else {
                                                     pollVoteLocalChoice.remove(post.id)
                                                 }
-                                                feedbackBanner = it.message ?: "Poll vote could not be recorded."
+                                                status.message = it.message ?: "Poll vote could not be recorded."
                                             }
                                     }
                                 },
@@ -714,13 +641,13 @@ fun FeedScreen(
                             scope.launch {
                                 runCatching { repository.followUser(viewerUid, targetUid) }
                                     .onSuccess {
-                                        feedbackBanner = if (bn) {
+                                        status.message = if (bn) {
                                             "${target.author?.displayName}-কে অনুসরণ করছেন।"
                                         } else {
                                             "Now following ${target.author?.displayName}."
                                         }
                                     }
-                                    .onFailure { feedbackBanner = it.message ?: "Could not follow author." }
+                                    .onFailure { status.message = it.message ?: "Could not follow author." }
                             }
                         },
                     )
@@ -757,13 +684,13 @@ fun FeedScreen(
                                         posts.filter { it.author?.uid == targetUid }.forEach {
                                             hiddenPostIds[it.id] = true
                                         }
-                                        feedbackBanner = if (bn) {
+                                        status.message = if (bn) {
                                             "লেখক ব্লক করা হয়েছে এবং পোস্ট লুকানো হয়েছে।"
                                         } else {
                                             "Blocked author and hid their posts."
                                         }
                                     }
-                                    .onFailure { feedbackBanner = it.message ?: "Could not block user." }
+                                    .onFailure { status.message = it.message ?: "Could not block user." }
                             }
                         },
                     )
@@ -800,7 +727,7 @@ fun FeedScreen(
                 scope.launch {
                     runCatching { repository.movePostToTrash(target.id) }
                         .onSuccess {
-                            feedbackBanner = if (bn) {
+                            status.message = if (bn) {
                                 "পোস্ট ট্র্যাশে সরানো হয়েছে (৩০ দিনের মধ্যে পুনরুদ্ধারযোগ্য)।"
                             } else {
                                 "Moved post to Trash (30-day recovery window)."
@@ -808,7 +735,7 @@ fun FeedScreen(
                         }
                         .onFailure {
                             hiddenPostIds.remove(target.id)
-                            feedbackBanner = it.message ?: "Could not delete post."
+                            status.message = it.message ?: "Could not delete post."
                         }
                 }
             },
@@ -833,9 +760,9 @@ fun FeedScreen(
                         }.onSuccess {
                             hiddenPostIds[target.id] = true
                             reportTargetPost = null
-                            feedbackBanner = "Report submitted to BSDC moderators."
+                            status.message = "Report submitted to BSDC moderators."
                         }.onFailure {
-                            feedbackBanner = it.message ?: "Could not submit report."
+                            status.message = it.message ?: "Could not submit report."
                             reportTargetPost = null
                         }
                     }
@@ -843,7 +770,7 @@ fun FeedScreen(
             )
         } else {
             reportTargetPost = null
-            feedbackBanner = "Sign in to submit moderation reports."
+            status.message = "Sign in to submit moderation reports."
         }
     }
 
