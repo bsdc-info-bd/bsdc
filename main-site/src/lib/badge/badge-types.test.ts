@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { bn } from '@/i18n/locales/bn';
+import { en } from '@/i18n/locales/en';
 import {
   approvedMonths,
   approvedPoisha,
@@ -12,6 +14,9 @@ import {
   isCoverActive,
   nidDigitCount,
   nidIsValid,
+  parseInstant,
+  renewalEndsOn,
+  renewalStartsFrom,
   planDiscountPercent,
   planLabel,
   postScore,
@@ -19,11 +24,43 @@ import {
   sortBadgePlans,
   tidyDigits,
   validateBadgeApplication,
+  BADGE_ADDRESS_MAX,
+  BADGE_NOTE_MAX,
+  BADGE_OCCUPATION_MAX,
+  BADGE_URL_MAX,
   EMPTY_BADGE_APPLICATION,
   type BadgeApplication,
   type BadgePlan,
+  type BadgeState,
   type BadgeStatus,
 } from './badge-types';
+
+/**
+ * Resolve a dotted translation key against a locale, or undefined if it is not
+ * there or is blank.
+ *
+ * This is the assertion that matters for anything the data layer hands back as
+ * a key rather than as text: `badgeStateKey('active')` returning the string
+ * `'badge.state.active'` proves nothing on its own, because a page that renders
+ * it shows the raw key to the member when no such translation exists. The
+ * parity test in `i18n.test.ts` cannot catch that either — it only checks that
+ * Bangla and English agree with each other, never that either one contains what
+ * the code asks for.
+ */
+function lookupKey(locale: unknown, key: string): string | undefined {
+  let node: unknown = locale;
+  for (const part of key.split('.')) {
+    if (typeof node !== 'object' || node === null) return undefined;
+    node = (node as Record<string, unknown>)[part];
+  }
+  return typeof node === 'string' && node.trim() !== '' ? node : undefined;
+}
+
+/** Both locales must carry real copy for a key, or the test names the key. */
+function expectTranslated(key: string): void {
+  expect(lookupKey(en, key), `English has no copy for ${key}`).toBeDefined();
+  expect(lookupKey(bn, key), `Bangla has no copy for ${key}`).toBeDefined();
+}
 
 /** The four plans migration 0208 seeds, with the prices it seeds them at. */
 const plan = (over: Partial<BadgePlan> = {}): BadgePlan => ({
@@ -250,6 +287,13 @@ describe('the state of a badge', () => {
     expect(badgeStateKey('expired')).toBe('badge.state.expired');
   });
 
+  it('and every one of those keys resolves to copy in both languages', () => {
+    const states: BadgeState[] = ['active', 'renewalDue', 'expired', 'none'];
+    for (const state of states) {
+      expectTranslated(badgeStateKey(state));
+    }
+  });
+
   it('answers the same question the database does about whether cover is live', () => {
     const now = new Date('2026-12-11T12:00:00.000Z');
     expect(isCoverActive('2027-01-11T09:00:00.000Z', now)).toBe(true);
@@ -334,5 +378,132 @@ describe('the ranking the analytics explain', () => {
     // A comment is worth more than a like, and both beat a view.
     expect(postScore(0, 1, 0)).toBeGreaterThan(postScore(0, 0, 4));
     expect(postScore(1, 0, 0)).toBeGreaterThan(postScore(0, 0, 2));
+  });
+});
+
+describe('every field error validation can report', () => {
+  /**
+   * One deliberately bad form that trips all thirteen rules at once. The
+   * validator checks each field independently rather than stopping at the
+   * first failure, so a single input can visit every branch it has — which is
+   * what makes it possible to assert that *all* of its messages are translated
+   * instead of hoping about the ones a happy-path test happens to hit.
+   */
+  it('is translated, so a member is told what is wrong in their own language', () => {
+    const tooLong = (limit: number): string => 'a'.repeat(limit + 1);
+    const errors = validateBadgeApplication({
+      ...EMPTY_BADGE_APPLICATION,
+      planId: '',
+      fullName: 'x',
+      nidNumber: '12',
+      dateOfBirth: '1998-02-30',
+      phoneNumber: '01234',
+      senderNumber: '01234',
+      accountHolder: 'x',
+      txnId: 'ab',
+      address: tooLong(BADGE_ADDRESS_MAX),
+      occupation: tooLong(BADGE_OCCUPATION_MAX),
+      noteToReviewer: tooLong(BADGE_NOTE_MAX),
+      nidFrontUrl: tooLong(BADGE_URL_MAX),
+      nidBackUrl: tooLong(BADGE_URL_MAX),
+    });
+
+    const keys = Object.values(errors).filter((key): key is string => key !== undefined);
+    // Twelve distinct messages from thirteen fields: the two document URLs
+    // share one, because a member does not care which of the two is too long.
+    expect(keys).toHaveLength(13);
+    expect(new Set(keys).size).toBe(12);
+    for (const key of keys) {
+      expectTranslated(key);
+    }
+  });
+
+  it('also translates the plan rule, which only fires against a real ladder', () => {
+    const errors = validateBadgeApplication({ ...EMPTY_BADGE_APPLICATION, planId: 'not-a-plan' }, [
+      plan(),
+    ]);
+    expect(errors.planId).toBe('badge.errors.planUnknown');
+    expectTranslated('badge.errors.planUnknown');
+  });
+});
+
+describe('the renewal arithmetic the renew page promises', () => {
+  // Noon UTC, so a test runner in any timezone still reads the same calendar
+  // date: a fixture at midnight would be the previous day east of Greenwich.
+  const now = new Date('2027-01-15T12:00:00.000Z');
+  const withCover = (verifiedUntil: string | null): BadgeStatus => ({
+    isVerified: verifiedUntil !== null,
+    verifiedUntil,
+    verifiedSince: '2026-12-15T12:00:00.000Z',
+    daysRemaining: 15,
+    renewalDue: false,
+    hasPendingRequest: false,
+    lifetimeMonths: 1,
+    lifetimePoisha: 12000,
+  });
+
+  it('starts a renewal from now when there is no cover left to extend', () => {
+    expect(renewalStartsFrom(null, now).toISOString()).toBe(now.toISOString());
+    expect(renewalStartsFrom(withCover(null), now).toISOString()).toBe(now.toISOString());
+    // Lapsed last month: the database uses greatest(now(), verified_until), so
+    // the old date is in the past and loses.
+    expect(renewalStartsFrom(withCover('2026-12-20T12:00:00.000Z'), now).toISOString()).toBe(
+      now.toISOString(),
+    );
+  });
+
+  it('starts it from the day the current cover ends when that is later', () => {
+    // This is the whole reason renewing early costs nothing: the member keeps
+    // the days they already paid for and the new term is added after them.
+    expect(renewalStartsFrom(withCover('2027-02-15T12:00:00.000Z'), now).toISOString()).toBe(
+      '2027-02-15T12:00:00.000Z',
+    );
+  });
+
+  it('ignores a timestamp it cannot read rather than guessing a date', () => {
+    expect(renewalStartsFrom(withCover('not-a-date'), now).toISOString()).toBe(now.toISOString());
+  });
+
+  it('adds whole months the way Postgres make_interval does', () => {
+    const from = new Date('2027-01-15T12:00:00.000Z');
+    expect(renewalEndsOn(from, 1).toISOString()).toBe('2027-02-15T12:00:00.000Z');
+    expect(renewalEndsOn(from, 12).toISOString()).toBe('2028-01-15T12:00:00.000Z');
+    expect(renewalEndsOn(from, 0).toISOString()).toBe(from.toISOString());
+  });
+
+  it('clamps to the last day of a shorter month instead of overflowing into the next one', () => {
+    // Hand-rolled setMonth arithmetic turns 31 January plus one month into
+    // 3 March, which would promise three days of cover nobody will get. Both
+    // Postgres and date-fns land on the last day of February.
+    expect(renewalEndsOn(new Date('2027-01-31T12:00:00.000Z'), 1).toISOString()).toBe(
+      '2027-02-28T12:00:00.000Z',
+    );
+    // 2024 is a leap year, so one month on from 31 January reaches 29 February;
+    // twelve months on lands in a non-leap year and clamps to 28.
+    expect(renewalEndsOn(new Date('2024-01-31T12:00:00.000Z'), 1).toISOString()).toBe(
+      '2024-02-29T12:00:00.000Z',
+    );
+    expect(renewalEndsOn(new Date('2024-02-29T12:00:00.000Z'), 12).toISOString()).toBe(
+      '2025-02-28T12:00:00.000Z',
+    );
+  });
+
+  it('treats a nonsense term as no term rather than as a negative one', () => {
+    const from = new Date('2027-01-15T12:00:00.000Z');
+    expect(renewalEndsOn(from, -3).toISOString()).toBe(from.toISOString());
+    expect(renewalEndsOn(from, 1.9).toISOString()).toBe('2027-02-15T12:00:00.000Z');
+  });
+});
+
+describe('parseInstant', () => {
+  it('returns a Date for what the server sends and null for everything else', () => {
+    expect(parseInstant('2027-01-15T12:00:00.000Z')?.toISOString()).toBe(
+      '2027-01-15T12:00:00.000Z',
+    );
+    expect(parseInstant(null)).toBeNull();
+    expect(parseInstant(undefined)).toBeNull();
+    expect(parseInstant('')).toBeNull();
+    expect(parseInstant('   ')).toBeNull();
+    expect(parseInstant('not-a-date')).toBeNull();
   });
 });

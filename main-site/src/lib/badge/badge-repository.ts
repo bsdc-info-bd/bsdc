@@ -11,7 +11,7 @@
  * poisha — which t118 proves on real Postgres.
  */
 import { getSupabase } from '@/lib/supabase/client';
-import { toDataError } from '@/lib/supabase/errors';
+import { dataErrorKey, toDataError } from '@/lib/supabase/errors';
 import type { Json } from '@/lib/supabase/types';
 import { normaliseBdMobile } from '@/lib/mk/mk-logic';
 import {
@@ -386,4 +386,49 @@ export async function fetchBadgeAdminStats(): Promise<BadgeAdminStats> {
   const { data, error } = await getSupabase().rpc('badge_admin_stats');
   if (error) throw toDataError(error);
   return toAdminStats(data);
+}
+
+// ---------------------------------------------------------------------------
+// The badge's own failure vocabulary
+// ---------------------------------------------------------------------------
+
+/**
+ * What migration 0208 says, matched to the copy a member should read.
+ *
+ * `badge_submit_application` refuses six different mistakes with the same
+ * Postgres errcode (`22023`, invalid_parameter_value), and `badge_admin_decide_application`
+ * refuses three more with it. `dataErrorKey` can only see the code, so every one
+ * of them arrives as "that input was invalid" — which is true and useless. The
+ * member who typed a transaction ID somebody else already used needs to hear
+ * *that*, because the fix is different for each.
+ *
+ * Matching on message text is a deliberate trade: the wording lives in a
+ * migration that has already shipped, so it is as stable as the schema is, and
+ * anything that does not match falls through to `dataErrorKey` and keeps the
+ * generic behaviour it has today. Substrings rather than whole sentences, so a
+ * trailing full stop or a reword cannot break the match.
+ */
+const BADGE_MESSAGE_KEYS: readonly (readonly [needle: string, key: string])[] = [
+  // Submitting
+  ['already have a verification payment waiting', 'badge.errors.alreadyPending'],
+  ['transaction ID has already been used', 'badge.errors.duplicateTxn'],
+  ['Choose a plan that is currently on offer', 'badge.errors.planUnknown'],
+  // Deciding
+  ['was already decided', 'badge.admin.alreadyDecided'],
+  ['reason of at least 5 characters', 'badge.admin.reasonTooShort'],
+  ['decision must be approve or reject', 'badge.admin.decisionError'],
+];
+
+/**
+ * The i18n key for a badge failure, specific when the function was specific.
+ *
+ * `DataError` keeps the raw Postgres text as its `message`, so the needles above
+ * can be matched after `toDataError` has already wrapped the cause.
+ */
+export function badgeErrorKey(error: unknown): string {
+  const message = error instanceof Error ? error.message : '';
+  for (const [needle, key] of BADGE_MESSAGE_KEYS) {
+    if (message.includes(needle)) return key;
+  }
+  return dataErrorKey(error);
 }

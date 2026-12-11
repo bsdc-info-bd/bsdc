@@ -1,3 +1,5 @@
+import { addMonths } from 'date-fns';
+
 /**
  * The paid verification badge: its types, and the rules that decide what the
  * screens show. Nothing in this file touches the network.
@@ -195,6 +197,15 @@ export const BADGE_NOTE_MAX = 500;
 export const BADGE_URL_MAX = 500;
 /** A rejection needs a reason the member can act on. The server floor is five. */
 export const BADGE_REVIEW_NOTE_MIN = 5;
+/**
+ * The most a reviewer's reason can carry.
+ *
+ * `badge_admin_decide_application` stores `left(p_note, 500)`, so it truncates
+ * rather than refuses: a longer reason is silently shortened in the database and
+ * the member reads a sentence that stops mid-thought. The form counts against
+ * this limit so that cannot happen by accident.
+ */
+export const BADGE_REVIEW_NOTE_MAX = 500;
 
 export interface BadgeApplicationInput {
   planId: string;
@@ -499,6 +510,51 @@ export const BADGE_QUEUE_FILTERS: BadgeQueueFilter[] = ['pending', 'approved', '
 export const BADGE_QUEUE_PAGE_SIZE = 50;
 
 /** Engagement score, restated so the UI can explain a ranking without SQL. */
+// ---------------------------------------------------------------------------
+// Renewal arithmetic — the page must promise what the database will do
+// ---------------------------------------------------------------------------
+
+/**
+ * Parse an instant the server sent, or null when it is absent or unreadable.
+ *
+ * A `null` here is deliberate rather than a fallback to "now": a badge whose
+ * timestamp cannot be read must not be treated as either live or lapsed by
+ * guessing, because the two answers lead to opposite advice.
+ */
+export function parseInstant(value: string | null | undefined): Date | null {
+  if (value === null || value === undefined || value.trim() === '') return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? new Date(parsed) : null;
+}
+
+/**
+ * When a renewal bought right now would start.
+ *
+ * This mirrors the database rather than approximating it: approving a request
+ * computes `v_from := greatest(now(), coalesce(p.verified_until, now()))` under
+ * a row lock, so cover that is still running pushes the new term later and a
+ * member who has already lapsed starts from the moment of approval. A page that
+ * got this wrong would promise a date the database will not honour — which is
+ * exactly the kind of promise that turns into a support conversation about money.
+ */
+export function renewalStartsFrom(status: BadgeStatus | null, now = new Date()): Date {
+  const until = parseInstant(status?.verifiedUntil ?? null);
+  if (until === null) return now;
+  return until.getTime() > now.getTime() ? until : now;
+}
+
+/**
+ * When that renewal would end: whole months on from the start.
+ *
+ * `addMonths` clamps to the last day of the month exactly the way Postgres
+ * `make_interval(months => n)` does, so 31 January plus one month is 28 February
+ * and not 3 March. Hand-rolled `setMonth` arithmetic would silently overflow
+ * here and show a member three extra days of cover they will never get.
+ */
+export function renewalEndsOn(startsFrom: Date, months: number): Date {
+  return addMonths(startsFrom, Math.max(0, Math.trunc(months)));
+}
+
 export function postScore(likes: number, comments: number, views: number): number {
   return likes * 3 + comments * 5 + views;
 }

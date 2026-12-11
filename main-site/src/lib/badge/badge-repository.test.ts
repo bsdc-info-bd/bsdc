@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  badgeErrorKey,
   decideBadgeApplication,
   fetchBadgeAdminStats,
   fetchBadgeAnalytics,
@@ -19,6 +20,11 @@ vi.mock('@/lib/supabase/client', () => ({
 }));
 vi.mock('@/lib/supabase/errors', () => ({
   toDataError: (error: unknown) => new Error(`database:${String(error)}`),
+  // The real one maps a Postgres code to a generic key. Standing in for it here
+  // is enough to prove `badgeErrorKey` falls through when nothing matches, which
+  // is the behaviour that keeps an unmapped error as useful as it is today.
+  dataErrorKey: (error: unknown) =>
+    error instanceof Error ? `generic:${error.message}` : 'data.errors.generic',
 }));
 
 beforeEach(() => {
@@ -575,5 +581,40 @@ describe('the nine functions, as one contract', () => {
       'badge_admin_list_applications',
       'badge_admin_stats',
     ]);
+  });
+});
+
+describe("the badge's own failure vocabulary", () => {
+  /**
+   * The needles are the exact sentences migration 0208 raises. They are quoted
+   * here rather than paraphrased, so rewording the SQL without rewording this
+   * test produces a failure instead of silently degrading every one of these
+   * messages back to "that input was invalid".
+   */
+  it.each([
+    ['You already have a verification payment waiting for review', 'badge.errors.alreadyPending'],
+    ['That transaction ID has already been used', 'badge.errors.duplicateTxn'],
+    ['Choose a plan that is currently on offer', 'badge.errors.planUnknown'],
+    ['this verification request was already decided', 'badge.admin.alreadyDecided'],
+    ['write a reason of at least 5 characters', 'badge.admin.reasonTooShort'],
+    ['decision must be approve or reject', 'badge.admin.decisionError'],
+  ])('reads %s as %s', (message, key) => {
+    expect(badgeErrorKey(new Error(message))).toBe(key);
+  });
+
+  it('falls through to the generic mapping when the message is not one it knows', () => {
+    // A permission refusal, which the badge functions do raise and which has no
+    // badge-specific copy: it must keep the behaviour dataErrorKey gives it.
+    expect(badgeErrorKey(new Error('permission denied for table profiles'))).toBe(
+      'generic:permission denied for table profiles',
+    );
+    expect(badgeErrorKey(null)).toBe('data.errors.generic');
+    expect(badgeErrorKey('not-an-error')).toBe('data.errors.generic');
+  });
+
+  it('matches a substring, so punctuation around the sentence cannot break it', () => {
+    expect(badgeErrorKey(new Error('ERROR: That transaction ID has already been used.'))).toBe(
+      'badge.errors.duplicateTxn',
+    );
   });
 });

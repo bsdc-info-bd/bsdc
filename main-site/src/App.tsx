@@ -78,6 +78,20 @@ const NewsHubPage = lazy(() => import('@/routes/NewsHubPage'));
 const SystemCheckPage = lazy(() => import('@/routes/SystemCheckPage'));
 const AccessRestrictedPage = lazy(() => import('@/routes/AccessRestrictedPage'));
 
+// The paid verified badge. Three visibility tiers: the ladder and the answers
+// are public, the member's own badge is behind sign-in, and the queue is behind
+// `badge.review` — which the database checks again on every call.
+const BadgeOfferPage = lazy(() => import('@/routes/BadgeOfferPage'));
+const BadgeHelpPage = lazy(() => import('@/routes/BadgeHelpPage'));
+const BadgeApplyPage = lazy(() => import('@/routes/BadgeApplyPage'));
+const BadgeStatusPage = lazy(() => import('@/routes/BadgeStatusPage'));
+const BadgeHistoryPage = lazy(() => import('@/routes/BadgeHistoryPage'));
+const BadgeRenewPage = lazy(() => import('@/routes/BadgeRenewPage'));
+const BadgeAnalyticsPage = lazy(() => import('@/routes/BadgeAnalyticsPage'));
+const AdminBadgePage = lazy(() => import('@/routes/AdminBadgePage'));
+const AdminBadgeReviewPage = lazy(() => import('@/routes/AdminBadgeReviewPage'));
+const AdminBadgeStatsPage = lazy(() => import('@/routes/AdminBadgeStatsPage'));
+
 function Loader() {
   const { t } = useTranslation();
   return <PageSkeleton label={t('common.loading')} />;
@@ -165,6 +179,15 @@ const router = createBrowserRouter([
           { path: ROUTES.messages, element: withSuspense(<MessagesPage />) },
           { path: '/messages/:id', element: withSuspense(<MessagesPage />) },
 
+          // The member's own badge: what they bought, what it is worth, and the
+          // analytics that come with it. Each page also checks the session itself,
+          // so a guard change cannot silently expose somebody's NID receipts.
+          { path: ROUTES.badgeApply, element: withSuspense(<BadgeApplyPage />) },
+          { path: ROUTES.badgeStatus, element: withSuspense(<BadgeStatusPage />) },
+          { path: ROUTES.badgeHistory, element: withSuspense(<BadgeHistoryPage />) },
+          { path: ROUTES.badgeRenew, element: withSuspense(<BadgeRenewPage />) },
+          { path: ROUTES.badgeAnalytics, element: withSuspense(<BadgeAnalyticsPage />) },
+
           // Vendor console. Ownership is enforced again in the database.
           { path: ROUTES.ads, element: withSuspense(<AdsPage />) },
 
@@ -186,6 +209,15 @@ const router = createBrowserRouter([
           { path: ROUTES.vendorConsole, element: withSuspense(<VendorConsolePage />) },
           { path: ROUTES.adminMarketplace, element: withSuspense(<AdminMarketplacePage />) },
           { path: ROUTES.adminAds, element: withSuspense(<AdminAdsPage />) },
+          // Badge review. Its own queue rather than a tab on the ads one: the
+          // permission is different (`badge.review` vs `advertising.review`), and
+          // this is the only screen that shows an NID number.
+          { path: ROUTES.adminBadge, element: withSuspense(<AdminBadgePage />) },
+          {
+            path: `${ROUTES.adminBadgeReview}/:id`,
+            element: withSuspense(<AdminBadgeReviewPage />),
+          },
+          { path: ROUTES.adminBadgeStats, element: withSuspense(<AdminBadgeStatsPage />) },
           { path: ROUTES.marketCart, element: withSuspense(<MarketCartPage />) },
           { path: '/marketplace/checkout/:slug', element: withSuspense(<MarketCheckoutPage />) },
           { path: ROUTES.marketOrders, element: withSuspense(<MarketOrdersPage />) },
@@ -243,6 +275,12 @@ const router = createBrowserRouter([
       { path: '/verify/:code', element: withSuspense(<VerifyCertificatePage />) },
       { path: ROUTES.notices, element: withSuspense(<NoticesPage />) },
       { path: ROUTES.news, element: withSuspense(<NewsHubPage />) },
+
+      // The badge's price list and its questions are public and indexed: a
+      // visitor who cannot see the price cannot decide to pay it, and the answers
+      // about what happens to an NID number are the ones worth finding first.
+      { path: ROUTES.badge, element: withSuspense(<BadgeOfferPage />) },
+      { path: ROUTES.badgeHelp, element: withSuspense(<BadgeHelpPage />) },
 
       // Public content permalinks.
       { path: '/p/:slug', element: withSuspense(<PostPage />) },

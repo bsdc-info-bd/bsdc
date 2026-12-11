@@ -56,6 +56,19 @@ export const APP_ROUTES: readonly string[] = [
   '/vendor/console',
   '/admin/marketplace',
   '/admin/ads',
+  // The paid verified badge. The ladder and its questions and answers are public
+  // and worth indexing — a visitor who cannot see the price cannot decide to pay
+  // it — while everything under it that belongs to one member is private.
+  '/verified',
+  '/verified/help',
+  '/verified/apply',
+  '/verified/status',
+  '/verified/history',
+  '/verified/renew',
+  '/verified/analytics',
+  '/admin/badge',
+  '/admin/badge/review/:id',
+  '/admin/badge/stats',
   '/marketplace',
   '/marketplace/shop/:slug',
   '/marketplace/vendor/:slug',
@@ -173,6 +186,14 @@ const NOINDEX_PREFIXES: readonly string[] = [
   '/system-check',
   '/moderation',
   '/u',
+  // Each private badge page on its own, and deliberately not '/verified': that
+  // prefix would noindex the price list and the questions and answers too, which
+  // are the two pages somebody deciding whether to pay needs to be able to find.
+  '/verified/apply',
+  '/verified/status',
+  '/verified/history',
+  '/verified/renew',
+  '/verified/analytics',
 ];
 
 /**
