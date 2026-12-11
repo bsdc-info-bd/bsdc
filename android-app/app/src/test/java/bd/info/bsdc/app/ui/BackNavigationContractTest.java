@@ -38,6 +38,17 @@ public class BackNavigationContractTest {
     private static final Pattern ARROW =
         Pattern.compile("\\b(?:ArrowBack|ArrowBackIos|KeyboardArrowLeft|ChevronLeft)\\b");
 
+    /**
+     * The shared control that now owns that glyph on every screen.
+     *
+     * <p>Thirty-seven separately-grown back arrows had drifted: most carried no content
+     * description at all, the tap target was the glyph alone, and over a cover photograph a bare
+     * arrow has no guaranteed contrast. {@code BsdcBackButton} is the single place those four
+     * properties are decided now, so a screen rendering it counts as rendering an arrow here, and
+     * {@link #theBackGlyphLivesInOnePlaceAndEveryScreenUsesIt} forbids the glyph anywhere else.
+     */
+    private static final Pattern SHARED_BACK = Pattern.compile("\\bBsdcBackButton\\s*\\(");
+
     /** A parameter that means "the caller wants a way back". */
     private static final Pattern BACK_PARAM = Pattern.compile("\\b(?:onBack|onNavigateBack)\\s*:");
 
@@ -86,7 +97,7 @@ public class BackNavigationContractTest {
                     continue;
                 }
                 takingBack.put(name, body);
-                if (ARROW.matcher(body).find()) {
+                if (ARROW.matcher(body).find() || SHARED_BACK.matcher(body).find()) {
                     rendersArrow.add(name);
                 }
             }
@@ -131,17 +142,21 @@ public class BackNavigationContractTest {
         Set<String> rendersArrow = new LinkedHashSet<>();
         for (Path source : mainSources()) {
             for (Map.Entry<String, String> declaration : declarations(read(source)).entrySet()) {
-                if (ARROW.matcher(declaration.getValue()).find()) {
+                String body = declaration.getValue();
+                if (ARROW.matcher(body).find() || SHARED_BACK.matcher(body).find()) {
                     rendersArrow.add(declaration.getKey());
                 }
             }
         }
+        // The glyph itself moved into BsdcBackButton; what these two must keep is rendering the
+        // shared control, because deleting it there strands six screens at once and nothing else
+        // in the build would say which ones.
         assertTrue(
-            "MkCreateScaffold renders the back arrow for the event, gig, group, job and project "
+            "MkCreateScaffold renders the back button for the event, gig, group, job and project "
                 + "create screens - it must keep it",
             rendersArrow.contains("MkCreateScaffold"));
         assertTrue(
-            "MkChannelHeader renders the back arrow for ChannelFeedScreen - it must keep it",
+            "MkChannelHeader renders the back button for ChannelFeedScreen - it must keep it",
             rendersArrow.contains("MkChannelHeader"));
     }
 
@@ -219,29 +234,87 @@ public class BackNavigationContractTest {
     @Test
     public void noBackArrowIsWiredToAnEmptyClick() throws IOException {
         List<String> dead = new ArrayList<>();
-        int arrows = 0;
+        int affordances = 0;
         for (Path source : mainSources()) {
             String code = stripCommentsAndStrings(read(source));
-            Matcher matcher = ARROW.matcher(code);
-            while (matcher.find()) {
-                arrows++;
-                int from = Math.max(0, matcher.start() - 400);
-                String before = code.substring(from, matcher.start());
+            List<Integer> anchors = new ArrayList<>();
+            Matcher arrow = ARROW.matcher(code);
+            while (arrow.find()) {
+                anchors.add(arrow.start());
+            }
+            Matcher shared = SHARED_BACK.matcher(code);
+            while (shared.find()) {
+                anchors.add(shared.start());
+            }
+            for (int at : anchors) {
+                affordances++;
+                int from = Math.max(0, at - 400);
+                String before = code.substring(from, at);
                 Matcher click = Pattern.compile("onClick\\s*=\\s*(\\{\\s*\\}|\\{|[\\w.]+)").matcher(before);
                 String last = null;
                 while (click.find()) {
                     last = click.group(1);
                 }
                 if (last != null && last.replaceAll("\\s", "").equals("{}")) {
-                    dead.add(source.getFileName() + ":" + lineOf(code, matcher.start()));
+                    dead.add(source.getFileName() + ":" + lineOf(code, at));
                 }
             }
         }
         assertTrue(
-            "only " + arrows + " back arrows were found; the scan is broken and this test would "
-                + "pass vacuously",
-            arrows >= 20);
-        assertEquals("these back arrows are wired to an empty onClick: " + dead, 0, dead.size());
+            "only " + affordances + " back affordances were found; the scan is broken and this "
+                + "test would pass vacuously",
+            affordances >= 20);
+        assertEquals("these back affordances are wired to an empty onClick: " + dead, 0, dead.size());
+    }
+
+    /**
+     * The glyph, the size and the label are decided in exactly one place now.
+     *
+     * <p>This is the regression the member actually reported: every screen's back control was its
+     * own little drawing, so "too small to hit" and "silent under TalkBack" were true on most
+     * screens and false on a few, with nothing in the build able to say which. Collapsing them
+     * into {@code BsdcBackButton} fixes the fleet once; these assertions are what stop it growing
+     * back one screen at a time.
+     */
+    @Test
+    public void theBackGlyphLivesInOnePlaceAndEveryScreenUsesIt() throws IOException {
+        List<String> withGlyph = new ArrayList<>();
+        int sharedCalls = 0;
+        for (Path source : mainSources()) {
+            String code = stripCommentsAndStrings(read(source));
+            if (ARROW.matcher(code).find()) {
+                withGlyph.add(source.getFileName().toString());
+            }
+            Matcher shared = SHARED_BACK.matcher(code);
+            while (shared.find()) {
+                sharedCalls++;
+            }
+        }
+        assertEquals(
+            "a back glyph outside BsdcBackButton is a back control that can drift from every "
+                + "other one in size, label and contrast: " + withGlyph,
+            "[BsdcBackButton.kt]",
+            withGlyph.toString());
+        assertTrue(
+            "only " + sharedCalls + " screens use the shared back button; the app has dozens, so "
+                + "the scan is broken and this test would pass vacuously",
+            sharedCalls >= 30);
+
+        String button = read(androidRoot().resolve(
+            "core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/"
+                + "BsdcBackButton.kt"));
+        assertTrue(
+            "the disc and the tap target must stay the same 48dp: the visible control is the "
+                + "target, which is the Material minimum met without an invisible padding trick",
+            button.contains("BACK_TARGET = 48.dp"));
+        assertTrue(
+            "the button must carry a real content description, or a screen reader announces "
+                + "nothing on the control a blind member needs most",
+            button.contains("contentDescription = label"));
+        assertTrue(
+            "the label must exist in Bangla, the language the theme defaults to",
+            button.contains("ফিরে যান"));
+        assertTrue("the label must exist in English too", button.contains("BACK_LABEL_EN = \"Back\""));
     }
 
     /**

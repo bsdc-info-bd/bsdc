@@ -2,10 +2,8 @@ package bd.info.bsdc.app.feature.compose
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,29 +13,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.designsystem.BsdcAnimatedEntrance
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
-import bd.info.bsdc.app.core.designsystem.pressBounceScale
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.remember
 
 /**
@@ -63,7 +51,6 @@ fun MkCreateScaffold(
     val tokens = BsdcThemeTokens.colors
     val reduced = BsdcThemeTokens.reducedMotion
     val haptics = LocalHapticFeedback.current
-    val interaction = remember { MutableInteractionSource() }
 
     Column(
         modifier = modifier
@@ -80,39 +67,17 @@ fun MkCreateScaffold(
                     .padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(tokens.surfaceElevated)
-                        .pressBounceScale(interaction)
-                        .clickable(
-                            interactionSource = interaction,
-                            indication = null,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onBack()
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // A back arrow that *leans* on press is the cheapest honest feedback there is:
-                    // the member learns the hit landed before the screen starts moving.
-                    val pressed by interaction.collectIsPressedAsState()
-                    val tilt by animateFloatAsState(
-                        targetValue = if (pressed && !reduced) -8f else 0f,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
-                        label = "createBackTilt",
-                    )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = if (bn) "পছন্দ বেছে নিন" else "Choose another type",
-                        modifier = Modifier
-                            .size(20.dp)
-                            .rotate(tilt),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+                // The shared way back, keeping this header's own words: the
+                // arrow here returns to the type chooser, not to a screen, so a
+                // bare "Back" would understate where it goes. The haptic stays
+                // because this screen always had one and members notice silence.
+        BsdcBackButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onBack()
+                    },
+                    contentLabel = if (bn) "পছন্দ বেছে নিন" else "Choose another type",
+                )
                 Spacer(Modifier.width(6.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
