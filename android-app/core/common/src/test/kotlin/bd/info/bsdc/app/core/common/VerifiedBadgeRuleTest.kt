@@ -85,8 +85,10 @@ class VerifiedBadgeRuleTest {
 
     @Test
     fun `parses every shape postgres hands back`() {
+        // The fraction survives: truncating it would make two different
+        // expiries compare equal, and the comparison is the whole rule.
         assertEquals(
-            Instant.parse("2027-01-11T09:46:37Z"),
+            Instant.parse("2027-01-11T09:46:37.181Z"),
             VerifiedBadgeRule.parseInstant("2027-01-11T09:46:37.181+00:00"),
         )
         assertEquals(Instant.parse("2027-01-11T09:46:37Z"), VerifiedBadgeRule.parseInstant("2027-01-11T09:46:37Z"))
