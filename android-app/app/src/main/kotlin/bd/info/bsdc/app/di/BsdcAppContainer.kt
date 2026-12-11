@@ -13,6 +13,7 @@ import bd.info.bsdc.app.core.network.SupabaseRestClient
 import bd.info.bsdc.app.core.push.BsdcPushRegistrationManager
 import bd.info.bsdc.app.core.sync.FeedPrefetchService
 import bd.info.bsdc.app.core.sync.OfflineSyncPreferencesStore
+import bd.info.bsdc.app.feature.badge.BadgeRepository
 import bd.info.bsdc.app.feature.compose.ComposeRepository
 import bd.info.bsdc.app.feature.discover.DiscoverRepository
 import bd.info.bsdc.app.feature.feed.FeedRepository
@@ -196,6 +197,17 @@ class BsdcAppContainer(appContext: Context) {
         StaffRepository(
             supabase = supabaseRestClient,
             platformApi = platformApi,
+        )
+    }
+
+    /**
+     * The paid verified badge. Nine functions in migration 0208, all of them
+     * security definer, because the table behind them holds identity documents
+     * and denies every direct read.
+     */
+    val badgeRepository: BadgeRepository by lazy {
+        BadgeRepository(
+            supabase = supabaseRestClient,
         )
     }
 }

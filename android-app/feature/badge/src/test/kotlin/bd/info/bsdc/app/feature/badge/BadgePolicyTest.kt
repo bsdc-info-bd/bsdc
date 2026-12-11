@@ -341,4 +341,79 @@ class BadgePolicyTest {
 
     private fun application(id: String, status: String, months: Int, amount: Long) =
         BadgeApplicationDto(id = id, status = status, months = months, amount_poisha = amount)
+
+    // -----------------------------------------------------------------------
+    // When a renewal would run to
+    //
+    // The database performs this arithmetic in `badge_admin_decide_application`
+    // with `make_interval`, so these expectations are the server's, transcribed.
+    // A projection that disagrees is a quoted date the approval will not honour.
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `a renewal starts from the expiry that is still running, not from now`() {
+        val now = Instant.parse("2026-12-11T12:00:00Z")
+        val covered = BadgeStatusDto(
+            is_verified = true,
+            verified_until = "2027-01-11T12:00:00Z",
+            verified_since = "2026-12-11T12:00:00Z",
+        )
+        assertEquals(
+            Instant.parse("2027-01-11T12:00:00Z"),
+            BadgePolicy.renewalStartsFrom(covered, now),
+        )
+    }
+
+    @Test
+    fun `a renewal starts from now once cover has lapsed`() {
+        val now = Instant.parse("2026-12-11T12:00:00Z")
+        val lapsed = BadgeStatusDto(is_verified = false, verified_until = "2026-11-01T00:00:00Z")
+        assertEquals(now, BadgePolicy.renewalStartsFrom(lapsed, now))
+    }
+
+    @Test
+    fun `a renewal starts from now for a member who never bought cover`() {
+        val now = Instant.parse("2026-12-11T12:00:00Z")
+        assertEquals(now, BadgePolicy.renewalStartsFrom(null, now))
+        assertEquals(now, BadgePolicy.renewalStartsFrom(BadgeStatusDto(), now))
+    }
+
+    @Test
+    fun `whole months are added and the time of day is kept`() {
+        val start = Instant.parse("2026-12-11T09:46:37Z")
+        assertEquals(
+            Instant.parse("2027-01-11T09:46:37Z"),
+            BadgePolicy.renewalEndsOn(start, 1),
+        )
+        assertEquals(
+            Instant.parse("2027-12-11T09:46:37Z"),
+            BadgePolicy.renewalEndsOn(start, 12),
+        )
+    }
+
+    @Test
+    fun `a month that is too short clamps the day instead of spilling into the next one`() {
+        // Postgres make_interval(months => 1) on 31 January lands on the last day
+        // of February. Rolling into March would quote a term nobody bought.
+        assertEquals(
+            Instant.parse("2027-02-28T00:00:00Z"),
+            BadgePolicy.renewalEndsOn(Instant.parse("2027-01-31T00:00:00Z"), 1),
+        )
+        assertEquals(
+            Instant.parse("2024-02-29T00:00:00Z"),
+            BadgePolicy.renewalEndsOn(Instant.parse("2024-01-31T00:00:00Z"), 1),
+        )
+        // A leap day renewed for a year lands on the last day of a shorter month.
+        assertEquals(
+            Instant.parse("2025-02-28T00:00:00Z"),
+            BadgePolicy.renewalEndsOn(Instant.parse("2024-02-29T00:00:00Z"), 12),
+        )
+    }
+
+    @Test
+    fun `a renewal of zero or negative months changes nothing`() {
+        val start = Instant.parse("2026-12-11T09:46:37Z")
+        assertEquals(start, BadgePolicy.renewalEndsOn(start, 0))
+        assertEquals(start, BadgePolicy.renewalEndsOn(start, -6))
+    }
 }

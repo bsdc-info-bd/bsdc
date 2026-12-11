@@ -5,6 +5,7 @@ import bd.info.bsdc.app.feature.market.MkLogic
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.time.format.DateTimeParseException
 
 /**
@@ -276,6 +277,45 @@ object BadgePolicy {
                 }
             }
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // When a renewal would run to
+    // -----------------------------------------------------------------------
+
+    /**
+     * The instant a renewal starts counting from: the current expiry while cover
+     * is still running, and now once it has lapsed.
+     *
+     * This is not a convenience, it is the promise the renew screen is allowed to
+     * make, and it is the same promise `badge_admin_decide_application` keeps
+     * with `greatest(now(), verified_until)` under a row lock — so paying early
+     * forfeits none of the days a member already bought. A screen that projected
+     * from `now` unconditionally would quote a date the database then refuses to
+     * honour, which is the one way this feature could tell somebody a lie about
+     * money.
+     */
+    fun renewalStartsFrom(status: BadgeStatusDto?, now: Instant = Instant.now()): Instant {
+        val until = parseInstant(status?.verified_until) ?: return now
+        return if (until.isAfter(now)) until else now
+    }
+
+    /**
+     * When that renewal would end: whole months on from the start, clamped the
+     * way Postgres `make_interval` clamps, because the approval runs this same
+     * arithmetic in the database and the two answers have to agree. 31 January
+     * plus one month is 28 February — 29 in a leap year — and never 3 March.
+     *
+     * Done on a UTC calendar date so no device time zone can move the day, with
+     * the time of day carried across unchanged.
+     */
+    fun renewalEndsOn(startsFrom: Instant, months: Int): Instant {
+        val wholeMonths = if (months < 0) 0 else months
+        val zoned = startsFrom.atZone(ZoneOffset.UTC)
+        return zoned.toLocalDate()
+            .plusMonths(wholeMonths.toLong())
+            .atTime(zoned.toLocalTime())
+            .toInstant(ZoneOffset.UTC)
     }
 
     // -----------------------------------------------------------------------

@@ -1410,6 +1410,59 @@ fun BsdcAppShell(
                     onOpenExternal = { url -> openInCustomTab(context, url) },
                 )
             }
+
+            composable<BsdcRoute.BadgeOffer> {
+                bd.info.bsdc.app.feature.badge.BadgeOfferScreen(
+                    repository = container.badgeRepository,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onApply = { plan -> openRoute(BsdcRoute.BadgeApply(plan)) },
+                    onSeeStatus = { openRoute(BsdcRoute.BadgeStatus) },
+                    // There is no native help screen yet, and the web one is
+                    // written, indexed and translated, so it opens in a Custom
+                    // Tab rather than the feature shipping without answers.
+                    onOpenHelp = {
+                        openInCustomTab(context, "${container.backendConfig.siteUrl}/verified/help")
+                    },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.BadgeApply> { entry ->
+                val route = entry.toRoute<BsdcRoute.BadgeApply>()
+                bd.info.bsdc.app.feature.badge.BadgeApplyScreen(
+                    repository = container.badgeRepository,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    initialPlanId = route.plan,
+                    onBack = { safeNavigateBack() },
+                    onSubmitted = { openRoute(BsdcRoute.BadgeHistory) },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.BadgeStatus> {
+                bd.info.bsdc.app.feature.badge.BadgeStatusScreen(
+                    repository = container.badgeRepository,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onRenew = { openRoute(BsdcRoute.BadgeApply("")) },
+                    onSeeRequests = { openRoute(BsdcRoute.BadgeHistory) },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.BadgeHistory> {
+                bd.info.bsdc.app.feature.badge.BadgeHistoryScreen(
+                    repository = container.badgeRepository,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
     }
 
     BsdcSmartAlertIsland(

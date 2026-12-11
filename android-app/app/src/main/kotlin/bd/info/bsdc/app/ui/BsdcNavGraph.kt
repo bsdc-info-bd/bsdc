@@ -121,6 +121,28 @@ sealed interface BsdcRoute {
 
     @Serializable
     data class StaffConsole(val panel: String = "overview") : BsdcRoute
+
+    /**
+     * The paid verified badge.
+     *
+     * Four destinations rather than the web's ten: the web splits renew from
+     * apply because a renewal needs its own URL to carry a chosen plan, and here
+     * one screen does both — the projection that makes a renewal different is
+     * computed from the cover the member already has. Help and analytics are not
+     * native yet, and their paths resolve to the offer screen, which is where
+     * both are reachable from.
+     */
+    @Serializable
+    data object BadgeOffer : BsdcRoute
+
+    @Serializable
+    data class BadgeApply(val plan: String = "") : BsdcRoute
+
+    @Serializable
+    data object BadgeStatus : BsdcRoute
+
+    @Serializable
+    data object BadgeHistory : BsdcRoute
 }
 
 /**
@@ -236,6 +258,22 @@ internal fun resolveNativePath(rawPath: String): ResolvedDeepLink {
         p == "/about" || p == "/guidelines" || p == "/privacy" || p == "/terms" ||
             p == "/account-deletion" || p == "/contact" -> {
             ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.LegalPage(p.trim('/'))))
+        }
+        // Before `/verify`, which is the QR scanner tab: `startsWith("/verify")`
+        // also matches `/verified`, so ordering is the difference between the
+        // price list and a camera.
+        p.startsWith("/verified") -> {
+            val clean = p.substringBefore('?').substringBefore('#').trimEnd('/')
+            val plan = p.substringAfter("plan=", "").substringBefore('&').substringBefore('#').trim()
+            when (clean) {
+                "/verified/apply", "/verified/renew" ->
+                    ResolvedDeepLink(stack = listOf(BsdcRoute.BadgeApply(plan)))
+                "/verified/status" -> ResolvedDeepLink(stack = listOf(BsdcRoute.BadgeStatus))
+                "/verified/history" -> ResolvedDeepLink(stack = listOf(BsdcRoute.BadgeHistory))
+                // The offer is readable signed out, because a member who cannot
+                // see the price before signing in cannot decide to pay it.
+                else -> ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.BadgeOffer))
+            }
         }
         p.startsWith("/verify") -> {
             ResolvedDeepLink(allowGuest = true, tab = MainTab.VERIFY)

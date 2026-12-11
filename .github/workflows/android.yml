@@ -315,6 +315,7 @@ jobs:
             :feature:discover:testReleaseUnitTest \
             :feature:market:testReleaseUnitTest \
             :feature:news:testReleaseUnitTest \
+            :feature:badge:testReleaseUnitTest \
             :app:testReleaseUnitTest \
             :app:lintRelease \
             :app:assembleRelease \
