@@ -195,7 +195,7 @@ as $$
       from (
         select p.id, p.months, p.price_poisha, p.list_price_poisha,
                p.label_en, p.label_bn, p.perk_en, p.perk_bn,
-               p.badge_en, p.badge_bn,
+               p.badge_en, p.badge_bn, p.sort,
                -- The per-month figure the pricing card quotes, computed here so
                -- the two clients cannot round it differently.
                (p.price_poisha / p.months) as per_month_poisha,
@@ -640,8 +640,75 @@ $$;
 
 -- ---------------------------------------------------------------------------
 -- 11. Who may review. require_permission fails closed, so a permission that is
---     not seeded is a locked-out admin rather than an open door.
+--     not seeded is a locked-out admin rather than an open door - and 0134
+--     refuses to let a key be used before it is catalogued, so badge.review is
+--     registered first, in the shape of the review permissions it sits beside:
+--     a decision about a person, taken in the admin console, grantable by
+--     anybody who may already grant a shop review.
 -- ---------------------------------------------------------------------------
+insert into public.permission_catalogue
+  (permission, label, subject_kind, is_destructive, console, grant_rank)
+values
+  ('badge.review', 'Approve or refuse a verified badge', 'person', false, 'admin-site', 50)
+on conflict (permission) do nothing;
+
+-- The authority matrix reads its Bangla copy from `bsdc_permission_copy()`,
+-- which 0138 made an immutable `values` list rather than a table. So the whole
+-- list is restated here with badge.review added: a partial restatement would
+-- silently delete thirty-two translations, and a catalogued permission with no
+-- row renders as its own key in a Bangla console, which reads as a bug rather
+-- than as a missing translation. This is the same contract 0149 and 0145
+-- followed, and t98 measures the copy against the catalogue rather than
+-- against a remembered list.
+create or replace function bsdc_permission_copy()
+returns table (
+  permission     text,
+  label_bn       text,
+  why_bn         text,
+  why_en         text
+)
+language sql
+immutable
+as $$
+  values
+    ('ads.manage',        'বিজ্ঞাপন পরিচালনা',        'বিজ্ঞাপন তৈরি, সম্পাদনা ও বন্ধ করা যায়', 'Create, edit and pause advertising'),
+    ('ads.review',        'বিজ্ঞাপন পর্যালোচনা',      'অন্যের বিজ্ঞাপন অনুমোদন বা প্রত্যাখ্যান করা যায়', 'Approve or refuse somebody else''s advertising'),
+    ('advertising.review','বিজ্ঞাপন নীতি পর্যালোচনা',  'বিজ্ঞাপন নীতি প্রয়োগ করা যায়', 'Enforce the advertising policy'),
+    ('audit.read',        'নিরীক্ষা পড়া',             'সবার কার্যক্রমের ইতিহাস পড়া যায়', 'Read every account''s activity history'),
+    ('badge.review',      'ব্যাজ পর্যালোচনা',            'যাচাইকৃত ব্যাজের আবেদন অনুমোদন বা প্রত্যাখ্যান করা যায়', 'Approve or refuse a verified badge application'),
+    ('brand.manage',      'ব্র্যান্ড পরিচালনা',        'সাইটের চেহারা ও লোগো বদলানো যায়', 'Change the site''s appearance and logo'),
+    ('brand.publish',     'ব্র্যান্ড প্রকাশ',          'সাইটের চেহারা সব দর্শকের জন্য বদলে দেওয়া যায়', 'Put a theme in front of every visitor'),
+    ('certificates.issue','সনদ ইস্যু',                 'সনদ তৈরি ও বাতিল করা যায়', 'Issue and revoke certificates'),
+    ('content.hide',      'কনটেন্ট লুকানো',           'পোস্ট সবার চোখ থেকে সরানো যায়', 'Remove a post from public view'),
+    ('corporate.chat',    'কর্পোরেট চ্যাট',            'কর্মীদের সঙ্গে অভ্যন্তরীণ বার্তা', 'Internal messages with staff'),
+    ('marketplace.review','মার্কেটপ্লেস পর্যালোচনা',   'দোকান ও ক্রয় অনুমোদন করা যায়', 'Approve shops and credit purchases'),
+    ('marketplace.settings','মার্কেটপ্লেস সেটিংস',    'দোকানের নিয়ম ও দাম বদলানো যায়', 'Change marketplace rules and prices'),
+    ('moderation.read',   'মডারেশন পড়া',              'রিপোর্ট ও অভিযোগ দেখা যায়', 'See reports and complaints'),
+    ('moderation.resolve','মডারেশন নিষ্পত্তি',        'রিপোর্ট নিষ্পত্তি বা খারিজ করা যায়', 'Resolve or dismiss reports'),
+    ('notices.publish',   'নোটিশ প্রকাশ',             'সবার কাছে নোটিশ প্রকাশ করা যায়', 'Publish notices to everybody'),
+    ('owner.transfer',    'মালিকানা হস্তান্তর',       'প্ল্যাটফর্মের মালিকানা অন্যকে দেওয়া যায়', 'Hand the platform to another account'),
+    ('people.read',       'মানুষ পড়া',                'সদস্যদের প্রোফাইল ও সেশন দেখা যায়', 'See member profiles and sessions'),
+    ('people.role',       'ভূমিকা পরিবর্তন',          'কেউ কে কী করতে পারবে তা বদলানো যায়', 'Change what somebody is allowed to do'),
+    ('people.suspend',    'অ্যাকাউন্ট স্থগিত',        'কাউকে সাইট থেকে সাময়িকভাবে বন্ধ করা যায়', 'Shut an account out of the site'),
+    ('people.permanent_ban', 'স্থায়ী অ্যাকাউন্ট নিষেধাজ্ঞা', 'একটি অ্যাকাউন্ট ও তার যাচাইকৃত ইমেইল স্থায়ীভাবে বন্ধ করা যায়', 'Permanently restrict an account and its verified email'),
+    ('performance.manage','কর্মক্ষমতা ব্যবস্থাপনা',   'গতির বাজেট ঠিক করা ও পিছিয়ে পড়া স্বীকার করা যায়', 'Set speed budgets and acknowledge a regression'),
+    ('performance.read',  'কর্মক্ষমতা পড়া',           'সাইটের গতি ও ত্রুটি দেখা যায়', 'See site speed and errors'),
+    ('plugins.read',      'প্লাগইন পড়া',              'কোন প্লাগইন চালু আছে তা দেখা যায়', 'See which plugins are running'),
+    ('plugins.write',     'প্লাগইন পরিবর্তন',         'সাইটে কোড চালু বা বন্ধ করা যায়', 'Turn code on or off in the running site'),
+    ('seo.manage',        'এসইও পরিচালনা',            'সার্চ ইঞ্জিনের জন্য শিরোনাম ও বর্ণনা বদলানো যায়', 'Change titles and descriptions search engines read'),
+    ('settings.read',     'সেটিংস পড়া',              'সাইটের কনফিগারেশন দেখা যায়', 'See the site''s configuration'),
+    ('settings.write',    'সেটিংস পরিবর্তন',         'সাইটের আচরণ বদলানো যায়', 'Change how the platform behaves'),
+    ('security.ip.read', 'আইপি ইতিহাস পড়া', 'সদস্যের অ্যাকাউন্টের সঙ্গে যুক্ত আইপি ঠিকানা দেখা যায়', 'Read IP addresses associated with member accounts'),
+    ('security.ip.manage', 'স্থায়ী আইপি নিষেধাজ্ঞা', 'আইপি ঠিকানা স্থায়ীভাবে নিষিদ্ধ বা নিষেধাজ্ঞা প্রত্যাহার করা যায়', 'Permanently ban an IP address or revoke that ban'),
+    ('shop.review',       'দোকান পর্যালোচনা',         'দোকানের আবেদন দেখা ও মন্তব্য করা যায়', 'See and comment on shop applications'),
+    ('status.postmortem', 'ঘটনা পরবর্তী পর্যালোচনা',   'ঘটনার পরে কী ঘটেছিল ও কীভাবে ধরা পড়ত তা লেখা যায়', 'Write the review after an incident'),
+    ('status.write',      'স্ট্যাটাস লেখা',           'সবার জন্য স্ট্যাটাস বিজ্ঞপ্তি দেওয়া যায়', 'Post a status update for everybody'),
+    ('verification.read', 'যাচাইকরণ পড়া',            'কতগুলো যাচাই হয়েছে তার সারসংক্ষেপ দেখা যায়', 'See aggregate verification activity');
+$$;
+
+revoke all on function bsdc_permission_copy() from public, anon;
+grant execute on function bsdc_permission_copy() to authenticated, service_role;
+
 insert into public.role_permissions (role, permission)
 values
   ('manager', 'badge.review'),
