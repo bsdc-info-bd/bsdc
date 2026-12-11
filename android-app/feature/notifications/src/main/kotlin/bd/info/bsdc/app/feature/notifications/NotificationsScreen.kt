@@ -53,12 +53,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.common.VerifiedBadgeRule
 import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
@@ -67,14 +69,19 @@ import bd.info.bsdc.app.core.designsystem.BsdcEmptyState
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
+import bd.info.bsdc.app.core.designsystem.BsdcVerifiedNudgeCard
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.NotificationPrefs
+import bd.info.bsdc.app.core.network.AppUiPreferences
 import bd.info.bsdc.app.core.push.BsdcPushRegistrationManager
 import bd.info.bsdc.app.core.push.PushEventBus
 import bd.info.bsdc.app.core.push.RegisteredFcmDevice
 import coil3.ImageLoader
+import java.time.Instant
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,9 +96,28 @@ fun NotificationsScreen(
     onSignInRequired: () -> Unit,
     onNavigatePath: (String) -> Unit,
     liveRefreshNonce: Int = 0,
+    /**
+     * The signed-in member's own badge cover, or null while their profile has
+     * not loaded — the distinction the recommendation rule needs, because an
+     * unloaded profile must not be read as "this member has no badge" and then
+     * sold one. `VerifiedBadgeRule.Cover.of(authState.profile)` at the call site.
+     */
+    badgeCover: VerifiedBadgeRule.Cover? = null,
 ) {
     val bn = language == AppLanguage.BN
     val scope = rememberCoroutineScope()
+    // The badge recommendation keeps its dismissal in the device preference
+    // store, so this screen needs the context it was previously happy without.
+    val context = LocalContext.current
+
+    // When this member last chose "not now" on the badge recommendation: a
+    // preference of this device, stored beside the theme and language choices.
+    var badgeNudgeDismissedAt by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        badgeNudgeDismissedAt = withContext(Dispatchers.IO) {
+            AppUiPreferences.getBadgeNudgeDismissedAt(context)
+        }
+    }
 
     var items by remember { mutableStateOf<List<NotificationInboxItem>>(emptyList()) }
     var devices by remember { mutableStateOf<List<RegisteredFcmDevice>>(emptyList()) }
@@ -314,6 +340,29 @@ fun NotificationsScreen(
                                     }
                                 },
                                 onOpenPrefs = { showPrefsSheet = true },
+                            )
+                        }
+                        // A recommendation, not a notification: no row was
+                        // written to my_inbox and nothing scheduled this. It sits
+                        // above the inbox because it is the one card here that is
+                        // about the member rather than about something that
+                        // happened to them, and the shared rule decides whether it
+                        // appears at all — the same rule the member's own profile
+                        // asks, so the two surfaces cannot disagree.
+                        item(key = "badgeNudge") {
+                            BsdcVerifiedNudgeCard(
+                                cover = badgeCover,
+                                dismissedAt = badgeNudgeDismissedAt,
+                                onSeePlans = { onNavigatePath("/verified") },
+                                onDismiss = {
+                                    val at = Instant.now().toString()
+                                    badgeNudgeDismissedAt = at
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            AppUiPreferences.setBadgeNudgeDismissedAt(context, at)
+                                        }
+                                    }
+                                },
                             )
                         }
                         items(filtered, key = { it.id }) { item ->

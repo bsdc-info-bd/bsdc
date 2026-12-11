@@ -68,6 +68,7 @@ import bd.info.bsdc.app.R
 import bd.info.bsdc.app.core.auth.AuthGateState
 import bd.info.bsdc.app.core.common.AppLinkUriRouter
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.common.VerifiedBadgeRule
 import bd.info.bsdc.app.core.designsystem.BsdcBrandWordmark
 import bd.info.bsdc.app.core.designsystem.BsdcFloatingNavCapsule
 import bd.info.bsdc.app.core.designsystem.BsdcMotionSpecs
@@ -879,6 +880,12 @@ fun BsdcAppShell(
                         onRouteEvaluated(LinkDestination.NativeRoute(destPath))
                     },
                     liveRefreshNonce = notificationsLiveNonce,
+                    // The inbox already receives the signed-in member's profile
+                    // for its notification preferences, so the recommendation
+                    // costs no extra query: the cover is read off the row the
+                    // session holds. A null profile - signed out, or still
+                    // loading - suppresses the card rather than guessing.
+                    badgeCover = VerifiedBadgeRule.Cover.of(authState.profile),
                 )
             }
 
@@ -1007,6 +1014,7 @@ fun BsdcAppShell(
                     onProfileUpdated = {
                         scope.launch { container.authRepository.refreshSessionAndProfile() }
                     },
+                    onOpenBadgeOffer = { openRoute(BsdcRoute.BadgeOffer) },
                 )
             }
 

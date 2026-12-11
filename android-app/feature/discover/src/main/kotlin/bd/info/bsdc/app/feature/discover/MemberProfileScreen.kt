@@ -98,6 +98,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.common.VerifiedBadgeRule
 import bd.info.bsdc.app.core.designsystem.BsdcAnimatedEntrance
 import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
@@ -113,6 +114,9 @@ import bd.info.bsdc.app.core.designsystem.BsdcSectionHeader
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
+import bd.info.bsdc.app.core.designsystem.BsdcVerifiedGlyph
+import bd.info.bsdc.app.core.designsystem.BsdcVerifiedNudgeCard
+import bd.info.bsdc.app.core.designsystem.VERIFIED_GLYPH_HEADING_SIZE
 import bd.info.bsdc.app.core.designsystem.bsdcShimmerPlaceholder
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.media.BsdcImgbbImage
@@ -128,14 +132,17 @@ import bd.info.bsdc.app.core.model.DevicePermissionKind
 import bd.info.bsdc.app.core.model.FeedPost
 import bd.info.bsdc.app.core.model.MediaPurpose
 import bd.info.bsdc.app.core.model.MemberProfile
+import bd.info.bsdc.app.core.network.AppUiPreferences
 import bd.info.bsdc.app.core.network.SupabaseApiException
 import bd.info.bsdc.app.core.permissions.rememberPermissionCoordinator
 import coil3.ImageLoader
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.withContext
 
 private enum class ProfileTab {
     POSTS,
@@ -164,6 +171,13 @@ fun MemberProfileScreen(
     onOpenPost: (FeedPost) -> Unit = {},
     onOpenProfile: (String) -> Unit = {},
     onProfileUpdated: () -> Unit = {},
+    /**
+     * Opens the badge offer, for the recommendation card this screen draws on
+     * the member's own profile. Defaults to a no-op so a caller that has no
+     * badge route simply never shows the card's action going anywhere, rather
+     * than failing to compile.
+     */
+    onOpenBadgeOffer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val bn = language == AppLanguage.BN
@@ -172,6 +186,18 @@ fun MemberProfileScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val permissionCoordinator = rememberPermissionCoordinator()
+
+    // When this member last chose "not now" on the badge recommendation. It is a
+    // preference of this device, not a fact about the member, so it lives beside
+    // the theme and language choices rather than in the database — and the rule
+    // that reads it is the same one the notifications inbox reads, which is why
+    // the two surfaces cannot disagree about whether the offer is due.
+    var badgeNudgeDismissedAt by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        badgeNudgeDismissedAt = withContext(Dispatchers.IO) {
+            AppUiPreferences.getBadgeNudgeDismissedAt(context)
+        }
+    }
 
     var loading by remember { mutableStateOf(true) }
     var postsLoading by remember { mutableStateOf(false) }
@@ -663,7 +689,18 @@ fun MemberProfileScreen(
                                                 fontWeight = FontWeight.ExtraBold,
                                                 modifier = Modifier.weight(1f, fill = false),
                                             )
-                                            if (p.verified) {
+                                            // One check, never two. The paid badge
+                                            // is the mark the member bought and the
+                                            // one the rest of the app now draws
+                                            // beside their name, so live cover wins;
+                                            // the older `verified` flag stays as the
+                                            // fallback for members who carry it.
+                                            if (VerifiedBadgeRule.isCoverActive(p.verifiedUntil)) {
+                                                BsdcVerifiedGlyph(
+                                                    verifiedUntil = p.verifiedUntil,
+                                                    size = VERIFIED_GLYPH_HEADING_SIZE,
+                                                )
+                                            } else if (p.verified) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Verified,
                                                     contentDescription = if (bn) "যাচাইকৃত সদস্য" else "Verified member",
@@ -830,6 +867,30 @@ fun MemberProfileScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // The recommendation, on the member's own profile and nobody
+                    // else's: a card on a stranger's page would ask a visitor to
+                    // buy a cover they do not lack. Whether it shows is the shared
+                    // rule's answer, not this screen's opinion.
+                    if (isSelf) {
+                        item("badgeNudge") {
+                            BsdcVerifiedNudgeCard(
+                                cover = VerifiedBadgeRule.Cover.of(p),
+                                dismissedAt = badgeNudgeDismissedAt,
+                                onSeePlans = onOpenBadgeOffer,
+                                onDismiss = {
+                                    val at = Instant.now().toString()
+                                    badgeNudgeDismissedAt = at
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            AppUiPreferences.setBadgeNudgeDismissedAt(context, at)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.padding(top = 12.dp),
+                            )
                         }
                     }
 

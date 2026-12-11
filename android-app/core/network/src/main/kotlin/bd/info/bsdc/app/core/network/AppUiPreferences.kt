@@ -16,6 +16,15 @@ object AppUiPreferences {
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_MOTION_PREF = "motion_preference"
 
+    /**
+     * When the member last dismissed the badge recommendation, as the ISO instant
+     * it was dismissed at. The web keeps the same value under
+     * `bsdc.badgeNudge.dismissedAt`, and
+     * [bd.info.bsdc.app.core.common.VerifiedBadgeRule.NUDGE_SNOOZE_DAYS] decides
+     * how long it lasts on both platforms.
+     */
+    private const val KEY_BADGE_NUDGE_DISMISSED_AT = "badge_nudge_dismissed_at"
+
     fun getLanguage(context: Context): AppLanguage {
         val prefs = BsdcSecurePrefs.open(context, PREFS_NAME)
         val raw = prefs.getString(KEY_LANGUAGE, null)
@@ -68,5 +77,26 @@ object AppUiPreferences {
             MotionPreference.REDUCED -> "reduced"
         }
         prefs.edit().putString(KEY_MOTION_PREF, raw).apply()
+    }
+
+    /**
+     * The stored dismissal, or null when there is none. A blank value is treated
+     * as no dismissal: losing a "not now" costs the member one card, whereas
+     * mistaking a blank for a permanent refusal costs them the offer entirely.
+     */
+    fun getBadgeNudgeDismissedAt(context: Context): String? {
+        val prefs = BsdcSecurePrefs.open(context, PREFS_NAME)
+        return prefs.getString(KEY_BADGE_NUDGE_DISMISSED_AT, null)?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    fun setBadgeNudgeDismissedAt(context: Context, dismissedAt: String) {
+        val prefs = BsdcSecurePrefs.open(context, PREFS_NAME)
+        prefs.edit().putString(KEY_BADGE_NUDGE_DISMISSED_AT, dismissedAt.trim()).apply()
+    }
+
+    /** Clears the dismissal, so the next load offers the badge again. */
+    fun clearBadgeNudgeDismissal(context: Context) {
+        val prefs = BsdcSecurePrefs.open(context, PREFS_NAME)
+        prefs.edit().remove(KEY_BADGE_NUDGE_DISMISSED_AT).apply()
     }
 }
