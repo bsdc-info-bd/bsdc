@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.badge
 
+import bd.info.bsdc.app.core.common.VerifiedBadgeRule
 import bd.info.bsdc.app.core.model.AppLanguage
 import java.time.Instant
 import java.time.LocalDate
@@ -415,5 +416,32 @@ class BadgePolicyTest {
         val start = Instant.parse("2026-12-11T09:46:37Z")
         assertEquals(start, BadgePolicy.renewalEndsOn(start, 0))
         assertEquals(start, BadgePolicy.renewalEndsOn(start, -6))
+    }
+
+    @Test
+    fun `the cover and recommendation questions are the shared rule's answers`() {
+        val now = Instant.parse("2026-06-01T12:00:00Z")
+
+        // BadgePolicy delegates rather than deciding: a badge screen and a feed
+        // glyph that disagree about one member is the failure this pairing
+        // exists to prevent, and the feed cannot import this feature to ask it.
+        assertEquals(
+            VerifiedBadgeRule.isCoverActive("2027-01-11T09:46:37Z", now),
+            BadgePolicy.isCoverActive("2027-01-11T09:46:37Z", now),
+        )
+        assertTrue(BadgePolicy.isCoverActive(now.plusSeconds(1).toString(), now))
+        assertFalse(BadgePolicy.isCoverActive(now.toString(), now))
+        assertFalse(BadgePolicy.isCoverActive(null, now))
+
+        assertEquals(VerifiedBadgeRule.NUDGE_SNOOZE_DAYS, BadgePolicy.NUDGE_SNOOZE_DAYS)
+        assertEquals(VerifiedBadgeRule.parseInstant("2027-01-11"), BadgePolicy.parseInstant("2027-01-11"))
+
+        val lapsed = VerifiedBadgeRule.Cover(now.minusSeconds(86_400).toString())
+        val live = VerifiedBadgeRule.Cover(now.plusSeconds(86_400).toString())
+        assertTrue(BadgePolicy.nudgeVisible(lapsed, null, now))
+        assertFalse(BadgePolicy.nudgeVisible(lapsed, now.minusSeconds(3_600).toString(), now))
+        assertTrue(BadgePolicy.nudgeVisible(lapsed, now.minusSeconds(15L * 86_400).toString(), now))
+        assertFalse(BadgePolicy.nudgeVisible(live, null, now))
+        assertFalse(BadgePolicy.nudgeVisible(null, null, now))
     }
 }

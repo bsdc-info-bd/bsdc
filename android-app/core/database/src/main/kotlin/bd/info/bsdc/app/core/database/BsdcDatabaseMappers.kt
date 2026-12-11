@@ -42,6 +42,7 @@ object BsdcDatabaseMappers {
         authorUsername = post.author?.username.orEmpty(),
         authorDisplayName = post.author?.displayName.orEmpty(),
         authorAvatarUrl = post.author?.avatarUrl.orEmpty(),
+        authorVerifiedUntil = post.author?.verifiedUntil,
         tagsJson = json.encodeToString(post.tags),
         mediaJson = json.encodeToString(post.media),
         pollJson = json.encodeToString(post.poll),
@@ -61,6 +62,7 @@ object BsdcDatabaseMappers {
                 username = entity.authorUsername,
                 displayName = entity.authorDisplayName.ifBlank { "Member" },
                 avatarUrl = entity.authorAvatarUrl,
+                verifiedUntil = entity.authorVerifiedUntil,
             )
         } else {
             null

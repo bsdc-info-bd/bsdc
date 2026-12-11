@@ -18,7 +18,11 @@ import androidx.room.withTransaction
         SavedSearchEntity::class,
         SavedOpportunityEntity::class,
     ],
-    version = 3,
+    // 4 adds `cached_posts.authorVerifiedUntil`. Every table here is a cache or
+    // an outbox, and the builder already falls back to a destructive migration,
+    // so the bump costs a re-fetch on upgrade rather than a hand-written
+    // migration for a column nobody can lose data in.
+    version = 4,
     exportSchema = false,
 )
 abstract class BsdcDatabase : RoomDatabase() {

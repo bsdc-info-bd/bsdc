@@ -1,10 +1,10 @@
 package bd.info.bsdc.app.feature.badge
 
+import bd.info.bsdc.app.core.common.VerifiedBadgeRule
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.feature.market.MkLogic
 import java.time.Instant
 import java.time.LocalDate
-import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeParseException
 
@@ -228,11 +228,30 @@ object BadgePolicy {
      * The same question the database answers with `bsdc.badge_is_active`, from a
      * timestamp a row already carries — so a list of members can show badges
      * without a round trip per author.
+     *
+     * Delegates to [VerifiedBadgeRule], which is where the feed, the comment
+     * thread, search and the recommendation card ask the same question. The
+     * arithmetic used to live here; it moved because a glyph beside a name in
+     * `:feature:feed` cannot reach `:feature:badge`, and two copies of one
+     * expiry is how a platform ends up showing a check on one screen and a
+     * "buy the badge" card on the next.
      */
-    fun isCoverActive(verifiedUntil: String?, now: Instant = Instant.now()): Boolean {
-        val until = parseInstant(verifiedUntil) ?: return false
-        return until.isAfter(now)
-    }
+    fun isCoverActive(verifiedUntil: String?, now: Instant = Instant.now()): Boolean =
+        VerifiedBadgeRule.isCoverActive(verifiedUntil, now)
+
+    /** How long a dismissed recommendation stays dismissed. The rule's, not a second copy. */
+    val NUDGE_SNOOZE_DAYS: Long get() = VerifiedBadgeRule.NUDGE_SNOOZE_DAYS
+
+    /**
+     * Whether to recommend the badge to this member, for any surface that has a
+     * cover and a stored dismissal to hand. Same rule the inbox card and the
+     * profile card are drawn from — see [VerifiedBadgeRule.nudgeVisible].
+     */
+    fun nudgeVisible(
+        cover: VerifiedBadgeRule.Cover?,
+        dismissedAt: String?,
+        now: Instant = Instant.now(),
+    ): Boolean = VerifiedBadgeRule.nudgeVisible(cover, dismissedAt, now)
 
     /**
      * How much of the bought term has been used, 0.0 to 1.0, for the progress
@@ -261,23 +280,7 @@ object BadgePolicy {
      * also a `Z` suffix and a bare date, because a row read from an older
      * migration or a cached payload should not decide whether a badge shows.
      */
-    fun parseInstant(raw: String?): Instant? {
-        val value = raw?.trim().orEmpty()
-        if (value.isEmpty()) return null
-        return try {
-            OffsetDateTime.parse(value).toInstant()
-        } catch (_: DateTimeParseException) {
-            try {
-                Instant.parse(value)
-            } catch (_: DateTimeParseException) {
-                try {
-                    LocalDate.parse(value).atStartOfDay(java.time.ZoneOffset.UTC).toInstant()
-                } catch (_: DateTimeParseException) {
-                    null
-                }
-            }
-        }
-    }
+    fun parseInstant(raw: String?): Instant? = VerifiedBadgeRule.parseInstant(raw)
 
     // -----------------------------------------------------------------------
     // When a renewal would run to

@@ -68,6 +68,13 @@ private data class AuthorJoinDto(
     val username: String? = null,
     @SerialName("display_name") val displayName: String? = null,
     @SerialName("avatar_url") val avatarUrl: String? = null,
+    /**
+     * When the author's paid verification ends (migration 0208). Selectable
+     * without a new grant: 0037's column-limited grant on `profiles` governs
+     * what a member may *insert* for themselves, not what a reader may select,
+     * so the embed below only had to ask.
+     */
+    @SerialName("verified_until") val verifiedUntil: String? = null,
 )
 
 @Serializable
@@ -217,7 +224,7 @@ class FeedRepository(
         private const val TAG_FALLBACK_ID_LIMIT = 100
 
         private const val POST_SELECT =
-            "*,profiles:author_uid(uid,username,display_name,avatar_url),post_tags(tag_slug),poll_options(id,label,votes,position),post_media(media_id,position,alt_text,media_assets(url,thumb_url,width,height))" +
+            "*,profiles:author_uid(uid,username,display_name,avatar_url,verified_until),post_tags(tag_slug),poll_options(id,label,votes,position),post_media(media_id,position,alt_text,media_assets(url,thumb_url,width,height))" +
                 // The room the post was written in, and the group that owns it. `posts.channel_id` has
                 // been a real foreign key since 0011, so PostgREST can walk both edges here — which is
                 // what lets every hydration path (feed, single post, by-id) carry attribution without
@@ -226,7 +233,7 @@ class FeedRepository(
         private const val COMMENT_SELECT =
             "id,post_id,author_uid,parent_id,root_id,depth,body,status,likes_count,replies_count,is_answer,edited_at,created_at,updated_at," +
                 "image_url,image_thumb_url,image_alt,image_width,image_height," +
-                "profiles:author_uid(uid,username,display_name,avatar_url)"
+                "profiles:author_uid(uid,username,display_name,avatar_url,verified_until)"
     }
 
     /**
@@ -879,6 +886,7 @@ class FeedRepository(
                             username = prof.username.orEmpty(),
                             displayName = prof.displayName?.ifBlank { "Member" } ?: "Member",
                             avatarUrl = prof.avatarUrl.orEmpty(),
+                        verifiedUntil = prof.verifiedUntil,
                         )
                     },
                 )
@@ -934,6 +942,7 @@ class FeedRepository(
                     username = prof.username.orEmpty(),
                     displayName = prof.displayName?.ifBlank { "Member" } ?: "Member",
                     avatarUrl = prof.avatarUrl.orEmpty(),
+                verifiedUntil = prof.verifiedUntil,
                 )
             },
         )
@@ -1125,6 +1134,7 @@ class FeedRepository(
                         username = prof.username.orEmpty(),
                         displayName = prof.displayName?.ifBlank { "Member" } ?: "Member",
                         avatarUrl = prof.avatarUrl.orEmpty(),
+                    verifiedUntil = prof.verifiedUntil,
                     )
                 },
                 channelName = dto.channels?.name?.trim()?.takeIf { it.isNotEmpty() },

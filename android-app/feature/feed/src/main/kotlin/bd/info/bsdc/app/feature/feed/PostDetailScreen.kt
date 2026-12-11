@@ -85,6 +85,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.designsystem.VERIFIED_GLYPH_HEADING_SIZE
 import bd.info.bsdc.app.core.designsystem.BsdcActionSheetItem
 import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
@@ -97,6 +98,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcRollingCounter
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
+import bd.info.bsdc.app.core.designsystem.BsdcVerifiedGlyph
 import bd.info.bsdc.app.core.media.BsdcAdSlot
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.media.BsdcImgbbImage
@@ -615,10 +617,22 @@ fun PostDetailScreen(
                                     size = 44.dp,
                                 )
                                 Column {
-                                    Text(
-                                        text = activePost.author?.displayName ?: "BSDC Member",
-                                        style = MaterialTheme.typography.titleMedium,
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = activePost.author?.displayName ?: "BSDC Member",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        BsdcVerifiedGlyph(
+                                            verifiedUntil = activePost.author?.verifiedUntil,
+                                            size = VERIFIED_GLYPH_HEADING_SIZE,
+                                        )
+                                    }
                                     val viewsFmt = BanglaDigitFormatter.formatCount(activePost.views.toLong(), language)
                                     Text(
                                         text = "@${activePost.author?.username.orEmpty().ifBlank { "member" }} · ${activePost.readingTime} min read · $viewsFmt views",
@@ -1279,6 +1293,7 @@ private fun CommentRow(
                         text = comment.author?.displayName ?: "Member",
                         style = MaterialTheme.typography.titleMedium,
                     )
+                    BsdcVerifiedGlyph(verifiedUntil = comment.author?.verifiedUntil)
                     if (!comment.editedAt.isNullOrBlank()) {
                         Text(
                             text = if (language == AppLanguage.BN) "(সম্পাদিত)" else "(edited)",

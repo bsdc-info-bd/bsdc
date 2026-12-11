@@ -93,6 +93,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcMotionSpecs
 import bd.info.bsdc.app.core.designsystem.BsdcResponsiveContainer
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
+import bd.info.bsdc.app.core.designsystem.BsdcVerifiedGlyph
 import bd.info.bsdc.app.core.designsystem.bsdcShimmerPlaceholder
 import bd.info.bsdc.app.core.media.BsdcAdSlot
 import bd.info.bsdc.app.core.media.BsdcAvatar
@@ -1122,12 +1123,22 @@ private fun FeedPostCard(
                         size = 42.dp,
                     )
                     Column {
-                        Text(
-                            text = post.author?.displayName ?: "BSDC Member",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        // The check beside the name: a reader mid-scroll asks
+                        // whether the author carries the mark, and the glyph
+                        // answers from the expiry the approval wrote.
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = post.author?.displayName ?: "BSDC Member",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            BsdcVerifiedGlyph(verifiedUntil = post.author?.verifiedUntil)
+                        }
                         val meta = buildString {
                             if (!post.author?.username.isNullOrBlank()) {
                                 append("@${post.author?.username} · ")

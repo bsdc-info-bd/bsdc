@@ -86,6 +86,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcSectionHeader
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
+import bd.info.bsdc.app.core.designsystem.BsdcVerifiedGlyph
 import bd.info.bsdc.app.core.media.BsdcAdSlot
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.media.BsdcImgbbImage
@@ -814,7 +815,22 @@ fun DiscoverHubScreen(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 BsdcBadge(label = row.kind.uppercase(), tone = BsdcTone.INFO)
-                                Text(text = row.title, style = MaterialTheme.typography.titleMedium)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = row.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    // Search is the surface where a stranger
+                                    // decides whom to trust, which is exactly
+                                    // where the mark has to be visible.
+                                    BsdcVerifiedGlyph(verifiedUntil = row.verifiedUntil)
+                                }
                                 if (row.subtitle.isNotBlank()) {
                                     Text(
                                         text = row.subtitle,

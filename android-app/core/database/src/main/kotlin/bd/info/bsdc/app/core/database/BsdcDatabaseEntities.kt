@@ -36,6 +36,13 @@ data class CachedPostEntity(
     val authorUsername: String,
     val authorDisplayName: String,
     val authorAvatarUrl: String,
+    /**
+     * When the cached post's author was covered by the paid badge, or null if
+     * they were not. Cached so the offline feed draws the same check beside the
+     * same name as the live one: a glyph that appears only while the network is
+     * up is a mark whose meaning changes with the signal.
+     */
+    val authorVerifiedUntil: String? = null,
     val tagsJson: String,
     val mediaJson: String,
     val pollJson: String,

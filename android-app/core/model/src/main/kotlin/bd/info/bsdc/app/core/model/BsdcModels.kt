@@ -375,6 +375,13 @@ data class MemberProfile(
     @SerialName("posts_count") val postsCount: Int = 0,
     val reputation: Int = 0,
     val verified: Boolean = false,
+    /**
+     * When the paid verification cover ends, or null if there never was one. Not
+     * the same mark as [verified]: that flag predates the paid badge and drives
+     * the staff shield, while this one drives the check beside the name and the
+     * recommendation card, and only `badge_admin_decide_application` writes it.
+     */
+    @SerialName("verified_until") val verifiedUntil: String? = null,
     @SerialName("created_at") val createdAt: String = "",
     @SerialName("updated_at") val updatedAt: String = "",
 ) {
@@ -492,6 +499,14 @@ data class PostAuthorSummary(
     val username: String = "",
     val displayName: String = "Member",
     val avatarUrl: String = "",
+    /**
+     * When this author's paid verification ends, from `profiles.verified_until`
+     * (migration 0208). Null when they have never been covered — and, until the
+     * select that asks for it has landed, when the row simply did not carry it,
+     * which is why the glyph decides with [bd.info.bsdc.app.core.common.VerifiedBadgeRule]
+     * rather than with a boolean somebody set upstream.
+     */
+    @SerialName("verified_until") val verifiedUntil: String? = null,
 )
 
 @Serializable

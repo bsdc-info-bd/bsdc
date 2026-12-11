@@ -54,6 +54,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcSpatialCard3D
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
+import bd.info.bsdc.app.core.designsystem.BsdcVerifiedGlyph
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.FeedPost
 import kotlin.coroutines.cancellation.CancellationException
@@ -230,11 +231,20 @@ fun TagFeedScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(
-                                        text = post.author?.displayName.orEmpty().ifBlank { "BSDC" },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = tokens.brandStrong,
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    ) {
+                                        Text(
+                                            text = post.author?.displayName.orEmpty().ifBlank { "BSDC" },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = tokens.brandStrong,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        BsdcVerifiedGlyph(verifiedUntil = post.author?.verifiedUntil)
+                                    }
                                     BsdcBadge(label = "#$cleanTag", tone = BsdcTone.OK)
                                 }
                             }

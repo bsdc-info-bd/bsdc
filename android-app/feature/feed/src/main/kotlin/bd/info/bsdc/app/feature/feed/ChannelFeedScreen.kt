@@ -43,6 +43,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcEmptyState
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
+import bd.info.bsdc.app.core.designsystem.BsdcVerifiedGlyph
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.FeedPost
@@ -302,12 +303,19 @@ private fun MkChannelPostRow(
                 size = 36.dp,
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = post.author?.displayName ?: "BSDC Member",
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = post.author?.displayName ?: "BSDC Member",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    BsdcVerifiedGlyph(verifiedUntil = post.author?.verifiedUntil)
+                }
                 val handle = post.author?.username?.trim().orEmpty()
                 Text(
                     text = if (handle.isEmpty()) "${post.readingTime} min" else "@$handle",

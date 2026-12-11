@@ -36,6 +36,8 @@ private data class MemberPostAuthorDto(
     val username: String? = null,
     @SerialName("display_name") val displayName: String? = null,
     @SerialName("avatar_url") val avatarUrl: String? = null,
+    /** When the author's paid verification ends (migration 0208). */
+    @SerialName("verified_until") val verifiedUntil: String? = null,
 )
 
 @Serializable
@@ -1106,7 +1108,7 @@ class DiscoverRepository(
                 val raw = supabase.getJsonText(
                     table = "posts",
                     queryPairs = listOf(
-                        "select" to "*,profiles:author_uid(uid,username,display_name,avatar_url),post_tags(tag_slug),poll_options(id,label,votes,position),post_media(media_id,position,alt_text,media_assets(url,thumb_url,width,height))",
+                        "select" to "*,profiles:author_uid(uid,username,display_name,avatar_url,verified_until),post_tags(tag_slug),poll_options(id,label,votes,position),post_media(media_id,position,alt_text,media_assets(url,thumb_url,width,height))",
                         "author_uid" to "eq.$uid",
                         "status" to "eq.published",
                         "deleted_at" to "is.null",
@@ -1162,6 +1164,7 @@ class DiscoverRepository(
                                     username = prof.username.orEmpty(),
                                     displayName = prof.displayName?.ifBlank { "Member" } ?: "Member",
                                     avatarUrl = prof.avatarUrl.orEmpty(),
+                                    verifiedUntil = prof.verifiedUntil,
                                 )
                             },
                             tags = dto.postTags.orEmpty().map { it.tagSlug }.filter { it.isNotBlank() },

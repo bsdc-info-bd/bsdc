@@ -24,6 +24,14 @@ data class SearchResultDto(
     @SerialName("image_url") val imageUrl: String = "",
     val rank: Double = 0.0,
     @SerialName("created_at") val createdAt: String = "",
+    /**
+     * The ninth column of `global_search` (migration 0209): a person row carries
+     * the member's own expiry, a post row carries its **author's**, every other
+     * kind carries null — a group is not the sort of thing a badge verifies.
+     * Defaulted so a server that has not applied the migration still decodes,
+     * and an absent column reads as "no mark" rather than as a failed search.
+     */
+    @SerialName("verified_until") val verifiedUntil: String? = null,
 )
 
 @Serializable
