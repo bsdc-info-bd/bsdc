@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -206,6 +207,7 @@ fun SettingsHubScreen(
     onDeleteAccount: suspend () -> Result<Unit>,
     onOpenDiagnostics: () -> Unit,
     onOpenModeration: () -> Unit,
+    onOpenVerifiedBadge: () -> Unit,
     onOpenLegal: (String) -> Unit,
     onSignInRequired: () -> Unit,
 ) {
@@ -323,6 +325,40 @@ fun SettingsHubScreen(
                                     onClaimHandle = onClaimHandle,
                                     onHandleUpdated = { handleState = it },
                                 )
+                                // Reachability. Until this row the four badge
+                                // destinations answered to a deep link and to
+                                // nothing inside the app, so the one page that
+                                // decides whether a member pays could only be
+                                // arrived at by typing an address on the web and
+                                // hoping App Links fired. It sits in the account
+                                // panel beside the handle because it is a fact
+                                // about this member's standing, not a setting.
+                                //
+                                // Label-only, with the same wording the web menu
+                                // uses: a subtitle would be a second copy of the
+                                // offer that nothing checks against the first,
+                                // and the strings here are inline rather than in
+                                // a locale file, so no test would catch the two
+                                // drifting apart.
+                                BsdcCard(onClick = onOpenVerifiedBadge) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.VerifiedUser,
+                                            contentDescription = null,
+                                            tint = colors.brandStrong,
+                                        )
+                                        Text(
+                                            text = if (bn) "ভেরিফাইড ব্যাজ" else "Verified badge",
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

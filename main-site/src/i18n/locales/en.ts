@@ -127,6 +127,7 @@ export const en = {
       goProjects: 'Go to projects',
       goMessages: 'Go to messages',
       goNotifications: 'Go to notifications',
+      goVerified: 'Go to the verified badge',
       goPlayground: 'Go to code playground',
       goSettings: 'Go to settings',
       goGuidelines: 'Go to community guidelines',

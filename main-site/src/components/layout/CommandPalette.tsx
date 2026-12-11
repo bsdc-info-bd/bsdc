@@ -1,5 +1,6 @@
 import { Command } from 'cmdk';
 import {
+  BadgeCheck,
   Bell,
   BookOpen,
   Briefcase,
@@ -312,6 +313,12 @@ export function CommandPalette() {
       label: t('palette.actions.goProjects'),
       icon: <FolderGit2 size={16} />,
       run: go(ROUTES.projects, t('nav.projects')),
+    },
+    {
+      id: 'verified',
+      label: t('palette.actions.goVerified'),
+      icon: <BadgeCheck size={16} />,
+      run: go(ROUTES.badge, t('badge.nav.title')),
     },
     {
       id: 'playground',

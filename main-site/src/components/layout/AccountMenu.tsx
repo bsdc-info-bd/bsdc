@@ -1,4 +1,5 @@
 import {
+  BadgeCheck,
   Briefcase,
   LogOut,
   PlusCircle,
@@ -12,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import { Avatar, Button } from '@/design-system';
 import { signOutNow } from '@/lib/auth/sign-out';
+import { isCoverActive } from '@/lib/badge/badge-types';
 import { profilePath, ROUTES } from '@/lib/site';
 import { useAuthStore } from '@/store/auth-store';
 import { useProfileStore } from '@/store/profile-store';
@@ -58,6 +60,11 @@ export function AccountMenu() {
   }
 
   const name = profile?.displayName ?? user.displayName ?? user.email ?? t('auth.signIn');
+  // Read off the profile the store already holds, so opening this menu costs no
+  // request. A member with live cover is sent to their own badge; everyone else
+  // to the public price list, which is the page that answers "what does it cost"
+  // and reads fine signed out.
+  const badgeActive = isCoverActive(profile?.verifiedUntil ?? null);
   const username = profile?.username;
 
   return (
@@ -105,6 +112,14 @@ export function AccountMenu() {
           >
             <Briefcase size={16} aria-hidden="true" />
             {t('jobs.application.myApplications')}
+          </Link>
+          <Link
+            role="menuitem"
+            to={badgeActive ? ROUTES.badgeStatus : ROUTES.badge}
+            className="fab-tap flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-surface-2"
+          >
+            <BadgeCheck size={16} aria-hidden="true" />
+            {t(badgeActive ? 'badge.nav.status' : 'badge.nav.title')}
           </Link>
           <Link
             role="menuitem"

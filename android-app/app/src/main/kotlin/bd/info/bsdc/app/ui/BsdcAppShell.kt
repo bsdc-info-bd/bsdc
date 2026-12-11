@@ -1277,6 +1277,7 @@ fun BsdcAppShell(
                     onDeleteAccount = { container.authRepository.deleteMyAccount() },
                     onOpenDiagnostics = { openRoute(BsdcRoute.Settings) },
                     onOpenModeration = { openRoute(BsdcRoute.UserModeration()) },
+                    onOpenVerifiedBadge = { openRoute(BsdcRoute.BadgeOffer) },
                     onOpenLegal = { slug -> openRoute(BsdcRoute.LegalPage(slug)) },
                     onSignInRequired = { showAuthModal = true },
                 )

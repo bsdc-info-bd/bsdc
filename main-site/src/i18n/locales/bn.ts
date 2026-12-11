@@ -121,6 +121,7 @@ export const bn: Translation = {
       goProjects: 'প্রজেক্টসমূহে যান',
       goMessages: 'বার্তাসমূহে যান',
       goNotifications: 'বিজ্ঞপ্তিতে যান',
+      goVerified: 'ভেরিফাইড ব্যাজ পেজে যান',
       goPlayground: 'কোড প্লেগ্রাউন্ডে যান',
       goSettings: 'সেটিংসে যান',
       goGuidelines: 'কমিউনিটি নীতিমালায় যান',
