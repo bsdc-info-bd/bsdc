@@ -273,15 +273,44 @@ check(status.rows[0]?.s?.renewal_due === false, 'a year of cover is not a renewa
 
 const analytics = await as(buyer, 'select public.badge_my_analytics() as a');
 check(analytics.error === null, 'a verified member unlocks the detailed analytics', analytics.error?.message);
-check(typeof analytics.rows[0]?.a?.followers === 'number', 'analytics carry the audience counters');
-check(analytics.rows[0]?.a?.reach !== undefined, 'analytics carry lifetime reach');
-check(analytics.rows[0]?.a?.last_30_days !== undefined, 'analytics carry a 30-day window');
+check(analytics.rows[0]?.a?.followers === 0, 'analytics carry the audience counters');
+check(Array.isArray(analytics.rows[0]?.a?.top_posts), 'analytics carry a top-posts list');
+// A member who has never posted must still get counters, not nulls: an
+// aggregate over no rows answers with one row of null sums, so each sum is
+// coalesced in SQL. This is the regression guard for that.
+check(analytics.rows[0]?.a?.reach?.views === 0, 'reach reports an integer for a member with no posts', JSON.stringify(analytics.rows[0]?.a?.reach));
+check(analytics.rows[0]?.a?.reach?.likes === 0, 'reach likes is an integer, never null');
+check(analytics.rows[0]?.a?.last_30_days?.comments === 0, 'the 30-day window reports integers too', JSON.stringify(analytics.rows[0]?.a?.last_30_days));
 const plainAnalytics = await as(plain, 'select public.badge_my_analytics()');
 check(
   plainAnalytics.error?.code === '42501',
   'detailed analytics refuse a member without the badge',
   plainAnalytics.error?.code,
 );
+
+// Now give the buyer something to measure, including one post outside the
+// 30-day window, so the window is proved to be a window rather than a total.
+await db.exec(`
+  insert into public.posts (author_uid, kind, slug, title, body, status, visibility, published_at,
+                            views_count, likes_count, comments_count)
+  values ('${buyer}', 'article', 'badge-recent-post', 'A recent post', 'Body.', 'published', 'public',
+          now() - interval '2 days', 100, 10, 4),
+         ('${buyer}', 'article', 'badge-old-post', 'An older post', 'Body.', 'published', 'public',
+          now() - interval '90 days', 500, 40, 20);
+`);
+const measured = (await as(buyer, 'select public.badge_my_analytics() as a')).rows[0]?.a;
+check(measured?.reach?.posts === 2, 'lifetime reach counts every published post', String(measured?.reach?.posts));
+check(measured?.reach?.views === 600, 'lifetime reach sums views', String(measured?.reach?.views));
+check(measured?.last_30_days?.posts === 1, 'the 30-day window excludes the older post', String(measured?.last_30_days?.posts));
+check(measured?.last_30_days?.views === 100, 'the 30-day window sums only recent views', String(measured?.last_30_days?.views));
+const top = measured?.top_posts ?? [];
+check(top.length === 2, 'both posts are ranked');
+check(
+  top[0]?.slug === 'badge-old-post',
+  'the ranking is likes*3 + comments*5 + views, so the older post leads',
+  top[0]?.slug,
+);
+check(top[0]?.score === 720, 'the score is exposed so the UI can show why it ranked', String(top[0]?.score));
 
 const history = await as(buyer, 'select public.badge_my_applications(30) as h');
 check((history.rows[0]?.h ?? []).length === 1, 'the buyer sees their own receipt');

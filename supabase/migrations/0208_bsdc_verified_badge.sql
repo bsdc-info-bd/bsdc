@@ -440,27 +440,31 @@ begin
     'following', v_p.following_count,
     'posts', v_p.posts_count,
     'reputation', v_p.reputation,
-    'reach', coalesce((
+    -- An aggregate over no rows still answers with one row, so coalescing the
+    -- whole subselect would not have helped: the sums themselves are what come
+    -- back null for a member who has never posted. Each is coalesced instead,
+    -- so a client renders a counter rather than guarding a null.
+    'reach', (
       select jsonb_build_object(
-        'views', sum(p.views_count),
-        'likes', sum(p.likes_count),
-        'comments', sum(p.comments_count),
+        'views', coalesce(sum(p.views_count), 0),
+        'likes', coalesce(sum(p.likes_count), 0),
+        'comments', coalesce(sum(p.comments_count), 0),
         'posts', count(*)
       )
       from public.posts p
       where p.author_uid = v_uid and p.status = 'published' and p.deleted_at is null
-    ), '{}'::jsonb),
-    'last_30_days', coalesce((
+    ),
+    'last_30_days', (
       select jsonb_build_object(
-        'views', sum(p.views_count),
-        'likes', sum(p.likes_count),
-        'comments', sum(p.comments_count),
+        'views', coalesce(sum(p.views_count), 0),
+        'likes', coalesce(sum(p.likes_count), 0),
+        'comments', coalesce(sum(p.comments_count), 0),
         'posts', count(*)
       )
       from public.posts p
       where p.author_uid = v_uid and p.status = 'published' and p.deleted_at is null
         and p.published_at >= now() - interval '30 days'
-    ), '{}'::jsonb),
+    ),
     'top_posts', coalesce((
       select jsonb_agg(row_to_json(x)::jsonb order by x.score desc)
         from (
