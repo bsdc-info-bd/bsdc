@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import bd.info.bsdc.app.core.common.BanglaDigitFormatter
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
@@ -219,9 +220,11 @@ fun BadgeOfferScreen(
                 }
                 item {
                     BsdcCard(modifier = Modifier.fillMaxWidth()) {
-                        StepRow(step = 1, text = s.howStep1)
-                        StepRow(step = 2, text = s.howStep2)
-                        StepRow(step = 3, text = s.howStep3)
+                        // Numbered in the language of the screen: a Bangla
+                        // reader gets ১, ২, ৩, as everywhere else the app counts.
+                        StepRow(label = BanglaDigitFormatter.formatCount(1, language), text = s.howStep1)
+                        StepRow(label = BanglaDigitFormatter.formatCount(2, language), text = s.howStep2)
+                        StepRow(label = BanglaDigitFormatter.formatCount(3, language), text = s.howStep3)
                     }
                 }
 
@@ -374,14 +377,14 @@ private fun BenefitRow(icon: ImageVector, text: String) {
 }
 
 @Composable
-private fun StepRow(step: Int, text: String) {
+private fun StepRow(label: String, text: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        BsdcBadge(label = step.toString(), tone = BsdcTone.NEUTRAL)
+        BsdcBadge(label = label, tone = BsdcTone.NEUTRAL)
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,

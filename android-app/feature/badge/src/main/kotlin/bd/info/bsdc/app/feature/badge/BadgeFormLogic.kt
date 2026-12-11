@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.badge
 
+import bd.info.bsdc.app.core.common.BanglaDigitFormatter
 import bd.info.bsdc.app.core.model.AppLanguage
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -92,22 +93,32 @@ object BadgeFormLogic {
     )
 
     /**
-     * One date rendering for the badge screens: "11 January 2027", "১১ জানুয়ারি ২০২৭".
+     * One date rendering for the badge screens: "11 January 2027", "১১ জানুয়ারী ২০২৭".
      *
      * Formatted in the device zone rather than UTC, because that is what the web
      * does and a member comparing the two should not be shown two different days
      * for one expiry. Blank rather than a placeholder when there is no date, so
      * a caller can omit the sentence instead of printing "until ".
+     *
+     * The digits are converted by [BanglaDigitFormatter] rather than left to the
+     * locale. That is not a preference: `DateTimeFormatter` with `bn-BD` produces
+     * Bengali month names and **Latin digits** on a JVM, so the first version of
+     * this read "11 জানুয়ারী 2027" — a Bangla sentence with English numbers in it,
+     * on a screen whose every other figure is Bengali. CI caught it, because the
+     * test asserts on the script rather than on a spelling.
+     *
+     * The month name stays the platform's: CLDR spells January জানুয়ারী where the
+     * web's date-fns spells it জানুয়ারি. One vowel sign, deliberately not
+     * hand-corrected, because a table of month names maintained beside the
+     * platform's own is a second source of truth that will drift.
      */
     fun dateLabel(raw: String?, language: AppLanguage): String {
         val instant = BadgePolicy.parseInstant(raw) ?: return ""
-        val locale = if (language == AppLanguage.BN) {
-            Locale.forLanguageTag("bn-BD")
-        } else {
-            Locale.ENGLISH
-        }
-        return instant.atZone(ZoneId.systemDefault())
+        val bangla = language == AppLanguage.BN
+        val locale = if (bangla) Locale.forLanguageTag("bn-BD") else Locale.ENGLISH
+        val formatted = instant.atZone(ZoneId.systemDefault())
             .format(DateTimeFormatter.ofPattern("d MMMM yyyy", locale))
+        return if (bangla) BanglaDigitFormatter.toBanglaDigits(formatted) else formatted
     }
 
     /**

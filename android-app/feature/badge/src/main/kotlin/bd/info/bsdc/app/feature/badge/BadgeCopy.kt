@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.badge
 
+import bd.info.bsdc.app.core.common.BanglaDigitFormatter
 import bd.info.bsdc.app.core.model.AppLanguage
 
 /**
@@ -139,7 +140,7 @@ fun badgeStrings(language: AppLanguage): BadgeStrings {
             perMonth = "প্রতি মাসে",
             wasPrice = { "আগের দাম $it" },
             youSave = { "সাশ্রয় $it" },
-            monthsOfCover = { if (it == 1) "১ মাসের কভার" else "$it মাসের কভার" },
+            monthsOfCover = { "${BanglaDigitFormatter.toBanglaDigits(it.toLong())} মাসের কভার" },
             applyCta = "ভেরিফাইড হন",
             seeMyBadgeCta = "আমার ব্যাজ দেখুন",
             renewCta = "মেয়াদ বাড়ান",
@@ -171,11 +172,13 @@ fun badgeStrings(language: AppLanguage): BadgeStrings {
             stateExpiredBody = { "$it পর্যন্ত কভার ছিল। আবার চালু করতে মেয়াদ বাড়ান।" },
             stateNoneTitle = "এখনো ভেরিফাইড নন",
             stateNoneBody = "একটি মেয়াদ কিনে ব্যাজ চালু করুন। একজন মানুষ যাচাই করবেন।",
-            daysLeft = { "$it দিন বাকি" },
+            daysLeft = { "${BanglaDigitFormatter.toBanglaDigits(it.toLong())} দিন বাকি" },
             dayLeft = "১ দিন বাকি",
             coverProgressLabel = { "কভারের মেয়াদ $it পর্যন্ত" },
             lifetimeLabel = "এ পর্যন্ত",
-            lifetimeValue = { months, amount -> "$months মাস · $amount" },
+            lifetimeValue = { months, amount ->
+                "${BanglaDigitFormatter.toBanglaDigits(months.toLong())} মাস · $amount"
+            },
             seeRequestsCta = "আমার আবেদনগুলো দেখুন",
             signInForStatus = "সাইন ইন প্রয়োজন",
             signInForStatusBody = "আপনার ব্যাজের অবস্থা দেখতে সাইন ইন করুন।",
@@ -207,7 +210,10 @@ fun badgeStrings(language: AppLanguage): BadgeStrings {
             submitCta = "যাচাইয়ের জন্য জমা দিন",
             submitting = "জমা হচ্ছে…",
             receiptTitle = "আবেদন জমা হয়েছে",
-            receiptBody = { amount, months -> "$amount · $months মাসের কভার। একজন মানুষ যাচাই করবেন, সাধারণত এক দিনের মধ্যে।" },
+            receiptBody = { amount, months ->
+                "$amount · ${BanglaDigitFormatter.toBanglaDigits(months.toLong())} মাসের কভার। " +
+                    "একজন মানুষ যাচাই করবেন, সাধারণত এক দিনের মধ্যে।"
+            },
             receiptDone = "বুঝেছি",
             documentsOptional = "পরিচয়পত্রের ছবি এখন তোলা হচ্ছে না — ওয়েবে জমা দিলে ছবি যোগ করতে পারবেন।",
             errorsTitle = "ফর্মে সমস্যা আছে",

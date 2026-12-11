@@ -86,6 +86,50 @@ class BadgeCopyTest {
     }
 
     @Test
+    fun `no Bangla sentence carries a Latin digit in it`() {
+        // Found by CI rather than by reading it: DateTimeFormatter with bn-BD
+        // produces a Bengali month name and Latin digits, so the first version of
+        // the date read "11 জানুয়ারী 2027" — a Bangla sentence with English
+        // numbers inside it. The same mistake is available at every interpolated
+        // count, so the whole copy object is walked rather than the one string
+        // that happened to be caught.
+        //
+        // A bKash number and a mobile number are deliberately not in this list:
+        // those arrive from the database as digits a member has to type into
+        // somebody else's app, and the web shows them as stored. Converting them
+        // here would make the two platforms disagree about a number that has to
+        // match a payment.
+        val offenders = mutableListOf<String>()
+        for (field in stringFields) {
+            field.isAccessible = true
+            if ((field.get(bn) as String).any { it in '0'..'9' }) offenders.add(field.name)
+        }
+        val banglaDate = BadgeFormLogic.dateLabel("2027-01-11T09:46:37Z", AppLanguage.BN)
+        val counts = listOf(
+            "monthsOfCover" to bn.monthsOfCover(3),
+            "daysLeft" to bn.daysLeft(9),
+            "lifetimeValue" to bn.lifetimeValue(12, "৳১০৮০"),
+            "receiptBody" to bn.receiptBody("৳১২০", 6),
+            "requestedOn" to bn.requestedOn(banglaDate),
+            "coverRange" to bn.coverRange(banglaDate, banglaDate),
+            "coverProgressLabel" to bn.coverProgressLabel(banglaDate),
+            "alreadyVerified" to bn.alreadyVerified(banglaDate),
+        )
+        for ((name, text) in counts) {
+            if (text.any { it in '0'..'9' }) offenders.add(name)
+        }
+        assertEquals("Bangla copy showing Latin digits: $offenders", emptyList<String>(), offenders)
+
+        // And the mirror image: an English sentence must not arrive in Bengali
+        // script, which is what a mis-set locale would produce.
+        assertTrue(
+            "the English date carries Bengali script",
+            BadgeFormLogic.dateLabel("2027-01-11T09:46:37Z", AppLanguage.EN)
+                .none { it.code in 0x0980..0x09FF },
+        )
+    }
+
+    @Test
     fun `a month of cover is not pluralised as though there were several`() {
         // One is the rung almost everybody buys first.
         assertEquals("1 month of cover", en.monthsOfCover(1))
@@ -111,6 +155,9 @@ class BadgeCopyTest {
             assertNotEquals("$key fell through to the generic sentence", genericEnglish, english)
             assertNotEquals("$key fell through to the generic sentence", genericBangla, bangla)
             assertNotEquals("$key is identical in both languages", english, bangla)
+            // The validator's sentences live in BadgeFormLogic, not in the copy
+            // object, so the digit rule is checked here as well as there.
+            assertTrue("$key shows a Latin digit in Bangla: $bangla", bangla.none { it in '0'..'9' })
         }
     }
 
@@ -146,7 +193,11 @@ class BadgeCopyTest {
         val complete = BadgeApplyForm(
             planId = "monthly",
             fullName = "Rafi Ahmed",
-            nidNumber = "1998 1234 567890",
+            // Seventeen digits once the spaces go: a smart-card number with its
+            // birth-year prefix. Fourteen — the year plus a ten-digit number —
+            // is the shape people type and the shape the server refuses, which is
+            // why the first version of this test failed in CI rather than here.
+            nidNumber = "1998 1234 5678 90123",
             dateOfBirth = "1998-04-01",
             phoneNumber = "+8801712345678",
             address = "Sylhet",
@@ -160,7 +211,7 @@ class BadgeCopyTest {
         assertEquals(emptyMap<BadgePolicy.Field, String>(), BadgePolicy.validate(payload, setOf("monthly")))
         // Normalised on the way out, exactly as the server normalises on the way
         // in: the digits without their spaces, the mobile without its prefix.
-        assertEquals("19981234567890", payload.nid_number)
+        assertEquals("19981234567890123", payload.nid_number)
         assertEquals("01712345678", payload.phone_number)
     }
 
@@ -168,8 +219,25 @@ class BadgeCopyTest {
     fun `a date is read in the language of the screen, and a missing one is blank`() {
         val english = BadgeFormLogic.dateLabel("2027-01-11T09:46:37.181+00:00", AppLanguage.EN)
         val bangla = BadgeFormLogic.dateLabel("2027-01-11T09:46:37.181+00:00", AppLanguage.BN)
-        assertTrue("the English date did not render: $english", english.contains("January") && english.contains("2027"))
-        assertTrue("the Bangla date did not render: $bangla", bangla.contains("জানুয়ারি"))
+        assertTrue(
+            "the English date did not render: $english",
+            english.contains("January") && english.contains("2027"),
+        )
+        // Asserted on script, not on a month spelling: CLDR and date-fns do not
+        // agree about January in Bangla, and a test that bet on one of them would
+        // fail on a platform update for a reason that is not this code.
+        assertTrue(
+            "the Bangla date kept Latin digits in it: $bangla",
+            bangla.none { it in '0'..'9' },
+        )
+        assertTrue(
+            "the Bangla date carries no Bengali script: $bangla",
+            bangla.any { it.code in 0x0980..0x09FF },
+        )
+        assertTrue(
+            "the English date carries Bengali script: $english",
+            english.none { it.code in 0x0980..0x09FF },
+        )
         assertNotEquals(english, bangla)
 
         // Blank rather than a placeholder: a caller omits the sentence instead of
