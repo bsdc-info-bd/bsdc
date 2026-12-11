@@ -2,6 +2,9 @@ import { BellOff, CheckCheck, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { useProfileStore } from '@/store/profile-store';
+import { useBadgeNudge } from '@/hooks/use-badge';
+import { BadgeNudgeCard } from '@/components/badge/BadgeNudgeCard';
 import { PushCard } from '@/components/notifications/PushCard';
 import { QuietHoursCard } from '@/components/notifications/QuietHoursCard';
 import { Seo } from '@/components/seo/Seo';
@@ -73,6 +76,11 @@ function matchesInboxFilter(
 export default function NotificationsPage() {
   const { t, i18n } = useTranslation();
   const language = i18n.language === 'en' ? 'en' : 'bn';
+  const profile = useProfileStore((state) => state.profile);
+  // A recommendation, not a notification: read off the cover timestamp the
+  // store already holds, so the inbox costs no extra request to decide whether
+  // to ask.
+  const nudge = useBadgeNudge(profile?.verifiedUntil);
   const { notifications, isLoading, isError, markAllRead, markRead, clearRead, isClearing } =
     useNotifications();
   const [filter, setFilter] = useState<InboxFilter>('all');
@@ -136,6 +144,9 @@ export default function NotificationsPage() {
         <div className="mt-4 space-y-3">
           <PushCard variant="prompt" />
           <QuietHoursCard />
+          {profile && nudge.visible ? (
+            <BadgeNudgeCard language={language} onDismiss={nudge.dismiss} />
+          ) : null}
         </div>
 
         {/* Category filter pills + live private Realtime status indicator */}

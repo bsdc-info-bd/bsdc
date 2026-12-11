@@ -482,6 +482,34 @@ export function isCoverActive(verifiedUntil: string | null, now = new Date()): b
   return Number.isFinite(until) && until > now.getTime();
 }
 
+/**
+ * How long a declined recommendation stays declined, in days. Fourteen because
+ * a nudge that returns tomorrow is nagging and one that never returns is a
+ * door that closed once: the member who declines today may be ready next month.
+ */
+export const NUDGE_SNOOZE_DAYS = 14;
+
+/**
+ * Whether the "get verified" recommendation may be shown right now.
+ *
+ * Pure on purpose: the web hook, the web tests and (next) the Android policy
+ * all answer from this one function, so a snoozed member is snoozed everywhere
+ * and a member whose cover started is never nudged to buy what they have.
+ * A dismissal older than the snooze window counts as no dismissal at all.
+ */
+export function badgeNudgeVisible(
+  verifiedUntil: string | null | undefined,
+  dismissedAt: string | null,
+  now: Date = new Date(),
+): boolean {
+  if (verifiedUntil === undefined) return false;
+  if (isCoverActive(verifiedUntil, now)) return false;
+  if (dismissedAt === null || dismissedAt.trim() === '') return true;
+  const at = Date.parse(dismissedAt);
+  if (!Number.isFinite(at)) return true;
+  return now.getTime() - at > NUDGE_SNOOZE_DAYS * 86_400_000;
+}
+
 /** Months of cover a set of applications actually bought, ignoring refusals. */
 export function approvedMonths(applications: BadgeApplication[]): number {
   return applications

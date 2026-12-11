@@ -3453,6 +3453,12 @@ export const en = {
       admin: 'Review queue',
       adminStats: 'Badge analytics',
     },
+    nudge: {
+      title: 'Verified badge',
+      body: 'See the plans and apply.',
+      action: 'See plans',
+      dismiss: 'Not now',
+    },
     common: {
       loading: 'Loading your badge…',
       retry: 'Try again',

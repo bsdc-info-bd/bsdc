@@ -11,12 +11,13 @@
  * the functions raise 42501 regardless of what a client believes.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { forOwner } from '@/hooks/use-ads';
 import { usePermissions } from '@/hooks/use-admin';
 import type * as BadgeRepository from '@/lib/badge/badge-repository';
 import {
   BADGE_QUEUE_PAGE_SIZE,
+  badgeNudgeVisible,
   type BadgeAdminStats,
   type BadgeAnalytics,
   type BadgeApplication,
@@ -372,5 +373,41 @@ export function useBadgeDecision(): BadgeDecisionResult {
     isDeciding: mutation.isPending,
     decision: mutation.data ?? null,
     error: mutation.error instanceof Error ? mutation.error.message : null,
+  };
+}
+
+const NUDGE_STORAGE_KEY = 'bsdc.badgeNudge.dismissedAt';
+
+/**
+ * Local snooze state for the badge recommendation.
+ *
+ * Kept in localStorage rather than a table because a dismissal is a preference
+ * of this browser, not a fact about the member: signing in on another device
+ * rightly shows the card again, and a server column for "stopped asking" would
+ * be a migration spent on a nudge.
+ */
+export function useBadgeNudge(verifiedUntil: string | null | undefined) {
+  const [dismissedAt, setDismissedAt] = useState<string | null>(() => {
+    try {
+      return window.localStorage.getItem(NUDGE_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const dismiss = useCallback(() => {
+    const stamp = new Date().toISOString();
+    try {
+      window.localStorage.setItem(NUDGE_STORAGE_KEY, stamp);
+    } catch {
+      // Private mode or a full quota: the snooze lasts for this render tree
+      // only, which is the honest fallback rather than pretending it persisted.
+    }
+    setDismissedAt(stamp);
+  }, []);
+  return {
+    // `undefined` means the profile has not arrived yet: showing a nudge before
+    // knowing the cover state would flash it at members who already paid.
+    visible: verifiedUntil !== undefined && badgeNudgeVisible(verifiedUntil, dismissedAt),
+    dismiss,
   };
 }

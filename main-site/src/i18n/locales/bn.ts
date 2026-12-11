@@ -3419,6 +3419,12 @@ export const bn: Translation = {
       admin: 'পর্যালোচনা সারি',
       adminStats: 'ব্যাজ অ্যানালিটিক্স',
     },
+    nudge: {
+      title: 'ভেরিফাইড ব্যাজ',
+      body: 'প্ল্যান দেখুন এবং আবেদন করুন।',
+      action: 'প্ল্যান দেখুন',
+      dismiss: 'এখন নয়',
+    },
     common: {
       loading: 'আপনার ব্যাজ লোড হচ্ছে…',
       retry: 'আবার চেষ্টা করুন',

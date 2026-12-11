@@ -2,9 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { bn } from '@/i18n/locales/bn';
 import { en } from '@/i18n/locales/en';
 import {
+  BADGE_ADDRESS_MAX,
+  BADGE_NOTE_MAX,
+  BADGE_OCCUPATION_MAX,
+  BADGE_URL_MAX,
+  EMPTY_BADGE_APPLICATION,
+  NUDGE_SNOOZE_DAYS,
   approvedMonths,
   approvedPoisha,
   badgeApplicationIsValid,
+  badgeNudgeVisible,
   badgeState,
   badgeStateKey,
   bestValuePlan,
@@ -15,24 +22,19 @@ import {
   nidDigitCount,
   nidIsValid,
   parseInstant,
-  renewalEndsOn,
-  renewalStartsFrom,
   planDiscountPercent,
   planLabel,
   postScore,
+  renewalEndsOn,
+  renewalStartsFrom,
   reviewNoteIsAcceptable,
   sortBadgePlans,
   tidyDigits,
-  validateBadgeApplication,
-  BADGE_ADDRESS_MAX,
-  BADGE_NOTE_MAX,
-  BADGE_OCCUPATION_MAX,
-  BADGE_URL_MAX,
-  EMPTY_BADGE_APPLICATION,
   type BadgeApplication,
   type BadgePlan,
   type BadgeState,
   type BadgeStatus,
+  validateBadgeApplication,
 } from './badge-types';
 
 /**
@@ -505,5 +507,37 @@ describe('parseInstant', () => {
     expect(parseInstant('')).toBeNull();
     expect(parseInstant('   ')).toBeNull();
     expect(parseInstant('not-a-date')).toBeNull();
+  });
+});
+
+describe('the badge recommendation rule', () => {
+  const now = new Date('2026-12-07T12:00:00Z');
+  const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000).toISOString();
+  const inDays = (n: number) => new Date(now.getTime() + n * 86_400_000).toISOString();
+
+  it('never nudges a member who already has live cover', () => {
+    expect(badgeNudgeVisible(inDays(9), null, now)).toBe(false);
+  });
+
+  it('nudges a member with no cover and no dismissal', () => {
+    expect(badgeNudgeVisible(null, null, now)).toBe(true);
+    expect(badgeNudgeVisible(daysAgo(3), null, now)).toBe(true);
+  });
+
+  it('stays quiet inside the snooze window after a dismissal', () => {
+    expect(badgeNudgeVisible(null, daysAgo(NUDGE_SNOOZE_DAYS - 1), now)).toBe(false);
+  });
+
+  it('asks again once the snooze window has passed', () => {
+    expect(badgeNudgeVisible(null, daysAgo(NUDGE_SNOOZE_DAYS + 1), now)).toBe(true);
+  });
+
+  it('treats an unreadable dismissal as no dismissal rather than as forever', () => {
+    expect(badgeNudgeVisible(null, 'not-a-date', now)).toBe(true);
+    expect(badgeNudgeVisible(null, '', now)).toBe(true);
+  });
+
+  it('shows nothing while the cover state is still unknown', () => {
+    expect(badgeNudgeVisible(undefined, null, now)).toBe(false);
   });
 });

@@ -13,6 +13,8 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { useBadgeNudge } from '@/hooks/use-badge';
+import { BadgeNudgeCard } from '@/components/badge/BadgeNudgeCard';
 import { Seo } from '@/components/seo/Seo';
 import {
   Alert,
@@ -413,6 +415,11 @@ export default function ProfilePage() {
     staleTime: 60_000,
   });
 
+  // Above every early return, so the hook order never depends on a branch;
+  // `data` is undefined until the profile arrives and the rule reads that as
+  // "not yet" rather than as "no cover", so nobody sees a nudge mid-load.
+  const nudge = useBadgeNudge(data?.verifiedUntil);
+
   if (!isConfigured.firebase) {
     return (
       <>
@@ -574,6 +581,11 @@ export default function ProfilePage() {
                 <VerifiedBadgePill verifiedUntil={profile.verifiedUntil} language={language} />
               </h1>
               <p className="text-sm text-muted">@{profileName}</p>
+              {isSelf && nudge.visible ? (
+                <div className="mt-3">
+                  <BadgeNudgeCard language={language} onDismiss={nudge.dismiss} />
+                </div>
+              ) : null}
               {profile.bio.length > 0 ? <p className="mt-2 text-sm">{profile.bio}</p> : null}
               <p className="mt-2 text-xs text-muted">{t('profile.joined', { date: joined })}</p>
             </div>
