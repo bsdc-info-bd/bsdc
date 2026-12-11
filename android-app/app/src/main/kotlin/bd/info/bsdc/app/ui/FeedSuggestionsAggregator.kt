@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.ui
 
+import bd.info.bsdc.app.core.model.FeedPost
 import bd.info.bsdc.app.feature.compose.ComposeRepository
 import bd.info.bsdc.app.feature.compose.PostableChannel
 import bd.info.bsdc.app.feature.discover.DiscoverRepository
@@ -8,6 +9,7 @@ import bd.info.bsdc.app.feature.discover.FollowSuggestionDto
 import bd.info.bsdc.app.feature.discover.GigDto
 import bd.info.bsdc.app.feature.discover.GroupDirectoryDto
 import bd.info.bsdc.app.feature.discover.JobBoardDto
+import bd.info.bsdc.app.feature.feed.FeedRepository
 import bd.info.bsdc.app.feature.feed.FeedSuggestionCandidate
 import bd.info.bsdc.app.feature.feed.FeedSuggestionItemData
 import bd.info.bsdc.app.feature.feed.FeedSuggestionKind
@@ -15,7 +17,9 @@ import bd.info.bsdc.app.feature.feed.FeedSuggestionRailData
 import bd.info.bsdc.app.feature.feed.FeedSuggestionsPolicy
 import bd.info.bsdc.app.feature.market.MkListedShopDto
 import bd.info.bsdc.app.feature.market.MkRepository
+import bd.info.bsdc.app.feature.market.MkStorefrontProductDto
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
 /**
@@ -38,6 +42,14 @@ object FeedSuggestionsAggregator {
 
     private const val PER_KIND = 12
 
+    /**
+     * How many shops the products rail is allowed to sample. There is no cross-vendor product
+     * directory to read - `mk_products` has RLS enabled with no select policy, so products are only
+     * reachable through the `security definer` `mk_vendor_page`. Sampling the best-scoring shops
+     * keeps that to a small, bounded fan-out instead of a page of vendor calls.
+     */
+    private const val PRODUCT_SHOP_SAMPLE = 3
+
     /** One kind's ranked candidates plus the display cards keyed by the same id. */
     private class Pool(
         val candidates: List<FeedSuggestionCandidate>,
@@ -48,6 +60,7 @@ object FeedSuggestionsAggregator {
         discover: DiscoverRepository,
         mk: MkRepository,
         compose: ComposeRepository,
+        feed: FeedRepository,
         memberSkills: List<String>,
         memberLocation: String,
     ): List<FeedSuggestionRailData> = coroutineScope {
@@ -60,6 +73,26 @@ object FeedSuggestionsAggregator {
         val vendors = async { mk.listShops(type = null, query = "", origin = null, limit = PER_KIND).getOrNull().orEmpty() }
         // fetchPostableChannels returns a bare List (not Result) and can throw, so guard it here.
         val channels = async { runCatching { compose.fetchPostableChannels() }.getOrDefault(emptyList()) }
+        // Engagement-ranked public posts; already fails soft inside the repository.
+        val posts = async { feed.fetchTrendingPosts(limit = PER_KIND) }
+
+        val vendorRows = vendors.await()
+        val vendorPoolResult = vendorPool(vendorRows, memberSkills, memberLocation)
+        val shopBySlug = vendorRows.filter { it.slug.isNotBlank() }.associateBy { it.slug }
+
+        // Products ride along with the shops they belong to, so the pair carries the vendor's city
+        // and name into the card without a second lookup.
+        val productPairs = vendorPoolResult.candidates
+            .sortedByDescending { FeedSuggestionsPolicy.score(it) }
+            .take(PRODUCT_SHOP_SAMPLE)
+            .mapNotNull { shopBySlug[it.id] }
+            .map { shop ->
+                async {
+                    mk.fetchVendorPage(shop.slug).getOrNull()?.products.orEmpty().map { shop to it }
+                }
+            }
+            .awaitAll()
+            .flatten()
 
         val pools = linkedMapOf(
             FeedSuggestionKind.PEOPLE to peoplePool(people.await(), memberSkills, memberLocation),
@@ -67,8 +100,10 @@ object FeedSuggestionsAggregator {
             FeedSuggestionKind.EVENTS to eventPool(events.await(), memberSkills, memberLocation),
             FeedSuggestionKind.GIGS to gigPool(gigs.await(), memberSkills, memberLocation),
             FeedSuggestionKind.GROUPS to groupPool(groups.await(), memberSkills, memberLocation),
-            FeedSuggestionKind.VENDORS to vendorPool(vendors.await(), memberSkills, memberLocation),
+            FeedSuggestionKind.VENDORS to vendorPoolResult,
             FeedSuggestionKind.CHANNELS to channelPool(channels.await(), memberSkills, memberLocation),
+            FeedSuggestionKind.POSTS to postPool(posts.await(), memberSkills, memberLocation),
+            FeedSuggestionKind.PRODUCTS to productPool(productPairs, memberSkills, memberLocation),
         )
 
         val rails = FeedSuggestionsPolicy.buildRails(pools.values.flatMap { it.candidates })
@@ -257,6 +292,72 @@ object FeedSuggestionsAggregator {
         return Pool(candidates, items)
     }
 
+    private fun postPool(rows: List<FeedPost>, skills: List<String>, loc: String): Pool {
+        val candidates = mutableListOf<FeedSuggestionCandidate>()
+        val items = linkedMapOf<String, FeedSuggestionItemData>()
+        rows.forEachIndexed { index, post ->
+            val id = post.slug.ifBlank { post.id }
+            if (id.isBlank()) return@forEachIndexed
+            candidates += FeedSuggestionCandidate(
+                id = id,
+                kind = FeedSuggestionKind.POSTS,
+                // A post's own tags are the interest vocabulary to match against the member's skills.
+                affinity = FeedSuggestionsPolicy.affinity(skills, loc, post.tags, ""),
+                recency = FeedSuggestionsPolicy.recencyByPosition(index, rows.size),
+                popularity = FeedSuggestionsPolicy.popularityFromCount(post.likes + post.comments),
+            )
+            items[id] = FeedSuggestionItemData(
+                id = id,
+                title = post.title.ifBlank { post.excerpt }.ifBlank { post.body }.take(60),
+                subtitle = post.author?.displayName?.takeIf { it.isNotBlank() }
+                    ?: post.channelName?.takeIf { it.isNotBlank() }
+                    ?: "",
+                imageUrl = post.coverUrl.ifBlank { post.media.firstOrNull()?.url.orEmpty() },
+                routeToken = "post:$id",
+            )
+        }
+        return Pool(candidates, items)
+    }
+
+    private fun productPool(
+        rows: List<Pair<MkListedShopDto, MkStorefrontProductDto>>,
+        skills: List<String>,
+        loc: String,
+    ): Pool {
+        val candidates = mutableListOf<FeedSuggestionCandidate>()
+        val items = linkedMapOf<String, FeedSuggestionItemData>()
+        rows.forEachIndexed { index, pair ->
+            val shop = pair.first
+            val p = pair.second
+            val id = p.id
+            // An out-of-stock product is a dead end, so it is not a suggestion.
+            if (id.isBlank() || !p.in_stock) return@forEachIndexed
+            candidates += FeedSuggestionCandidate(
+                id = id,
+                kind = FeedSuggestionKind.PRODUCTS,
+                // The product inherits its shop's city: "near you" is the only signal a product row
+                // carries, there being no per-product engagement counter in the schema.
+                affinity = FeedSuggestionsPolicy.affinity(skills, loc, emptyList(), shop.place_label),
+                recency = FeedSuggestionsPolicy.recencyByPosition(index, rows.size),
+            )
+            items[id] = FeedSuggestionItemData(
+                id = id,
+                title = p.name,
+                subtitle = listOf(taka(p.price_poisha), shop.name).filter { it.isNotBlank() }.joinToString(" · "),
+                imageUrl = p.image_url,
+                routeToken = "product:$id",
+            )
+        }
+        return Pool(candidates, items)
+    }
+
+    /** Integer poisha to a taka label - the schema stores money as whole poisha, never a float. */
+    private fun taka(pricePoisha: Long): String {
+        val whole = pricePoisha / 100
+        val frac = pricePoisha % 100
+        return if (frac == 0L) "৳$whole" else "৳$whole.${frac.toString().padStart(2, '0')}"
+    }
+
     private fun titleEn(kind: FeedSuggestionKind): String = when (kind) {
         FeedSuggestionKind.PEOPLE -> "People to follow"
         FeedSuggestionKind.JOBS -> "Jobs matched to you"
@@ -265,6 +366,8 @@ object FeedSuggestionsAggregator {
         FeedSuggestionKind.GROUPS -> "Groups to join"
         FeedSuggestionKind.VENDORS -> "Shops near you"
         FeedSuggestionKind.CHANNELS -> "Channels to explore"
+        FeedSuggestionKind.POSTS -> "Trending posts"
+        FeedSuggestionKind.PRODUCTS -> "Products near you"
         else -> "Suggested for you"
     }
 
@@ -276,6 +379,8 @@ object FeedSuggestionsAggregator {
         FeedSuggestionKind.GROUPS -> "যোগ দেওয়ার জন্য গ্রুপ"
         FeedSuggestionKind.VENDORS -> "আপনার কাছের দোকান"
         FeedSuggestionKind.CHANNELS -> "ঘুরে দেখার চ্যানেল"
+        FeedSuggestionKind.POSTS -> "আলোচিত পোস্ট"
+        FeedSuggestionKind.PRODUCTS -> "আপনার কাছের পণ্য"
         else -> "আপনার জন্য প্রস্তাবিত"
     }
 }

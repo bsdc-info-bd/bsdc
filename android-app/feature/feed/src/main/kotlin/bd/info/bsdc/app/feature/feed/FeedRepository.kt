@@ -424,6 +424,42 @@ class FeedRepository(
     }
 
     /**
+     * Engagement-ranked public posts, for the home feed's "trending" suggestion rail.
+     *
+     * Deliberately a plain table read and *not* `feed_candidates`: that RPC is what [loadFeed]
+     * already ranks into the member's own timeline, so a rail built on it would hand back posts the
+     * member is about to scroll to anyway. Ordering the same published, undeleted rows by
+     * `likes_count` / `comments_count` asks a different question - what the community is reading
+     * right now - which is what a discovery rail is for.
+     *
+     * `visibility = public` is added *on top of* RLS, not instead of it: `posts_read_visible` (0068)
+     * already enforces `bsdc.can_read_post` and `bsdc.can_read_channel`, but a suggestion is shown
+     * outside its own context, so only posts public to everyone are eligible. Every column filtered
+     * or ordered on here (`status`, `deleted_at`, `visibility`, `likes_count`, `comments_count`,
+     * `published_at`) is a real `posts` column, and the select and decoder are the same ones every
+     * other hydration path uses, so these cards are the feed's cards.
+     *
+     * Fails soft to an empty list: a rail is cosmetic and must never take the feed down with it.
+     */
+    suspend fun fetchTrendingPosts(limit: Int = 12): List<FeedPost> = withContext(Dispatchers.IO) {
+        runCatching {
+            val raw = supabase.getJsonText(
+                table = "posts",
+                queryPairs = listOf(
+                    "select" to POST_SELECT,
+                    "status" to "eq.published",
+                    "deleted_at" to "is.null",
+                    "visibility" to "eq.public",
+                    "order" to "likes_count.desc,comments_count.desc,published_at.desc.nullslast",
+                    "limit" to limit.coerceIn(1, 40).toString(),
+                ),
+                requireAuth = false,
+            )
+            decodeJoinedPosts(raw)
+        }.getOrDefault(emptyList())
+    }
+
+    /**
      * One room's timeline, for the channel page.
      *
      * Two queries rather than one filter: `groups` for the id, then `channels` filtered by that id and

@@ -214,6 +214,7 @@ fun BsdcAppShell(
                     discover = container.discoverRepository,
                     mk = container.mkRepository,
                     compose = container.composeRepository,
+                    feed = container.feedRepository,
                     memberSkills = authState.profile?.skills ?: emptyList(),
                     memberLocation = authState.profile?.location ?: "",
                 )
@@ -707,6 +708,8 @@ fun BsdcAppShell(
                                                             openRoute(BsdcRoute.ChannelFeed(p[0], p[1]))
                                                         }
                                                     }
+                                                    "post" -> openRoute(BsdcRoute.PostDetail(rest))
+                                                    "product" -> openRoute(BsdcRoute.MarketProduct(rest))
                                                 }
                                             }
                                         },
