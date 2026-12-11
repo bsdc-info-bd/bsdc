@@ -470,9 +470,7 @@ describe('decideBadgeApplication', () => {
       error: null,
     });
 
-    await expect(
-      decideBadgeApplication('app-1', 'approve', '  Receipt matched.  '),
-    ).resolves.toEqual({
+    await expect(decideBadgeApplication('app-1', true, '  Receipt matched.  ')).resolves.toEqual({
       applicationId: 'app-1',
       status: 'approved',
       activeFrom: '2026-12-11T09:50:00.000+00:00',
@@ -491,7 +489,7 @@ describe('decideBadgeApplication', () => {
       error: null,
     });
 
-    const decision = await decideBadgeApplication('app-2', 'reject', 'No such transaction.');
+    const decision = await decideBadgeApplication('app-2', false, 'No such transaction.');
     expect(decision.status).toBe('rejected');
     expect(decision.activeFrom).toBeNull();
     expect(decision.activeUntil).toBeNull();
@@ -502,7 +500,7 @@ describe('decideBadgeApplication', () => {
       data: { application_id: 'app-3', status: 'approved' },
       error: null,
     });
-    await decideBadgeApplication('app-3', 'approve');
+    await decideBadgeApplication('app-3', true);
     expect(mocks.rpc).toHaveBeenCalledWith('badge_admin_decide_application', {
       p_application_id: 'app-3',
       p_decision: 'approve',
@@ -512,7 +510,7 @@ describe('decideBadgeApplication', () => {
 
   it('surfaces a too-short rejection reason instead of pretending it worked', async () => {
     mocks.rpc.mockReturnValue({ data: null, error: 'A rejection needs a reason' });
-    await expect(decideBadgeApplication('app-4', 'reject', 'no')).rejects.toThrow(
+    await expect(decideBadgeApplication('app-4', false, 'no')).rejects.toThrow(
       'database:A rejection needs a reason',
     );
   });

@@ -331,15 +331,19 @@ export async function fetchBadgeQueue(
  * Approves or rejects. Approving grants exactly the term that was bought,
  * extending from the current expiry when the member is already covered, so
  * paying early never forfeits days they had left.
+ *
+ * A boolean rather than the SQL's text, because there are only two decisions
+ * and a caller should not be able to invent a third; `BadgeRepository` on
+ * Android takes the same boolean, so the two platforms ask the same question.
  */
 export async function decideBadgeApplication(
   applicationId: string,
-  decision: 'approve' | 'reject',
+  approve: boolean,
   note = '',
 ): Promise<BadgeDecision> {
   const { data, error } = await getSupabase().rpc('badge_admin_decide_application', {
     p_application_id: applicationId,
-    p_decision: decision,
+    p_decision: approve ? 'approve' : 'reject',
     p_note: note.trim(),
   });
   if (error) throw toDataError(error);
