@@ -3175,9 +3175,24 @@ export type Database = {
         };
         Returns: CatalogProductRow[];
       };
-      global_search: {
+      /**
+       * The widened search (migration 0209): nine columns, the ninth being the
+       * verification expiry a person row carries for itself and a post row for
+       * its author. This is the one the client calls.
+       */
+      global_search_v2: {
         Args: { p_query: string; p_kinds?: string[] | null; p_limit?: number };
         Returns: SearchResultRow[];
+      };
+      /**
+       * The eight-column search 0017 defined and 0050 refined, now a projection
+       * of `global_search_v2`. Typed without the badge column because it does
+       * not return one: a caller that reached for the old name would otherwise
+       * be promised a field that is never there.
+       */
+      global_search: {
+        Args: { p_query: string; p_kinds?: string[] | null; p_limit?: number };
+        Returns: Omit<SearchResultRow, 'verified_until'>[];
       };
       search_suggestions: {
         Args: { p_prefix: string; p_limit?: number };

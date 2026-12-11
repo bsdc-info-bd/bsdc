@@ -207,7 +207,12 @@ class DiscoverRepository(
                 }
                 put("p_limit", limit)
             }
-            val raw = supabase.rpcText("global_search", params = params, requireAuth = false)
+            // global_search_v2 is the widened function migration 0209 added: the
+            // same search plus a ninth column carrying the verification expiry,
+            // so the check can be drawn beside a name in results. The
+            // eight-column global_search is a projection of it, kept for callers
+            // that predate the badge - one body decides what search returns.
+            val raw = supabase.rpcText("global_search_v2", params = params, requireAuth = false)
             val rows = supabase.decode<List<SearchResultDto>>(raw)
             database.savedSearchDao().upsert(
                 SavedSearchEntity(

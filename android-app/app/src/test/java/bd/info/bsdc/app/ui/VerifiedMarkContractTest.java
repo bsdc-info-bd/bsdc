@@ -272,11 +272,20 @@ public class VerifiedMarkContractTest {
             Files.isRegularFile(migration));
         String sql = read(migration);
         assertTrue(
-            "CREATE OR REPLACE cannot change a return type, so the widening has to drop and "
-                + "recreate, and recreating drops the ACL with it",
-            sql.contains("drop function if exists public.global_search")
-                && sql.contains("verified_until")
-                && sql.contains("grant execute on function public.global_search"));
+            "the widened search has to be a new function: CREATE OR REPLACE cannot change a return "
+                + "type, and dropping the old name would make the second pass over 0017 and 0050 "
+                + "fail with 42P13, which is the replayability t48 exists to prove",
+            sql.contains("create or replace function public.global_search_v2(")
+                && sql.contains("verified_until timestamptz")
+                && sql.contains("grant execute on function public.global_search_v2(text, text[], integer)"));
+        assertTrue(
+            "the eight-column name has to stay a projection of the widened one, not a second copy "
+                + "of the query: two bodies is how a filter gets lost from one of them",
+            sql.contains("from public.global_search_v2(p_query, p_kinds, p_limit)"));
+        assertTrue(
+            "the widened body is 0050's, whose deleted_at filter keeps a member's deleted post out "
+                + "of search - the first draft of this migration was written against 0017 and lost it",
+            sql.contains("and p.deleted_at is null"));
 
         Path harness = repoRoot().resolve("main-site/scripts/db-prove/t119.mjs");
         assertTrue("t119 proves the widened search on PGlite", Files.isRegularFile(harness));
