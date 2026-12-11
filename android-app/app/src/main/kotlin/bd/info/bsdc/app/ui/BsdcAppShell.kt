@@ -212,6 +212,8 @@ fun BsdcAppShell(
             suggestionRails = runCatching {
                 FeedSuggestionsAggregator.build(
                     discover = container.discoverRepository,
+                    mk = container.mkRepository,
+                    compose = container.composeRepository,
                     memberSkills = authState.profile?.skills ?: emptyList(),
                     memberLocation = authState.profile?.location ?: "",
                 )
@@ -688,15 +690,23 @@ fun BsdcAppShell(
                                         language = language,
                                         suggestionRails = suggestionRails,
                                         onOpenSuggestion = { token ->
-                                            when (val i = token.indexOf(':')) {
-                                                -1 -> Unit
-                                                else -> when (token.substring(0, i)) {
-                                                    "person" -> openRoute(BsdcRoute.MemberProfile(token.substring(i + 1)))
-                                                    "job" -> openRoute(BsdcRoute.JobDetail(token.substring(i + 1)))
-                                                    "event" -> openRoute(BsdcRoute.EventDetail(token.substring(i + 1)))
-                                                    "gig" -> openRoute(BsdcRoute.GigDetail(token.substring(i + 1)))
-                                                    "group" -> openRoute(BsdcRoute.GroupDetail(token.substring(i + 1)))
-                                                    else -> Unit
+                                            val i = token.indexOf(':')
+                                            if (i > 0) {
+                                                val rest = token.substring(i + 1)
+                                                when (token.substring(0, i)) {
+                                                    "person" -> openRoute(BsdcRoute.MemberProfile(rest))
+                                                    "job" -> openRoute(BsdcRoute.JobDetail(rest))
+                                                    "event" -> openRoute(BsdcRoute.EventDetail(rest))
+                                                    "gig" -> openRoute(BsdcRoute.GigDetail(rest))
+                                                    "group" -> openRoute(BsdcRoute.GroupDetail(rest))
+                                                    "vendor" -> openRoute(BsdcRoute.MarketVendor(rest))
+                                                    // Channel tokens are composite: "<groupSlug>/<channelSlug>".
+                                                    "channel" -> {
+                                                        val p = rest.split('/')
+                                                        if (p.size == 2 && p[0].isNotBlank() && p[1].isNotBlank()) {
+                                                            openRoute(BsdcRoute.ChannelFeed(p[0], p[1]))
+                                                        }
+                                                    }
                                                 }
                                             }
                                         },

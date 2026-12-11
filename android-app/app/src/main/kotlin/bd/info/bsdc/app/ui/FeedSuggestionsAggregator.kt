@@ -1,5 +1,7 @@
 package bd.info.bsdc.app.ui
 
+import bd.info.bsdc.app.feature.compose.ComposeRepository
+import bd.info.bsdc.app.feature.compose.PostableChannel
 import bd.info.bsdc.app.feature.discover.DiscoverRepository
 import bd.info.bsdc.app.feature.discover.EventCalendarDto
 import bd.info.bsdc.app.feature.discover.FollowSuggestionDto
@@ -11,6 +13,8 @@ import bd.info.bsdc.app.feature.feed.FeedSuggestionItemData
 import bd.info.bsdc.app.feature.feed.FeedSuggestionKind
 import bd.info.bsdc.app.feature.feed.FeedSuggestionRailData
 import bd.info.bsdc.app.feature.feed.FeedSuggestionsPolicy
+import bd.info.bsdc.app.feature.market.MkListedShopDto
+import bd.info.bsdc.app.feature.market.MkRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -42,6 +46,8 @@ object FeedSuggestionsAggregator {
 
     suspend fun build(
         discover: DiscoverRepository,
+        mk: MkRepository,
+        compose: ComposeRepository,
         memberSkills: List<String>,
         memberLocation: String,
     ): List<FeedSuggestionRailData> = coroutineScope {
@@ -50,6 +56,10 @@ object FeedSuggestionsAggregator {
         val events = async { discover.fetchEvents(limit = PER_KIND).getOrNull().orEmpty() }
         val gigs = async { discover.fetchGigs(limit = PER_KIND).getOrNull().orEmpty() }
         val groups = async { discover.fetchGroups(limit = PER_KIND).getOrNull().orEmpty() }
+        // mk_list_vendors is granted to anon + authenticated, so a guest still gets a shops rail.
+        val vendors = async { mk.listShops(type = null, query = "", origin = null, limit = PER_KIND).getOrNull().orEmpty() }
+        // fetchPostableChannels returns a bare List (not Result) and can throw, so guard it here.
+        val channels = async { runCatching { compose.fetchPostableChannels() }.getOrDefault(emptyList()) }
 
         val pools = linkedMapOf(
             FeedSuggestionKind.PEOPLE to peoplePool(people.await(), memberSkills, memberLocation),
@@ -57,6 +67,8 @@ object FeedSuggestionsAggregator {
             FeedSuggestionKind.EVENTS to eventPool(events.await(), memberSkills, memberLocation),
             FeedSuggestionKind.GIGS to gigPool(gigs.await(), memberSkills, memberLocation),
             FeedSuggestionKind.GROUPS to groupPool(groups.await(), memberSkills, memberLocation),
+            FeedSuggestionKind.VENDORS to vendorPool(vendors.await(), memberSkills, memberLocation),
+            FeedSuggestionKind.CHANNELS to channelPool(channels.await(), memberSkills, memberLocation),
         )
 
         val rails = FeedSuggestionsPolicy.buildRails(pools.values.flatMap { it.candidates })
@@ -192,12 +204,67 @@ object FeedSuggestionsAggregator {
         return Pool(candidates, items)
     }
 
+    private fun vendorPool(rows: List<MkListedShopDto>, skills: List<String>, loc: String): Pool {
+        val candidates = mutableListOf<FeedSuggestionCandidate>()
+        val items = linkedMapOf<String, FeedSuggestionItemData>()
+        rows.forEachIndexed { index, v ->
+            val id = v.slug
+            if (id.isBlank()) return@forEachIndexed
+            candidates += FeedSuggestionCandidate(
+                id = id,
+                kind = FeedSuggestionKind.VENDORS,
+                // A shop's signal is "near you": city match drives affinity, reviews drive popularity.
+                affinity = FeedSuggestionsPolicy.affinity(skills, loc, emptyList(), v.place_label),
+                recency = FeedSuggestionsPolicy.recencyByPosition(index, rows.size),
+                popularity = FeedSuggestionsPolicy.popularityFromCount(v.review_count),
+            )
+            items[id] = FeedSuggestionItemData(
+                id = id,
+                title = v.name,
+                subtitle = listOf(v.place_label, v.vendor_type).filter { it.isNotBlank() }.joinToString(" · "),
+                imageUrl = v.cover_url.ifBlank { v.logo_url },
+                routeToken = "vendor:$id",
+            )
+        }
+        return Pool(candidates, items)
+    }
+
+    private fun channelPool(rows: List<PostableChannel>, skills: List<String>, loc: String): Pool {
+        val candidates = mutableListOf<FeedSuggestionCandidate>()
+        val items = linkedMapOf<String, FeedSuggestionItemData>()
+        rows.forEachIndexed { index, c ->
+            val groupSlug = c.group?.slug.orEmpty()
+            // ChannelFeed needs BOTH slugs, so a channel with no resolvable group cannot be a card.
+            if (c.slug.isBlank() || groupSlug.isBlank()) return@forEachIndexed
+            val id = "$groupSlug/${c.slug}"
+            candidates += FeedSuggestionCandidate(
+                id = id,
+                kind = FeedSuggestionKind.CHANNELS,
+                // Match the channel's topic + name vocabulary against the member's interests.
+                affinity = FeedSuggestionsPolicy.affinity(skills, loc, listOf(c.topic, c.name), ""),
+                recency = FeedSuggestionsPolicy.recencyByPosition(index, rows.size),
+                // A channel the member is blocked from posting in is not a friendly suggestion.
+                actedOn = !c.isWritable,
+            )
+            items[id] = FeedSuggestionItemData(
+                id = id,
+                title = c.name,
+                subtitle = c.groupLabel.ifBlank { c.topic },
+                imageUrl = "",
+                routeToken = "channel:$id",
+            )
+        }
+        return Pool(candidates, items)
+    }
+
     private fun titleEn(kind: FeedSuggestionKind): String = when (kind) {
         FeedSuggestionKind.PEOPLE -> "People to follow"
         FeedSuggestionKind.JOBS -> "Jobs matched to you"
         FeedSuggestionKind.EVENTS -> "Events near you"
         FeedSuggestionKind.GIGS -> "Gigs for your skills"
         FeedSuggestionKind.GROUPS -> "Groups to join"
+        FeedSuggestionKind.VENDORS -> "Shops near you"
+        FeedSuggestionKind.CHANNELS -> "Channels to explore"
         else -> "Suggested for you"
     }
 
@@ -207,6 +274,8 @@ object FeedSuggestionsAggregator {
         FeedSuggestionKind.EVENTS -> "আপনার কাছের ইভেন্ট"
         FeedSuggestionKind.GIGS -> "আপনার দক্ষতার গিগ"
         FeedSuggestionKind.GROUPS -> "যোগ দেওয়ার জন্য গ্রুপ"
+        FeedSuggestionKind.VENDORS -> "আপনার কাছের দোকান"
+        FeedSuggestionKind.CHANNELS -> "ঘুরে দেখার চ্যানেল"
         else -> "আপনার জন্য প্রস্তাবিত"
     }
 }
