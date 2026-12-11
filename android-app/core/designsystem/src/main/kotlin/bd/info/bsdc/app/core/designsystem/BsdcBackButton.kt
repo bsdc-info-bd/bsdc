@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -94,11 +95,16 @@ fun BsdcBackButton(
                 ),
                 shape = CircleShape,
             )
+            // The overload that accepts an interactionSource - needed so the
+            // press and focus states above can watch this control - also demands
+            // an indication, so the ripple is named rather than left default:
+            // bounded, and clipped to the disc by the clip() earlier in the chain.
             .clickable(
                 enabled = enabled,
                 onClick = onClick,
                 role = Role.Button,
                 interactionSource = interactionSource,
+                indication = ripple(bounded = true),
             )
             .semantics { this.contentDescription = label },
         contentAlignment = Alignment.Center,
