@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Clock, Eye, MessageSquare, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { VerifiedNameGlyph } from '@/components/badge/VerifiedNameGlyph';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AdSlot } from '@/components/ads/AdSlot';
 
@@ -299,7 +300,12 @@ export default function PostPage() {
                   to={profilePath(post.author.username, post.author.uid)}
                   className="fab-truncate block font-semibold hover:underline"
                 >
-                  {post.author.displayName}
+                  {post.author.displayName}{' '}
+                  <VerifiedNameGlyph
+                    verifiedUntil={post.author.verifiedUntil}
+                    language={language}
+                    className="align-middle"
+                  />
                 </Link>
                 <p className="text-xs text-muted">
                   {formatAbsoluteDate(new Date(published), language)}

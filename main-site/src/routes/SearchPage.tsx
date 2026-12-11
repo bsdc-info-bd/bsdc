@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { VerifiedNameGlyph } from '@/components/badge/VerifiedNameGlyph';
 import { toast } from 'sonner';
 import { AdSlot } from '@/components/ads/AdSlot';
 import { Seo } from '@/components/seo/Seo';
@@ -181,6 +182,13 @@ export default function SearchPage() {
                         </span>
                       ))}
                     </span>
+                    {result.kind === 'person' ? (
+                      <VerifiedNameGlyph
+                        verifiedUntil={result.verifiedUntil}
+                        language={language}
+                        className="align-middle"
+                      />
+                    ) : null}
                   </span>
                 </Link>
                 {result.subtitle.length > 0 ? (
@@ -436,6 +444,7 @@ export default function SearchPage() {
                   imageUrl: item.imageUrl,
                   rank: 0,
                   createdAt: '',
+                  verifiedUntil: null,
                 });
                 return (
                   <li key={`${item.kind}-${item.id}-${item.slug}`}>

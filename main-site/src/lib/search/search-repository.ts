@@ -23,6 +23,7 @@ function toResult(row: SearchResultRow): SearchResult {
     imageUrl: row.image_url,
     rank: row.rank,
     createdAt: row.created_at,
+    verifiedUntil: row.verified_until ?? null,
   };
 }
 

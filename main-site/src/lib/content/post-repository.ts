@@ -11,6 +11,12 @@ export interface PostAuthor {
   username: string;
   displayName: string;
   avatarUrl: string;
+  /**
+   * Expiry of the paid verification badge, null when there is none. Carried on
+   * every post row so the glyph beside the author name needs no second request;
+   * readers compare it against now, never against a boolean the server guessed.
+   */
+  verifiedUntil: string | null;
 }
 
 export interface PollOption {
@@ -81,6 +87,7 @@ export interface JoinedPostRow extends PostRow {
     username: string | null;
     display_name: string;
     avatar_url: string;
+    verified_until: string | null;
   } | null;
   channels?: {
     slug: string;
@@ -106,7 +113,7 @@ export interface JoinedPostRow extends PostRow {
 
 export const POST_SELECT = `
   *,
-  profiles:author_uid (uid, username, display_name, avatar_url),
+  profiles:author_uid (uid, username, display_name, avatar_url, verified_until),
   channels:channel_id (slug, name, groups (slug, name)),
   post_tags (tag_slug),
   poll_options (id, post_id, position, label, votes),
@@ -126,6 +133,7 @@ export function toPost(row: JoinedPostRow): Post {
         username: row.profiles.username ?? '',
         displayName: row.profiles.display_name,
         avatarUrl: row.profiles.avatar_url,
+        verifiedUntil: row.profiles.verified_until ?? null,
       }
     : null;
 

@@ -1252,6 +1252,12 @@ export type SearchResultRow = {
   image_url: string;
   rank: number;
   created_at: string;
+  /**
+   * 0209: a person row carries the member's own badge expiry, a post row carries
+   * its author's, every other kind carries null. Additive on purpose: consumers
+   * that never learned the column exist keep working.
+   */
+  verified_until: string | null;
 };
 
 export type SearchSuggestionRow = {

@@ -1,5 +1,6 @@
 import { Clock, Eye, Hash, MessageSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { VerifiedNameGlyph } from '@/components/badge/VerifiedNameGlyph';
 import { Link } from 'react-router-dom';
 import { MediaGallery } from '@/components/media/MediaGallery';
 import { Avatar, Badge, Chip } from '@/design-system';
@@ -111,7 +112,12 @@ export function PostCard({ post, priority = false }: { post: Post; priority?: bo
                   to={profilePath(post.author.username, post.author.uid)}
                   className="block truncate text-sm font-semibold hover:text-green-700 hover:underline dark:hover:text-green-300"
                 >
-                  {post.author.displayName}
+                  {post.author.displayName}{' '}
+                  <VerifiedNameGlyph
+                    verifiedUntil={post.author.verifiedUntil}
+                    language={language}
+                    className="align-middle"
+                  />
                 </Link>
                 <p className="text-2xs text-muted">
                   {formatRelativeTime(new Date(when), language)}

@@ -22,6 +22,11 @@ export interface SearchResult {
   imageUrl: string;
   rank: number;
   createdAt: string;
+  /**
+   * 0209: badge expiry for person rows (their own) and post rows (their
+   * author's); null for every other kind and for unverified people.
+   */
+  verifiedUntil: string | null;
 }
 
 export interface SearchSuggestion {
