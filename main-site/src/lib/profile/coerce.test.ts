@@ -41,6 +41,8 @@ function row(overrides: Partial<ProfileRow> = {}): ProfileRow {
     following_count: 30,
     posts_count: 4,
     reputation: 88,
+    verified_until: '2026-12-08T10:00:00.000Z',
+    verified_since: '2026-11-08T10:00:00.000Z',
     last_seen_at: '2026-10-08T10:00:00.000Z',
     created_at: '2026-01-04T10:00:00.000Z',
     updated_at: '2026-10-08T10:00:00.000Z',

@@ -511,7 +511,11 @@ begin
                bsdc.badge_active_until(a.owner_uid) as currently_verified_until
           from public.badge_applications a
           join public.profiles pr on pr.uid = a.owner_uid
-         where a.status = coalesce(nullif(btrim(p_status), ''), 'pending')
+         -- `all` has to be a real filter rather than a status nothing matches:
+         -- a reviewer who asks for everything and silently gets an empty queue
+         -- has no way to tell that from a queue that is genuinely clear.
+         where (lower(btrim(coalesce(p_status, 'pending'))) = 'all'
+                or a.status = coalesce(nullif(btrim(p_status), ''), 'pending'))
          order by a.created_at
          limit least(greatest(coalesce(p_limit, 50), 1), 200)
       ) x

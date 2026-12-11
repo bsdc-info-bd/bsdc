@@ -38,6 +38,8 @@ const row: ProfileRow = {
   following_count: 4,
   posts_count: 3,
   reputation: 40,
+  verified_until: null,
+  verified_since: null,
   last_seen_at: null,
   created_at: '2026-01-01T00:00:00.000Z',
   updated_at: '2026-02-01T00:00:00.000Z',

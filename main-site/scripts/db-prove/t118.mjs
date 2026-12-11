@@ -372,6 +372,28 @@ const otherAfterReject = await db.query(
 );
 check(otherAfterReject.rows[0]?.verified_until === null, 'a rejection writes no badge');
 
+// 'all' must be a real filter. Without it, a reviewer who asks for everything
+// gets an empty queue and no error, which is indistinguishable from a queue
+// that is genuinely clear.
+const everything = await as(staff, `select public.badge_admin_list_applications('all', 50) as q`);
+const allRows = everything.rows[0]?.q ?? [];
+check(allRows.length === 3, "'all' returns every request, whatever its status", String(allRows.length));
+const statuses = allRows.map((r) => r.status).sort();
+check(
+  statuses.join(',') === 'approved,approved,rejected',
+  "'all' really spans the statuses rather than repeating one",
+  statuses.join(','),
+);
+const pendingNow = await as(staff, `select public.badge_admin_list_applications('pending', 50) as q`);
+check((pendingNow.rows[0]?.q ?? []).length === 0, 'a clear pending queue still reads as clear');
+const blankStatus = await as(staff, `select public.badge_admin_list_applications('', 50) as q`);
+check(
+  (blankStatus.rows[0]?.q ?? []).length === 0,
+  'an empty status falls back to pending rather than to everything',
+);
+const capped = await as(staff, `select public.badge_admin_list_applications('all', 100000) as q`);
+check((capped.rows[0]?.q ?? []).length <= 200, 'the queue page size is capped, not trusted');
+
 const stats = await as(staff, 'select public.badge_admin_stats() as s');
 const s = stats.rows[0]?.s ?? {};
 check(stats.error === null, 'staff can read the badge analytics', stats.error?.message);

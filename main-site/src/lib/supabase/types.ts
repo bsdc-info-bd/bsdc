@@ -54,6 +54,15 @@ export type ProfileRow = {
   following_count: number;
   posts_count: number;
   reputation: number;
+  /**
+   * The paid verification badge (migration 0208). Both columns are
+   * server-owned: only `badge_admin_decide_application` writes them, and the
+   * badge is active exactly while `verified_until` is still in the future, so
+   * a lapse needs no scheduled job to notice it.
+   */
+  verified_until: string | null;
+  /** When this member was first verified. A lapse does not clear it. */
+  verified_since: string | null;
   last_seen_at: string | null;
   created_at: string;
   updated_at: string;
@@ -80,6 +89,8 @@ export type ProfileInsert = Pick<ProfileRow, 'uid' | 'display_name'> &
       | 'following_count'
       | 'posts_count'
       | 'reputation'
+      | 'verified_until'
+      | 'verified_since'
       | 'last_seen_at'
       | 'created_at'
       | 'updated_at'
@@ -3547,6 +3558,24 @@ export type Database = {
         Args: { p_vitals?: Json; p_errors?: Json };
         Returns: number;
       };
+      // The paid verification badge (0208). Every one is SECURITY DEFINER and
+      // answers jsonb, so the shapes those objects take are described in
+      // src/lib/badge/badge-types.ts rather than repeated here.
+      badge_list_plans: { Args: never; Returns: Json };
+      badge_instructions: { Args: never; Returns: Json };
+      badge_submit_application: { Args: { p: Json }; Returns: Json };
+      badge_my_applications: { Args: { p_limit?: number }; Returns: Json };
+      badge_my_status: { Args: never; Returns: Json };
+      badge_my_analytics: { Args: never; Returns: Json };
+      badge_admin_list_applications: {
+        Args: { p_status?: string; p_limit?: number };
+        Returns: Json;
+      };
+      badge_admin_decide_application: {
+        Args: { p_application_id: string; p_decision: string; p_note?: string };
+        Returns: Json;
+      };
+      badge_admin_stats: { Args: never; Returns: Json };
     };
     Enums: {
       bsdc_role: DbRole;

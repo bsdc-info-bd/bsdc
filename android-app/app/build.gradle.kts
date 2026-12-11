@@ -202,6 +202,7 @@ dependencies {
     implementation(project(":feature:market"))
     implementation(project(":feature:news"))
     implementation(project(":feature:staff"))
+    implementation(project(":feature:badge"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)

@@ -206,6 +206,7 @@ jobs:
             :feature:discover:testDebugUnitTest \
             :feature:market:testDebugUnitTest \
             :feature:news:testDebugUnitTest \
+            :feature:badge:testDebugUnitTest \
             :app:testDebugUnitTest \
             :app:lintDebug \
             :app:assembleDebug \
