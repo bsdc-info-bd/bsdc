@@ -41,6 +41,7 @@ export function rowToProfile(row: ProfileRow): Profile | null {
     privacy: row.privacy,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    verifiedUntil: row.verified_until,
   });
 }
 

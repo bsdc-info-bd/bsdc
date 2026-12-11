@@ -108,3 +108,45 @@ describe('public member permalinks and profile covers', () => {
     expect(screen.getByText(`@${uid}`)).toBeInTheDocument();
   });
 });
+
+describe('the verified badge beside a member’s name', () => {
+  /** A day, in milliseconds — cover is built relative to the clock so the
+   *  expectation cannot quietly expire between writing it and reading it. */
+  const DAY = 86_400_000;
+
+  it('is visible on a public profile while the cover runs', async () => {
+    services.fetchProfileByIdentifier.mockResolvedValue(
+      profileSchema.parse({
+        ...member,
+        verifiedUntil: new Date(Date.now() + 40 * DAY).toISOString(),
+      }),
+    );
+    renderAt(`/@${uid}`);
+
+    // The name is a heading, and the badge is announced inside it rather than as
+    // a decoration a screen reader walks past.
+    expect(await screen.findByRole('heading', { name: /Ayesha Noor/ })).toBeInTheDocument();
+    expect(screen.getByText('badge.pill.verified')).toBeInTheDocument();
+  });
+
+  it('is absent once the cover has ended, so a lapsed badge cannot outlive payment', async () => {
+    services.fetchProfileByIdentifier.mockResolvedValue(
+      profileSchema.parse({
+        ...member,
+        verifiedUntil: new Date(Date.now() - 40 * DAY).toISOString(),
+      }),
+    );
+    renderAt(`/@${uid}`);
+
+    expect(await screen.findByRole('heading', { name: 'Ayesha Noor' })).toBeInTheDocument();
+    expect(screen.queryByText('badge.pill.verified')).not.toBeInTheDocument();
+  });
+
+  it('is absent for a profile document written before the field existed', async () => {
+    // Every cached profile predates this column, and none of them bought cover.
+    renderAt(`/@${uid}`);
+
+    expect(await screen.findByRole('heading', { name: 'Ayesha Noor' })).toBeInTheDocument();
+    expect(screen.queryByText('badge.pill.verified')).not.toBeInTheDocument();
+  });
+});

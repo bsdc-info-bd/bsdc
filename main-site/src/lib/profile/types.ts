@@ -106,6 +106,16 @@ export const profileSchema = z.object({
   privacy: privacyPrefsSchema.default(DEFAULT_PRIVACY),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /**
+   * When paid verified cover ends, or null when there is none.
+   *
+   * Read-only on the client: the column is not in the INSERT or UPDATE grants, so
+   * only the badge's own approval function can set it. It is here because the
+   * public profile read already selects the whole row — the value was arriving
+   * and being dropped, and a badge that only ever shows on your own page is not
+   * the thing being sold.
+   */
+  verifiedUntil: z.string().nullable().default(null),
 });
 
 export type Profile = z.infer<typeof profileSchema>;

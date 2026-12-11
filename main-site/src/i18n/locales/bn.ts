@@ -3765,7 +3765,7 @@ export const bn: Translation = {
     },
     pill: {
       verified: 'যাচাইকৃত',
-      verifiedAria: 'এই সদস্যের ভেরিফাইড ব্যাজ {{date}} পর্যন্ত আছে',
+      verifiedUntilSr: 'মেয়াদ {{date}} পর্যন্ত',
       verifiedTooltip: '{{date}} পর্যন্ত যাচাইকৃত',
     },
   },

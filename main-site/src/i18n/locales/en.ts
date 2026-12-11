@@ -3803,7 +3803,7 @@ export const en = {
     },
     pill: {
       verified: 'Verified',
-      verifiedAria: 'This member has a verified badge until {{date}}',
+      verifiedUntilSr: 'until {{date}}',
       verifiedTooltip: 'Verified until {{date}}',
     },
   },

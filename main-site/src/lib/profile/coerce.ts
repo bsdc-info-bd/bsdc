@@ -86,6 +86,20 @@ export function coerceTimestamp(value: unknown): string {
   return new Date(0).toISOString();
 }
 
+/**
+ * A timestamp that may genuinely be absent.
+ *
+ * Unlike `coerceTimestamp` this returns null instead of the epoch, because for
+ * `verifiedUntil` the two answers mean opposite things: null is "never bought
+ * any cover", while 1970 is a cover that expired decades ago. Rendering the
+ * second when the first is true would tell a member their badge had lapsed.
+ */
+export function coerceNullableTimestamp(value: unknown): string | null {
+  if (typeof value === 'string' && value.trim().length > 0) return value;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
+  return null;
+}
+
 /** The limits the columns themselves carry, so the client and the row agree. */
 export const PROFILE_LIMITS = {
   displayName: 60,
@@ -112,6 +126,7 @@ export interface ProfileInput {
   privacy?: unknown;
   createdAt?: unknown;
   updatedAt?: unknown;
+  verifiedUntil?: unknown;
 }
 
 /**
@@ -146,5 +161,6 @@ export function coerceProfile(input: ProfileInput): Profile | null {
     privacy: coercePrivacy(input.privacy),
     createdAt: coerceTimestamp(input.createdAt),
     updatedAt: coerceTimestamp(input.updatedAt),
+    verifiedUntil: coerceNullableTimestamp(input.verifiedUntil),
   });
 }

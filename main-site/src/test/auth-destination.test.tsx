@@ -43,6 +43,9 @@ function makeProfile(overrides: Partial<Profile> = {}): Profile {
     privacy: DEFAULT_PRIVACY,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
+    // Null rather than absent: the schema's output type requires the field, and
+    // a fixture that silently omits it would not describe a real profile.
+    verifiedUntil: null,
     ...overrides,
   };
 }

@@ -1,16 +1,22 @@
 import { BadgeCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Badge, HolographicBadge3D } from '@/design-system';
+import { Badge } from '@/design-system';
 import { formatAbsoluteDate } from '@/lib/format';
 import { type Language } from '@/lib/mk/mk-logic';
 import { isCoverActive } from '@/lib/badge/badge-types';
 
 /**
- * The verified badge as it appears beside a name.
+ * The paid verified badge as it appears beside a name.
  *
- * `inline` is the cheap one, for feed rows and comment headers where a page can
- * hold a hundred of them; `showcase` is the animated holographic badge, for the
- * one place a member is looking at their own verification.
+ * One shape, deliberately: a small badge, cheap enough to render wherever a
+ * profile is at hand. The member's own verification is shown on the badge status
+ * page by a larger holographic badge that also has to render expired and
+ * renewal-due states, which this component refuses to render at all.
+ *
+ * Do not confuse it with the `verified` boolean the social and queue RPCs return:
+ * that one is derived from `role` and means "holds a staff role", and those
+ * surfaces draw it as a shield. This one means "paid, and the term has not run
+ * out yet".
  *
  * The decision to render at all is taken from the timestamp rather than from a
  * boolean somebody set earlier: the database says a badge is active exactly
@@ -20,12 +26,10 @@ import { isCoverActive } from '@/lib/badge/badge-types';
 export function VerifiedBadgePill({
   verifiedUntil,
   language,
-  variant = 'inline',
   className,
 }: {
   verifiedUntil: string | null;
   language: Language;
-  variant?: 'inline' | 'showcase';
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -37,36 +41,26 @@ export function VerifiedBadgePill({
 
   // exactOptionalPropertyTypes: an optional prop cannot be handed an explicit
   // undefined, so anything that does not apply is omitted rather than passed
-  // empty. The same trick applies to `className` below.
-  if (variant === 'showcase') {
-    return (
-      <HolographicBadge3D
-        label={t('badge.pill.verified')}
-        tone="emerald"
-        size="lg"
-        {...(dateLabel === '' ? {} : { subtitle: dateLabel })}
-        {...(className === undefined ? {} : { className })}
-      />
-    );
-  }
-
+  // empty.
   return (
     <Badge
       tone="green"
       icon={<BadgeCheck size={13} aria-hidden="true" />}
-      title={
-        dateLabel === ''
-          ? t('badge.pill.verified')
-          : t('badge.pill.verifiedTooltip', { date: dateLabel })
-      }
-      aria-label={
-        dateLabel === ''
-          ? t('badge.pill.verified')
-          : t('badge.pill.verifiedAria', { date: dateLabel })
-      }
+      // `title` is the only thing a pointer user gets, so it carries the date.
+      {...(dateLabel === '' ? {} : { title: t('badge.pill.verifiedTooltip', { date: dateLabel }) })}
       {...(className === undefined ? {} : { className })}
     >
       {t('badge.pill.verified')}
+      {/*
+        The date is spoken as a continuation of the visible word, not as an
+        aria-label: `Badge` is a span with no role, and an aria-label on one is
+        not reliably exposed, so it would have read "Verified" and dropped the
+        one part that tells a listener whether the badge still means anything.
+        The house pattern for this is a screen-reader-only span.
+      */}
+      {dateLabel === '' ? null : (
+        <span className="fab-sr-only">{t('badge.pill.verifiedUntilSr', { date: dateLabel })}</span>
+      )}
     </Badge>
   );
 }
