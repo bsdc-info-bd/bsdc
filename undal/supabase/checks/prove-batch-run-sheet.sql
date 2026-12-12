@@ -615,11 +615,30 @@ select pg_temp.expect_denied(
 select pg_temp.unbecome();
 
 -- ---------------------------------------------------------------------------
--- Cleanup: the transaction would roll these back on failure, and CI runs against
--- an ephemeral database, but a proof that leaves nothing behind can be run twice.
+-- Cleanup — and the reason it is not optional.
+--
+-- `psql --single-transaction` rolls back on failure and **commits on success**, so a proof
+-- that passes leaves every row it did not delete in the database CI's next proof step runs
+-- against. "The database is ephemeral" is true of the job and false of the step.
+--
+-- That is not a hypothetical here. This proof accepts three batches, `accept_batch` writes
+-- one `batch.accepted` dispatch event per order, and `undal_dispatch_events.order_id` is
+-- `on delete set null` — so deleting the fixture orders *orphans* those events rather than
+-- removing them. `prove-batch-offers.sql`, which runs next, counts
+-- `where event = 'batch.accepted'` across the whole table and expects exactly two. It failed
+-- on real Postgres with "each order in the batch must get its own accepted event" while
+-- passing in isolation, which is the signature of a proof that pollutes: green alone, red in
+-- sequence, and the red one is somebody else's file.
 -- ---------------------------------------------------------------------------
 
 select pg_temp.claim_service();
+
+-- Before the orders go, while `order_id` still points at them; the payload's `batchId` is the
+-- belt, for events written against an order this proof does not own.
+delete from undal.undal_dispatch_events
+ where order_id in (select id from undal.undal_orders
+                     where customer_uid like 'cust-sheet-%')
+    or payload->>'batchId' in (select id::text from rs_ids);
 
 delete from undal.undal_batch_legs
  where batch_id in (select id from rs_ids);
@@ -636,9 +655,23 @@ delete from undal.undal_order_status_history
 delete from undal.undal_orders where customer_uid like 'cust-sheet-%';
 delete from undal.undal_stores where owner_uid like 'vendor-sheet-%';
 
+-- Scoped to this proof's own batches rather than counted absolutely, for the same reason the
+-- events are deleted: an absolute count makes this proof fail because of a row some *other*
+-- proof committed, which is a failure whose message points at the wrong file.
 select pg_temp.expect(
-  (select count(*) from undal.undal_batch_legs) = 0,
-  'the proof must leave the legs table as empty as it found it');
+  (select count(*) from undal.undal_batch_legs
+    where batch_id in (select id from rs_ids)) = 0,
+  'the proof must leave no legs of its own behind');
+
+select pg_temp.expect(
+  (select count(*) from undal.undal_dispatch_events
+    where payload->>'batchId' in (select id::text from rs_ids)) = 0,
+  'the proof must leave no batch events behind for the next proof to count');
+
+select pg_temp.expect(
+  (select count(*) from undal.undal_orders
+    where customer_uid like 'cust-sheet-%') = 0,
+  'the proof must leave no orders of its own behind');
 
 -- ---------------------------------------------------------------------------
 -- Done.

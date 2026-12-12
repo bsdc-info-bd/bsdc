@@ -474,9 +474,13 @@ jobs:
           prove() {
             local file="$1" log status
             log="/tmp/$(basename "$file" .sql).log"
+            # `|| status=$?` and not a bare command followed by `status=$?`: the step's shell is
+            # `bash -e`, so a failing psql on its own line exits the function before any of the
+            # annotation code below runs. That is what happened the first time this shipped — the
+            # step went red and the only retrievable diagnostic was "exit code 3".
+            status=0
             psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f "$file" \
-              > "$log" 2>&1
-            status=$?
+              > "$log" 2>&1 || status=$?
             if [ "$status" -eq 0 ]; then
               echo "::notice title=$(basename "$file")::passed ($(wc -l < "$log") line(s) of output)"
               return 0
@@ -506,9 +510,13 @@ jobs:
           prove() {
             local file="$1" log status
             log="/tmp/$(basename "$file" .sql).log"
+            # `|| status=$?` and not a bare command followed by `status=$?`: the step's shell is
+            # `bash -e`, so a failing psql on its own line exits the function before any of the
+            # annotation code below runs. That is what happened the first time this shipped — the
+            # step went red and the only retrievable diagnostic was "exit code 3".
+            status=0
             psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f "$file" \
-              > "$log" 2>&1
-            status=$?
+              > "$log" 2>&1 || status=$?
             if [ "$status" -eq 0 ]; then
               echo "::notice title=$(basename "$file")::passed ($(wc -l < "$log") line(s) of output)"
               return 0

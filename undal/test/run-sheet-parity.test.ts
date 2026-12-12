@@ -415,3 +415,103 @@ describe('every proof in the tree is executed by a workflow', () => {
     expect(Object.keys(NOT_YET_REGISTERED)).toHaveLength(18);
   });
 });
+
+/* ------------------------------------------------------------------------- */
+/* A proof that passes must leave nothing behind                              */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * `psql --single-transaction` rolls back on failure and **commits on success**, so a proof
+ * that passes leaves every row it did not delete in the database the next proof step runs
+ * against. "CI's database is ephemeral" is true of the job and false of the step.
+ *
+ * That is not a hypothetical. R47 registered `prove-batch-run-sheet.sql` and
+ * `prove-batch-offers.sql` in one step; the first accepts three batches, `accept_batch`
+ * writes one `batch.accepted` event per order, and `undal_dispatch_events.order_id` is
+ * `on delete set null` — so deleting the fixture orders *orphaned* the events instead of
+ * removing them. The second proof counts `where event = 'batch.accepted'` across the whole
+ * table and expects two. It failed on real Postgres with "each order in the batch must get
+ * its own accepted event" while passing in isolation, which is the signature of a proof
+ * that pollutes: green alone, red in sequence, and the red file is somebody else's.
+ *
+ * Eight proofs already leak, so the rule is a ratchet rather than a gate: the set below is
+ * pinned, a new proof may not join it, and fixing one requires editing this list — which is
+ * the point, because the edit is the record.
+ */
+describe('a proof that passes leaves nothing for the next proof to trip over', () => {
+  const registered = [
+    ...new Set(
+      [...CI.matchAll(/supabase\/checks\/([A-Za-z0-9_.-]+\.sql)/g)]
+        .map((match) => match[1])
+        .filter((name): name is string => name !== undefined),
+    ),
+  ];
+
+  /** Tables a proof inserts into but never deletes from, read out of its own SQL. */
+  function leaks(name: string): string[] {
+    const sql = read(`undal/supabase/checks/${name}`);
+    const inserted = new Set(
+      [...sql.matchAll(/insert\s+into\s+undal\.(\w+)/gi)].map((m) => (m[1] ?? '').toLowerCase()),
+    );
+    const deleted = new Set(
+      [...sql.matchAll(/delete\s+from\s+undal\.(\w+)/gi)].map((m) => (m[1] ?? '').toLowerCase()),
+    );
+    return [...inserted].filter((table) => !deleted.has(table)).sort();
+  }
+
+  /** The proofs that leaked before this rule existed. Grandfathered, not excused. */
+  const GRANDFATHERED: Readonly<Record<string, readonly string[]>> = {
+    'prove.sql': ['undal_ledger', 'undal_orders', 'undal_stores'],
+    'prove-identity.sql': ['undal_audit_log'],
+    'prove-brain.sql': ['undal_order_status_history'],
+    'prove-rls.sql': ['undal_ledger', 'undal_orders', 'undal_profiles', 'undal_stores'],
+    'prove-vouchers.sql': ['undal_profiles', 'undal_stores'],
+    'prove-fraud.sql': ['undal_profiles', 'undal_rider_penalties'],
+    'prove-onboarding-flow.sql': ['undal_invoices', 'undal_profiles'],
+    'prove-batch-offers.sql': ['undal_orders', 'undal_stores'],
+  };
+
+  it('finds the proofs the workflow runs, so an empty scan cannot pass', () => {
+    expect(registered.length).toBeGreaterThanOrEqual(25);
+    expect(registered).toContain('prove-batch-run-sheet.sql');
+    expect(registered).toContain('prove-batch-offers.sql');
+  });
+
+  it('lets no registered proof leak a table nobody wrote down', () => {
+    for (const name of registered) {
+      const found = leaks(name);
+      const allowed = [...(GRANDFATHERED[name] ?? [])];
+      const extra = found.filter((table) => !allowed.includes(table));
+      expect(extra, `${name} inserts into ${extra.join(', ')} and never deletes from it`).toEqual([]);
+    }
+  });
+
+  it('keeps the ratchet honest: a fixed proof has to be taken off the list', () => {
+    // The other direction. A grandfathered entry whose proof now cleans up after itself is a
+    // list that lies, and the next person to read it will believe a leak is still there.
+    for (const [name, tables] of Object.entries(GRANDFATHERED)) {
+      expect(registered, `${name} is grandfathered but no longer registered`).toContain(name);
+      const found = leaks(name);
+      const stale = tables.filter((table) => !found.includes(table));
+      expect(stale, `${name} now deletes from ${stale.join(', ')} — remove it from the list`).toEqual([]);
+    }
+  });
+
+  it('is not one of the leakers itself', () => {
+    // The proof this response added, asserted separately because a ratchet that grandfathered
+    // its own author would be a rule written to be broken.
+    expect(leaks('prove-batch-run-sheet.sql')).toEqual([]);
+  });
+
+  it('deletes the events a batch accept writes, before the orders they point at', () => {
+    const sql = read('undal/supabase/checks/prove-batch-run-sheet.sql');
+    expect(sql).toContain('delete from undal.undal_dispatch_events');
+    // `order_id` is `on delete set null`, so this delete only works while the orders are still
+    // there: the statement has to come first, and the assertion is on the order of the two.
+    const events = sql.indexOf('delete from undal.undal_dispatch_events');
+    const orders = sql.indexOf('delete from undal.undal_orders');
+    expect(events).toBeGreaterThan(-1);
+    expect(orders).toBeGreaterThan(-1);
+    expect(events, 'the events must be deleted before the orders they reference').toBeLessThan(orders);
+  });
+});

@@ -23,7 +23,7 @@
   `scripts/audit-rate-limits.mjs`, `.github/workflows/undal-ci.yml` (one step, two proofs),
   `docs/undal/13-feature-registry.md`, `14-handover.md`, `11-release-runbook.md`, `04-ai-math-statemachines.md`,
   `18-rider-app.md`.
-  **306 routes across 8 Workers**, **132 files / 2634 tests**, **15 gates**, **30 database steps over 25 proof files**.
+  **306 routes across 8 Workers**, **132 files / 2639 tests**, **15 gates**, **30 database steps over 25 proof files**.
 - **The gap was not the one the plan named.** `22-r45-plan.md` §3 lists R47 as batch planning,
   offering, accepting, rejecting and expiring — and all five shipped in R36. Re-derived from the
   tree, what was actually missing was everything *after* accept: `accept_batch` answered with three
@@ -105,6 +105,24 @@
   `undal/test/run-sheet-parity.test.ts` carries the same list as `NOT_YET_REGISTERED` and fails if
   a proof exists in `supabase/checks/` that no workflow step names — including `prove.sql`, which a
   `startsWith('prove-')` filter silently drops.
+- **And the second half of that lesson, learned the expensive way an hour later: a proof that
+  passes leaves rows behind.** `psql --single-transaction` rolls back on *failure* and commits on
+  *success*, so "CI's database is ephemeral" is true of the job and false of the step. The first
+  push of this response registered both batch proofs in one step and the step went red on real
+  Postgres — while both passed in isolation. `prove-batch-run-sheet.sql` accepts three batches;
+  `accept_batch` writes one `batch.accepted` event per order; `undal_dispatch_events.order_id` is
+  `on delete set null`, so the proof's cleanup deleted its orders and *orphaned* the events.
+  `prove-batch-offers.sql` then counted `where event = 'batch.accepted'` across the whole table,
+  expected two, and found more: "each order in the batch must get its own accepted event". Green
+  alone, red in sequence, and the file that went red was somebody else's — the signature of a
+  proof that pollutes. The fix is a delete scoped by `order_id` *and* by the payload's `batchId`,
+  placed before the orders go, with three closing assertions that the proof left nothing of its
+  own behind. `run-sheet-parity.test.ts` now ratchets the invariant: eight registered proofs
+  already leak a table they never delete from, that set is pinned, and a new proof may not join
+  it. All 25 registered proofs pass in CI order locally, in a bootstrap that copies the workflow's
+  own role and `auth.uid()` setup exactly, runs each proof with a fresh `pg_temp` (dropping the
+  temp *objects*, not the schema — PGlite stays bound to it) and lets the tables persist, which is
+  what one `psql --single-transaction` per proof actually produces.
 - **Not done, and not claimed:** `0210`, `0211` and both proofs have run only in local PGlite
   (Postgres 19 wasm) with shims for four contrib extensions; nothing has been executed against the
   real Supabase database, and CI's `database` job is the first real Postgres they will meet. The six

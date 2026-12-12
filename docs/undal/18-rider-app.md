@@ -248,7 +248,7 @@ resume path needs nothing but a session.
 
 ## 7. Test counts
 
-**132 files / 2634 tests**, all green; typecheck clean; 15 lint gates. The Kotlin half of R33
+**132 files / 2639 tests**, all green; typecheck clean; 15 lint gates. The Kotlin half of R33
 is `EarningsTest`, `EarningsParityTest`, `MapsHandoffTest`, `EarningsViewModelTest`,
 `PickupRemitTest` — 67 cases across five files, every one of them about a refusal, a
 rounding boundary, or an offline path.
