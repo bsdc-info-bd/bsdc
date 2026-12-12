@@ -26,6 +26,12 @@ MEDIA = ('IMGBB_API_KEY', 'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_UPLOAD_PRESET',
          'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET')
 # Required and optional per Worker. No other Worker receives the FCM signer or media keys.
 SECRETS = {
+    # R46: the operator's surface, on its own hostname. It gets the media credentials
+    # because an invoice PDF is rendered, uploaded to Cloudinary and attached in one act,
+    # and the signature must be minted server-side. No CRON: the clocks live on `realtime`,
+    # `hybrid-core` and `tracking`, and the three routes a clock calls here present
+    # `UNDAL_INTERNAL_SECRET` instead. No FCM: this Worker never pushes.
+    'admin': (BACKEND + INTERNAL, MEDIA),
     'core': (BACKEND + INTERNAL, MEDIA),
     'dispatch': (BACKEND + INTERNAL, ()),
     'hybrid-core': (BACKEND + INTERNAL + CRON, ()),

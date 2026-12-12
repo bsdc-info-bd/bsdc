@@ -11,7 +11,7 @@ import type { Role } from '@undal/shared-types';
 import { depsFrom } from '../src/deps.js';
 import type { Env } from '../src/env.js';
 import { invoiceDocumentPrefix } from '@undal/shared-ops/invoice-documents';
-import { invoiceRoutes } from '../src/routes/invoices.js';
+import { invoiceRoutes } from '@undal/shared-ops/routes/invoices';
 
 const env: Env = {
   SUPABASE_URL: 'https://test.supabase.co',

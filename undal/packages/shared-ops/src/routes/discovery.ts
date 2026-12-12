@@ -20,7 +20,7 @@
  */
 import { badRequest, json, type RouteContext } from '@undal/shared-edge';
 import { z } from 'zod';
-import type { Deps } from '../deps.js';
+import type { OpsDeps } from '../deps.js';
 import {
   GAPS_DAYS_MAX,
   SEARCH_LIMIT_MAX,
@@ -28,7 +28,7 @@ import {
   discover,
   gaps,
   suggest,
-} from '@undal/shared-ops/discovery';
+} from '../discovery.js';
 
 const DiscoverQuery = z.object({
   q: z.string().trim().max(120).default(''),
@@ -53,7 +53,7 @@ function params(context: RouteContext): Record<string, string> {
   return Object.fromEntries(new URL(context.request.url).searchParams);
 }
 
-export function discoveryRoutes(deps: Deps) {
+export function discoveryRoutes(deps: OpsDeps) {
   // Read per handler: the registry builds this router against a sentinel deps to enumerate
   // routes, and touching a client here would make listing them need a database.
   const db = () => deps.service;

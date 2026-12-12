@@ -14,14 +14,14 @@
  */
 import { badRequest, json, param, type RouteContext } from '@undal/shared-edge';
 import { z } from 'zod';
-import type { Deps } from '../deps.js';
+import type { OpsDeps } from '../deps.js';
 import {
   attachDocument,
   decideInvoice,
   invoiceQueue,
   issueWeek,
   ownerInvoices,
-} from '@undal/shared-ops/invoice-documents';
+} from '../invoice-documents.js';
 
 const DocumentInput = z.object({
   pdfUrl: z.string().trim().min(1).max(600),
@@ -56,7 +56,7 @@ function caller(context: RouteContext): { uid: string; role: string } {
   return { uid, role: context.auth?.role ?? '' };
 }
 
-export function invoiceRoutes(deps: Deps) {
+export function invoiceRoutes(deps: OpsDeps) {
   return {
     /** The caller's own invoices, newest week first. */
     mine: async (context: RouteContext) => {

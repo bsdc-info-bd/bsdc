@@ -24,8 +24,8 @@
  */
 import { badRequest, forbidden, json, param, type RouteContext } from '@undal/shared-edge';
 import { z } from 'zod';
-import type { Deps } from '../deps.js';
-import { decide, history, queueView, sweep, translate } from '@undal/shared-ops/fraud';
+import type { OpsDeps } from '../deps.js';
+import { decide, history, queueView, sweep, translate } from '../fraud.js';
 
 const DecideBody = z.object({
   /** `true` acts, `false` dismisses. Never a third state: an open finding is open. */
@@ -46,7 +46,7 @@ async function guard<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-export function fraudRoutes(deps: Deps) {
+export function fraudRoutes(deps: OpsDeps) {
   // Read per handler: the registry builds this router against a sentinel deps to enumerate
   // routes, and touching a client here would make listing them need a database.
   const db = () => deps.service;

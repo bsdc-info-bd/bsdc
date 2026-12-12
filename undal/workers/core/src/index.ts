@@ -1,39 +1,50 @@
 /**
  * `core.api.undal.bsdc.info.bd` — the catalog and order spine.
  *
- * This file only wires routes to the kernel. Everything with logic lives in
- * `src/services/*`, so a route file stays readable in one screen and a service
- * is testable without an HTTP request.
+ * This file only wires routes to the kernel. Everything with logic lives in a service, so a
+ * route file stays readable in one screen and a service is testable without an HTTP request.
+ *
+ * ### R46: the operator's surface moved out
+ *
+ * Seventy-six `/admin/*` registrations that used to be interleaved below now live in
+ * `workers/admin/src/index.ts`, served on `admin.api.undal.bsdc.info.bd`. The handlers did
+ * not move with them: they live in `@undal/shared-ops/routes`, which both Workers import, so
+ * there is one copy of every handler and the question "which Worker answers this path" is
+ * answered by reading a registration list rather than by guessing from a hostname.
+ *
+ * Two things deliberately stayed here:
+ *
+ *   * `/riders/:uid/cash` is `panel.riderCash`, an operations service, but the path is a
+ *     rider's own cash position and the rider app calls this Worker. Moving it would have
+ *     changed a URL compiled into an installed binary.
+ *   * The route *factories* for identity, referrals, onboarding, discovery and invoices are
+ *     shared, because each of those files serves both an operator path and a caller's own.
+ *     Each Worker registers the subset it owns.
  */
 import { MAX_KYC_BODY_BYTES } from '@undal/shared-config';
 import { createWorker, healthResponse, json, Router, type RouteContext } from '@undal/shared-edge';
 import { createDeps, type Deps } from './deps.js';
 import type { Env } from './env.js';
-import { catalogRoutes } from './routes/catalog.js';
-import { identityRoutes } from './routes/identity.js';
-import { adminRoutes, vendorRoutes } from './routes/vendor.js';
-import { adminPanelRoutes } from './routes/admin.js';
-import { checkoutRoutes } from './routes/checkout.js';
-import { fleetRoutes } from './routes/fleet.js';
-import { governanceRoutes } from './routes/governance.js';
-import { customerRoutes } from './routes/customer.js';
-import { analyticsRoutes } from './routes/analytics.js';
-import { lifecycleRoutes } from './routes/lifecycle.js';
-import { substitutionRoutes } from './routes/substitutions.js';
-import { referralRoutes } from './routes/referrals.js';
-import { kitchenClockRoutes } from './routes/kitchen-clock.js';
-import { throughputRoutes } from './routes/throughput.js';
-import { voucherRoutes } from './routes/vouchers.js';
-import { onboardingRoutes } from './routes/onboarding.js';
-import { discoveryRoutes } from './routes/discovery.js';
-import { fraudRoutes } from './routes/fraud.js';
-import { onboardingFlowRoutes } from './routes/onboarding-flow.js';
-import { invoicePdfRoutes } from './routes/invoice-pdf.js';
-import { vendorOrderRoutes } from './routes/vendor-orders.js';
-import { vendorConsoleRoutes } from './routes/vendor-console.js';
 import { brainRoutes } from './routes/brain.js';
+import { catalogRoutes } from './routes/catalog.js';
+import { checkoutRoutes } from './routes/checkout.js';
 import { codRoutes } from './routes/cod.js';
-import { invoiceRoutes } from './routes/invoices.js';
+import { customerRoutes } from './routes/customer.js';
+import { kitchenClockRoutes } from './routes/kitchen-clock.js';
+import { lifecycleRoutes } from './routes/lifecycle.js';
+import { onboardingFlowRoutes } from './routes/onboarding-flow.js';
+import { substitutionRoutes } from './routes/substitutions.js';
+import { throughputRoutes } from './routes/throughput.js';
+import { vendorConsoleRoutes } from './routes/vendor-console.js';
+import { vendorOrderRoutes } from './routes/vendor-orders.js';
+import { voucherRoutes } from './routes/vouchers.js';
+import { adminPanelRoutes } from '@undal/shared-ops/routes/admin';
+import { discoveryRoutes } from '@undal/shared-ops/routes/discovery';
+import { identityRoutes } from '@undal/shared-ops/routes/identity';
+import { invoiceRoutes } from '@undal/shared-ops/routes/invoices';
+import { onboardingRoutes } from '@undal/shared-ops/routes/onboarding';
+import { referralRoutes } from '@undal/shared-ops/routes/referrals';
+import { vendorRoutes } from '@undal/shared-ops/routes/vendor';
 
 const STARTED_AT = Date.now();
 const VERSION = '0.1.0';
@@ -42,7 +53,6 @@ function buildRouter(deps: Deps): Router {
   const catalog = catalogRoutes(deps);
   const identity = identityRoutes(deps);
   const vendor = vendorRoutes(deps);
-  const admin = adminRoutes(deps);
   const panel = adminPanelRoutes(deps);
   const checkout = checkoutRoutes(deps);
   const lifecycle = lifecycleRoutes(deps);
@@ -53,13 +63,8 @@ function buildRouter(deps: Deps): Router {
   const vouchers = voucherRoutes(deps);
   const onboarding = onboardingRoutes(deps);
   const discover_ = discoveryRoutes(deps);
-  const fraud = fraudRoutes(deps);
   const flowOnboard = onboardingFlowRoutes(deps);
-  const statements = invoicePdfRoutes(deps);
-  const fleet = fleetRoutes(deps);
-  const gov = governanceRoutes(deps);
   const shopper = customerRoutes(deps);
-  const stats = analyticsRoutes(deps);
   const vendorOrders = vendorOrderRoutes(deps);
   const console_ = vendorConsoleRoutes(deps);
   const brain = brainRoutes(deps);
@@ -67,6 +72,7 @@ function buildRouter(deps: Deps): Router {
   const billing = invoiceRoutes(deps);
   const router = new Router();
 
+  router
   router
     .get(
       '/health',
@@ -104,8 +110,6 @@ function buildRouter(deps: Deps): Router {
     .post('/me/referral', invites.redeem)
     .get('/me/referral/pending', invites.pendingInvitations)
     .get('/me/streak', invites.streak)
-    .get('/admin/referrals/held', invites.held, { roles: ['admin'] })
-    .post('/admin/referrals/:id/decide', invites.decide, { roles: ['admin'] })
 
     .get('/categories', catalog.categories, { authenticated: false })
     .get('/stores', catalog.stores, { authenticated: false })
@@ -215,17 +219,9 @@ function buildRouter(deps: Deps): Router {
     .put('/onboarding/rider', onboarding.saveRider)
     .post('/onboarding/rider/submit', onboarding.submitRider)
     .post('/onboarding/onboard', onboarding.onboard)
-    .post('/admin/applications/:id/decide', onboarding.decide, { roles: ['admin'] })
-    .get('/admin/kyc/queue', onboarding.queue, { roles: ['admin'] })
     // R44g — discovery: the search that parses what people type (0199).
     .get('/discover', discover_.search, { authenticated: false })
     .get('/discover/suggest', discover_.suggest, { authenticated: false })
-    .get('/admin/search-gaps', discover_.gaps, { roles: ['admin'] })
-    // R44h — the fraud queue (0200): the signals the platform already computed, in one list.
-    .get('/admin/fraud', fraud.queue, { roles: ['admin'] })
-    .post('/admin/fraud/sweep', fraud.sweep, { authenticated: false })
-    .post('/admin/fraud/:id/decide', fraud.decide, { roles: ['admin'] })
-    .get('/admin/fraud/history', fraud.history, { roles: ['admin'] })
     // R45 — the onboarding interview (0201): the profile, the pin, the week, the agreement and
     // the one act that closes the form. Every one is the caller's own record.
     .get('/onboarding/state', flowOnboard.state)
@@ -241,13 +237,6 @@ function buildRouter(deps: Deps): Router {
     // The rider's lock screen. A read, so it costs the read budget and nothing else.
     .get('/me/cash/gate', flowOnboard.cashGate, { roles: ['rider', 'admin'] })
     .get('/onboarding/cuisines', flowOnboard.cuisines)
-    // R45 — the statement document (0202). Closing a week and rendering its files are two
-    // acts: the numbers are the contract and the PDF is a copy of it.
-    .post('/admin/invoices/close-week', statements.closeWeek, { authenticated: false })
-    .post('/admin/invoices/render-pending', statements.renderPending, { authenticated: false })
-    .get('/admin/invoices/:id/check', statements.check, { roles: ['admin'] })
-    .post('/admin/invoices/:id/render', statements.render, { roles: ['admin'] })
-    .get('/admin/invoices/:id/document', statements.document, { roles: ['admin'] })
     .put('/vendor/stores/:id/capacity', flow.setCapacity, { roles: ['vendor', 'admin'] })
     .get('/disputes/:id/file', lifecycle.dispute)
     .post('/disputes/:id/evidence', lifecycle.evidence)
@@ -260,9 +249,6 @@ function buildRouter(deps: Deps): Router {
     .get('/inbox', checkout.inbox)
     .post('/reviews', checkout.review)
     .get('/orders/:id/review', checkout.reviewFor)
-
-    .get('/admin/users', identity.listUsers, { roles: ['admin'] })
-    .post('/admin/users/:uid/role', identity.setRole, { roles: ['admin'] })
 
     /* ---------------------------------------------------------------------
      * Vendor. Everything here acts on the caller's *own* store; the service
@@ -322,91 +308,6 @@ function buildRouter(deps: Deps): Router {
 
     /* Uploads are for anyone who can own an image: avatars, logos, documents. */
     .post('/me/uploads/sign', vendor.signUpload)
-
-    /* ---------------------------------------------------------------------
-     * Admin. Category CRUD is here rather than in `vendor.*` because the tree
-     * is shared reference data, not a vendor's property.
-     * ------------------------------------------------------------------- */
-    .get('/admin/categories', admin.allCategories, { roles: ['admin'] })
-    .post('/admin/categories', admin.createCategory, { roles: ['admin'] })
-    .patch('/admin/categories/:id', admin.updateCategory, { roles: ['admin'] })
-    .delete('/admin/categories/:id', admin.deleteCategory, { roles: ['admin'] })
-
-    .get('/admin/stores', admin.pendingStores, { roles: ['admin'] })
-    .post('/admin/stores/:id/decision', admin.decideStore, { roles: ['admin'] })
-    .get('/admin/stores/:id/menu', admin.storeMenu, { roles: ['admin'] })
-    .get('/admin/kyc', admin.pendingKyc, { roles: ['admin'] })
-    .post('/admin/kyc/:id/decision', admin.decideKyc, { roles: ['admin'] })
-
-    /* ---------------------------------------------------------------------
-     * Response 18 — the operator's own surface. Read paths are cacheable by
-     * nothing (they are live and per-caller); the writes are idempotency-keyed
-     * like every other state change on this API.
-     * ------------------------------------------------------------------- */
-    .get('/admin/overview', panel.overview, { roles: ['admin'] })
-    .get('/admin/tower', panel.tower, { roles: ['admin'] })
-    .get('/admin/tower/:id', panel.orderDetail, { roles: ['admin'] })
-    .get('/admin/orders/:id', panel.orderDetail, { roles: ['admin'] })
-    .get('/admin/audit', panel.audit, { roles: ['admin'] })
-    // Callable by every signed-in account: the page asks who it is, and a customer
-    // hitting it must get an empty capability list rather than a 403 that looks
-    // like a broken login.
-    .get('/admin/rbac', panel.rbac)
-    .post('/admin/orders/:id/cancel', panel.cancel, { roles: ['admin'] })
-    .post('/admin/orders/:id/advance', panel.advance, { roles: ['admin'] })
-    .post('/admin/orders/:id/refund', panel.refund, { roles: ['admin'] })
-
-    /* A2 — the command map. The fleet read is one query; the zones are editable. */
-    // R38: the fleet super-map's reads and its one action.
-    // R39: the panel's own operators, their second factors, and the money.
-    .get('/admin/me', gov.whoAmI, { roles: ['admin'] })
-    .get('/admin/staff', gov.staff, { roles: ['admin'] })
-    // R41: what the platform earned and what it gave up on. Reads for compliance and
-    // finance; the one write is the settlement, which needs `payouts.pay`.
-    .get('/admin/analytics/revenue', stats.revenue, { roles: ['admin'] })
-    .get('/admin/analytics/stores', stats.stores, { roles: ['admin'] })
-    .get('/admin/analytics/retention', stats.retention, { roles: ['admin'] })
-    .get('/admin/outbox', stats.outbox, { roles: ['admin'] })
-    .get('/admin/jobs', stats.jobs, { roles: ['admin'] })
-    .get('/admin/settlements', stats.settlements, { roles: ['admin'] })
-    .post('/admin/settlements', stats.settle, { roles: ['admin'] })
-    .get('/admin/reads', gov.reads, { roles: ['admin'] })
-    .post('/admin/mfa/verify', gov.verifyMfa, { roles: ['admin'] })
-    .get('/admin/payouts', gov.payouts, { roles: ['admin'] })
-    .get('/admin/payouts/balance', gov.balance, { roles: ['admin'] })
-    .get('/admin/payouts/:id', gov.payout, { roles: ['admin'] })
-    .post('/admin/payouts', gov.raise, { roles: ['admin'] })
-    .post('/admin/payouts/:id/move', gov.move, { roles: ['admin'] })
-    .get('/admin/fleet/anomalies', fleet.anomalies, { roles: ['admin'] })
-    .get('/admin/fleet/zones', fleet.zones, { roles: ['admin'] })
-    .post('/admin/orders/:id/reassign', fleet.reassign, { roles: ['admin'] })
-    .get('/admin/map', panel.map, { roles: ['admin'] })
-    .get('/admin/zones/templates', panel.templates, { roles: ['admin'] })
-    .put('/admin/zones/:id', panel.saveZone, { roles: ['admin'] })
-    .delete('/admin/zones/:id', panel.deleteZone, { roles: ['admin'] })
-    // A5 — pricing. The preview is a POST because it carries a proposed value, and
-    // it writes nothing; that is the whole reason an operator can preview freely.
-    .get('/admin/pricing', panel.pricing, { roles: ['admin'] })
-    .put('/admin/pricing/:key', panel.savePricing, { roles: ['admin'] })
-    .post('/admin/pricing/:key/preview', panel.previewPricing, { roles: ['admin'] })
-
-    /* A5's second half (R36): the zone × vehicle fare matrix a delivery is priced from. */
-    .get('/admin/fares', panel.fareMatrix, { roles: ['admin'] })
-    .put('/admin/fares', panel.saveFareMatrix, { roles: ['admin'] })
-    .post('/admin/fares/preview', panel.previewFareMatrix, { roles: ['admin'] })
-    .get('/admin/demand', panel.demand, { roles: ['admin'] })
-    // A4 — moderation. One decision writes one audit row; bulk writes one per
-    // success and reports the refusals instead of failing the block.
-    .get('/admin/kyc/queue', panel.kycQueue, { roles: ['admin'] })
-    .post('/admin/kyc/:id/decide', panel.decideKyc, { roles: ['admin'] })
-    .post('/admin/kyc/bulk', panel.decideKycBulk, { roles: ['admin'] })
-    .get('/admin/menu/flags', panel.menuFlags, { roles: ['admin'] })
-    .post('/admin/menu/:id/unlist', panel.unlistItem, { roles: ['admin'] })
-    // A7's dispute half, and A6's cash.
-    .get('/admin/disputes', panel.disputes, { roles: ['admin'] })
-    .post('/admin/disputes/:id/move', panel.moveDispute, { roles: ['admin'] })
-    .get('/admin/remittances', panel.remittances, { roles: ['admin'] })
-    .post('/admin/remittances/:id/decide', panel.decideRemittance, { roles: ['admin'] })
     // A rider's own outstanding cash, so the app can explain the lock before the
     // shift button is drawn. The service checks the uid; the router admits both.
     .get('/riders/:uid/cash', panel.riderCash, { roles: ['rider', 'admin'] })
@@ -419,11 +320,7 @@ function buildRouter(deps: Deps): Router {
     // Response 23: the week's document. A rider sees Fridays, a vendor sees Saturdays,
     // and the operator's run issues and decides.
     .get('/me/invoices', billing.mine, { roles: ['rider', 'vendor', 'admin'] })
-    .post('/me/invoices/:id/document', billing.attach, { roles: ['rider', 'vendor', 'admin'] })
-    .get('/admin/invoices', billing.queue, { roles: ['admin'] })
-    .post('/admin/invoices/issue', billing.issue, { roles: ['admin'] })
-    .post('/admin/invoices/:id/decide', billing.decide, { roles: ['admin'] })
-    .put('/admin/promos', panel.savePromo, { roles: ['admin'] });
+    .post('/me/invoices/:id/document', billing.attach, { roles: ['rider', 'vendor', 'admin'] });
 
   return router;
 }

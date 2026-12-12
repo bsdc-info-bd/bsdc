@@ -41,6 +41,12 @@
  * qualifier doing a job an import statement already did.
  */
 
+/**
+ * The two things an operations route factory is given, and why that is all it gets.
+ * Imported for its type; a Worker supplies its own object that satisfies it.
+ */
+export type { OpsDeps, OpsEnv } from './deps.js';
+
 /** Addresses and the delivery-area check. */
 export * as address from './address.js';
 /** Admin operations: the overview, the live tower, interventions and the audit log. */

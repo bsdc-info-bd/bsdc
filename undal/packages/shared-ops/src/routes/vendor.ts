@@ -25,10 +25,10 @@ import {
   type Role,
 } from '@undal/shared-types';
 import { z } from 'zod';
-import type { Deps } from '../deps.js';
-import { categoryTreeWithCounts, createCategory, deleteCategory, listAllCategories, updateCategory } from '@undal/shared-ops/categories';
-import { listMenu } from '@undal/shared-ops/catalog';
-import { decideKyc, latestSubmission, listSubmissions, submitKyc } from '@undal/shared-ops/kyc';
+import type { OpsDeps } from '../deps.js';
+import { categoryTreeWithCounts, createCategory, deleteCategory, listAllCategories, updateCategory } from '../categories.js';
+import { listMenu } from '../catalog.js';
+import { decideKyc, latestSubmission, listSubmissions, submitKyc } from '../kyc.js';
 import {
   archiveMenuItem,
   createMenuItem,
@@ -37,7 +37,7 @@ import {
   updateMenuItem,
   listVariants,
   replaceVariants,
-} from '@undal/shared-ops/menu';
+} from '../menu.js';
 import {
   createStore,
   decideStore,
@@ -45,9 +45,9 @@ import {
   getStoreWithCategories,
   listOwnStores,
   updateStore,
-} from '@undal/shared-ops/store';
-import { mostRecentSaturday, vendorStatement } from '@undal/shared-ops/invoices';
-import { buildUploadTarget, planUpload } from '@undal/shared-ops/upload';
+} from '../store.js';
+import { mostRecentSaturday, vendorStatement } from '../invoices.js';
+import { buildUploadTarget, planUpload } from '../upload.js';
 
 /**
  * Parse a JSON body, tolerating an empty one.
@@ -91,7 +91,7 @@ const KycDecisionInput = z.object({
   reason: z.string().trim().max(500).default(''),
 });
 
-export function vendorRoutes(deps: Deps) {
+export function vendorRoutes(deps: OpsDeps) {
   return {
     /* ------------------------------- stores ------------------------------- */
 
@@ -305,7 +305,7 @@ export function vendorRoutes(deps: Deps) {
  * checks here are the second line, for the service functions that tests and
  * future Workers call directly.
  */
-export function adminRoutes(deps: Deps) {
+export function adminRoutes(deps: OpsDeps) {
   return {
     /* ------------------------------ categories ---------------------------- */
 

@@ -16,7 +16,7 @@ import { Router, SupabaseClient, createWorker, type TokenClaims } from '@undal/s
 import type { Role } from '@undal/shared-types';
 import { depsFrom } from '../src/deps.js';
 import type { Env } from '../src/env.js';
-import { governanceRoutes } from '../src/routes/governance.js';
+import { governanceRoutes } from '@undal/shared-ops/routes/governance';
 import { base32Decode, totpAt } from '@undal/shared-ops/governance';
 
 const env: Env = {

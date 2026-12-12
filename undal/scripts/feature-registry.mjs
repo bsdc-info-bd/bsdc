@@ -71,6 +71,7 @@ registerHooks({
 
 /** Workers, in the order the host map lists them. `hybrid` is a gateway, not a service. */
 const WORKERS = [
+  { name: 'admin', dir: 'admin' },
   { name: 'core', dir: 'core' },
   { name: 'dispatch', dir: 'dispatch' },
   { name: 'hybrid', dir: 'hybrid' },

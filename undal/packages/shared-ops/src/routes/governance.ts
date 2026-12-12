@@ -22,7 +22,7 @@
  */
 import { badRequest, forbidden, json, param, type RouteContext } from '@undal/shared-edge';
 import { z } from 'zod';
-import type { Deps } from '../deps.js';
+import type { OpsDeps } from '../deps.js';
 import {
   auditRead,
   base32Decode,
@@ -35,14 +35,14 @@ import {
   verifyTotp,
   whoAmI,
   type StaffMember,
-} from '@undal/shared-ops/governance';
+} from '../governance.js';
 import {
   getPayout,
   listPayouts,
   movePayout,
   outstandingBalance,
   raisePayout,
-} from '@undal/shared-ops/payouts';
+} from '../payouts.js';
 
 const PayoutQuery = z.object({
   status: z.enum(['pending', 'approved', 'paid', 'rejected']).optional(),
@@ -74,7 +74,7 @@ const MfaInput = z.object({
   code: z.string().trim().min(6).max(8),
 });
 
-export function governanceRoutes(deps: Deps) {
+export function governanceRoutes(deps: OpsDeps) {
   /** Resolve the caller, refusing a non-staff account and an expired session. */
   const me = async (context: RouteContext): Promise<StaffMember> => {
     const auth = context.auth;

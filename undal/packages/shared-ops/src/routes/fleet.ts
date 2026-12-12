@@ -21,8 +21,8 @@
  */
 import { badRequest, conflict, forbidden, json, param, type RouteContext } from '@undal/shared-edge';
 import { z } from 'zod';
-import type { Deps } from '../deps.js';
-import { fleetAnomalies, fleetZoneSupply, reassignOrder } from '@undal/shared-ops/command-map';
+import type { OpsDeps } from '../deps.js';
+import { fleetAnomalies, fleetZoneSupply, reassignOrder } from '../command-map.js';
 
 const ReassignInput = z.object({
   toRider: z.string().trim().min(1).max(100),
@@ -35,7 +35,7 @@ const AnomalyQuery = z.object({
   lateMinutes: z.coerce.number().int().min(5).max(120).optional(),
 });
 
-export function fleetRoutes(deps: Deps) {
+export function fleetRoutes(deps: OpsDeps) {
   const requireAdmin = (context: RouteContext): string => {
     const auth = context.auth;
     if (!auth) throw forbidden('sign in to read the fleet');

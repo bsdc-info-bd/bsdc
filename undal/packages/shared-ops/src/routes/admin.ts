@@ -21,24 +21,24 @@
  */
 import { badRequest, forbidden, json, param, type RouteContext } from '@undal/shared-edge';
 import { z } from 'zod';
-import type { Deps } from '../deps.js';
+import type { OpsDeps } from '../deps.js';
 import type { Role } from '@undal/shared-types';
-import { getOverview, getTower } from '@undal/shared-ops/admin-ops';
+import { getOverview, getTower } from '../admin-ops.js';
 import {
   listFareMatrix,
   previewFareCell,
   resolvedFare,
   saveFareCell,
-} from '@undal/shared-ops/fare-matrix';
-import { demandForecast, staffingAdvice } from '@undal/shared-ops/demand';
+} from '../fare-matrix.js';
+import { demandForecast, staffingAdvice } from '../demand.js';
 import {
   deleteZone,
   getCommandMap,
   listTemplates,
   saveZone,
   type ZoneTemplate,
-} from '@undal/shared-ops/command-map';
-import { getOrderDetail, intervene, listAudit, refund } from '@undal/shared-ops/admin-actions';
+} from '../command-map.js';
+import { getOrderDetail, intervene, listAudit, refund } from '../admin-actions.js';
 import {
   bulkDecideKyc,
   decideKycSubmission,
@@ -48,7 +48,7 @@ import {
   pricingSettings,
   savePricingSetting,
   unlistMenuItem,
-} from '@undal/shared-ops/admin-ops-desk';
+} from '../admin-ops-desk.js';
 import {
   advanceDispute,
   decideRemittance,
@@ -56,7 +56,7 @@ import {
   pendingRemittances,
   riderCash,
   savePromo,
-} from '@undal/shared-ops/admin-cash';
+} from '../admin-cash.js';
 
 /**
  * The capabilities this panel actually enforces.
@@ -242,7 +242,7 @@ const RefundInput = z.object({
  * A shared body for the two intervention routes: identical validation, identical
  * audit, differing only in the move.
  */
-function interveneHandler(deps: Deps, to: 'cancelled' | 'advance') {
+function interveneHandler(deps: OpsDeps, to: 'cancelled' | 'advance') {
   return async (context: RouteContext) => {
     const { uid, role } = caller(context);
     const parsed = InterveneInput.safeParse(await body(context));
@@ -265,7 +265,7 @@ function interveneHandler(deps: Deps, to: 'cancelled' | 'advance') {
   };
 }
 
-export function adminPanelRoutes(deps: Deps) {
+export function adminPanelRoutes(deps: OpsDeps) {
   return {
     /** A1: the numbers, the queue, and the window. */
     overview: async (context: RouteContext) => {

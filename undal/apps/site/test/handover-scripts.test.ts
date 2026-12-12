@@ -118,7 +118,9 @@ describe('the documentation lint', () => {
 describe('the feature registry', () => {
   it('reads every Worker without a database', async () => {
     const data = await registry();
+    // R46: `admin` joined, and the list is the order the registry emits it in.
     expect(data.workers.map((worker) => worker.name)).toEqual([
+      'admin',
       'core',
       'dispatch',
       'hybrid',
@@ -141,11 +143,27 @@ describe('the feature registry', () => {
     expect(health.auth).toBe('optional');
     const categories = core.routes.find((route) => route.path === '/categories')!;
     expect(categories.auth).toBe('optional');
-    const admin = core.routes.find((route) => route.path === '/admin/users')!;
+    // R46: the operator's routes are `admin`'s now, so that is where the assertion lives.
+    const panel = data.workers.find((worker) => worker.name === 'admin')!;
+    const admin = panel.routes.find((route) => route.path === '/admin/users')!;
     expect(admin.auth).toBe('role');
+    // `/admin/rbac` is the deliberate exception: any signed-in account may ask who it is,
+    // because a customer hitting the panel must get an empty capability list rather than a
+    // 403 that looks like a broken login. Pinning it here means widening it is a decision
+    // somebody has to make on purpose.
+    const rbac = panel.routes.find((route) => route.path === '/admin/rbac')!;
+    expect(rbac.auth).toBe('session');
+    // The point of the split, asserted rather than described: `core` serves no operator
+    // path at all. A route creeping back into `core` would put a heavy report in the same
+    // isolate as a customer adding an item to a basket, which is what R46 removed.
+    expect(core.routes.filter((route) => route.path.startsWith('/admin/'))).toEqual([]);
+    expect(panel.routes.filter((route) => !route.path.startsWith('/admin/')).map((r) => r.path))
+      .toEqual(['/health', '/version']);
     // A role-listed route must name a real role, or `roles: [...]` is decorative.
-    for (const route of core.routes) {
-      for (const role of route.roles ?? []) expect(ROLES).toContain(role);
+    for (const worker of data.workers) {
+      for (const route of worker.routes) {
+        for (const role of route.roles ?? []) expect(ROLES).toContain(role);
+      }
     }
   });
 

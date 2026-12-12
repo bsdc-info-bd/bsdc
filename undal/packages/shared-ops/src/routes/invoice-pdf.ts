@@ -24,14 +24,14 @@
  */
 import { badRequest, forbidden, json, param, type RouteContext } from '@undal/shared-edge';
 import { z } from 'zod';
-import type { Deps } from '../deps.js';
+import type { OpsDeps } from '../deps.js';
 import {
   issuePdf,
   loadInvoice,
   renderPending,
   type PdfCloud,
-} from '@undal/shared-ops/invoice-pdf';
-import { translate } from '@undal/shared-ops/onboarding';
+} from '../invoice-pdf.js';
+import { translate } from '../onboarding.js';
 
 const CloseBody = z.object({
   kind: z.enum(['rider_friday', 'vendor_saturday']),
@@ -63,7 +63,7 @@ async function guard<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /** Constant-time-ish comparison: the secret is short and this is not a password oracle. */
-function isService(context: RouteContext, deps: Deps): boolean {
+function isService(context: RouteContext, deps: OpsDeps): boolean {
   const expected = deps.env.UNDAL_INTERNAL_SECRET ?? '';
   const presented = context.request.headers.get('X-Internal-Secret') ?? '';
   if (expected.length === 0 || presented.length !== expected.length) return false;
@@ -74,7 +74,7 @@ function isService(context: RouteContext, deps: Deps): boolean {
   return difference === 0;
 }
 
-function cloudOf(deps: Deps): PdfCloud {
+function cloudOf(deps: OpsDeps): PdfCloud {
   return {
     ...(deps.env.CLOUDINARY_CLOUD_NAME !== undefined
       ? { cloud: deps.env.CLOUDINARY_CLOUD_NAME }
@@ -85,7 +85,7 @@ function cloudOf(deps: Deps): PdfCloud {
   };
 }
 
-export function invoicePdfRoutes(deps: Deps) {
+export function invoicePdfRoutes(deps: OpsDeps) {
   const db = () => deps.service;
 
   return {

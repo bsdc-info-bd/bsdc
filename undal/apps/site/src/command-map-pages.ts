@@ -108,7 +108,7 @@ export function commandMapPage(locale: Locale): string {
   const config = {
     page: 'command-map',
     locale,
-    endpoint: WORKER_ORIGINS.core,
+    endpoint: WORKER_ORIGINS.admin,
     strings: strings(locale),
     /** Refresh cadence. The rider heartbeat is 2 s; the map is a *reader*. */
     refreshMs: 15_000,

@@ -12,7 +12,7 @@ const ctx = (addressCount: number, kycApproved = false): OnboardingContext => ({
   addressCount,
   kycApproved,
 });
-import { normaliseProvider } from '../src/routes/identity.js';
+import { normaliseProvider } from '@undal/shared-ops/routes/identity';
 import {
   isInsideAnyZone,
   parsePolygon,

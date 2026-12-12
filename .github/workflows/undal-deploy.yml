@@ -95,8 +95,22 @@ jobs:
   pages:
     name: Deploy Pages ${{ matrix.project.name }}
     runs-on: ubuntu-latest
-    needs: plan
-    if: needs.plan.outputs.pages != '[]'
+    # R46: after the Workers, not beside them.
+    #
+    # The site's three admin panels call `admin.api.undal.bsdc.info.bd`, and `core` no
+    # longer serves `/admin/*`, so a Pages job that won the race against the Workers job
+    # would publish a panel pointing at a hostname nothing answered yet — and would keep
+    # pointing at it until somebody noticed. Both jobs used to `needs: plan` alone, which
+    # ran them in parallel.
+    #
+    # `skipped` is accepted alongside `success` because a pages-only dispatch
+    # (`--target pages`) legitimately runs no Workers job at all, and GitHub skips a job
+    # whose dependency was skipped unless the condition says otherwise. Without that half
+    # the fix would have broken the one dispatch that deploys a site on its own.
+    needs: [plan, workers]
+    if: >-
+      needs.plan.outputs.pages != '[]' &&
+      (needs.workers.result == 'success' || needs.workers.result == 'skipped')
     environment: production
     strategy:
       fail-fast: false

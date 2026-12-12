@@ -16,7 +16,7 @@ import {
   type RouteContext,
 } from '@undal/shared-edge';
 import { AddressInputSchema, ProfileUpdateSchema } from '@undal/shared-types';
-import type { Deps } from '../deps.js';
+import type { OpsDeps } from '../deps.js';
 import {
   addAddress,
   isInsideAnyZone,
@@ -25,7 +25,7 @@ import {
   makeDefault,
   removeAddress,
   serviceability,
-} from '@undal/shared-ops/address';
+} from '../address.js';
 import {
   ensureProfile,
   hasApprovedKyc,
@@ -36,7 +36,7 @@ import {
   toProfile,
   updateProfile,
   type ProfileRow,
-} from '@undal/shared-ops/profile';
+} from '../profile.js';
 import { z } from 'zod';
 
 /** Map Firebase's provider string onto the four Undal records. */
@@ -71,7 +71,7 @@ const RoleInput = z.object({
   reason: z.string().trim().min(3).max(200),
 });
 
-async function profileView(deps: Deps, row: ProfileRow) {
+async function profileView(deps: OpsDeps, row: ProfileRow) {
   const addresses = await listAddresses(deps.service, row.uid);
   const kycApproved = await hasApprovedKyc(deps.service, row.uid, row.role);
 
@@ -85,7 +85,7 @@ async function profileView(deps: Deps, row: ProfileRow) {
   };
 }
 
-export function identityRoutes(deps: Deps) {
+export function identityRoutes(deps: OpsDeps) {
   return {
     /* ------------------------------------------------------------------ */
     /* POST /auth/session — sign in, creating the profile on first sight.   */

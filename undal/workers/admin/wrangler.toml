@@ -1,0 +1,39 @@
+# admin.api.undal.bsdc.info.bd — the operator's surface: KYC, cash, disputes, promos,
+# the live tower, the command map, pricing, payouts, analytics, the audit log.
+#
+# Split out of `core` at R46. Free tier: no queues, no durable objects, no cron —
+# this Worker is request driven, and the three routes a clock calls are called *by*
+# `realtime`, `hybrid-core` and `tracking`, presenting `UNDAL_INTERNAL_SECRET`.
+# Secrets are pushed by .github/workflows/undal-deploy.yml from the Actions secret
+# store; nothing secret is written here.
+name = "undal-admin"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+# Route. The hostname follows the same convention as the other seven Workers and is
+# validated against `[a-z0-9.-]+\.api\.undal\.bsdc\.info\.bd` by
+# `scripts/deploy-edge.py`, which refuses to plan a Worker on any other domain.
+routes = [
+  { pattern = "admin.api.undal.bsdc.info.bd", custom_domain = true }
+]
+
+[observability]
+enabled = true
+
+[vars]
+UNDAL_WORKER = "admin"
+UNDAL_VERSION = "0.1.0"
+SUPABASE_SCHEMA = "undal"
+
+# There are deliberately no `[[services]]` bindings.
+#
+# Reassigning an order (`fleet.reassign`) writes the order row and lets `dispatch`
+# pick it up on its own clock, so binding `dispatch` here would create a second path
+# to the same decision. `core/wrangler.toml` records what an unused binding costs:
+# a binding to a service that does not exist makes `wrangler deploy` refuse the
+# Worker outright, and a binding that exists but is never read is a coupling nobody
+# can see. This Worker reads and writes Postgres and uploads rendered documents to
+# Cloudinary, and calls nothing else.

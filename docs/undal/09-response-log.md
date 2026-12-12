@@ -10,6 +10,51 @@
 
 ## Responses
 
+### Response 46 — The operator gets a Worker of its own
+
+- **Files:** `packages/shared-ops/` (28 services and 12 route factories, 8,620 lines out of
+  `workers/core/src`), `workers/admin/` (`wrangler.toml`, `env.ts`, `deps.ts`, `index.ts` —
+  78 routes on `admin.api.undal.bsdc.info.bd`), `scripts/audit-ops-exports.mjs` (the fifteenth
+  gate), `audit-rate-limits.mjs` (a guard may live in a dependency), `deploy-edge.py`
+  (`SECRETS['admin']`), `feature-registry.mjs` (the eighth Worker), `undal-deploy.yml` (Pages
+  after Workers), the three admin page modules repointed at `WORKER_ORIGINS.admin`, and 16
+  test files relocated with the code they test.
+  **300 routes across 8 Workers**, **128 files / 2531 tests**, **15 gates**.
+- **No Worker imports another, so the services moved instead.** The obvious split — an `admin`
+  Worker importing `core`'s services — would bundle another deployment's code and couple two
+  release schedules. What made the alternative safe was measured first, not assumed: these
+  services take `db: SupabaseClient` from `shared-edge`, never a Worker's `Deps`, and their
+  sibling-import closure is exactly 28 files, so nothing moved that reaches back into `core`.
+- **The acceptance test is a set difference, not a count.** Both routers are read through
+  `describe()` and compared with the pre-split registry: **284 distinct `(method, path)` pairs
+  before and after, zero gone, zero added, zero auth-or-roles drift**, 78 rows reattributed
+  from `core` to `admin`. A count would have passed with a route silently changed from
+  `role` to `optional`; the diff cannot.
+- **A dead handler turned up, and was deleted rather than moved.** `/admin/kyc/queue` was
+  registered twice in `core`, against `onboarding.queue` and `panel.kycQueue`. The router
+  stores an array and `match()` returns the first hit, so the second had been unreachable
+  since the day it was added. `handover-scripts.test.ts` now asserts `core` serves no
+  `/admin/*` path at all and that `admin` serves nothing else, so a route creeping back into
+  the wrong Worker fails a test instead of waiting to be noticed.
+- **The rate-limit gate had to widen, and the widening is tested in both directions.** Its
+  rule is that an unauthenticated write must have its guard visible in the same Worker; the
+  guard for the three cron routes is `X-Internal-Secret`, compared in a handler that now lives
+  in a package. The corpus a guard is searched in became the Worker's dependency closure,
+  which is what the gate's own docstring already described. Two tests pin it: the real tree
+  passes, and the same files with an undeclared dependency report all three — so the closure
+  is demonstrably what satisfies the rule, not a wave-through.
+- **Pages now deploys after Workers, because the site's admin panels moved.** `core` no longer
+  serves `/admin/*`, so `admin-pages.ts`, `command-map-pages.ts` and `insight-pages.ts` had to
+  point at the new hostname in the same change; both jobs used to `needs: plan` alone and ran
+  in parallel, so a Pages job that won the race would publish a panel calling a hostname
+  nothing answered. `skipped` is accepted alongside `success` because a pages-only dispatch
+  runs no Workers job at all, and GitHub skips a job whose dependency was skipped.
+- **Not done, and not claimed:** the `admin` Worker has never been deployed. `Undal Deploy`
+  is red at the Cloudflare edge for all seven existing Workers, so the eighth will be red the
+  same way until that is answered, and until it is deployed the site's admin panels point at a
+  hostname that does not resolve. The registry extension to emit a capability per route
+  (`22` §2.2) is also still open; this response added the Worker, not the third unit.
+
 ### Response 43 — The kitchen console: a switch that tells the truth
 
 - **Files:** `0190` (`undal_store_state` with its pause-has-an-end constraint,

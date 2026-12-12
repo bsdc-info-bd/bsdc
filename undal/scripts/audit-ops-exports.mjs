@@ -45,6 +45,28 @@ function modules(dir) {
     .sort();
 }
 
+/**
+ * The names a module exports, for the collision check the routes barrel depends on.
+ *
+ * Both spellings, because a file that re-exports a list and a file that declares a function
+ * are equally able to shadow a neighbour: `export function x` / `export const x` /
+ * `export type x` / `export interface x`, and `export { a, b as c }`.
+ */
+function exportedNames(file) {
+  const text = readFileSync(file, 'utf8');
+  const names = [];
+  for (const m of text.matchAll(/^export\s+(?:async\s+)?(?:function|const|let|type|interface|class)\s+([A-Za-z0-9_]+)/gm)) {
+    names.push(m[1]);
+  }
+  for (const m of text.matchAll(/^export\s*\{([^}]*)\}/gm)) {
+    for (const part of m[1].split(',')) {
+      const name = part.trim().split(/\s+as\s+/).pop();
+      if (name) names.push(name.trim());
+    }
+  }
+  return names;
+}
+
 function walk(dir, out = []) {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
@@ -58,35 +80,62 @@ function walk(dir, out = []) {
 
 const manifest = JSON.parse(readFileSync(join(OPS, 'package.json'), 'utf8'));
 const exports_ = manifest.exports ?? {};
-const present = modules(join(OPS, 'src'));
 
-// The barrel is '.', every module is './<name>'.
-if (exports_['.'] !== './src/index.ts') {
-  fail(`shared-ops: the barrel export '.' is ${JSON.stringify(exports_['.'])}, expected "./src/index.ts"`);
+/**
+ * One directory of the package: its modules, its barrel, and the specifier prefix its
+ * exports use. `src/` is '.', `src/routes/` is './routes' — two directories, one rule.
+ */
+function checkDirectory(label, sub, specifierPrefix, barrelSpecifier, ownedByOther = []) {
+  const dir = join(OPS, 'src', ...(sub ? [sub] : []));
+  const present = modules(dir);
+  const barrelPath = join(dir, 'index.ts');
+
+  if (exports_[barrelSpecifier] !== `./src/${sub ? sub + '/' : ''}index.ts`) {
+    fail(`shared-ops ${label}: the barrel export '${barrelSpecifier}' is ${JSON.stringify(exports_[barrelSpecifier])}`);
+  }
+  for (const name of present) {
+    const specifier = `${specifierPrefix}${name}`;
+    const target = `./src/${sub ? sub + '/' : ''}${name}.ts`;
+    if (exports_[specifier] !== target) {
+      fail(`shared-ops ${label}: src/${sub ? sub + '/' : ''}${name}.ts needs "${specifier}": "${target}"`);
+    }
+  }
+  // Every export entry for this directory must point at a file that exists.
+  for (const [specifier, target] of Object.entries(exports_)) {
+    if (specifier === barrelSpecifier || !specifier.startsWith(specifierPrefix)) continue;
+    // `./` is a prefix of `./routes/`, so the services pass must skip the routes entries
+    // rather than report them as services that went missing.
+    if (ownedByOther.some((other) => specifier === other || specifier.startsWith(other))) continue;
+    const name = specifier.slice(specifierPrefix.length);
+    if (!present.includes(name)) {
+      fail(`shared-ops ${label}: export ${specifier} points at ${target}, but ${name}.ts is not there`);
+    }
+  }
+  // The barrel must re-export every module, or a reader of it sees a partial package.
+  const barrel = readFileSync(barrelPath, 'utf8');
+  for (const name of present) {
+    if (!barrel.includes(`from './${name}.js'`)) {
+      fail(`shared-ops ${label}: ${sub ? sub + '/' : ''}index.ts does not re-export ./${name}.js`);
+    }
+  }
+  return present;
 }
 
-for (const name of present) {
-  if (exports_[`./${name}`] !== `./src/${name}.ts`) {
-    fail(`shared-ops: src/${name}.ts has no matching subpath export — add "./${name}": "./src/${name}.ts"`);
-  }
-}
+const services = checkDirectory('services', '', './', '.', ['./routes']);
+checkDirectory('routes', 'routes', './routes/', './routes');
 
-for (const [specifier, target] of Object.entries(exports_)) {
-  if (specifier === '.') continue;
-  const name = specifier.replace(/^\.\//, '');
-  if (!present.includes(name)) {
-    fail(`shared-ops: export ${specifier} points at ${target}, but src/${name}.ts is not there`);
-  }
-  if (target !== `./src/${name}.ts`) {
-    fail(`shared-ops: export ${specifier} is ${JSON.stringify(target)}, expected "./src/${name}.ts"`);
-  }
-}
+/* ------------------------------------------- the routes barrel re-exports flat, so names collide */
 
-// The barrel must re-export every module, or a reader of index.ts sees a partial package.
-const barrel = readFileSync(join(OPS, 'src', 'index.ts'), 'utf8');
-for (const name of present) {
-  if (!barrel.includes(`from './${name}.js'`)) {
-    fail(`shared-ops: src/index.ts does not re-export ./${name}.js`);
+// `src/routes/index.ts` uses `export * from`, which silently shadows one module's export
+// with another's when two modules export the same name. Every consumer imports the factory
+// by name, so a shadow is a handler that is not the handler the reader thinks it is.
+const seen = new Map();
+for (const name of modules(join(OPS, 'src', 'routes'))) {
+  for (const exported of exportedNames(join(OPS, 'src', 'routes', `${name}.ts`))) {
+    if (seen.has(exported)) {
+      fail(`shared-ops routes: '${exported}' is exported by both ${seen.get(exported)}.ts and ${name}.ts — the flat barrel would shadow one`);
+    }
+    seen.set(exported, name);
   }
 }
 
@@ -121,6 +170,7 @@ if (failures > 0) {
   process.exit(1);
 }
 process.stdout.write(
-  `✓ shared-ops: ${present.length} module(s), export map and barrel agree; ` +
+  `✓ shared-ops: ${services.length} service(s) + ${modules(join(OPS, 'src', 'routes')).length} route ` +
+    `factories, export maps and barrels agree, no shadowed export; ` +
     `${readdirSync(WORKERS).length} Worker(s), none imports another\n`,
 );

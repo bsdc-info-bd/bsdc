@@ -12,7 +12,7 @@
 | Workflow | File | Trigger | Does |
 |---|---|---|---|
 | Undal CI | `undal-ci.yml` | Every push + PR (paths: `undal/**`, `docs/undal/**`, `supabase/migrations/0154+`, `undal-*.yml`) | File-size gate (≤700), typecheck, lint, unit/math/contract tests, DB prove (empty PG, apply twice), licence check |
-| Undal Deploy | `undal-deploy.yml` | Push to `main` (paths: `undal/**`) + manual dispatch | Deploy 10 Workers (Wrangler) + 2 Pages apps (Wrangler Pages), smoke-test `/health` |
+| Undal Deploy | `undal-deploy.yml` | Push to `main` (paths: `undal/**`) + manual dispatch | Deploy 8 Workers (Wrangler) + the Pages apps that exist (Wrangler Pages), smoke-test `/health` |
 | Undal Android | `undal-android.yml` | Push/PR (`undal/android/**`) + tag `undal-android-v*` | JUnit + Lint + Debug APK always; signed APK + AAB on tag (Play App Signing) |
 | Undal Database | `undal-database.yml` | Changes to `supabase/migrations/0154+` + manual dispatch | Prove schema from nothing (twice), RLS assertions, then migrate production (Supabase) |
 | (existing) CI | `ci.yml` | Every push | BSDC gates (must stay green; Undal must not break them) |

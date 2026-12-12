@@ -14,8 +14,8 @@
  */
 import { badRequest, forbidden, json, param, type RouteContext } from '@undal/shared-edge';
 import { z } from 'zod';
-import type { Deps } from '../deps.js';
-import { decide, heldQueue, pending, redeem, status, streak, terms } from '@undal/shared-ops/referrals';
+import type { OpsDeps } from '../deps.js';
+import { decide, heldQueue, pending, redeem, status, streak, terms } from '../referrals.js';
 
 const DecideBody = z.object({
   release: z.boolean(),
@@ -38,7 +38,7 @@ async function body(context: RouteContext): Promise<unknown> {
   }
 }
 
-export function referralRoutes(deps: Deps) {
+export function referralRoutes(deps: OpsDeps) {
   // `deps.service` is read *inside* each handler, not here: the feature registry builds every
   // router against a sentinel deps to enumerate routes, and touching a client at construction
   // time would make listing the routes require a database.

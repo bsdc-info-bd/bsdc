@@ -16,7 +16,7 @@ import { createWorker, Router, SupabaseClient, type TokenClaims } from '@undal/s
 import type { Role } from '@undal/shared-types';
 import { depsFrom } from '../src/deps.js';
 import type { Env } from '../src/env.js';
-import { adminPanelRoutes, capabilitiesFor } from '../src/routes/admin.js';
+import { adminPanelRoutes, capabilitiesFor } from '@undal/shared-ops/routes/admin';
 
 const env: Env = {
   SUPABASE_URL: 'https://test.supabase.co',

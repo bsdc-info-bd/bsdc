@@ -28,7 +28,7 @@
  */
 import { badRequest, forbidden, json, param, type RouteContext } from '@undal/shared-edge';
 import { z } from 'zod';
-import type { Deps } from '../deps.js';
+import type { OpsDeps } from '../deps.js';
 import {
   APPLICATION_KINDS,
   decideApplication,
@@ -43,7 +43,7 @@ import {
   submitApplication,
   submitRiderApplication,
   translate,
-} from '@undal/shared-ops/onboarding';
+} from '../onboarding.js';
 
 function uidOf(context: RouteContext): string {
   const uid = context.auth?.uid;
@@ -106,7 +106,7 @@ async function guard<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-export function onboardingRoutes(deps: Deps) {
+export function onboardingRoutes(deps: OpsDeps) {
   // Read inside each handler: the feature registry builds this router against a sentinel deps
   // to enumerate routes, and touching a client here would need a database to list them.
   const db = () => deps.service;

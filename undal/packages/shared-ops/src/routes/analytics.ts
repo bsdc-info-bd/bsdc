@@ -19,7 +19,7 @@
  */
 import { badRequest, forbidden, json, type RouteContext } from '@undal/shared-edge';
 import { z } from 'zod';
-import type { Deps } from '../deps.js';
+import type { OpsDeps } from '../deps.js';
 import {
   deadLetters,
   leases,
@@ -30,8 +30,8 @@ import {
   settle,
   settlementRuns,
   stores,
-} from '@undal/shared-ops/analytics';
-import { requireScope, staffMember, type StaffMember } from '@undal/shared-ops/governance';
+} from '../analytics.js';
+import { requireScope, staffMember, type StaffMember } from '../governance.js';
 
 const WindowQuery = z.object({
   from: z.string().datetime({ offset: true }).optional(),
@@ -49,7 +49,7 @@ const RetentionQuery = z.object({
 const SettleBody = WindowQuery;
 
 /** The caller, resolved through the staff table so a customer token cannot reach these. */
-async function staff(context: RouteContext, deps: Deps): Promise<StaffMember> {
+async function staff(context: RouteContext, deps: OpsDeps): Promise<StaffMember> {
   const uid = context.auth?.uid;
   if (!uid) throw forbidden('sign in to read the platform');
   const member = await staffMember(deps.service, uid, { strict: true });
@@ -68,7 +68,7 @@ function windowFrom(query: Record<string, string | undefined>) {
   return readWindow(parsed.data.from ?? null, parsed.data.to ?? null);
 }
 
-export function analyticsRoutes(deps: Deps) {
+export function analyticsRoutes(deps: OpsDeps) {
   return {
     /** `GET /admin/analytics/revenue` — what the platform earned, day by day and zone by zone. */
     revenue: async (context: RouteContext) => {
