@@ -85,10 +85,26 @@ public class VerifiedMarkContractTest {
             policy.contains("VerifiedBadgeRule.isCoverActive(verifiedUntil, now)")
                 && policy.contains("VerifiedBadgeRule.nudgeVisible(cover, dismissedAt, now)")
                 && policy.contains("VerifiedBadgeRule.parseInstant(raw)"));
-        assertFalse(
-            "BadgePolicy has grown a second copy of the comparison; two copies of one expiry is "
-                + "how the app ends up showing a check on one screen and a purchase card on the next",
-            policy.contains("until.isAfter(now)"));
+        // Not a ban on the comparison itself: `renewalStartsFrom` legitimately
+        // reads `until.isAfter(now)`, because it mirrors the server's
+        // `greatest(now(), verified_until)` under a row lock and is a different
+        // question from "is this member covered". What must not exist is a
+        // second *implementation* of the cover test, and the shape that betrays
+        // one is a block body on the delegating function.
+        int declaration = policy.indexOf("fun isCoverActive(");
+        assertTrue("BadgePolicy no longer exposes isCoverActive at all", declaration > 0);
+        int endOfSignature = policy.indexOf('\n', declaration);
+        String signature = policy.substring(declaration, endOfSignature).trim();
+        assertTrue(
+            "BadgePolicy.isCoverActive must stay an expression-bodied delegation; a block body is "
+                + "a second copy of the cover comparison, and two copies of one expiry is how the "
+                + "app ends up showing a check on one screen and a purchase card on the next. "
+                + "Found: " + signature,
+            signature.endsWith("="));
+        String delegated = policy.substring(endOfSignature, Math.min(policy.length(), endOfSignature + 160));
+        assertTrue(
+            "the delegation has to reach the shared rule. Found: " + delegated.trim(),
+            delegated.contains("VerifiedBadgeRule.isCoverActive("));
     }
 
     @Test
