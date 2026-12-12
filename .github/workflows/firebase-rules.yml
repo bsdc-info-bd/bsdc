@@ -4,6 +4,17 @@ name: Deploy Firebase rules
 # Their policies must be deployed with the application code that relies on
 # them; otherwise a source fix can look green while production still rejects a
 # member write under yesterday's rules.
+#
+# The two targets deploy in SEPARATE steps on purpose. `firebase deploy --only
+# firestore:rules,database` runs every target's validation phase before any
+# target uploads (firebase-tools chains all `prepare` hooks, then all `deploy`
+# hooks — see lib/deploy/index.js), so one target's permission problem ships
+# nothing at all. All three runs of this workflow before this change died inside
+# the Firestore rules compile call, which means the Realtime Database policies
+# were validated and then never uploaded: a single missing IAM role on one API
+# silently blocked both stores. Splitting them makes each target's outcome
+# independent and individually reported, so the Realtime Database policies reach
+# production even while the Firestore grant is still being arranged.
 on:
   push:
     branches: [main]
@@ -46,7 +57,7 @@ jobs:
           credential="$RUNNER_TEMP/bsdc-firebase-rules.json"
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT_BSDC_BD" > "$credential"
           chmod 600 "$credential"
-          python3 - "$credential" <<'PY'
+          python3 - "$credential" > "$RUNNER_TEMP/bsdc-sa-email.txt" <<'PY'
           import json
           import sys
 
@@ -55,25 +66,156 @@ jobs:
           assert credential.get("type") == "service_account", "Credential must be a service-account JSON object"
           assert credential.get("project_id") == "bsdc-bd", "Credential project_id must be bsdc-bd"
           assert credential.get("client_email"), "Credential client_email is missing"
+          print(credential["client_email"])
           PY
           echo "GOOGLE_APPLICATION_CREDENTIALS=$credential" >> "$GITHUB_ENV"
+          # Only the principal's address leaves the credential — never key
+          # material. The remediation message below has to name the service
+          # account that needs the role, or it is not actionable.
+          {
+            printf 'FIREBASE_DEPLOY_SA_EMAIL='
+            tr -d '\n' < "$RUNNER_TEMP/bsdc-sa-email.txt"
+          } >> "$GITHUB_ENV"
 
-      - name: Deploy Firebase rules
+      # Realtime Database first: its rules are validated locally and uploaded to
+      # firebasedatabase.googleapis.com, so it does not depend on the Rules API
+      # role the Firestore target needs.
+      - name: Deploy Realtime Database rules
+        id: rtdb
+        continue-on-error: true
         shell: bash
         run: |
-          set -euo pipefail
-          log="$RUNNER_TEMP/bsdc-firebase-rules-deploy.log"
-          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
-          if ! npx --yes firebase-tools@13.35.1 deploy --non-interactive \
-            --only firestore:rules,database --project bsdc-bd 2>&1 | tee "$log"; then
-            summary="$(tail -n 60 "$log" | tr '\n' ' ' | sed 's/  */ /g' | cut -c1-6000)"
-            echo "::error title=Firebase rules deployment failed::$summary"
-            {
-              echo "## Firebase rules deployment failure"
-              echo
-              echo '```text'
-              tail -n 120 "$log"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
+          set -uo pipefail
+          npx --yes firebase-tools@13.35.1 deploy --non-interactive \
+            --only database --project bsdc-bd 2>&1 | tee "$RUNNER_TEMP/bsdc-rtdb-rules.log"
+
+      - name: Deploy Firestore rules
+        id: firestore
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -uo pipefail
+          npx --yes firebase-tools@13.35.1 deploy --non-interactive \
+            --only firestore:rules --project bsdc-bd 2>&1 | tee "$RUNNER_TEMP/bsdc-firestore-rules.log"
+
+      # One report, and one gate. Both targets always attempt, so a permission
+      # problem on one can no longer hide the other's outcome — but the job still
+      # fails while any policy is undeployed, because until every target reports
+      # success the repository's rules and production's rules are different
+      # documents and no client test can tell which one is being enforced.
+      - name: Report the policies production is now running
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          RTDB_OUTCOME: ${{ steps.rtdb.outcome }}
+          FIRESTORE_OUTCOME: ${{ steps.firestore.outcome }}
+        run: |
+          set -uo pipefail
+
+          # Destroy the deploy identity as soon as both targets have reported.
+          if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ]; then
+            rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
+          fi
+          rm -f "$RUNNER_TEMP/bsdc-sa-email.txt"
+
+          rtdb_log="$RUNNER_TEMP/bsdc-rtdb-rules.log"
+          firestore_log="$RUNNER_TEMP/bsdc-firestore-rules.log"
+          sa_email="${FIREBASE_DEPLOY_SA_EMAIL:-the client_email inside FIREBASE_SERVICE_ACCOUNT_BSDC_BD}"
+          failed=0
+
+          # A 403 from a Google API is an IAM problem on the deploy identity, not
+          # a problem with the policy files being deployed.
+          denied() {
+            [ -f "$1" ] && grep -qE "HTTP Error: 403|PERMISSION_DENIED|does not have permission" "$1"
+          }
+
+          {
+            echo "## Firebase policies for \`bsdc-bd\`"
+            echo
+            echo "Deploying a ruleset replaces the whole document: what is live"
+            echo "afterwards is exactly \`firebase/database.rules.json\` and"
+            echo "\`firebase/firestore.rules\` from this commit, and nothing that"
+            echo "was only ever configured by hand in the console survives it."
+            echo "To read the live Realtime Database ruleset before a deploy:"
+            echo
+            echo '```bash'
+            echo "firebase database:rules:list --project bsdc-bd"
+            echo "firebase database:rules:get <rulesetId> --project bsdc-bd"
+            echo '```'
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$RTDB_OUTCOME" = "success" ]; then
+            echo "- Realtime Database rules: **deployed**." >> "$GITHUB_STEP_SUMMARY"
+          else
+            failed=1
+            echo "- Realtime Database rules: **not deployed** (\`$RTDB_OUTCOME\`)." >> "$GITHUB_STEP_SUMMARY"
+            if denied "$rtdb_log"; then
+              {
+                echo
+                echo "The deploy identity was refused by the Realtime Database API. Grant it:"
+                echo
+                echo '```bash'
+                echo "gcloud projects add-iam-policy-binding bsdc-bd \\"
+                echo "  --member=\"serviceAccount:$sa_email\" \\"
+                echo "  --role=\"roles/firebasedatabase.admin\""
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            if [ -f "$rtdb_log" ]; then
+              {
+                echo
+                echo '```text'
+                tail -n 60 "$rtdb_log"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
+          if [ "$FIRESTORE_OUTCOME" = "success" ]; then
+            echo "- Firestore rules: **deployed**." >> "$GITHUB_STEP_SUMMARY"
+          else
+            failed=1
+            echo "- Firestore rules: **not deployed** (\`$FIRESTORE_OUTCOME\`)." >> "$GITHUB_STEP_SUMMARY"
+            if denied "$firestore_log"; then
+              {
+                echo
+                echo "Compiling \`firebase/firestore.rules\` calls"
+                echo "\`firebaserules.googleapis.com\`, and the deploy identity was refused"
+                echo "there (403, \"the caller does not have permission\"). That is one missing"
+                echo "role, not a problem with the policy file:"
+                echo
+                echo '```bash'
+                echo "gcloud projects add-iam-policy-binding bsdc-bd \\"
+                echo "  --member=\"serviceAccount:$sa_email\" \\"
+                echo "  --role=\"roles/firebaserules.admin\""
+                echo '```'
+                echo
+                echo "Firebase Rules Admin is the smallest role that permits testing and"
+                echo "releasing rulesets; the console path is IAM & Admin → grant it to that"
+                echo "service account. Then re-run this workflow."
+              } >> "$GITHUB_STEP_SUMMARY"
+              if [ "$RTDB_OUTCOME" = "success" ]; then
+                {
+                  echo
+                  echo "The Realtime Database target deployed with the same credential, so the"
+                  echo "credential itself is valid and only this one role is absent."
+                } >> "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
+            if [ -f "$firestore_log" ]; then
+              {
+                echo
+                echo '```text'
+                tail -n 60 "$firestore_log"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
+          if [ "$failed" -ne 0 ]; then
+            echo "::error title=Firebase policies are not fully deployed::Realtime Database: ${RTDB_OUTCOME}, Firestore: ${FIRESTORE_OUTCOME}. Until every target reports success, firebase/ in this repository and the policies enforced in production are different documents — see the job summary for the exact grant that is missing."
             exit 1
           fi
+
+          echo "Both policy files are live in bsdc-bd and match this commit."

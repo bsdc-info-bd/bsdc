@@ -68,16 +68,31 @@ export function trackPresence(uid: string): () => void {
   };
 }
 
-/** Subscribes to one member's presence. Returns an unsubscribe function. */
+/**
+ * Subscribes to one member's presence. Returns an unsubscribe function.
+ *
+ * `firebase/database.rules.json` lets any signed-in member read any other
+ * member's presence node — that is what makes the online indicator on a public
+ * profile work, and a member who hides their activity simply never publishes
+ * one — but it refuses a signed-out visitor. A refused read is delivered to the
+ * cancel callback rather than as a rejected promise, so without the third
+ * argument every anonymous profile view raises an uncaught `permission_denied`.
+ * Either way the honest answer for a viewer who may not see the signal is
+ * "offline".
+ */
 export function subscribeToPresence(
   uid: string,
   listener: (presence: PresenceRecord) => void,
 ): () => void {
   const presenceRef = ref(getRtdb(), RTDB_PATHS.presence(uid));
-  return onValue(presenceRef, (snapshot) => {
-    const value: unknown = snapshot.val();
-    listener(
-      isPresenceRecord(value) ? value : { state: 'offline', changedAt: 0, device: 'unknown' },
-    );
-  });
+  const reportOffline = () => listener({ state: 'offline', changedAt: 0, device: 'unknown' });
+  return onValue(
+    presenceRef,
+    (snapshot) => {
+      const value: unknown = snapshot.val();
+      if (isPresenceRecord(value)) listener(value);
+      else reportOffline();
+    },
+    reportOffline,
+  );
 }

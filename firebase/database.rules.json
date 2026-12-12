@@ -5,7 +5,7 @@
 
     "presence": {
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || auth.token.staff === true)",
+        ".read": "auth != null",
         ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.hasChildren(['state', 'changedAt'])",
         "state": {
