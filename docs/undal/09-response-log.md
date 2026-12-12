@@ -10,6 +10,110 @@
 
 ## Responses
 
+### Response 47 — The run sheet: a batch becomes a sequence of stops
+
+- **Files:** `supabase/migrations/0210_undal_batch_run_sheet.sql` (`undal_batch_legs`, three
+  writers, three readers), `0211_undal_batch_one_kitchen.sql`, `supabase/checks/prove-batch-run-sheet.sql`
+  (13 sections), `packages/shared-math/src/run-sheet.ts` + its 39 tests, `undal/test/run-sheet-parity.test.ts`
+  (27), `workers/dispatch/src/services/run-sheet.ts`, `src/routes/run-sheet.ts` (6 routes),
+  `test/run-sheet.test.ts` (31) + `test/run-sheet-repair.test.ts` (6) + `test/run-sheet-harness.ts`,
+  `android/…/rider/data/RunSheetApi.kt`, `…/rider/sheet/RunSheetViewModel.kt`, `…/rider/sheet/RunSheetScreen.kt`,
+  `testRider/…/RunSheetFixtures.kt` + `RunSheetViewModelTest.kt` (13) + `RunSheetPresenterTest.kt` (9),
+  `net/Api.kt` (`ApiError.Refused.reason`), `AppContainer.kt`, `MainActivity.kt` (a fifth tab),
+  `scripts/audit-rate-limits.mjs`, `.github/workflows/undal-ci.yml` (one step, two proofs),
+  `docs/undal/13-feature-registry.md`, `14-handover.md`, `11-release-runbook.md`, `04-ai-math-statemachines.md`,
+  `18-rider-app.md`.
+  **306 routes across 8 Workers**, **132 files / 2634 tests**, **15 gates**, **29 database steps over 25 proof files**.
+- **The gap was not the one the plan named.** `22-r45-plan.md` §3 lists R47 as batch planning,
+  offering, accepting, rejecting and expiring — and all five shipped in R36. Re-derived from the
+  tree, what was actually missing was everything *after* accept: `accept_batch` answered with three
+  order ids and a `position` each, and nothing recorded which stop the rider had reached, how far
+  the next leg was, or when a customer should expect a knock. "Where is the second leg?" had no
+  answer anywhere in the product.
+- **The sequence is derived, never stored.** One pickup stop for the whole batch (the bags are in
+  one kitchen — see `0211`), then nearest door first measured from the store, ties by `position`
+  then bytewise id. `legMinutes(km) = round((km × 3 + 3) × 10) / 10`, the same `TOWN_MINUTES_PER_KM`
+  and `STOP_OVERHEAD_MINUTES` R36 priced the offer with, so the ETA a customer is given and the
+  sequence a rider is given cannot disagree. Progress is computed from the legs on every read; a
+  stored `stops_done` column would be a second copy of a fact that a crash could leave stale.
+- **A cancelled door leaves the `seq` space and the legs after it are re-measured.** `seq` is
+  nullable, `planned_seq` is written once and never updated, and the row is *kept*: deleting it
+  would lose the fact that the rider was asked to carry that bag, which is what a payout dispute
+  turns on. Renumbering is one `update … row_number() over (order by seq)`, because moving 4→3
+  while the cancelled 3 still holds 3 trips the `(batch_id, seq)` unique constraint mid-pass. And
+  `stop_lat`/`stop_lng` are stored on every leg so the legs after a cancellation can be re-measured
+  from the stop that now precedes them: keeping the old leg quotes 2.442 km and 10.3 minutes for a
+  drive that is now 3.663 km and 14.0, i.e. an ETA for a trip nobody makes.
+- **`0211` fixes a guard `0181` wrote that could never fire.** Its one-kitchen check did
+  `select … store_id into v_store … for update` inside the loop, overwriting `v_store` every pass,
+  so the `elsif` compared a value with itself. A second variable written once (`v_batch_store`) is
+  the fix. It matters because `0210` opens exactly one pickup stop and the fare was priced for one
+  trip. It survived eleven responses because the planner never builds a two-kitchen batch — and it
+  was found only by *executing* an orphan proof, which is the argument for the backlog below.
+- **`GET /me/sheet` can write, and that is the point.** Accepting a batch should have produced its
+  sheet and, until now, nothing did. A rider whose batch has no legs is not a rider with no batch,
+  so the read repairs it: `open_run_sheet` is idempotent and is only ever called for a batch this
+  rider has accepted. The alternative is a flag on the phone saying "I already opened it" — a second
+  copy of a fact, false again after a reinstall, and one missed POST away from a batch with no
+  sequence at all.
+- **A refusal travels as a name, not only as a sentence.** Every one of `0210`'s eleven refusals is
+  `P0001`, so a status code cannot distinguish them; the Worker puts the SQL's own name in
+  `fields[{path:'reason'}]` and `ApiClient` now lifts it onto `ApiError.Refused.reason`, so the
+  phone switches on `RUN_SHEET_OUT_OF_SEQUENCE` rather than on English prose that somebody will
+  eventually improve. `RUN_SHEET_NOT_YOURS` is the one that leaks nothing: its hint names stop
+  numbers belonging to a batch the caller does not have.
+- **On the phone, three refusals are not failures.** "Already done" means the stop *is* closed — a
+  double tap, or a retry after a timeout — so it reloads and says so in green rather than teaching
+  a rider to distrust the button. "Skipped" means the door was cancelled, which the rider needs to
+  know before knocking. And a tap made with no signal is *kept and shown*, then sent on the next
+  read, because losing it means the rider arrives, taps, sees nothing happen, and drives on with an
+  open stop that a payout is later read from.
+- **The screen is a fifth tab, and Deliver is still not one.** Deliver stays a state of the Offer
+  tab because a rider with *one* order is on that order until it is delivered. The sheet is a tab
+  because a rider with a *batch* is on a sequence of three and has to leave the proof screen to
+  drive between doors; bound to the Offer tab it would vanish at exactly the moment it is needed.
+  The button is 56dp and every tone carries a leading word — Done, Refused, Waiting — because
+  colour alone fails for a colour-blind rider and for any rider in direct sun.
+- **Standing lesson, paid for again: a proof beside a migration is worthless unless a workflow runs
+  it.** Registering `prove-batch-run-sheet.sql` was one step in `undal-ci.yml`. Executing the rest
+  of `supabase/checks/` found **18 proofs that fail and are registered nowhere** — plus one
+  (`prove-batch-offers.sql`) that `0211` moved from failing to passing. Registering any of the 18
+  today would turn CI red, so they are a backlog with their exact errors, not a claim that they
+  pass:
+
+  | Proof | What it says when executed |
+  | --- | --- |
+  | `prove-capacity.sql` | enum `undal_order_status` has no "accepted" |
+  | `prove-cart-selections.sql` | the line does not store the summed price |
+  | `prove-courier.sql` | the PIN was readable before the food left the shop (wanted P0001, got no error) |
+  | `prove-customer-surface.sql` | enum `undal_store_type` has no "restaurants" |
+  | `prove-demand-forecast.sql` | a cancelled order still counts as demand |
+  | `prove-discovery.sql` | no correction offered for a misspelling with no results |
+  | `prove-fare-matrix.sql` | missing FROM-clause entry for table "undal" |
+  | `prove-fleet-map.sql` | `undal_riders` has no "lat" column |
+  | `prove-governance.sql` | `undal_audit_log.entity_id` left null |
+  | `prove-menu-variants.sql` | "this option is in 1 open cart(s); take it off the menu instead" |
+  | `prove-onboarding.sql` | "role changes require an admin" |
+  | `prove-order-lifecycle.sql` | violates `undal_orders_refund_within_total` |
+  | `prove-penalties.sql` | column reference "amount_poisha" is ambiguous |
+  | `prove-referral-and-clock.sql` | column "p_uid" does not exist |
+  | `prove-reliability.sql` | a released lease is not immediately available |
+  | `prove-substitutions.sql` | "only the kitchen may substitute a dish" |
+  | `prove-support-threads.sql` | column reference "id" is ambiguous |
+  | `prove-vendor-console.sql` | a pause with no return time was accepted (wanted 23514, got 22023) |
+
+  `undal/test/run-sheet-parity.test.ts` carries the same list as `NOT_YET_REGISTERED` and fails if
+  a proof exists in `supabase/checks/` that no workflow step names — including `prove.sql`, which a
+  `startsWith('prove-')` filter silently drops.
+- **Not done, and not claimed:** `0210`, `0211` and both proofs have run only in local PGlite
+  (Postgres 19 wasm) with shims for four contrib extensions; nothing has been executed against the
+  real Supabase database, and CI's `database` job is the first real Postgres they will meet. The six
+  new dispatch routes have never been called — no HTTP request has reached `advance_leg` in any
+  environment, and no Worker has ever been deployed at all. The rider app has no Kotlin compiler
+  here, so the three new files and the two split test files are CI's first reading of them. And the
+  rider app still cannot *accept* a batch: `RiderApi` has no `/batch/` call, so the sheet tab is
+  reachable but stays empty until R54's rider kit or a batch accepted elsewhere gives it one.
+
 ### Response 46 — The operator gets a Worker of its own
 
 - **Files:** `packages/shared-ops/` (28 services and 12 route factories, 8,620 lines out of

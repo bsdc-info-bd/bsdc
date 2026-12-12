@@ -311,6 +311,70 @@ pending → verified → paid
    └──→ rejected ←──┘ (admin, with reason; re-issue creates new pending)
 ```
 
+### 4.7 Run sheet (as built, Response 47)
+
+A batch, once accepted, becomes a sequence of stops. `0210` writes the rows; the sequence itself
+is **derived and never stored**, so a leg can always be re-measured.
+
+```
+open_run_sheet(batch, rider)  →  one pickup leg (seq 1) + one dropoff leg per order
+                                 nearest door first, measured from the store
+advance_leg(batch, seq, rider, now)
+                                 pending → done          (only when seq is the next one)
+skip_cancelled_legs(batch, now)  pending → skipped       (platform only; seq becomes NULL,
+                                                          planned_seq is kept forever, and every
+                                                          leg after it is re-measured)
+```
+
+State per leg, with the checks `0210` puts on the table rather than on the caller:
+
+```
+pending → done      (completed_at set, skipped_at null)
+pending → skipped   (skipped_at set, completed_at null)   -- a cancelled door, never a kitchen
+done | skipped      -- terminal; neither timestamp may be null and both may never be set
+```
+
+* `kind = 'pickup'` implies `planned_seq = 1` and can never be `skipped`: the bags are in one
+  kitchen, and `0211` is what makes that true of an offer too (see §2.5).
+* `unique (batch_id, seq)` is `NULLS DISTINCT`, so several cancelled doors can all hold `seq IS
+  NULL` while no two live stops share a number.
+* Renumbering after a cancellation is one statement — `row_number() over (order by seq)` — because
+  moving 4→3 while the cancelled 3 still holds 3 trips that unique constraint mid-pass.
+
+**Refusals.** All eleven are `P0001` with a name in the message, which is why the Worker carries
+the name to the phone in `fields[{path:'reason'}]` instead of relying on a status code:
+
+| Name | Raised when |
+| --- | --- |
+| `RUN_SHEET_NO_BATCH` | no accepted batch for that rider |
+| `RUN_SHEET_NOT_YOURS` | the batch belongs to another rider (hint is not forwarded) |
+| `RUN_SHEET_NOT_ACCEPTED` | the offer was never accepted |
+| `RUN_SHEET_NO_STORE` | the batch has no store to measure from |
+| `RUN_SHEET_NO_COORDINATES` | an order has no pin; dispatch has to fix the address |
+| `RUN_SHEET_NO_LEG` | that `seq` is not on this sheet |
+| `RUN_SHEET_ALREADY_DONE` | the stop is closed — a double tap, not a failure |
+| `RUN_SHEET_SKIPPED` | that order was cancelled, so it is not a stop |
+| `RUN_SHEET_OUT_OF_SEQUENCE` | a lower `seq` is still open (skipped legs do not count) |
+| `RUN_SHEET_BEFORE_PICKUP` | a door cannot close before the kitchen |
+| `RUN_SHEET_ORDER_NOT_DELIVERED` | the order is not `delivered` yet |
+
+Writes are `service_role` only (`42501` "only the platform writes a run sheet"); the three readers
+are `security definer` with an internal guard, because a rider has no privilege on
+`undal_batch_offers` and would otherwise see zero rows rather than their own sheet.
+
+**The arithmetic**, in `packages/shared-math/src/run-sheet.ts` and reproduced exactly by the SQL —
+`undal/test/run-sheet-parity.test.ts` is the file that fails if the two drift:
+
+```
+legMinutes(km) = round((km × TOWN_MINUTES_PER_KM + STOP_OVERHEAD_MINUTES) × 10) / 10
+                 TOWN_MINUTES_PER_KM = 3, STOP_OVERHEAD_MINUTES = 3
+roundKm        = 3 decimals                     pickup leg = 0 km, overhead only
+arriveBy       = the running sum of legMinutes   (3.0, 8.6, 15.3, 25.6 for the proof's batch)
+```
+
+The proof's fixture deliberately gives the three orders `position` 1, 2, 3 in the *reverse* order
+of their distance, so a sheet sorted by `position` drives far → mid → near and fails.
+
 ---
 
 ## 5. Invoice math (Friday / Saturday)

@@ -79,6 +79,10 @@ export const UNMETERED = [
   // the handler compares it in constant time.
   { path: '/batch/:id/redispatch', guard: 'X-Internal-Secret', reason: 'dispatch passes the same bags to the next rider' },
   { path: '/batch/:id/rewind', guard: 'X-Internal-Secret', reason: 'dispatch gives an untaken batch back to the board' },
+  // R47: core calls this when an order is cancelled while a rider is carrying it, so the door
+  // leaves the sheet and the legs after it are re-measured. A rider must not be able to reach
+  // it: skipping your own stops is how a batch gets closed without being driven.
+  { path: '/batch/:id/sheet/cancellations', guard: 'X-Internal-Secret', reason: 'core removes a cancelled door from a batch the rider is driving' },
   // R44: the sweep pauses a shop over its limit and resumes one whose window lapsed. It is a
   // cron's job; the secret is its identity and the handler compares it in constant time.
   { path: '/capacity/sweep', guard: 'X-Internal-Secret', reason: 'the cron that pauses and resumes a busy shop' },

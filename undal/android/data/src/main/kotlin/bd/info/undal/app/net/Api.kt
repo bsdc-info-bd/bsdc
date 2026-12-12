@@ -5,6 +5,7 @@ import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.serializer
@@ -45,8 +46,22 @@ sealed interface ApiError {
     /** 401/403: the session is over, or this role may not do this. */
     data class Unauthorized(val code: String, val message: String) : ApiError
 
-    /** Any 4xx the screen has copy for: `422 BUSINESS_RULE`, `409 CONFLICT`. */
-    data class Refused(val status: Int, val code: String, val message: String) : ApiError
+    /**
+     * Any 4xx the screen has copy for: `422 BUSINESS_RULE`, `409 CONFLICT`.
+     *
+     * [reason] is the refusal's own name when the Worker sent one, read from the envelope's
+     * `fields` array (`{ path: "reason", message: "RUN_SHEET_OUT_OF_SEQUENCE" }`). A screen
+     * switches on it rather than on [message], because [message] is a sentence written for a
+     * human and somebody will eventually improve it — and a `when` over a sentence breaks the
+     * day they do. Defaulted to null so every existing construction site still compiles: most
+     * refusals have no reason code, and only the ones that do can be switched on.
+     */
+    data class Refused(
+        val status: Int,
+        val code: String,
+        val message: String,
+        val reason: String? = null,
+    ) : ApiError
 
     /** 5xx or an unreadable body. Worth retrying, and the UI says "checking…". */
     data class Transient(val status: Int?, val cause: String) : ApiError
@@ -226,11 +241,14 @@ class ApiClient(
         }
 
     /**
-     * The Workers' error envelope: `{ error: { code, message } }`.
+     * The Workers' error envelope: `{ error: { code, message, fields? } }`.
      *
      * Falls back to a status-derived code when the body is not the envelope (a proxy
      * page, an HTML 502). A screen is never handed an empty string as the reason
      * something failed.
+     *
+     * `fields` is read for the one entry whose `path` is `reason`, which is how a Worker
+     * hands a screen a machine-readable refusal name beside the sentence.
      */
     private fun envelope(status: Int, body: String): ApiError {
         val parsed = runCatching {
@@ -241,11 +259,16 @@ class ApiClient(
             ?: if (status == 401 || status == 403) "UNAUTHORIZED" else "HTTP_$status"
         val message = parsed?.get("message")?.jsonPrimitive?.contentOrNullSafe()
             ?: "the platform refused this request ($status)"
+        val reason = runCatching {
+            parsed?.get("fields")?.jsonArray
+                ?.firstOrNull { it.jsonObject["path"]?.jsonPrimitive?.contentOrNullSafe() == "reason" }
+                ?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNullSafe()
+        }.getOrNull()
 
         return if (status == 401 || status == 403) {
             ApiError.Unauthorized(code, message)
         } else {
-            ApiError.Refused(status, code, message)
+            ApiError.Refused(status, code, message, reason)
         }
     }
 
