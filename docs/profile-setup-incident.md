@@ -26,6 +26,64 @@ The owner reports that `FIREBASE_SERVICE_ACCOUNT_BSDC_BD` has now been added. A 
 
 Latest inspected main-branch CI, web deployment, and database workflows reported success. A green web build does not verify account-specific runtime permissions. The current GitHub integration cannot list repository/environment secrets (HTTP 403), and this sandbox cannot contact the production Cloudflare/Firebase/Supabase endpoints.
 
+## Firebase rules blocker — root cause (run 48951111743, commit 1190b98)
+
+The credential is no longer the problem: “Prepare Firebase deployment credential”
+now succeeds, so `FIREBASE_SERVICE_ACCOUNT_BSDC_BD` is present and is a
+`bsdc-bd` service account. The deploy itself is refused one API later:
+
+> Error: Request to https://firebaserules.googleapis.com/v1/projects/bsdc-bd:test
+> had HTTP Error: 403, The caller does not have permission
+
+Compiling `firebase/firestore.rules` calls the Firebase Rules API, and the deploy
+identity lacks `roles/firebaserules.admin`. That is an IAM grant on the project;
+no change to the rules file can fix it. All three runs of the workflow
+(`b0ee704`, `39a3e6c`, `1190b98`) failed, so **this workflow has never deployed
+anything**: the policies in `firebase/` have been drifting from production the
+whole time, most recently when `d7e2401` rewrote both files.
+
+Two consequences of that drift were confirmed by reading the code, not guessed:
+
+- Production's Firestore rules still predate the hardening, which means
+  `users/{uid}` was `allow read: if true` — any anonymous visitor could read
+  every member's profile cache, including their `notifications` and `privacy`
+  maps. The repository closed that; production never received the close.
+- The same pre-hardening validator lists the allowed profile keys without
+  `coverUrl`, while `firestore-backend.ts` writes `coverUrl`. Firestore rejects a
+  document holding a key outside `hasOnly([...])`, and the mirror write is
+  fire-and-forget with `.catch(() => undefined)`, so the fallback profile cache
+  has been failing silently and staying cold. The resilience path in
+  `fetchProfile` therefore had nothing to fall back to.
+
+A second defect was in the workflow itself. `firebase deploy --only
+firestore:rules,database` runs every target's validation phase before any target
+uploads (`lib/deploy/index.js` chains all `prepare` hooks, then all `deploy`
+hooks), so the Firestore refusal also prevented the Realtime Database policies
+from being uploaded: they were validated — “rules syntax for database
+bsdc-bd-default-rtdb is valid” — and then never shipped. The targets now deploy
+as separate steps and each is reported on its own.
+
+Because the Realtime Database policies can now actually reach production for the
+first time, they were checked against their readers before being allowed to. The
+hardened `presence/$uid` read was `auth.uid === $uid || auth.token.staff`, which
+would have broken the online indicator that `ProfilePage` draws for _another_
+member (`usePresence` → `subscribeToPresence`); it is back to `auth != null`,
+which is safe because a member who hides activity publishes no node at all.
+`subscribeToPresence` also gained a cancel callback, so the signed-out visitor
+who is denied by design now reports “offline” instead of raising an uncaught
+`permission_denied`. And `updateProfileFields` on the Firestore backend now
+writes an explicit key list matching `fieldsToUpdate` on the Supabase backend,
+because `ProfileFields` is derived from the whole `Profile` type and had grown
+`verifiedUntil`, a field the policy forbids and only
+`badge_admin_decide_application` may set.
+`main-site/src/test/firebase-rules-parity.test.ts` now guards all of it: 14
+checks, each verified to fail when the drift it names is reintroduced.
+
+**Still outstanding, and only the project owner can do it:** grant
+`roles/firebaserules.admin` on `bsdc-bd` to the service account inside
+`FIREBASE_SERVICE_ACCOUNT_BSDC_BD`, then re-run the workflow. Until then
+“Deploy Firebase rules” stays red on purpose — see `firebase/README.md`.
+
 ## Verification
 
 - All **16 packages** passed typechecking, linting, unit tests, and their build scripts. Android's build here is its repository script, not a device/store smoke test.

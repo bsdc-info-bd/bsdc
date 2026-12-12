@@ -121,13 +121,43 @@ async function saveProfile(uid: string, draft: ProfileDraft): Promise<Profile> {
   return saved;
 }
 
+/**
+ * The keys a partial update may carry, and only these.
+ *
+ * The Firestore policy validates the *merged* document against
+ * `completedProfile`, whose `hasOnly([...])` list is the authority: one key
+ * outside it fails the whole write, and because these writes are fire-and-forget
+ * (`profile-service.ts` swallows mirror failures) the member would see a save
+ * that silently did not happen. `ProfileFields` is derived from the whole
+ * `Profile` type, so it is wider than the policy on purpose — `verifiedUntil`
+ * belongs to the badge's approval function alone, exactly as the Postgres column
+ * does, and `uid`/`username`/`createdAt` are immutable here. This list is the
+ * same twelve fields `fieldsToUpdate` maps for Supabase, and
+ * `src/test/firebase-rules-parity.test.ts` fails if the two backends or the
+ * policy drift apart.
+ */
+const PARTIAL_UPDATE_KEYS = [
+  'displayName',
+  'bio',
+  'avatarUrl',
+  'coverUrl',
+  'location',
+  'website',
+  'skills',
+  'interests',
+  'language',
+  'onboardingComplete',
+  'notifications',
+  'privacy',
+] as const satisfies readonly (keyof ProfileFields)[];
+
 /** Used by the settings screen for partial updates that keep the handle. */
 async function updateProfileFields(uid: string, fields: ProfileFields): Promise<void> {
-  await setDoc(
-    doc(getDb(), 'users', uid),
-    { ...fields, updatedAt: serverTimestamp() },
-    { merge: true },
-  );
+  const payload: Record<string, unknown> = { updatedAt: serverTimestamp() };
+  for (const key of PARTIAL_UPDATE_KEYS) {
+    if (fields[key] !== undefined) payload[key] = fields[key];
+  }
+  await setDoc(doc(getDb(), 'users', uid), payload, { merge: true });
 }
 
 /** The cache-only bootstrap: writes the doc once and never overwrites it. */
