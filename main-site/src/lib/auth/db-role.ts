@@ -88,13 +88,21 @@ interface MyRoleRow {
 /** The effective rank, or null when it could not be read. */
 export async function fetchMyRole(): Promise<DatabaseRole | null> {
   if (!isConfigured.supabase) return null;
-  const { data, error } = await getSupabase().rpc('my_role').returns<MyRoleRow[]>();
-  if (error || !Array.isArray(data) || data.length === 0) return null;
-  const row = data[0];
-  if (row === undefined) return null;
-  const role = asRole(row.role);
-  if (role === null) return null;
-  return { role, staff: row.staff === true, bootstrap: row.bootstrap === true };
+  // The call can also reject outright — the Supabase client's token provider
+  // re-runs the data-access bootstrap and throws when it fails. An unreadable
+  // answer is not a demotion, and it must never become a profile-sync wall:
+  // the member keeps the claims they have and the database stays the authority.
+  try {
+    const { data, error } = await getSupabase().rpc('my_role').returns<MyRoleRow[]>();
+    if (error || !Array.isArray(data) || data.length === 0) return null;
+    const row = data[0];
+    if (row === undefined) return null;
+    const role = asRole(row.role);
+    if (role === null) return null;
+    return { role, staff: row.staff === true, bootstrap: row.bootstrap === true };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -104,9 +112,13 @@ export async function fetchMyRole(): Promise<DatabaseRole | null> {
  */
 export async function claimBootstrapRole(): Promise<UserRole | null> {
   if (!isConfigured.supabase) return null;
-  const { data, error } = await getSupabase().rpc('claim_bootstrap_role').returns<string>();
-  if (error) return null;
-  return asRole(data);
+  try {
+    const { data, error } = await getSupabase().rpc('claim_bootstrap_role').returns<string>();
+    if (error) return null;
+    return asRole(data);
+  } catch {
+    return null;
+  }
 }
 
 /**

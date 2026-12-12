@@ -41,6 +41,8 @@ function row(overrides: Partial<ProfileRow> = {}): ProfileRow {
     following_count: 30,
     posts_count: 4,
     reputation: 88,
+    verified_until: '2026-12-08T10:00:00.000Z',
+    verified_since: '2026-11-08T10:00:00.000Z',
     last_seen_at: '2026-10-08T10:00:00.000Z',
     created_at: '2026-01-04T10:00:00.000Z',
     updated_at: '2026-10-08T10:00:00.000Z',
@@ -171,5 +173,40 @@ describe('a row that exists is a profile that exists', () => {
     expect(coercePrivacy(null).showFollowers).toBe(true);
     expect(coercePrivacy({ showFollowers: false }).showFollowers).toBe(false);
     expect(coerceProfile({ uid: 'uid-1' })?.skills).toEqual([]);
+  });
+});
+
+describe('the verified badge end date on a profile', () => {
+  it('keeps a cover date the row carries', () => {
+    const profile = coerceProfile({
+      uid: 'uid-1',
+      displayName: 'Rafi Ahmed',
+      verifiedUntil: '2027-01-15T12:00:00.000Z',
+    });
+    expect(profile?.verifiedUntil).toBe('2027-01-15T12:00:00.000Z');
+  });
+
+  it('is null for a document that predates the field, which is what the cache holds', () => {
+    // The Firestore mirror spreads whatever a document contains, so a document
+    // written before this field existed simply has no key. Null means "no cover
+    // to show"; the epoch fallback the other timestamp coercion uses would have
+    // meant "expired in 1970", and the page would have called the badge lapsed.
+    expect(coerceProfile({ uid: 'uid-1', displayName: 'Rafi Ahmed' })?.verifiedUntil).toBeNull();
+    expect(coerceProfile({ uid: 'uid-1', verifiedUntil: null })?.verifiedUntil).toBeNull();
+    expect(coerceProfile({ uid: 'uid-1', verifiedUntil: undefined })?.verifiedUntil).toBeNull();
+  });
+
+  it('is null for a value that is not a timestamp, rather than a date invented for it', () => {
+    expect(coerceProfile({ uid: 'uid-1', verifiedUntil: '   ' })?.verifiedUntil).toBeNull();
+    expect(coerceProfile({ uid: 'uid-1', verifiedUntil: 12345 })?.verifiedUntil).toBeNull();
+    expect(coerceProfile({ uid: 'uid-1', verifiedUntil: {} })?.verifiedUntil).toBeNull();
+  });
+
+  it('accepts a Date, because a backend may hand one over rather than a string', () => {
+    const profile = coerceProfile({
+      uid: 'uid-1',
+      verifiedUntil: new Date('2027-01-15T12:00:00.000Z'),
+    });
+    expect(profile?.verifiedUntil).toBe('2027-01-15T12:00:00.000Z');
   });
 });

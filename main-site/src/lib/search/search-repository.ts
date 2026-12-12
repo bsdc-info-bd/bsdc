@@ -23,6 +23,7 @@ function toResult(row: SearchResultRow): SearchResult {
     imageUrl: row.image_url,
     rank: row.rank,
     createdAt: row.created_at,
+    verifiedUntil: row.verified_until ?? null,
   };
 }
 
@@ -30,6 +31,12 @@ function toResult(row: SearchResultRow): SearchResult {
  * One query across posts, people, groups, courses, jobs and projects. The
  * function runs as the caller, so row level security — not this code —
  * decides what a member is allowed to find.
+ *
+ * `global_search_v2` is the widened function migration 0209 added: the same
+ * search, with a ninth column carrying the verification expiry so the check can
+ * be drawn beside a name in results. The eight-column `global_search` is now a
+ * projection of it, kept for callers that predate the badge — one body decides
+ * what search returns, so the two cannot disagree about who is findable.
  */
 export async function search(
   query: string,
@@ -37,7 +44,7 @@ export async function search(
   limit = 40,
 ): Promise<SearchResult[]> {
   const { data, error } = await getSupabase()
-    .rpc('global_search', {
+    .rpc('global_search_v2', {
       p_query: query,
       p_kinds: kinds.length > 0 ? kinds : null,
       p_limit: limit,

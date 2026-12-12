@@ -259,6 +259,15 @@ const HARNESSES = [
   ],
   ['t112.mjs', '0152: account and network evidence tables are explicitly deny-all'],
   ['t113.mjs', '0153: all mutable updated_at records have a timestamp-maintenance trigger'],
+  ['t114.mjs', '0204: enterprise zero-trust security hardening (Response 2)'],
+  ['t115.mjs', '0205: smart notifications, quiet hours and private realtime auth (Response 4)'],
+  [
+    't116.mjs',
+    '0206: synced saved opportunities, saved searches, marketplace wishlist and recently viewed (Response 6)',
+  ],
+  ['t117.mjs', '0207: BSDC enterprise algorithmic ads engine 2.0'],
+  ['t118.mjs', '0208: the paid verification badge — bKash review, timed entitlement, renewal'],
+  ['t119.mjs', '0209: the verified name check in search — additive column, anon-readable'],
   ['rls-proof-run.mjs', "the repository's own scripts/rls-proof.sql, the CI gate"],
 ];
 

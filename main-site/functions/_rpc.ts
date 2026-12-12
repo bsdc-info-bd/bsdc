@@ -48,25 +48,50 @@ export function siteOrigin(env: RpcEnv, request: Request): string {
   return new URL(request.url).origin;
 }
 
+const DEFAULT_RPC_TIMEOUT_MS = 8_000;
+
+/** Outbound fetch with a mandatory abort timeout so edge workers never hang. */
+export async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  timeoutMs = DEFAULT_RPC_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Calls a database function. Returns null rather than throwing at the edge. */
 export async function rpc<T>(
   env: RpcEnv,
   name: string,
   args: Record<string, unknown>,
+  timeoutMs = DEFAULT_RPC_TIMEOUT_MS,
 ): Promise<T | null> {
   const target = resolveSupabasePublic(env);
   if (target === null) return null;
 
   try {
-    const response = await fetch(`${target.base}/rest/v1/rpc/${name}`, {
-      method: 'POST',
-      headers: {
-        ...supabaseAnonHeaders(target.key),
-        'content-type': 'application/json',
+    const response = await fetchWithTimeout(
+      `${target.base}/rest/v1/rpc/${name}`,
+      {
+        method: 'POST',
+        headers: {
+          ...supabaseAnonHeaders(target.key),
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(args),
       },
-      body: JSON.stringify(args),
-    });
-    if (!response.ok) return null;
+      timeoutMs,
+    );
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => undefined);
+      return null;
+    }
     return (await response.json()) as T;
   } catch {
     // A page that cannot reach the database still has to be served; the

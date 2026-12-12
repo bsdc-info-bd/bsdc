@@ -1,0 +1,31 @@
+# Read-only black-box diagnosis of the signed-in member path against a live
+# deployment. Sends only self-made fake tokens (invalid signatures); extracts
+# only public build config. Findings land in job annotations.
+name: Diagnose auth edge
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Deployment base URL to diagnose
+        required: false
+        default: https://www.bsdc.info.bd
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    name: Diagnose member auth edge
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run the diagnosis
+        env:
+          DIAG_BASE_URL: ${{ inputs.base_url }}
+        run: node scripts/diagnose-auth-edge.mjs

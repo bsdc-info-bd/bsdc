@@ -184,27 +184,55 @@ export function SessionProvider({
     if (missing.length > 0) return undefined;
     let active = true;
     let generation = 0;
-    const stop = watchUser(env, (user) => {
+    let currentUser: User | null = null;
+    let lastCheckedAt = 0;
+
+    const verify = (user: User, showLoading: boolean): void => {
       const current = ++generation;
-      if (!user) {
-        if (active) setState({ status: 'anonymous' });
-        return;
-      }
-      setState({ status: 'loading' });
+      if (showLoading) setState({ status: 'loading' });
       void ensureCorporateDataAccess(env, user)
         .then(() => loadIdentity(env, user))
         .then((profile) => {
+          lastCheckedAt = Date.now();
           if (active && current === generation) setState({ status: 'authenticated', profile });
         })
         .catch((error: unknown) => {
           if (active && current === generation)
             setState({ status: 'error', message: messageOf(error) });
         });
+    };
+
+    const stop = watchUser(env, (user) => {
+      currentUser = user;
+      if (!user) {
+        generation += 1;
+        if (active) setState({ status: 'anonymous' });
+        return;
+      }
+      verify(user, true);
     });
+
+    // Re-verify live Postgres `staff_identity()` on window resume (throttled to 60s)
+    // so a demoted or suspended operator never keeps stale privileged UI open.
+    const onResume = (): void => {
+      if (!active || !currentUser) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (Date.now() - lastCheckedAt < 60_000) return;
+      verify(currentUser, false);
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', onResume);
+      document.addEventListener('visibilitychange', onResume);
+    }
+
     return () => {
       active = false;
       generation += 1;
       stop();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', onResume);
+        document.removeEventListener('visibilitychange', onResume);
+      }
     };
   }, [env, missing.length]);
 

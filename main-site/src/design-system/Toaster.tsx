@@ -6,7 +6,7 @@ export function Toaster() {
   const resolved = useThemeStore((state) => state.resolved);
   return (
     <SonnerToaster
-      theme={resolved}
+      theme={resolved === 'light' ? 'light' : 'dark'}
       position="bottom-center"
       richColors={false}
       closeButton

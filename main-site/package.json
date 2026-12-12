@@ -10,7 +10,7 @@
     "prerender": "node scripts/prerender.mjs",
     "prebuild": "npm run brand",
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc --noEmit && vite build && node scripts/prerender.mjs",
+    "build": "tsc --noEmit && node scripts/write-build-id.mjs && vite build && node scripts/prerender.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc --noEmit && tsc -p functions/tsconfig.json",
     "lint": "eslint . --max-warnings 0",

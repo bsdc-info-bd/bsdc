@@ -1,18 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   Award,
-  BadgeCheck,
   FileText,
   ImagePlus,
   Lock,
   Maximize2,
   MessageSquare,
+  ShieldCheck,
   Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { useBadgeNudge } from '@/hooks/use-badge';
+import { BadgeNudgeCard } from '@/components/badge/BadgeNudgeCard';
 import { Seo } from '@/components/seo/Seo';
 import {
   Alert,
@@ -28,6 +30,7 @@ import {
   Tabs,
   type TabItem,
 } from '@/design-system';
+import { VerifiedBadgePill } from '@/components/badge/VerifiedBadgePill';
 import { PostCard } from '@/components/content/PostCard';
 import { Lightbox } from '@/components/media/Lightbox';
 import { MediaImage } from '@/components/media/MediaImage';
@@ -307,8 +310,15 @@ function FollowersModal({
                         <span className="fab-truncate text-sm font-semibold">
                           {member.displayName}
                         </span>
+                        {/*
+                          This mark comes from the social list RPC, which derives
+                          `verified` from `role` — it means "holds a staff role",
+                          not "bought a badge". It deliberately uses a different
+                          glyph from the paid badge in the heading above, so the
+                          two cannot be read as the same claim on one screen.
+                        */}
                         {member.verified ? (
-                          <BadgeCheck
+                          <ShieldCheck
                             size={14}
                             className="shrink-0 text-green-700"
                             aria-hidden="true"
@@ -404,6 +414,11 @@ export default function ProfilePage() {
     enabled: typeof data?.uid === 'string' && data.uid.length > 0 && isConfigured.supabase,
     staleTime: 60_000,
   });
+
+  // Above every early return, so the hook order never depends on a branch;
+  // `data` is undefined until the profile arrives and the rule reads that as
+  // "not yet" rather than as "no cover", so nobody sees a nudge mid-load.
+  const nudge = useBadgeNudge(data?.verifiedUntil);
 
   if (!isConfigured.firebase) {
     return (
@@ -555,8 +570,22 @@ export default function ProfilePage() {
               />
             </div>
             <div className="min-w-0 flex-1 sm:pt-2">
-              <h1 className="fab-truncate text-2xl">{profile.displayName}</h1>
+              <h1 className="flex min-w-0 flex-wrap items-center gap-2 text-2xl">
+                <span className="fab-truncate">{profile.displayName}</span>
+                {/*
+                  The benefit the offer page actually sells: a badge beside the
+                  name, on somebody else's screen. It renders nothing at all when
+                  the cover has ended, and it decides that from the timestamp the
+                  approval wrote rather than from a flag that could go stale.
+                */}
+                <VerifiedBadgePill verifiedUntil={profile.verifiedUntil} language={language} />
+              </h1>
               <p className="text-sm text-muted">@{profileName}</p>
+              {isSelf && nudge.visible ? (
+                <div className="mt-3">
+                  <BadgeNudgeCard language={language} onDismiss={nudge.dismiss} />
+                </div>
+              ) : null}
               {profile.bio.length > 0 ? <p className="mt-2 text-sm">{profile.bio}</p> : null}
               <p className="mt-2 text-xs text-muted">{t('profile.joined', { date: joined })}</p>
             </div>

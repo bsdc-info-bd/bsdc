@@ -12,7 +12,12 @@
       content="Check whether a BSDC certificate, notice or staff identity card is genuine. Enter the code printed on the document, or scan its QR code. No account is needed."
     />
     <link rel="canonical" href="https://vf.main.bsdc.info.bd/" />
-    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="theme-color" content="#1B4332" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="BSDC" />
@@ -23,7 +28,11 @@
     />
     <meta property="og:url" content="https://vf.main.bsdc.info.bd/" />
     <meta property="og:image" content="https://www.bsdc.info.bd/og/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="BSDC — Verify a certificate, notice or staff card" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="bn_BD" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Verify a BSDC certificate, notice or staff card" />
     <meta
@@ -39,21 +48,62 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "WebSite",
-        "name": "BSDC verification portal",
-        "url": "https://vf.main.bsdc.info.bd/",
-        "description": "Public verification of certificates, notices and staff identity cards issued by the Bangladesh Software Development Community.",
-        "inLanguage": "en",
-        "publisher": {
-          "@type": "Organization",
-          "name": "Bangladesh Software Development Community",
-          "url": "https://www.bsdc.info.bd/"
-        },
-        "potentialAction": {
-          "@type": "SearchAction",
-          "target": "https://vf.main.bsdc.info.bd/?code={code}",
-          "query-input": "required name=code"
-        }
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://www.bsdc.info.bd/#organization",
+            "name": "Bangladesh Software Development Community",
+            "alternateName": "BSDC",
+            "url": "https://www.bsdc.info.bd/",
+            "logo": "https://www.bsdc.info.bd/icons/icon-512.png"
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://vf.main.bsdc.info.bd/#website",
+            "name": "BSDC verification portal",
+            "url": "https://vf.main.bsdc.info.bd/",
+            "description": "Public verification of certificates, notices and staff identity cards issued by the Bangladesh Software Development Community.",
+            "inLanguage": ["en-US", "bn-BD"],
+            "publisher": { "@id": "https://www.bsdc.info.bd/#organization" },
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": "https://vf.main.bsdc.info.bd/?code={code}",
+              "query-input": "required name=code"
+            }
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://vf.main.bsdc.info.bd/#app",
+            "name": "BSDC Document & QR Verifier",
+            "url": "https://vf.main.bsdc.info.bd/",
+            "applicationCategory": "UtilityApplication",
+            "operatingSystem": "Web",
+            "isAccessibleForFree": true,
+            "provider": { "@id": "https://www.bsdc.info.bd/#organization" }
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://vf.main.bsdc.info.bd/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "How do I verify a BSDC certificate, notice, or staff ID card?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Enter the verification code printed beneath the QR square or scan the QR code directly using the built-in camera scanner. No account is required."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I download an official verification receipt?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Every verified document result provides a printable A4 receipt with check-digit status and timestamp."
+                }
+              }
+            ]
+          }
+        ]
       }
     </script>
   </head>

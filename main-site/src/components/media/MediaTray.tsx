@@ -133,7 +133,7 @@ export function MediaTray({ controller, onEdit, noun }: MediaTrayProps) {
                 </span>
 
                 {busy ? (
-                  <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-scrim/55 text-white">
+                  <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-scrim/80 text-white">
                     {item.status === 'uploading' ? (
                       <>
                         <span className="text-sm font-semibold tabular-nums">{item.progress}%</span>
@@ -153,14 +153,14 @@ export function MediaTray({ controller, onEdit, noun }: MediaTrayProps) {
                 ) : null}
 
                 {broken ? (
-                  <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-danger/70 p-2 text-center text-on-danger">
+                  <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-danger p-2 text-center text-on-danger">
                     <span className="text-2xs font-semibold">
                       {t(item.errorKey ?? 'media.errors.failed')}
                     </span>
                     <button
                       type="button"
                       onClick={() => controller.retry(item.id)}
-                      className="fab-tap inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-2xs font-semibold text-danger"
+                      className="fab-tap inline-flex items-center gap-1 rounded-full bg-bg px-2.5 py-1 text-2xs font-semibold text-danger-text shadow-sm"
                     >
                       <RotateCw size={12} aria-hidden="true" />
                       {t('common.retry')}

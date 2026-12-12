@@ -24,6 +24,14 @@ data class SearchResultDto(
     @SerialName("image_url") val imageUrl: String = "",
     val rank: Double = 0.0,
     @SerialName("created_at") val createdAt: String = "",
+    /**
+     * The ninth column of `global_search` (migration 0209): a person row carries
+     * the member's own expiry, a post row carries its **author's**, every other
+     * kind carries null — a group is not the sort of thing a badge verifies.
+     * Defaulted so a server that has not applied the migration still decodes,
+     * and an absent column reads as "no mark" rather than as a failed search.
+     */
+    @SerialName("verified_until") val verifiedUntil: String? = null,
 )
 
 @Serializable
@@ -359,17 +367,6 @@ data class MyJobApplicationDto(
     @SerialName("created_at") val createdAt: String? = null,
 )
 
-/** A saved opportunity, kept on the device so the shelf survives a cold start offline. */
-@Serializable
-data class SavedOpportunityDto(
-    val kind: String = "gig",
-    val id: String = "",
-    val slug: String = "",
-    val title: String = "",
-    val subtitle: String = "",
-    val savedAtEpochMs: Long = 0L,
-)
-
 @Serializable
 data class CourseCatalogDto(
     val id: String,
@@ -518,4 +515,84 @@ data class GroupMemberDto(
 @Serializable
 data class GroupRoleRowDto(
     val role: String = "member",
+)
+
+/** One pending join request in a private group's moderator approval queue. */
+@Serializable
+data class GroupJoinRequestItemDto(
+    @SerialName("group_id") val groupId: String = "",
+    val uid: String = "",
+    val status: String = "pending",
+    val message: String = "",
+    @SerialName("created_at") val createdAt: String? = null,
+    val profiles: GroupMemberProfileDto? = null,
+)
+
+/** One row returned by `public.my_job_applications(p_limit)` (migration 0126). */
+@Serializable
+data class MyJobApplicationRowDto(
+    val id: String = "",
+    @SerialName("job_id") val jobId: String = "",
+    @SerialName("job_slug") val jobSlug: String = "",
+    @SerialName("job_title") val jobTitle: String = "",
+    val company: String = "",
+    @SerialName("job_status") val jobStatus: String = "open",
+    @SerialName("expires_at") val expiresAt: String? = null,
+    @SerialName("applicant_name") val applicantName: String = "",
+    @SerialName("cover_letter") val coverLetter: String = "",
+    @SerialName("resume_url") val resumeUrl: String = "",
+    @SerialName("portfolio_url") val portfolioUrl: String = "",
+    @SerialName("linkedin_url") val linkedinUrl: String = "",
+    val location: String = "",
+    @SerialName("years_experience") val yearsExperience: Int? = null,
+    val education: String = "",
+    @SerialName("expected_salary_poisha") val expectedSalaryPoisha: Long? = null,
+    @SerialName("notice_period") val noticePeriod: String = "",
+    val skills: List<String> = emptyList(),
+    @SerialName("certification_image_urls") val certificationImageUrls: List<String> = emptyList(),
+    val status: String = "submitted",
+    @SerialName("rejection_reason") val rejectionReason: String? = null,
+    @SerialName("decided_at") val decidedAt: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+/** One synced saved item from `public.my_saved_opportunities` (migration 0206). */
+@Serializable
+data class SavedOpportunityDto(
+    val id: String = "",
+    val kind: String = "job",
+    @SerialName("target_id") val targetId: String = "",
+    val note: String = "",
+    @SerialName("created_at") val createdAt: String = "",
+)
+
+/** Draft screenshot used by [ProjectEditSheet] and [DiscoverRepository.replaceProjectScreenshots]. */
+data class ProjectScreenshotDraft(
+    val mediaId: String,
+    val url: String = "",
+    val altText: String = "",
+)
+
+/** Editable payload for `public.projects` matching Web `updateProject`. */
+data class ProjectUpdateDraft(
+    val name: String,
+    val tagline: String,
+    val description: String,
+    val repoUrl: String,
+    val demoUrl: String,
+    val coverUrl: String,
+    val tech: List<String>,
+    val license: String,
+    val lookingForContributors: Boolean,
+    val screenshots: List<ProjectScreenshotDraft>? = null,
+)
+
+/** Cross-platform synced saved search row backed by `0206` `public.saved_searches`. */
+@Serializable
+data class SavedSearchDto(
+    val id: String = "",
+    val query: String = "",
+    val scope: String = "all",
+    @SerialName("alert_enabled") val alertEnabled: Boolean = false,
+    @SerialName("updated_at") val updatedAt: String = "",
 )

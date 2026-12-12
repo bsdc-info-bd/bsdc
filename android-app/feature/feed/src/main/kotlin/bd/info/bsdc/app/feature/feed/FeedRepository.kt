@@ -13,6 +13,7 @@ import bd.info.bsdc.app.core.model.PostMediaModel
 import bd.info.bsdc.app.core.model.ReactionKind
 import bd.info.bsdc.app.core.network.BsdcHttpClientFactory
 import bd.info.bsdc.app.core.network.SupabaseRestClient
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -21,8 +22,25 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.Instant
+
+/**
+ * One page as the server returned it, before the offline-cache write.
+ *
+ * A record rather than a `Triple` because a page now carries four things, and a positional
+ * `Triple` with a fourth value bolted on is how a cursor ends up in the wrong slot.
+ */
+private data class RemoteFeedPage(
+    val posts: List<FeedPost>,
+    val reasonsByPostId: Map<String, List<String>>,
+    val emptyReason: FeedRankingEngine.EmptyReason,
+    val nextCursor: String?,
+)
 
 @Serializable
 private data class CandidateRpcRow(
@@ -50,6 +68,13 @@ private data class AuthorJoinDto(
     val username: String? = null,
     @SerialName("display_name") val displayName: String? = null,
     @SerialName("avatar_url") val avatarUrl: String? = null,
+    /**
+     * When the author's paid verification ends (migration 0208). Selectable
+     * without a new grant: 0037's column-limited grant on `profiles` governs
+     * what a member may *insert* for themselves, not what a reader may select,
+     * so the embed below only had to ask.
+     */
+    @SerialName("verified_until") val verifiedUntil: String? = null,
 )
 
 @Serializable
@@ -195,8 +220,11 @@ class FeedRepository(
     private val json = BsdcHttpClientFactory.sharedJson
 
     companion object {
+        /** How many ids the degraded tag path is allowed to carry into a single `in.(...)` filter. */
+        private const val TAG_FALLBACK_ID_LIMIT = 100
+
         private const val POST_SELECT =
-            "*,profiles:author_uid(uid,username,display_name,avatar_url),post_tags(tag_slug),poll_options(id,label,votes,position),post_media(media_id,position,alt_text,media_assets(url,thumb_url,width,height))" +
+            "*,profiles:author_uid(uid,username,display_name,avatar_url,verified_until),post_tags(tag_slug),poll_options(id,label,votes,position),post_media(media_id,position,alt_text,media_assets(url,thumb_url,width,height))" +
                 // The room the post was written in, and the group that owns it. `posts.channel_id` has
                 // been a real foreign key since 0011, so PostgREST can walk both edges here — which is
                 // what lets every hydration path (feed, single post, by-id) carry attribution without
@@ -205,15 +233,25 @@ class FeedRepository(
         private const val COMMENT_SELECT =
             "id,post_id,author_uid,parent_id,root_id,depth,body,status,likes_count,replies_count,is_answer,edited_at,created_at,updated_at," +
                 "image_url,image_thumb_url,image_alt,image_width,image_height," +
-                "profiles:author_uid(uid,username,display_name,avatar_url)"
+                "profiles:author_uid(uid,username,display_name,avatar_url,verified_until)"
     }
 
+    /**
+     * One page of the feed.
+     *
+     * @param before the `published_at` cursor from the previous page's [FeedLoadBundle.nextCursor],
+     *   or `null` for page one. Both the ranked tabs (`feed_candidates`, migration 0050) and the
+     *   kind tabs (`published_at.desc`) filter strictly below it, so pages never overlap by more
+     *   than a post published mid-scroll - which [FeedPagination.append] drops.
+     */
     suspend fun loadFeed(
         tab: FeedTab,
         viewerUid: String?,
         hideSeen: Boolean = false,
+        before: String? = null,
     ): FeedLoadBundle = withContext(Dispatchers.IO) {
         val cacheKey = tab.name.lowercase()
+        val cursor = before?.trim()?.takeIf { it.isNotEmpty() }
         val remoteAttempt = runCatching {
             when (tab) {
                 FeedTab.FOR_YOU, FeedTab.FOLLOWING, FeedTab.LATEST -> {
@@ -225,12 +263,22 @@ class FeedRepository(
                     val candidatesRaw = supabase.rpcText(
                         "feed_candidates",
                         buildJsonObject {
-                            put("p_limit", 45)
-                            put("p_before", JsonNull)
+                            put("p_limit", FeedPagination.PAGE_SIZE)
+                            put("p_before", cursor?.let { JsonPrimitive(it) } ?: JsonNull)
                         },
                         requireAuth = false,
                     )
-                    val candidates = json.decodeFromString<List<CandidateRpcRow>>(candidatesRaw)
+                    val candidateRows = json.decodeFromString<List<CandidateRpcRow>>(candidatesRaw)
+                    // The next page starts below the OLDEST candidate the server returned, not the
+                    // oldest post the ranking kept. The engine drops and reorders rows, so a cursor
+                    // taken from its output would skip every post in between - a feed that quietly
+                    // loses content one page at a time.
+                    val pageCursor = FeedPagination.nextCursor(
+                        fetchedOnPage = candidateRows.size,
+                        pageSize = FeedPagination.PAGE_SIZE,
+                        orderedTimestamps = candidateRows.map { it.publishedAt.orEmpty() },
+                    )
+                    val candidates = candidateRows
                         .map { row ->
                             FeedRankingEngine.Candidate(
                                 row.postId,
@@ -279,7 +327,7 @@ class FeedRepository(
                     val orderedIds = outcome.ranked.map { it.candidate.postId }
                     val reasonsMap = outcome.ranked.associate { it.candidate.postId to it.reasons.toList() }
                     val hydrated = hydratePostsByIds(orderedIds)
-                    Triple(hydrated, reasonsMap, outcome.emptyReason)
+                    RemoteFeedPage(hydrated, reasonsMap, outcome.emptyReason, pageCursor)
                 }
 
                 FeedTab.QUESTIONS, FeedTab.POLLS, FeedTab.SNIPPETS -> {
@@ -297,36 +345,54 @@ class FeedRepository(
                             "deleted_at" to "is.null",
                             "kind" to "eq.$kindFilter",
                             "order" to "published_at.desc.nullslast",
-                            "limit" to "35",
-                        ),
+                            "limit" to FeedPagination.KIND_PAGE_SIZE.toString(),
+                        ) + (cursor?.let { listOf("published_at" to "lt.$it") } ?: emptyList()),
                         requireAuth = false,
                     )
                     val posts = decodeJoinedPosts(raw)
-                    Triple(posts, emptyMap(), FeedRankingEngine.EmptyReason.NONE)
+                    RemoteFeedPage(
+                        posts = posts,
+                        reasonsByPostId = emptyMap(),
+                        emptyReason = FeedRankingEngine.EmptyReason.NONE,
+                        nextCursor = FeedPagination.nextCursor(
+                            fetchedOnPage = posts.size,
+                            pageSize = FeedPagination.KIND_PAGE_SIZE,
+                            orderedTimestamps = posts.map { it.publishedAt },
+                        ),
+                    )
                 }
             }
         }
 
-        remoteAttempt.onSuccess { (posts, reasons, emptyReason) ->
+        remoteAttempt.onSuccess { page ->
             val now = System.currentTimeMillis()
-            val entities = posts.mapIndexed { idx, post ->
-                BsdcDatabaseMappers.toEntity(post, cacheKey, idx, now)
+            // Page one owns the cache slot; a continuation appends below it and keeps feedOrder
+            // continuous, so an offline member gets the whole scroll instead of only the last page
+            // they happened to reach.
+            val positionOffset = if (cursor == null) {
+                database.postDao().clearAlgorithm(cacheKey)
+                0
+            } else {
+                database.postDao().countFeed(cacheKey)
             }
-            database.postDao().clearAlgorithm(cacheKey)
+            val entities = page.posts.mapIndexed { idx, post ->
+                BsdcDatabaseMappers.toEntity(post, cacheKey, positionOffset + idx, now)
+            }
             if (entities.isNotEmpty()) {
                 database.postDao().upsertAll(entities)
             }
-            val interactions = if (viewerUid != null && posts.isNotEmpty()) {
-                fetchInteractionState(posts.map { it.id })
+            val interactions = if (viewerUid != null && page.posts.isNotEmpty()) {
+                fetchInteractionState(page.posts.map { it.id })
             } else {
                 emptyMap()
             }
             return@withContext FeedLoadBundle(
-                posts = posts,
+                posts = page.posts,
                 interactions = interactions,
-                reasonsByPostId = reasons,
+                reasonsByPostId = page.reasonsByPostId,
                 isFromOfflineCache = false,
-                emptyReason = emptyReason,
+                emptyReason = page.emptyReason,
+                nextCursor = page.nextCursor,
             )
         }
 
@@ -362,6 +428,42 @@ class FeedRepository(
         val posts = decodeJoinedPosts(raw)
         val order = ids.withIndex().associate { it.value to it.index }
         return posts.sortedBy { order[it.id] ?: Int.MAX_VALUE }
+    }
+
+    /**
+     * Engagement-ranked public posts, for the home feed's "trending" suggestion rail.
+     *
+     * Deliberately a plain table read and *not* `feed_candidates`: that RPC is what [loadFeed]
+     * already ranks into the member's own timeline, so a rail built on it would hand back posts the
+     * member is about to scroll to anyway. Ordering the same published, undeleted rows by
+     * `likes_count` / `comments_count` asks a different question - what the community is reading
+     * right now - which is what a discovery rail is for.
+     *
+     * `visibility = public` is added *on top of* RLS, not instead of it: `posts_read_visible` (0068)
+     * already enforces `bsdc.can_read_post` and `bsdc.can_read_channel`, but a suggestion is shown
+     * outside its own context, so only posts public to everyone are eligible. Every column filtered
+     * or ordered on here (`status`, `deleted_at`, `visibility`, `likes_count`, `comments_count`,
+     * `published_at`) is a real `posts` column, and the select and decoder are the same ones every
+     * other hydration path uses, so these cards are the feed's cards.
+     *
+     * Fails soft to an empty list: a rail is cosmetic and must never take the feed down with it.
+     */
+    suspend fun fetchTrendingPosts(limit: Int = 12): List<FeedPost> = withContext(Dispatchers.IO) {
+        runCatching {
+            val raw = supabase.getJsonText(
+                table = "posts",
+                queryPairs = listOf(
+                    "select" to POST_SELECT,
+                    "status" to "eq.published",
+                    "deleted_at" to "is.null",
+                    "visibility" to "eq.public",
+                    "order" to "likes_count.desc,comments_count.desc,published_at.desc.nullslast",
+                    "limit" to limit.coerceIn(1, 40).toString(),
+                ),
+                requireAuth = false,
+            )
+            decodeJoinedPosts(raw)
+        }.getOrDefault(emptyList())
     }
 
     /**
@@ -570,6 +672,168 @@ class FeedRepository(
         }
     }
 
+    /**
+     * Records a feed viewport impression (`record_feed_impression` — 4-stage ranking telemetry,
+     * 100% parity with Web `feed-repository.ts`). Fire-and-forget safe.
+     */
+    suspend fun recordFeedImpression(postId: String) = withContext(Dispatchers.IO) {
+        if (postId.isBlank()) return@withContext
+        runCatching {
+            supabase.rpcText(
+                "record_feed_impression",
+                buildJsonObject { put("p_post_id", postId) },
+                requireAuth = false,
+            )
+        }
+    }
+
+    /** Inline comment edit (sets `body` + `edited_at`, obeying author-only RLS). */
+    suspend fun updateComment(commentId: String, body: String) = withContext(Dispatchers.IO) {
+        val clean = body.trim()
+        require(clean.isNotEmpty()) { "Comment body cannot be empty." }
+        supabase.patchJson(
+            table = "comments",
+            body = buildJsonObject {
+                put("body", clean)
+                put("edited_at", Instant.now().toString())
+            },
+            queryPairs = listOf("id" to "eq.$commentId"),
+            prefer = "return=minimal",
+        )
+    }
+
+    /**
+     * One page of the tag timeline behind `/tag/:slug`, newest first, cursored on `published_at`.
+     *
+     * Tag membership lives in the `post_tags` join (migration 0003) - `posts` has no `tags` column
+     * at all, which is why an earlier version of this asked `posts?tags=cs.{slug}` and PostgREST
+     * answered that it could not find the column. Every tag page in the app failed with that error
+     * while the same tag worked on the website, which reads `post_tags` and always has.
+     *
+     * The join has to be an inner one for the filter to reach the posts: `post_tags!inner(tag_slug)`
+     * narrows the rows instead of decorating them. If a server ever refuses that, [fetchTagPageByIds]
+     * reproduces the website's own two-query path, so the screen still shows a first page rather
+     * than an error - it just cannot cursor, because the id list is not in time order.
+     *
+     * @param before the `published_at` cursor from the previous page's [FeedListPage.nextCursor].
+     */
+    suspend fun fetchPostsByTag(
+        tagSlug: String,
+        limit: Int = FeedPagination.TAG_PAGE_SIZE,
+        before: String? = null,
+    ): FeedListPage = withContext(Dispatchers.IO) {
+        val clean = tagSlug.trim().lowercase().removePrefix("#")
+        if (clean.isEmpty()) return@withContext FeedListPage(emptyList())
+        val pageSize = limit.coerceIn(1, 50)
+        val cursor = before?.trim()?.takeIf { it.isNotEmpty() }
+        runCatching {
+            val raw = supabase.getJsonText(
+                table = "posts",
+                queryPairs = listOf(
+                    "select" to "id,published_at,post_tags!inner(tag_slug)",
+                    "post_tags.tag_slug" to "eq.$clean",
+                    "status" to "eq.published",
+                    "deleted_at" to "is.null",
+                    "order" to "published_at.desc.nullslast",
+                    "limit" to pageSize.toString(),
+                ) + (cursor?.let { listOf("published_at" to "lt.$it") } ?: emptyList()),
+            )
+            val rows = json.parseToJsonElement(raw).jsonArray
+            val ids = rows.mapNotNull { el -> el.jsonObject["id"]?.jsonPrimitive?.contentOrNull }
+            FeedListPage(
+                posts = if (ids.isEmpty()) emptyList() else hydratePostsByIds(ids),
+                nextCursor = FeedPagination.nextCursor(
+                    fetchedOnPage = rows.size,
+                    pageSize = pageSize,
+                    orderedTimestamps = rows.mapNotNull { el ->
+                        el.jsonObject["published_at"]?.jsonPrimitive?.contentOrNull
+                    },
+                ),
+            )
+        }.getOrElse { error ->
+            // Cancellation is not a failed query: a screen that went away must not be answered by
+            // a second request it can no longer render.
+            if (error is CancellationException) throw error
+            fetchTagPageByIds(clean, pageSize)
+        }
+    }
+
+    /**
+     * The tag page the website builds: the ids from `post_tags`, then those posts newest first.
+     *
+     * One page and no cursor, because `post_tags` carries no timestamp to page on and an id list
+     * long enough to cover a busy tag would not fit in a URL. This is the degraded path, and it is
+     * still better than the error the inner join replaced.
+     */
+    private suspend fun fetchTagPageByIds(cleanTag: String, pageSize: Int): FeedListPage {
+        val links = supabase.getJsonText(
+            table = "post_tags",
+            queryPairs = listOf(
+                "select" to "post_id",
+                "tag_slug" to "eq.$cleanTag",
+                // Bounded so the second query's `in.(...)` filter stays well inside a URL limit.
+                "limit" to TAG_FALLBACK_ID_LIMIT.toString(),
+            ),
+        )
+        val ids = json.parseToJsonElement(links).jsonArray.mapNotNull { el ->
+            el.jsonObject["post_id"]?.jsonPrimitive?.contentOrNull
+        }
+        if (ids.isEmpty()) return FeedListPage(emptyList())
+        val raw = supabase.getJsonText(
+            table = "posts",
+            queryPairs = listOf(
+                "select" to POST_SELECT,
+                "id" to "in.(${ids.joinToString(",")})",
+                "status" to "eq.published",
+                "order" to "published_at.desc.nullslast",
+                "limit" to pageSize.toString(),
+            ),
+        )
+        return FeedListPage(decodeJoinedPosts(raw))
+    }
+
+    /**
+     * One page of the signed-in member's bookmark shelf, for the dedicated `/bookmarks` screen.
+     *
+     * The cursor is the bookmark row's own `created_at`, because that is what the shelf is ordered
+     * by: when a post was saved, not when it was published. Paging a saved list by publication date
+     * would reshuffle the shelf between pages and repeat rows the member has already seen.
+     *
+     * @param before the `bookmarks.created_at` cursor from the previous page.
+     */
+    suspend fun fetchMyBookmarks(
+        viewerUid: String,
+        limit: Int = FeedPagination.BOOKMARK_PAGE_SIZE,
+        before: String? = null,
+    ): FeedListPage = withContext(Dispatchers.IO) {
+        if (viewerUid.isBlank()) return@withContext FeedListPage(emptyList())
+        val pageSize = limit.coerceIn(1, 60)
+        val cursor = before?.trim()?.takeIf { it.isNotEmpty() }
+        val raw = supabase.getJsonText(
+            table = "bookmarks",
+            queryPairs = listOf(
+                "select" to "post_id,created_at",
+                "uid" to "eq.$viewerUid",
+                "order" to "created_at.desc",
+                "limit" to pageSize.toString(),
+            ) + (cursor?.let { listOf("created_at" to "lt.$it") } ?: emptyList()),
+            requireAuth = true,
+        )
+        val rows = json.parseToJsonElement(raw).jsonArray
+        val ids = rows.mapNotNull { el -> el.jsonObject["post_id"]?.jsonPrimitive?.contentOrNull }
+        val nextCursor = FeedPagination.nextCursor(
+            fetchedOnPage = rows.size,
+            pageSize = pageSize,
+            orderedTimestamps = rows.mapNotNull { el ->
+                el.jsonObject["created_at"]?.jsonPrimitive?.contentOrNull
+            },
+        )
+        FeedListPage(
+            posts = if (ids.isEmpty()) emptyList() else hydratePostsByIds(ids),
+            nextCursor = nextCursor,
+        )
+    }
+
     suspend fun fetchComments(postId: String, viewerUid: String?): List<FeedComment> =
         withContext(Dispatchers.IO) {
             val raw = supabase.getJsonText(
@@ -622,6 +886,7 @@ class FeedRepository(
                             username = prof.username.orEmpty(),
                             displayName = prof.displayName?.ifBlank { "Member" } ?: "Member",
                             avatarUrl = prof.avatarUrl.orEmpty(),
+                        verifiedUntil = prof.verifiedUntil,
                         )
                     },
                 )
@@ -677,6 +942,7 @@ class FeedRepository(
                     username = prof.username.orEmpty(),
                     displayName = prof.displayName?.ifBlank { "Member" } ?: "Member",
                     avatarUrl = prof.avatarUrl.orEmpty(),
+                verifiedUntil = prof.verifiedUntil,
                 )
             },
         )
@@ -722,6 +988,14 @@ class FeedRepository(
         )
     }
 
+    /**
+     * The 30-day recovery bin.
+     *
+     * This one does not page. `my_deleted_content` takes `p_limit` and no cursor (migration 0050),
+     * so a second page would need a new database function and a parity change on the web side;
+     * 40 rows is deeper than a bin that empties itself after 30 days. The tag timeline and the
+     * bookmark shelf are plain selects, so they page on `created_at` like every other list here.
+     */
     suspend fun fetchTrash(limit: Int = 40): List<FeedTrashItem> = withContext(Dispatchers.IO) {
         val raw = supabase.rpcText(
             "my_deleted_content",
@@ -750,6 +1024,15 @@ class FeedRepository(
             body = buildJsonObject { put("deleted_at", JsonNull) },
             queryPairs = listOf("id" to "eq.${item.id}"),
             prefer = "return=minimal",
+        )
+    }
+
+    /** Permanently deletes a trashed post or comment immediately (author-only RLS). */
+    suspend fun deleteTrashItemForever(item: FeedTrashItem) = withContext(Dispatchers.IO) {
+        val table = if (item.kind == "comment") "comments" else "posts"
+        supabase.deleteRows(
+            table = table,
+            queryPairs = listOf("id" to "eq.${item.id}"),
         )
     }
 
@@ -851,6 +1134,7 @@ class FeedRepository(
                         username = prof.username.orEmpty(),
                         displayName = prof.displayName?.ifBlank { "Member" } ?: "Member",
                         avatarUrl = prof.avatarUrl.orEmpty(),
+                    verifiedUntil = prof.verifiedUntil,
                     )
                 },
                 channelName = dto.channels?.name?.trim()?.takeIf { it.isNotEmpty() },

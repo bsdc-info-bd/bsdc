@@ -154,7 +154,7 @@ def vocabulary(src):
         kinds.add(match.group(1))
     for match in re.finditer(r'v_labels constant text\[\] := array\[(.*?)\]', src, re.I | re.S):
         kinds |= set(re.findall(r"'([a-z_]+)'", match.group(1)))
-    views = view_columns(src)
+    views = view_columns(re.sub(r'--[^\n]*', '', src))
     return {
         'tables': set(re.findall(
             r'create\s+table\s+(?:if\s+not\s+exists\s+)?([a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*)', src, re.I))

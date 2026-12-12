@@ -9,10 +9,19 @@ import type {
   ServedAdRow,
 } from '@/lib/supabase/types';
 import type {
+  AdBiddingStrategy,
+  AdCampaignSettingsPatch,
+  AdDeliveryDiagnostics,
+  AdDiagnosticCheck,
   AdEventKind,
+  AdFeedbackReason,
+  AdMatchReason,
+  AdObjective,
   AdPaymentInstructions,
   AdPaymentRequest,
   AdPlacement,
+  AdPlatform,
+  AdReachEstimate,
   AdStatus,
   Campaign,
   CampaignCreative,
@@ -22,11 +31,53 @@ import type {
   WalletEntry,
 } from './ads-types';
 
+const VALID_MATCH_REASONS = new Set<AdMatchReason>([
+  'exact_targeted',
+  'contextual_topic',
+  'auto_placement',
+  'cross_placement_fill',
+  'broad_fill',
+  'house_fill',
+]);
+
+const VALID_OBJECTIVES = new Set<AdObjective>([
+  'awareness',
+  'traffic',
+  'engagement',
+  'conversions',
+  'app_installs',
+]);
+
 function asText(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
 }
 
+function asNum(value: unknown, fallback = 0): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
+}
+
+function asNumberArray(value: unknown): number[] {
+  return Array.isArray(value)
+    ? value.map((item) => Number(item)).filter((n) => Number.isInteger(n))
+    : [];
+}
+
 function toServed(row: ServedAdRow): ServedAd {
+  const matchReason =
+    row.match_reason && VALID_MATCH_REASONS.has(row.match_reason as AdMatchReason)
+      ? (row.match_reason as AdMatchReason)
+      : undefined;
+  const objective =
+    row.objective && VALID_OBJECTIVES.has(row.objective as AdObjective)
+      ? (row.objective as AdObjective)
+      : undefined;
   return {
     creativeId: row.creative_id,
     campaignId: row.campaign_id,
@@ -41,6 +92,17 @@ function toServed(row: ServedAdRow): ServedAd {
     ...(row.layout ? { layout: row.layout } : {}),
     ...(row.accent_color ? { accentColor: row.accent_color } : {}),
     ...(row.badge_label ? { badgeLabel: row.badge_label } : {}),
+    ...(matchReason ? { matchReason } : {}),
+    ...(row.why_shown ? { whyShown: row.why_shown } : {}),
+    ...(typeof row.quality_score === 'number' ? { qualityScore: row.quality_score } : {}),
+    ...(typeof row.effective_ecpm === 'number' ? { effectiveEcpm: row.effective_ecpm } : {}),
+    ...(typeof row.is_fallback === 'boolean' ? { isFallback: row.is_fallback } : {}),
+    ...(objective ? { objective } : {}),
+    ...(row.secondary_cta_label ? { secondaryCtaLabel: row.secondary_cta_label } : {}),
+    ...(row.secondary_cta_url ? { secondaryCtaUrl: row.secondary_cta_url } : {}),
+    ...(row.advertiser_name ? { advertiserName: row.advertiser_name } : {}),
+    ...(row.verified_advertiser === true ? { verifiedAdvertiser: true } : {}),
+    ...(row.sponsored_sublabel ? { sponsoredSublabel: row.sponsored_sublabel } : {}),
   };
 }
 
@@ -117,10 +179,70 @@ export function getOrCreateAdViewerToken(): string {
   return sessionViewerToken;
 }
 
+const HIDDEN_ADS_KEY = 'bsdc:ads:hidden:v1';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const memoryHidden = new Set<string>();
+
+/** Locally hidden creative IDs (valid UUIDs only) so hides work immediately for guests & members. */
+export function getHiddenCreativeIds(): string[] {
+  const merged = new Set<string>(memoryHidden);
+  try {
+    const raw = window.localStorage.getItem(HIDDEN_ADS_KEY);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (typeof item === 'string' && UUID_RE.test(item)) merged.add(item);
+        }
+      }
+    }
+  } catch {
+    // Storage blocked: rely on in-memory set.
+  }
+  return [...merged].slice(-40);
+}
+
+export function rememberHiddenCreative(creativeId: string): void {
+  if (!UUID_RE.test(creativeId)) return;
+  memoryHidden.add(creativeId);
+  try {
+    const next = [...new Set([...getHiddenCreativeIds(), creativeId])].slice(-40);
+    window.localStorage.setItem(HIDDEN_ADS_KEY, JSON.stringify(next));
+  } catch {
+    // Storage blocked: ignore.
+  }
+}
+
 export interface ServeAdsOptions {
   language?: 'bn' | 'en';
+  contentLanguage?: 'bn' | 'en';
   topic?: string;
+  topics?: readonly string[];
   city?: string;
+  includeViewerToken?: boolean;
+  excludeCreatives?: readonly string[];
+  allowFallback?: boolean;
+  slotContext?: string;
+}
+
+let useLegacyServeAdsSignature = false;
+let useLegacyRecordAdEventSignature = false;
+
+/** Detects PostgREST PGRST202 / Postgres 42883 when a preview or rolling deploy runs against a pre-0207 schema. */
+function isMissingRpcSignature(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const candidate = error as { code?: unknown; message?: unknown };
+  if (candidate.code === 'PGRST202' || candidate.code === '42883') return true;
+  return (
+    typeof candidate.message === 'string' &&
+    candidate.message.includes('Could not find the function')
+  );
+}
+
+/** Resets cached RPC-signature downgrade flags (deterministic unit tests only). */
+export function resetAdSignatureFallbackForTests(): void {
+  useLegacyServeAdsSignature = false;
+  useLegacyRecordAdEventSignature = false;
 }
 
 /** Ads for one slot. Guests are served too; the function leaks no bids. */
@@ -129,39 +251,268 @@ export async function fetchAds(
   limit = 1,
   options: ServeAdsOptions = {},
 ): Promise<ServedAd[]> {
-  const args: {
+  const baseArgs: {
     p_placement: AdPlacement;
     p_limit: number;
     p_platform: 'web';
     p_language?: string;
     p_topic?: string;
     p_city?: string;
+    p_topics?: string[];
+    p_viewer_token?: string;
   } = {
     p_placement: placement,
     p_limit: limit,
     p_platform: 'web',
   };
-  if (options.language) args.p_language = options.language;
-  if (options.topic && options.topic.trim().length > 0) args.p_topic = options.topic.trim();
-  if (options.city && options.city.trim().length > 0) args.p_city = options.city.trim();
+  if (options.language) baseArgs.p_language = options.language;
+  if (options.topic && options.topic.trim().length > 0) baseArgs.p_topic = options.topic.trim();
+  if (options.city && options.city.trim().length > 0) baseArgs.p_city = options.city.trim();
+  if (options.topics && options.topics.length > 0) {
+    const clean = [
+      ...new Set(options.topics.map((item) => item.trim()).filter((item) => item.length > 0)),
+    ].slice(0, 16);
+    if (clean.length > 0) baseArgs.p_topics = clean;
+  }
+  if (options.includeViewerToken) {
+    baseArgs.p_viewer_token = getOrCreateAdViewerToken();
+  }
 
-  const { data, error } = await getSupabase().rpc('serve_ads', args).returns<ServedAdRow[]>();
-  if (error) throw toDataError(error);
-  return (data ?? []).map(toServed);
+  const extendedArgs: typeof baseArgs & {
+    p_exclude_creatives?: string[];
+    p_allow_fallback?: boolean;
+    p_content_language?: string;
+    p_slot_context?: string;
+  } = { ...baseArgs };
+  let hasExtended = false;
+  if (options.excludeCreatives && options.excludeCreatives.length > 0) {
+    const cleanIds = [...new Set(options.excludeCreatives.filter((id) => UUID_RE.test(id)))].slice(
+      0,
+      40,
+    );
+    if (cleanIds.length > 0) {
+      extendedArgs.p_exclude_creatives = cleanIds;
+      hasExtended = true;
+    }
+  }
+  if (typeof options.allowFallback === 'boolean') {
+    extendedArgs.p_allow_fallback = options.allowFallback;
+    hasExtended = true;
+  }
+  if (options.contentLanguage) {
+    extendedArgs.p_content_language = options.contentLanguage;
+    hasExtended = true;
+  }
+  if (options.slotContext && options.slotContext.trim().length > 0) {
+    extendedArgs.p_slot_context = options.slotContext.trim().slice(0, 48);
+    hasExtended = true;
+  }
+
+  const primaryArgs = useLegacyServeAdsSignature ? baseArgs : extendedArgs;
+  const first = await getSupabase().rpc('serve_ads', primaryArgs).returns<ServedAdRow[]>();
+  if (!first.error) {
+    return (first.data ?? []).map(toServed);
+  }
+  if (!useLegacyServeAdsSignature && hasExtended && isMissingRpcSignature(first.error)) {
+    useLegacyServeAdsSignature = true;
+    const fallback = await getSupabase().rpc('serve_ads', baseArgs).returns<ServedAdRow[]>();
+    if (fallback.error) throw toDataError(fallback.error);
+    return (fallback.data ?? []).map(toServed);
+  }
+  throw toDataError(first.error);
+}
+
+export interface RecordAdEventOptions {
+  slotPlacement?: AdPlacement;
+  dwellMs?: number;
+  viewable?: boolean;
 }
 
 /**
  * Report a viewed or clicked ad. The database decides whether it counts, so
  * a repeated call is harmless and never charges twice.
  */
-export async function recordEvent(creativeId: string, kind: AdEventKind): Promise<boolean> {
-  const { data, error } = await getSupabase().rpc('record_ad_event', {
+export async function recordEvent(
+  creativeId: string,
+  kind: AdEventKind,
+  options: RecordAdEventOptions = {},
+): Promise<boolean> {
+  const baseArgs = {
     p_creative_id: creativeId,
     p_kind: kind,
     p_viewer_token: getOrCreateAdViewerToken(),
+  };
+  const extendedArgs: typeof baseArgs & {
+    p_slot_placement?: AdPlacement;
+    p_dwell_ms?: number;
+    p_viewable?: boolean;
+  } = { ...baseArgs };
+  let hasExtended = false;
+  if (options.slotPlacement) {
+    extendedArgs.p_slot_placement = options.slotPlacement;
+    hasExtended = true;
+  }
+  if (typeof options.dwellMs === 'number' && Number.isFinite(options.dwellMs)) {
+    extendedArgs.p_dwell_ms = Math.max(0, Math.min(3_600_000, Math.round(options.dwellMs)));
+    hasExtended = true;
+  }
+  if (typeof options.viewable === 'boolean') {
+    extendedArgs.p_viewable = options.viewable;
+    hasExtended = true;
+  }
+
+  const primaryArgs = useLegacyRecordAdEventSignature ? baseArgs : extendedArgs;
+  const first = await getSupabase().rpc('record_ad_event', primaryArgs);
+  if (!first.error) return first.data === true;
+  if (!useLegacyRecordAdEventSignature && hasExtended && isMissingRpcSignature(first.error)) {
+    useLegacyRecordAdEventSignature = true;
+    const fallback = await getSupabase().rpc('record_ad_event', baseArgs);
+    if (fallback.error) throw toDataError(fallback.error);
+    return fallback.data === true;
+  }
+  throw toDataError(first.error);
+}
+
+/** Submit signed-in viewer feedback (hide / not relevant / report) feeding into quality score. */
+export async function submitAdFeedback(
+  creativeId: string,
+  reason: AdFeedbackReason = 'hide',
+): Promise<boolean> {
+  rememberHiddenCreative(creativeId);
+  const { data, error } = await getSupabase().rpc('ad_submit_feedback', {
+    p_creative_id: creativeId,
+    p_reason: reason,
   });
   if (error) throw toDataError(error);
   return data === true;
+}
+
+/** Live delivery health diagnostics for one advertiser campaign (`ad_delivery_diagnostics`). */
+export async function fetchAdDiagnostics(campaignId: string): Promise<AdDeliveryDiagnostics> {
+  const { data, error } = await getSupabase().rpc('ad_delivery_diagnostics', {
+    p_campaign_id: campaignId,
+  });
+  if (error) throw toDataError(error);
+  const raw = (data && typeof data === 'object' && !Array.isArray(data) ? data : {}) as Record<
+    string,
+    unknown
+  >;
+  const checksRaw = Array.isArray(raw.checks) ? raw.checks : [];
+  const checks: AdDiagnosticCheck[] = checksRaw
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => ({
+      code: asText(item.code),
+      level:
+        item.level === 'pass' || item.level === 'warn' || item.level === 'fail'
+          ? item.level
+          : 'warn',
+      label: asText(item.label),
+    }));
+  const verdictRaw = asText(raw.status_verdict, 'pending');
+  const statusVerdict: AdDeliveryDiagnostics['statusVerdict'] =
+    verdictRaw === 'delivering' ||
+    verdictRaw === 'limited' ||
+    verdictRaw === 'blocked' ||
+    verdictRaw === 'paused' ||
+    verdictRaw === 'pending'
+      ? verdictRaw
+      : 'pending';
+  const langRaw = asText(raw.target_language, 'any');
+  return {
+    campaignId: asText(raw.campaign_id, campaignId),
+    healthScore: asNum(raw.health_score, 0),
+    statusVerdict,
+    objective: (VALID_OBJECTIVES.has(asText(raw.objective) as AdObjective)
+      ? asText(raw.objective)
+      : 'traffic') as AdObjective,
+    biddingStrategy: asText(raw.bidding_strategy, 'auto_ecpm') as AdBiddingStrategy,
+    pacingMode: raw.pacing_mode === 'accelerated' ? 'accelerated' : 'even',
+    pacingMultiplier: asNum(raw.pacing_multiplier, 1),
+    autoPlacements: raw.auto_placements === true,
+    freqCapDaily: asNum(raw.freq_cap_daily, 8),
+    abRotation:
+      raw.ab_rotation === 'even' || raw.ab_rotation === 'weighted' ? raw.ab_rotation : 'bandit',
+    daypartHours: asNumberArray(raw.daypart_hours),
+    utmCampaign: asText(raw.utm_campaign),
+    targetLanguage: langRaw === 'bn' || langRaw === 'en' ? langRaw : 'any',
+    targetCities: asStringArray(raw.target_cities),
+    targetTopics: asStringArray(raw.target_topics),
+    coveredPlacements: asStringArray(raw.covered_placements) as AdPlacement[],
+    coveredPlatforms: asStringArray(raw.covered_platforms) as AdPlatform[],
+    enabledCreatives: asNum(raw.enabled_creatives, 0),
+    totalCreatives: asNum(raw.total_creatives, 0),
+    avgQualityScore: asNum(raw.avg_quality_score, 75),
+    predictedCtrBps: asNum(raw.predicted_ctr_bps, 140),
+    effectiveEcpmPoisha: asNum(raw.effective_ecpm_poisha, 0),
+    walletBalancePoisha: asNum(raw.wallet_balance_poisha, 0),
+    budgetRemainingPoisha: asNum(raw.budget_remaining_poisha, 0),
+    spendTodayPoisha: asNum(raw.spend_today_poisha, 0),
+    impressions24h: asNum(raw.impressions_24h, 0),
+    clicks24h: asNum(raw.clicks_24h, 0),
+    hidesTotal: asNum(raw.hides_total, 0),
+    spamRejections24h: asNum(raw.spam_rejections_24h, 0),
+    checks,
+    recommendations: asStringArray(raw.recommendations),
+  };
+}
+
+/** Update live delivery & optimization settings for a campaign (`ad_update_campaign_settings`). */
+export async function updateAdCampaignSettings(
+  campaignId: string,
+  patch: AdCampaignSettingsPatch,
+): Promise<void> {
+  const { error } = await getSupabase().rpc('ad_update_campaign_settings', {
+    p_campaign_id: campaignId,
+    p: patch as unknown as Json,
+  });
+  if (error) throw toDataError(error);
+}
+
+/** Live auction reach, win-rate & recommended bid estimator (`ad_estimate_reach`). */
+export async function estimateAdReach(params: {
+  placement: AdPlacement;
+  autoPlacements: boolean;
+  platforms: readonly AdPlatform[];
+  language: 'any' | 'bn' | 'en';
+  cities: readonly string[];
+  topics: readonly string[];
+  pricing: 'cpm' | 'cpc';
+  bidPoisha: number;
+  dailyBudgetPoisha: number;
+}): Promise<AdReachEstimate> {
+  const { data, error } = await getSupabase().rpc('ad_estimate_reach', {
+    p_placement: params.placement,
+    p_auto_placements: params.autoPlacements,
+    p_platforms: [...params.platforms],
+    p_language: params.language,
+    p_cities: [...params.cities],
+    p_topics: [...params.topics],
+    p_pricing: params.pricing,
+    p_bid: Math.max(100, Math.round(params.bidPoisha)),
+    p_daily_budget: Math.max(0, Math.round(params.dailyBudgetPoisha)),
+  });
+  if (error) throw toDataError(error);
+  const raw = (data && typeof data === 'object' && !Array.isArray(data) ? data : {}) as Record<
+    string,
+    unknown
+  >;
+  const band = asText(raw.audience_band, 'balanced');
+  const comp = asText(raw.competition, 'low');
+  return {
+    audienceBand: band === 'narrow' || band === 'broad' ? band : 'balanced',
+    competition: comp === 'high' || comp === 'medium' ? comp : 'low',
+    activeCompetitors: asNum(raw.active_competitors, 0),
+    winRatePct: asNum(raw.win_rate_pct, 50),
+    predictedCtrBps: asNum(raw.predicted_ctr_bps, 140),
+    yourEcpmPoisha: asNum(raw.your_ecpm_poisha, 0),
+    medianEcpmPoisha: asNum(raw.median_ecpm_poisha, 2400),
+    recommendedBidMinPoisha: asNum(raw.recommended_bid_min_poisha, 150),
+    recommendedBidMaxPoisha: asNum(raw.recommended_bid_max_poisha, 400),
+    estDailyImpressionsLow: asNum(raw.est_daily_impressions_low, 0),
+    estDailyImpressionsHigh: asNum(raw.est_daily_impressions_high, 0),
+    estDailyClicksLow: asNum(raw.est_daily_clicks_low, 0),
+    estDailyClicksHigh: asNum(raw.est_daily_clicks_high, 0),
+  };
 }
 
 export async function fetchCampaigns(limit = 50): Promise<Campaign[]> {

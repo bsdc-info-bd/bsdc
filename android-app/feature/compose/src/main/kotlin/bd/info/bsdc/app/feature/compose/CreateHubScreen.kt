@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.compose
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -89,6 +90,11 @@ fun CreateHubScreen(
 
     var mode by remember(initialMode) { mutableStateOf(initialMode) }
     var showPicker by remember(initialMode) { mutableStateOf(initialMode == CreateHubMode.POST) }
+
+    // Pressing Back inside any creation form returns cleanly to the Create Hub picker first.
+    BackHandler(enabled = !showPicker) {
+        showPicker = true
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         // The picker: one tile per directory, so the reader chooses what they are making

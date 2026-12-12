@@ -12,8 +12,11 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -33,6 +36,8 @@ class OrderAlarmService : Service() {
 
     private var player: MediaPlayer? = null
     private var savedAlarmVolume: Int? = null
+    private val timeoutHandler = Handler(Looper.getMainLooper())
+    private val autoSilenceRunnable = Runnable { stopAlarm() }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -93,6 +98,9 @@ class OrderAlarmService : Service() {
             mp.prepare()
             mp.start()
             player = mp
+            // Safety auto-silence timer (5 min) so an unattended device never rings forever.
+            timeoutHandler.removeCallbacks(autoSilenceRunnable)
+            timeoutHandler.postDelayed(autoSilenceRunnable, AUTO_TIMEOUT_MS)
         } catch (error: Exception) {
             mp.release()
             restoreAlarmVolume()
@@ -101,12 +109,14 @@ class OrderAlarmService : Service() {
     }
 
     private fun stopAlarm() {
+        timeoutHandler.removeCallbacks(autoSilenceRunnable)
         releaseAlarm()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     private fun releaseAlarm() {
+        timeoutHandler.removeCallbacks(autoSilenceRunnable)
         player?.let { mp ->
             runCatching { if (mp.isPlaying) mp.stop() }
             mp.release()
@@ -129,15 +139,23 @@ class OrderAlarmService : Service() {
             .setContentTitle(customTitle ?: "New order · নতুন অর্ডার")
             .setContentText(customBody ?: "Open the shop console to accept · অর্ডার গ্রহণ করতে খুলুন")
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-        .setPriority(NotificationCompat.PRIORITY_MAX)
-        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        .setOngoing(true)
-        .setAutoCancel(false)
-        .setOnlyAlertOnce(true)
-        .setContentIntent(openConsoleIntent())
-        .setFullScreenIntent(openConsoleIntent(), true)
-        .addAction(0, "Stop · বন্ধ করুন", stopIntent())
-        .build()
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openConsoleIntent())
+            .apply {
+                // Google Play Android 14/15 (API 34+) compliance (PLAY-01):
+                // Only attach a full-screen intent when granted; otherwise deliver a
+                // high-priority heads-up alarm notification with looping audio.
+                if (canUseFullScreenIntent(this@OrderAlarmService)) {
+                    setFullScreenIntent(openConsoleIntent(), true)
+                }
+            }
+            .addAction(0, "Accept · গ্রহণ", openConsoleIntent())
+            .addAction(0, "Stop · বন্ধ করুন", stopIntent())
+            .build()
 
     private fun openConsoleIntent(): PendingIntent {
         val launch = (packageManager.getLaunchIntentForPackage(packageName) ?: Intent()).apply {
@@ -175,6 +193,31 @@ class OrderAlarmService : Service() {
         const val ACTION_STOP = "bd.info.bsdc.app.core.push.ORDER_ALARM_STOP"
         const val CHANNEL_ID = "bsdc_order_alarm"
         const val CONSOLE_PATH = "/vendor/console"
+        const val AUTO_TIMEOUT_MS = 5 * 60 * 1_000L
+
+        /**
+         * Returns true when this device permits full-screen incoming order alerts.
+         * On Android 14+ (API 34+), Play policy restricts automatic full-screen intents
+         * so vendors opt in explicitly via `createFullScreenIntentSettingsIntent`.
+         */
+        fun canUseFullScreenIntent(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+            return runCatching { manager.canUseFullScreenIntent() }.getOrDefault(false)
+        }
+
+        /** Deep link into Android 14+ per-app Full-Screen Intent settings for vendor opt-in. */
+        fun createFullScreenIntentSettingsIntent(context: Context): Intent =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                Intent(
+                    Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                    Uri.parse("package:${context.packageName}"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            } else {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
 
         private const val EXTRA_TITLE = "alarm_title"
         private const val EXTRA_BODY = "alarm_body"

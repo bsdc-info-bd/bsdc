@@ -1,10 +1,16 @@
 package bd.info.bsdc.app.feature.feed
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,12 +21,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,19 +36,19 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,7 +57,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -58,27 +64,36 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.designsystem.BsdcActionSheetItem
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
+import bd.info.bsdc.app.core.designsystem.BsdcConfirmDialog
 import bd.info.bsdc.app.core.designsystem.BsdcEmptyState
+import bd.info.bsdc.app.core.designsystem.BsdcIconPillButton
+import bd.info.bsdc.app.core.designsystem.BsdcMotionSpecs
 import bd.info.bsdc.app.core.designsystem.BsdcResponsiveContainer
-import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
+import bd.info.bsdc.app.core.designsystem.BsdcVerifiedGlyph
 import bd.info.bsdc.app.core.designsystem.bsdcShimmerPlaceholder
 import bd.info.bsdc.app.core.media.BsdcAdSlot
 import bd.info.bsdc.app.core.media.BsdcAvatar
@@ -91,7 +106,10 @@ import bd.info.bsdc.app.core.model.PollOptionModel
 import bd.info.bsdc.app.core.model.PostKind
 import bd.info.bsdc.app.core.model.ReactionKind
 import coil3.ImageLoader
+import coil3.request.ImageRequest
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,11 +123,18 @@ fun FeedScreen(
     onOpenTrashChanged: ((Boolean) -> Unit)? = null,
     onOpenProfile: (String) -> Unit = {},
     onOpenExternal: (String) -> Unit = {},
+    onEditPost: ((String) -> Unit)? = null,
+    onOpenTag: ((String) -> Unit)? = null,
+    suggestionRails: List<FeedSuggestionRailData> = emptyList(),
+    onOpenSuggestion: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val tokens = BsdcThemeTokens.colors
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val bn = language == AppLanguage.BN
+    val listState = rememberLazyListState()
 
     var selectedTab by remember { mutableStateOf(FeedTab.FOR_YOU) }
     var isLoading by remember { mutableStateOf(true) }
@@ -120,28 +145,208 @@ fun FeedScreen(
     val pollVoteLocalChoice = remember { mutableStateMapOf<String, String>() }
     val hiddenPostIds = remember { mutableStateMapOf<String, Boolean>() }
     val revealedSensitiveIds = remember { mutableStateMapOf<String, Boolean>() }
-    var isFromCache by remember { mutableStateOf(false) }
-    var newPostsAvailable by remember { mutableIntStateOf(0) }
-    var feedbackBanner by remember { mutableStateOf<String?>(null) }
+    // Offline-cache notice, feedback toast and the "N new posts" pill. Seventeen interactions
+    // write this and one small strip reads it: keeping the state in a holder means a bookmark
+    // tap recomposes FeedStatusStrip, not the whole body and every visible post card.
+    val status = rememberFeedStatusState()
+    // Cursor, in-flight flag and end-of-feed for the next page. Same shape as the status strip:
+    // the body writes these, only the footer row reads them.
+    val paging = rememberFeedPagingState()
 
     var lightboxData by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var actionSheetPost by remember { mutableStateOf<FeedPost?>(null) }
+    var trashConfirmPost by remember { mutableStateOf<FeedPost?>(null) }
     var reportTargetPost by remember { mutableStateOf<FeedPost?>(null) }
     var trashSheetOpen by remember { mutableStateOf(false) }
     var trashItems by remember { mutableStateOf<List<FeedTrashItem>>(emptyList()) }
     var trashLoading by remember { mutableStateOf(false) }
 
+    // Reliable layered Back button behavior across Feed sheets, dialogs, and sub-tabs.
+    BackHandler(
+        enabled = lightboxData != null ||
+            trashConfirmPost != null ||
+            actionSheetPost != null ||
+            reportTargetPost != null ||
+            trashSheetOpen ||
+            selectedTab != FeedTab.FOR_YOU,
+    ) {
+        when {
+            lightboxData != null -> lightboxData = null
+            trashConfirmPost != null -> trashConfirmPost = null
+            actionSheetPost != null -> actionSheetPost = null
+            reportTargetPost != null -> reportTargetPost = null
+            trashSheetOpen -> {
+                trashSheetOpen = false
+                onOpenTrashChanged?.invoke(false)
+            }
+            selectedTab != FeedTab.FOR_YOU -> selectedTab = FeedTab.FOR_YOU
+        }
+    }
+
+    fun applyOptimisticReaction(post: FeedPost, kind: ReactionKind) {
+        if (viewerUid == null) {
+            status.message = if (bn) {
+                "রিঅ্যাক্ট করতে সাইন ইন করুন।"
+            } else {
+                "Sign in to react to community posts."
+            }
+            return
+        }
+        val prevState = interactionOverrides[post.id] ?: PostInteractionState()
+        val prevLikes = posts.firstOrNull { it.id == post.id }?.likes ?: post.likes
+        val removing = prevState.reaction == kind
+        val nextReaction = if (removing) null else kind
+        val delta = when {
+            prevState.reaction == null && nextReaction != null -> 1
+            prevState.reaction != null && nextReaction == null -> -1
+            else -> 0
+        }
+        interactionOverrides[post.id] = prevState.copy(reaction = nextReaction)
+        if (delta != 0) {
+            posts = posts.map {
+                if (it.id == post.id) it.copy(likes = (it.likes + delta).coerceAtLeast(0)) else it
+            }
+        }
+        scope.launch {
+            runCatching { repository.toggleReaction(post.id, kind) }
+                .onSuccess { (reacted, resolvedKind, total) ->
+                    val latest = interactionOverrides[post.id] ?: prevState
+                    interactionOverrides[post.id] = latest.copy(
+                        reaction = if (reacted) resolvedKind else null,
+                    )
+                    posts = posts.map {
+                        if (it.id == post.id) it.copy(likes = total) else it
+                    }
+                }
+                .onFailure {
+                    interactionOverrides[post.id] = prevState
+                    posts = posts.map {
+                        if (it.id == post.id) it.copy(likes = prevLikes) else it
+                    }
+                    status.message = it.message ?: if (bn) {
+                        "রিঅ্যাকশন আপডেট করা যায়নি।"
+                    } else {
+                        "Could not update reaction."
+                    }
+                }
+        }
+    }
+
+    fun applyOptimisticBookmark(post: FeedPost) {
+        if (viewerUid == null) {
+            status.message = if (bn) {
+                "বুকমার্ক করতে সাইন ইন করুন।"
+            } else {
+                "Sign in to bookmark posts offline."
+            }
+            return
+        }
+        val prev = interactionOverrides[post.id] ?: PostInteractionState()
+        val optimisticSaved = !prev.bookmarked
+        interactionOverrides[post.id] = prev.copy(bookmarked = optimisticSaved)
+        status.message = if (optimisticSaved) {
+            if (bn) "অফলাইন বুকমার্কে সংরক্ষিত হয়েছে।" else "Saved to bookmarks."
+        } else {
+            if (bn) "বুকমার্ক থেকে সরানো হয়েছে।" else "Removed from bookmarks."
+        }
+        scope.launch {
+            runCatching { repository.toggleBookmark(post) }
+                .onSuccess { saved ->
+                    val latest = interactionOverrides[post.id] ?: prev
+                    interactionOverrides[post.id] = latest.copy(bookmarked = saved)
+                }
+                .onFailure {
+                    interactionOverrides[post.id] = prev
+                    status.message = it.message ?: if (bn) {
+                        "বুকমার্ক আপডেট ব্যর্থ হয়েছে।"
+                    } else {
+                        "Bookmark update failed."
+                    }
+                }
+        }
+    }
+
+    fun sharePost(post: FeedPost) {
+        val shareUrl = "https://bsdc.info.bd/p/${post.slug.ifBlank { post.id }}"
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, post.title)
+            putExtra(Intent.EXTRA_TEXT, "${post.title}\n\n$shareUrl")
+        }
+        context.startActivity(Intent.createChooser(shareIntent, if (bn) "পোস্ট শেয়ার করুন" else "Share BSDC post"))
+        scope.launch { repository.recordShare(post.id, "native") }
+    }
+
+    fun copyPostLink(post: FeedPost) {
+        val shareUrl = "https://bsdc.info.bd/p/${post.slug.ifBlank { post.id }}"
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("BSDC post link", shareUrl))
+        status.message = if (bn) "পোস্টের লিংক কপি হয়েছে।" else "Post link copied to clipboard."
+    }
+
     suspend fun load(tab: FeedTab, refreshMode: Boolean) {
         if (refreshMode) isRefreshing = true else isLoading = true
+        // Clear the previous page one's cursor before awaiting, so the trigger cannot start a
+        // continuation for the tab being replaced while this load is still in flight.
+        paging.reset()
         val bundle = repository.loadFeed(tab = tab, viewerUid = viewerUid)
         posts = bundle.posts
         reasonsByPostId = bundle.reasonsByPostId
         bundle.interactions.forEach { (id, state) ->
             interactionOverrides[id] = state
         }
-        isFromCache = bundle.isFromOfflineCache
-        newPostsAvailable = 0
+        status.fromCache = bundle.isFromOfflineCache
+        status.newPostCount = 0
+        paging.nextCursor = bundle.nextCursor
+        // An offline page is the cache, not the end of the feed: saying "you are all caught up"
+        // over 45 cached rows would be a lie the member cannot check.
+        paging.reachedEnd = !bundle.isFromOfflineCache &&
+            bundle.nextCursor == null &&
+            bundle.posts.isNotEmpty()
+        paging.isLoadingMore = false
         isLoading = false
         isRefreshing = false
+    }
+
+    /**
+     * The next page, appended below what is already on screen.
+     *
+     * A repeated id is not a cosmetic fault here: `items(key = { it.id })` throws on a duplicate,
+     * so the merge goes through [FeedPagination.append]. The flag is cleared in a `finally`
+     * because the trigger effect restarts when the tab changes and cancels whatever is in flight -
+     * a flag left set by a cancelled page would end pagination for the session.
+     */
+    suspend fun loadMore(tab: FeedTab) {
+        val cursor = paging.nextCursor ?: return
+        if (paging.isLoadingMore) return
+        // Page one is being fetched or replaced: appending to a list that is about to be swapped
+        // would leave a stale page under a fresh one.
+        if (isLoading || isRefreshing) return
+        paging.isLoadingMore = true
+        try {
+            val bundle = repository.loadFeed(tab = tab, viewerUid = viewerUid, before = cursor)
+            posts = FeedPagination.append(posts, bundle.posts)
+            reasonsByPostId = reasonsByPostId + bundle.reasonsByPostId
+            bundle.interactions.forEach { (id, state) ->
+                interactionOverrides[id] = state
+            }
+            paging.nextCursor = bundle.nextCursor
+            paging.reachedEnd = bundle.nextCursor == null && posts.isNotEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // A page that stopped answering is the end of the list, not a reason to lose the posts
+            // already on screen - the same call the room timeline makes.
+            paging.nextCursor = null
+            paging.reachedEnd = posts.isNotEmpty()
+            status.message = error.message ?: if (bn) {
+                "আরও পোস্ট লোড করা যায়নি।"
+            } else {
+                "Could not load more posts."
+            }
+        } finally {
+            paging.isLoadingMore = false
+        }
     }
 
     LaunchedEffect(selectedTab, viewerUid) {
@@ -152,7 +357,7 @@ fun FeedScreen(
         val newest = posts.firstOrNull()?.publishedAt.orEmpty()
         if (newest.isBlank()) return@LaunchedEffect
         delay(25_000L)
-        newPostsAvailable = repository.fetchNewPostCount(newest)
+        status.newPostCount = repository.fetchNewPostCount(newest)
     }
 
     BsdcResponsiveContainer(
@@ -169,11 +374,35 @@ fun FeedScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FeedTab.entries.forEach { tab ->
+                val isSelected = selectedTab == tab
                 FilterChip(
-                    selected = selectedTab == tab,
-                    onClick = { selectedTab = tab },
+                    selected = isSelected,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (isSelected) {
+                            scope.launch { listState.animateScrollToItem(0) }
+                        } else {
+                            selectedTab = tab
+                            scope.launch { listState.scrollToItem(0) }
+                        }
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = isSelected,
+                        borderColor = tokens.border,
+                        selectedBorderColor = MaterialTheme.colorScheme.primary,
+                    ),
                     label = {
-                        Text(if (language == AppLanguage.BN) tab.labelBn else tab.labelEn)
+                        Text(
+                            text = if (language == AppLanguage.BN) tab.labelBn else tab.labelEn,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        )
                     },
                 )
             }
@@ -181,6 +410,7 @@ fun FeedScreen(
                 FilterChip(
                     selected = trashSheetOpen,
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         trashSheetOpen = true
                         onOpenTrashChanged?.invoke(true)
                         scope.launch {
@@ -189,6 +419,7 @@ fun FeedScreen(
                             trashLoading = false
                         }
                     },
+                    shape = RoundedCornerShape(999.dp),
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
@@ -201,80 +432,139 @@ fun FeedScreen(
             }
         }
 
-        AnimatedVisibility(visible = isFromCache) {
-            BsdcStatusBanner(
-                title = if (language == AppLanguage.BN) {
-                    "অফলাইন ক্যাশ মোড"
-                } else {
-                    "Viewing offline cached feed"
-                },
-                body = if (language == AppLanguage.BN) {
-                    "ইন্টারনেট সংযোগ ফিরে এলে স্বয়ংক্রিয়ভাবে নতুন পোস্ট সিঙ্ক হবে।"
-                } else {
-                    "Pull down to refresh once connectivity returns."
-                },
-                tone = BsdcTone.WARN,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-
-        AnimatedVisibility(visible = feedbackBanner != null) {
-            feedbackBanner?.let { msg ->
-                BsdcStatusBanner(
-                    title = if (language == AppLanguage.BN) "তথ্য" else "Update",
-                    body = msg,
-                    tone = BsdcTone.INFO,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-        }
-
-        AnimatedVisibility(visible = newPostsAvailable > 0) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable {
-                        scope.launch { load(selectedTab, refreshMode = true) }
-                    },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        val countStr = BanglaDigitFormatter.formatCount(newPostsAvailable.toLong(), language)
-                        Text(
-                            text = if (language == AppLanguage.BN) {
-                                "${countStr}টি নতুন পোস্ট — রিফ্রেশ করুন"
-                            } else {
-                                "$countStr new posts — tap to load"
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    }
-                }
-            }
-        }
+        FeedStatusStrip(
+            state = status,
+            language = language,
+            onRefresh = { scope.launch { load(selectedTab, refreshMode = true) } },
+        )
 
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { scope.launch { load(selectedTab, refreshMode = true) } },
             modifier = Modifier.fillMaxSize(),
         ) {
-            val visiblePosts = posts.filter { hiddenPostIds[it.id] != true }
+            val hiddenCount = hiddenPostIds.size
+            val visiblePosts = remember(posts, hiddenCount) {
+                posts.filter { hiddenPostIds[it.id] != true }
+            }
+
+            // Which post index a suggestion rail renders *after*. Empty when the shell hands in no
+            // rails (the default) or the page is too short, so the feed is byte-for-byte unchanged
+            // until suggestions are wired. Rails ride inside the post item rather than becoming their
+            // own list item, so a rail never shifts a post's index and the impression, prefetch and
+            // pagination maths over `visiblePosts` stays exact.
+            val railAfterPost = remember(visiblePosts.size, suggestionRails.size) {
+                FeedSuggestionsPolicy.railIndexByPostIndex(visiblePosts.size, suggestionRails.size)
+            }
+
+            // Which posts this viewer has already been recorded as seeing, and which have been seen
+            // but not written yet because the list is still moving. Both live beside the collectors
+            // that read them rather than inside the loaded branch: the collectors watch the list
+            // whatever is on screen, and a remember inside the branch would be forgotten every time
+            // the feed went back to loading - re-sending impressions for posts already counted.
+            val sentImpressions = remember { mutableSetOf<String>() }
+            val pendingImpressions = remember { mutableStateListOf<String>() }
+
+            // Warm the image cache with the pictures just below the viewport, so a fling paints a
+            // decoded image instead of an empty 216dp frame. The scroll position is read inside
+            // snapshotFlow and never during composition: reading it in the body would recompose
+            // the feed on every scroll event, which is the opposite of the point.
+            LaunchedEffect(listState, visiblePosts) {
+                val warmed = HashSet<String>()
+                snapshotFlow {
+                    FeedImagePrefetchPolicy.urlsToWarm(
+                        posts = visiblePosts,
+                        firstVisibleIndex = listState.firstVisibleItemIndex,
+                        visibleCount = listState.layoutInfo.visibleItemsInfo.size,
+                    )
+                }
+                    .distinctUntilChanged()
+                    .collect { urls ->
+                        urls.forEach { url ->
+                            if (warmed.add(url)) {
+                                imageLoader.enqueue(ImageRequest.Builder(context).data(url).build())
+                            }
+                        }
+                    }
+            }
+
+            // Record what the member actually looked at, once the list has stopped moving.
+            //
+            // This used to be a LaunchedEffect inside the item, so every card entering composition
+            // fired its own RPC: a fling sent a dozen writes a second, each one taking time from
+            // the frames being drawn, and each one marking as "seen" a post that had crossed the
+            // edge of the screen for a few pixels. Both the dropped frames and the polluted
+            // feed_seen came from the same line. The decision is now in FeedImpressionPolicy and
+            // the scroll state is read inside snapshotFlow, never during composition.
+            LaunchedEffect(listState, visiblePosts) {
+                snapshotFlow {
+                    val info = listState.layoutInfo
+                    val top = info.viewportStartOffset + info.beforeContentPadding
+                    val bottom = info.viewportEndOffset - info.afterContentPadding
+                    info.visibleItemsInfo.mapNotNull { item ->
+                        if (item.index < 0 || item.index >= visiblePosts.size) return@mapNotNull null
+                        if (!FeedImpressionPolicy.isSubstantiallyVisible(
+                                itemStart = item.offset,
+                                itemSize = item.size,
+                                viewportStart = top,
+                                viewportEnd = bottom,
+                            )
+                        ) {
+                            return@mapNotNull null
+                        }
+                        visiblePosts[item.index].id
+                    }
+                }
+                    .distinctUntilChanged()
+                    .collect { seen ->
+                        val fresh = seen.filter { sentImpressions.add(it) }
+                        if (fresh.isEmpty()) return@collect
+                        if (FeedImpressionPolicy.shouldSendImmediately(listState.isScrollInProgress)) {
+                            fresh.forEach { repository.recordFeedImpression(it) }
+                        } else {
+                            pendingImpressions.addAll(fresh)
+                        }
+                    }
+            }
+
+            // Write the queue once the list settles, in bounded batches, so a long fling produces a
+            // handful of writes after it stops instead of one per card while it runs.
+            LaunchedEffect(listState) {
+                snapshotFlow {
+                    FeedImpressionPolicy.shouldFlush(listState.isScrollInProgress, pendingImpressions.size)
+                }
+                    .distinctUntilChanged()
+                    .collect { ready ->
+                        if (!ready) return@collect
+                        delay(FeedImpressionPolicy.SETTLE_DELAY)
+                        // The member may have started scrolling again during the pause.
+                        if (listState.isScrollInProgress || pendingImpressions.isEmpty()) return@collect
+                        val batch = FeedImpressionPolicy.nextBatch(pendingImpressions.toList())
+                        repeat(batch.size) {
+                            if (pendingImpressions.isNotEmpty()) pendingImpressions.removeAt(0)
+                        }
+                        batch.forEach { repository.recordFeedImpression(it) }
+                    }
+            }
+
+            // Start the next page before the member reaches the end, so the spinner is never what
+            // they scroll into. Keyed on the visible list as well as the scroll state: without it
+            // the flow would keep the pre-append item count and page straight through the feed.
+            // Both numbers come from layoutInfo, read inside snapshotFlow and never in composition.
+            LaunchedEffect(listState, selectedTab, visiblePosts) {
+                snapshotFlow {
+                    FeedPagination.shouldRequestNextPage(
+                        itemCount = listState.layoutInfo.totalItemsCount,
+                        lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1,
+                        hasNextPage = paging.nextCursor != null,
+                        isRequesting = paging.isLoadingMore,
+                    )
+                }
+                    .distinctUntilChanged()
+                    .collect { shouldFetch ->
+                        if (shouldFetch) loadMore(selectedTab)
+                    }
+            }
 
             when {
                 isLoading && visiblePosts.isEmpty() -> {
@@ -282,7 +572,7 @@ fun FeedScreen(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        items(4) {
+                        items(4, contentType = { "skeleton" }) {
                             FeedPostSkeletonCard()
                         }
                     }
@@ -315,19 +605,26 @@ fun FeedScreen(
 
                 else -> {
                     LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        state = listState,
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        itemsIndexed(visiblePosts, key = { _, item -> item.id }) { index, post ->
+                        itemsIndexed(
+                            items = visiblePosts,
+                            key = { _, item -> item.id },
+                            contentType = { _, item -> item.kind },
+                        ) { index, post ->
                             val state = interactionOverrides[post.id] ?: PostInteractionState()
                             val chosenPollOption = pollVoteLocalChoice[post.id]
-                            val showFeedAdAfter =
-                                index == 3 || (visiblePosts.size in 2..3 && index == visiblePosts.lastIndex)
+                            val isFirstFeedAd =
+                                index == 3 || (visiblePosts.size in 1..3 && index == visiblePosts.lastIndex)
+                            val isRecurringFeedAd = index > 3 && (index - 3) % 8 == 0
+                            val showFeedAdAfter = isFirstFeedAd || isRecurringFeedAd
+                            val feedAdSlotIndex = if (isFirstFeedAd) 0 else (index - 3) / 8
                             FeedPostCard(
-                                // `animateItem` is the whole answer to "the list jumps when a filter
-                                // changes": a card that leaves, arrives or reorders now slides into its
-                                // new slot instead of snapping. It works because the list already keys
-                                // rows by post id, so Compose can tell one card from another.
+                                // Hiding a post, tapping "new posts", or a re-rank all move rows.
+                                // Placement animation shows that as movement instead of a repaint,
+                                // matching the discover and notifications lists.
                                 modifier = Modifier.animateItem(),
                                 post = post,
                                 interaction = state,
@@ -335,60 +632,45 @@ fun FeedScreen(
                                 selectedPollOptionId = chosenPollOption,
                                 sensitiveRevealed = revealedSensitiveIds[post.id] == true,
                                 isOwner = viewerUid != null && viewerUid == post.author?.uid,
-                                canMutateSocial = viewerUid != null,
                                 imageLoader = imageLoader,
                                 language = language,
                                 onRevealSensitive = { revealedSensitiveIds[post.id] = true },
                                 onOpenPost = { onOpenPost(post) },
                                 onOpenImageLightbox = { url -> lightboxData = url to post.title },
-                                onToggleReaction = { kind ->
-                                    if (viewerUid == null) {
-                                        feedbackBanner = "Sign in to react to community posts."
-                                        return@FeedPostCard
-                                    }
-                                    val prev = interactionOverrides[post.id] ?: PostInteractionState()
-                                    scope.launch {
-                                        runCatching { repository.toggleReaction(post.id, kind) }
-                                            .onSuccess { (reacted, resolvedKind, total) ->
-                                                interactionOverrides[post.id] = prev.copy(
-                                                    reaction = if (reacted) resolvedKind else null,
-                                                )
-                                                posts = posts.map {
-                                                    if (it.id == post.id) it.copy(likes = total) else it
-                                                }
-                                            }
-                                            .onFailure {
-                                                feedbackBanner = it.message ?: "Could not update reaction."
-                                            }
+                                onToggleReaction = { kind -> applyOptimisticReaction(post, kind) },
+                                onDoubleTapReact = {
+                                    if (state.reaction == null) {
+                                        applyOptimisticReaction(post, ReactionKind.SUPPORT)
                                     }
                                 },
-                                onToggleBookmark = {
-                                    if (viewerUid == null) {
-                                        feedbackBanner = "Sign in to bookmark posts offline."
-                                        return@FeedPostCard
-                                    }
-                                    val prev = interactionOverrides[post.id] ?: PostInteractionState()
-                                    scope.launch {
-                                        runCatching { repository.toggleBookmark(post) }
-                                            .onSuccess { saved ->
-                                                interactionOverrides[post.id] = prev.copy(bookmarked = saved)
-                                                feedbackBanner = if (saved) {
-                                                    "Saved to offline bookmarks."
-                                                } else {
-                                                    "Removed from bookmarks."
-                                                }
-                                            }
-                                            .onFailure {
-                                                feedbackBanner = it.message ?: "Bookmark update failed."
-                                            }
-                                    }
-                                },
+                                onToggleBookmark = { applyOptimisticBookmark(post) },
                                 onVotePoll = { optionId ->
                                     if (viewerUid == null) {
-                                        feedbackBanner = "Sign in to cast your poll vote."
+                                        status.message = if (bn) {
+                                            "ভোট দিতে সাইন ইন করুন।"
+                                        } else {
+                                            "Sign in to cast your poll vote."
+                                        }
                                         return@FeedPostCard
                                     }
+                                    val prevChoice = pollVoteLocalChoice[post.id]
+                                    if (prevChoice == optionId) return@FeedPostCard
                                     pollVoteLocalChoice[post.id] = optionId
+                                    posts = posts.map { item ->
+                                        if (item.id != post.id) {
+                                            item
+                                        } else {
+                                            item.copy(
+                                                poll = item.poll.map { opt ->
+                                                    when (opt.id) {
+                                                        optionId -> opt.copy(votes = opt.votes + 1)
+                                                        prevChoice -> opt.copy(votes = (opt.votes - 1).coerceAtLeast(0))
+                                                        else -> opt
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
                                     scope.launch {
                                         runCatching { repository.castPollVote(post.id, optionId) }
                                             .onSuccess {
@@ -398,56 +680,23 @@ fun FeedScreen(
                                                 }
                                             }
                                             .onFailure {
-                                                feedbackBanner = it.message ?: "Poll vote could not be recorded."
-                                            }
-                                    }
-                                },
-                                onShare = {
-                                    val shareUrl = "https://bsdc.info.bd/p/${post.slug.ifBlank { post.id }}"
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_SUBJECT, post.title)
-                                        putExtra(Intent.EXTRA_TEXT, "${post.title}\n\n$shareUrl")
-                                    }
-                                    context.startActivity(Intent.createChooser(shareIntent, "Share BSDC post"))
-                                    scope.launch { repository.recordShare(post.id, "native") }
-                                },
-                                onFollowAuthor = {
-                                    val targetUid = post.author?.uid.orEmpty()
-                                    if (viewerUid != null && targetUid.isNotBlank()) {
-                                        scope.launch {
-                                            runCatching { repository.followUser(viewerUid, targetUid) }
-                                                .onSuccess { feedbackBanner = "Now following ${post.author?.displayName}." }
-                                                .onFailure { feedbackBanner = it.message ?: "Could not follow author." }
-                                        }
-                                    }
-                                },
-                                onBlockAuthor = {
-                                    val targetUid = post.author?.uid.orEmpty()
-                                    if (viewerUid != null && targetUid.isNotBlank()) {
-                                        scope.launch {
-                                            runCatching { repository.blockUser(viewerUid, targetUid) }
-                                                .onSuccess {
-                                                    posts.filter { it.author?.uid == targetUid }.forEach {
-                                                        hiddenPostIds[it.id] = true
-                                                    }
-                                                    feedbackBanner = "Blocked author and hid their posts."
+                                                if (prevChoice != null) {
+                                                    pollVoteLocalChoice[post.id] = prevChoice
+                                                } else {
+                                                    pollVoteLocalChoice.remove(post.id)
                                                 }
-                                                .onFailure { feedbackBanner = it.message ?: "Could not block user." }
-                                        }
-                                    }
-                                },
-                                onMoveToTrash = {
-                                    scope.launch {
-                                        runCatching { repository.movePostToTrash(post.id) }
-                                            .onSuccess {
-                                                hiddenPostIds[post.id] = true
-                                                feedbackBanner = "Moved post to Trash (30-day recovery window)."
+                                                status.message = it.message ?: "Poll vote could not be recorded."
                                             }
-                                            .onFailure { feedbackBanner = it.message ?: "Could not delete post." }
                                     }
                                 },
-                                onOpenReport = { reportTargetPost = post },
+                                onShare = { sharePost(post) },
+                                onOpenMoreSheet = { actionSheetPost = post },
+                                onEditPost = if (viewerUid != null && viewerUid == post.author?.uid && onEditPost != null) {
+                                    { onEditPost(post.id) }
+                                } else {
+                                    null
+                                },
+                                onOpenTag = onOpenTag,
                                 onOpenAuthorProfile = {
                                     val target = post.author?.username?.takeIf { it.isNotBlank() }
                                         ?: post.author?.uid.orEmpty()
@@ -455,21 +704,58 @@ fun FeedScreen(
                                 },
                             )
                             if (showFeedAdAfter) {
-                                Spacer(Modifier.height(14.dp))
+                                Spacer(Modifier.height(12.dp))
                                 BsdcAdSlot(
                                     placement = AdPlacement.FEED,
                                     supabase = repository.restClient,
                                     imageLoader = imageLoader,
                                     language = language,
+                                    contentLanguage = post.language,
+                                    topic = post.tags.firstOrNull(),
+                                    topics = post.tags,
+                                    slotIndex = feedAdSlotIndex,
+                                    slotContext = "android_feed_$feedAdSlotIndex",
                                     onOpenExternal = onOpenExternal,
                                 )
                             }
+                            // A suggestion rail rides after this post when the policy placed one here.
+                            // Inside the same item, so the post's index - and every collector keyed on
+                            // it - is untouched.
+                            val railHere = railAfterPost[index]
+                            if (railHere != null && railHere < suggestionRails.size) {
+                                Spacer(Modifier.height(12.dp))
+                                FeedSuggestionRail(
+                                    rail = suggestionRails[railHere],
+                                    language = language,
+                                    imageLoader = imageLoader,
+                                    onOpenSuggestion = onOpenSuggestion,
+                                )
+                            }
+                        }
+
+                        // Always composed and zero height when idle, so paging never changes the
+                        // list's item structure and the body never reads the paging state to decide
+                        // whether to emit it.
+                        item(contentType = "paging-footer") {
+                            FeedLoadMoreFooter(state = paging, language = language)
                         }
                     }
                 }
             }
         }
         }
+
+        // Rides the responsive container's BoxScope, so it floats over the list without a wrapper
+        // Box around 250 lines of feed. Tapping the selected tab already jumps to the top; this is
+        // the affordance a member can actually see.
+        FeedScrollToTopButton(
+            listState = listState,
+            language = language,
+            onScrollToTop = { scope.launch { listState.animateScrollToItem(0) } },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 18.dp),
+        )
     }
 
     lightboxData?.let { (url, caption) ->
@@ -478,6 +764,187 @@ fun FeedScreen(
             caption = caption,
             imageLoader = imageLoader,
             onDismiss = { lightboxData = null },
+        )
+    }
+
+    // Modern Material 3 Post Actions bottom sheet (Edit post, Save, Copy link, Share, Follow, Trash, Report).
+    actionSheetPost?.let { target ->
+        val isOwner = viewerUid != null && viewerUid == target.author?.uid
+        val isSaved = interactionOverrides[target.id]?.bookmarked == true
+        ModalBottomSheet(
+            onDismissRequest = { actionSheetPost = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = target.title.ifBlank { if (bn) "পোস্ট অপশন" else "Post actions" },
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+                if (isOwner && onEditPost != null) {
+                    BsdcActionSheetItem(
+                        label = if (bn) "পোস্ট সম্পাদনা করুন" else "Edit post",
+                        subtitle = if (bn) "শিরোনাম, লেখা, ট্যাগ বা ছবি পরিবর্তন করুন" else "Update title, body, tags, or photos",
+                        icon = Icons.Rounded.Edit,
+                        tone = BsdcTone.OK,
+                        showChevron = true,
+                        onClick = {
+                            actionSheetPost = null
+                            onEditPost(target.id)
+                        },
+                    )
+                }
+                BsdcActionSheetItem(
+                    label = if (isSaved) {
+                        if (bn) "বুকমার্ক থেকে সরান" else "Remove bookmark"
+                    } else {
+                        if (bn) "বুকমার্ক করুন" else "Save post"
+                    },
+                    subtitle = if (bn) "অফলাইনে পড়ার জন্য সংরক্ষণ" else "Quick access anytime, even offline",
+                    icon = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    tone = if (isSaved) BsdcTone.OK else BsdcTone.NEUTRAL,
+                    onClick = {
+                        actionSheetPost = null
+                        applyOptimisticBookmark(target)
+                    },
+                )
+                BsdcActionSheetItem(
+                    label = if (bn) "লিংক কপি করুন" else "Copy link",
+                    subtitle = "bsdc.info.bd/p/${target.slug.ifBlank { target.id }}",
+                    icon = Icons.Rounded.ContentCopy,
+                    tone = BsdcTone.INFO,
+                    onClick = {
+                        actionSheetPost = null
+                        copyPostLink(target)
+                    },
+                )
+                BsdcActionSheetItem(
+                    label = if (bn) "শেয়ার করুন" else "Share post",
+                    icon = Icons.Rounded.Share,
+                    tone = BsdcTone.NEUTRAL,
+                    onClick = {
+                        actionSheetPost = null
+                        sharePost(target)
+                    },
+                )
+                if (viewerUid != null && !isOwner && !target.author?.uid.isNullOrBlank()) {
+                    BsdcActionSheetItem(
+                        label = if (bn) "${target.author?.displayName ?: "লেখক"}-কে অনুসরণ করুন" else "Follow ${target.author?.displayName ?: "author"}",
+                        icon = Icons.Rounded.PersonAdd,
+                        tone = BsdcTone.OK,
+                        onClick = {
+                            actionSheetPost = null
+                            val targetUid = target.author?.uid.orEmpty()
+                            scope.launch {
+                                runCatching { repository.followUser(viewerUid, targetUid) }
+                                    .onSuccess {
+                                        status.message = if (bn) {
+                                            "${target.author?.displayName}-কে অনুসরণ করছেন।"
+                                        } else {
+                                            "Now following ${target.author?.displayName}."
+                                        }
+                                    }
+                                    .onFailure { status.message = it.message ?: "Could not follow author." }
+                            }
+                        },
+                    )
+                }
+                if (isOwner || (viewerUid != null && !target.author?.uid.isNullOrBlank())) {
+                    HorizontalDivider(
+                        color = tokens.border,
+                        modifier = Modifier.padding(vertical = 6.dp, horizontal = 8.dp),
+                    )
+                }
+                if (isOwner) {
+                    BsdcActionSheetItem(
+                        label = if (bn) "ট্র্যাশে সরান" else "Move to Trash",
+                        subtitle = if (bn) "৩০ দিনের মধ্যে পুনরুদ্ধারযোগ্য" else "Recoverable for 30 days",
+                        icon = Icons.Rounded.DeleteOutline,
+                        tone = BsdcTone.BAD,
+                        onClick = {
+                            actionSheetPost = null
+                            trashConfirmPost = target
+                        },
+                    )
+                }
+                if (viewerUid != null && !isOwner && !target.author?.uid.isNullOrBlank()) {
+                    BsdcActionSheetItem(
+                        label = if (bn) "লেখককে ব্লক করুন" else "Block author",
+                        icon = Icons.Rounded.Block,
+                        tone = BsdcTone.BAD,
+                        onClick = {
+                            actionSheetPost = null
+                            val targetUid = target.author?.uid.orEmpty()
+                            scope.launch {
+                                runCatching { repository.blockUser(viewerUid, targetUid) }
+                                    .onSuccess {
+                                        posts.filter { it.author?.uid == targetUid }.forEach {
+                                            hiddenPostIds[it.id] = true
+                                        }
+                                        status.message = if (bn) {
+                                            "লেখক ব্লক করা হয়েছে এবং পোস্ট লুকানো হয়েছে।"
+                                        } else {
+                                            "Blocked author and hid their posts."
+                                        }
+                                    }
+                                    .onFailure { status.message = it.message ?: "Could not block user." }
+                            }
+                        },
+                    )
+                    BsdcActionSheetItem(
+                        label = if (bn) "পোস্ট রিপোর্ট করুন" else "Report post",
+                        icon = Icons.Rounded.Flag,
+                        tone = BsdcTone.BAD,
+                        onClick = {
+                            actionSheetPost = null
+                            reportTargetPost = target
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    trashConfirmPost?.let { target ->
+        BsdcConfirmDialog(
+            visible = true,
+            title = if (bn) "পোস্ট ট্র্যাশে সরাবেন?" else "Move post to Trash?",
+            message = if (bn) {
+                "পোস্টটি ফিড থেকে সরে যাবে এবং ৩০ দিনের মধ্যে ট্র্যাশ বিন থেকে পুনরুদ্ধার করা যাবে।"
+            } else {
+                "This post will be hidden from the feed. You can restore it from Trash within 30 days."
+            },
+            confirmLabel = if (bn) "ট্র্যাশে সরান" else "Move to Trash",
+            cancelLabel = if (bn) "বাতিল" else "Cancel",
+            destructive = true,
+            onDismiss = { trashConfirmPost = null },
+            onConfirm = {
+                trashConfirmPost = null
+                hiddenPostIds[target.id] = true
+                scope.launch {
+                    runCatching { repository.movePostToTrash(target.id) }
+                        .onSuccess {
+                            status.message = if (bn) {
+                                "পোস্ট ট্র্যাশে সরানো হয়েছে (৩০ দিনের মধ্যে পুনরুদ্ধারযোগ্য)।"
+                            } else {
+                                "Moved post to Trash (30-day recovery window)."
+                            }
+                        }
+                        .onFailure {
+                            hiddenPostIds.remove(target.id)
+                            status.message = it.message ?: "Could not delete post."
+                        }
+                }
+            },
         )
     }
 
@@ -499,9 +966,9 @@ fun FeedScreen(
                         }.onSuccess {
                             hiddenPostIds[target.id] = true
                             reportTargetPost = null
-                            feedbackBanner = "Report submitted to BSDC moderators."
+                            status.message = "Report submitted to BSDC moderators."
                         }.onFailure {
-                            feedbackBanner = it.message ?: "Could not submit report."
+                            status.message = it.message ?: "Could not submit report."
                             reportTargetPost = null
                         }
                     }
@@ -509,7 +976,7 @@ fun FeedScreen(
             )
         } else {
             reportTargetPost = null
-            feedbackBanner = "Sign in to submit moderation reports."
+            status.message = "Sign in to submit moderation reports."
         }
     }
 
@@ -597,300 +1064,324 @@ private fun FeedPostCard(
     selectedPollOptionId: String?,
     sensitiveRevealed: Boolean,
     isOwner: Boolean,
-    canMutateSocial: Boolean,
     imageLoader: ImageLoader,
     language: AppLanguage,
     onRevealSensitive: () -> Unit,
     onOpenPost: () -> Unit,
     onOpenImageLightbox: (String) -> Unit,
     onToggleReaction: (ReactionKind) -> Unit,
+    onDoubleTapReact: () -> Unit,
     onToggleBookmark: () -> Unit,
     onVotePoll: (String) -> Unit,
     onShare: () -> Unit,
-    onFollowAuthor: () -> Unit,
-    onBlockAuthor: () -> Unit,
-    onMoveToTrash: () -> Unit,
-    onOpenReport: () -> Unit,
+    onOpenMoreSheet: () -> Unit,
+    onEditPost: (() -> Unit)? = null,
+    onOpenTag: ((String) -> Unit)? = null,
     onOpenAuthorProfile: () -> Unit,
 ) {
     val tokens = BsdcThemeTokens.colors
-    var menuExpanded by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val bn = language == AppLanguage.BN
+    var doubleTapBurstNonce by remember { mutableIntStateOf(0) }
+    var doubleTapBurstKind by remember { mutableStateOf(ReactionKind.SUPPORT) }
 
-    BsdcCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpenPost),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    fun triggerDoubleTapBurst() {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        doubleTapBurstKind = interaction.reaction ?: ReactionKind.SUPPORT
+        doubleTapBurstNonce += 1
+        onDoubleTapReact()
+    }
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        BsdcCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .pointerInput(post.id, interaction.reaction) {
+                    detectTapGestures(
+                        onTap = { onOpenPost() },
+                        onDoubleTap = { triggerDoubleTapBurst() },
+                    )
+                },
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(enabled = post.author != null, onClick = onOpenAuthorProfile),
             ) {
-                BsdcAvatar(
-                    avatarUrl = post.author?.avatarUrl.orEmpty(),
-                    displayName = post.author?.displayName ?: "BSDC Member",
-                    imageLoader = imageLoader,
-                    size = 40.dp,
-                )
-                Column {
-                    Text(
-                        text = post.author?.displayName ?: "BSDC Member",
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = post.author != null, onClick = onOpenAuthorProfile),
+                ) {
+                    BsdcAvatar(
+                        avatarUrl = post.author?.avatarUrl.orEmpty(),
+                        displayName = post.author?.displayName ?: "BSDC Member",
+                        imageLoader = imageLoader,
+                        size = 42.dp,
                     )
-                    val meta = buildString {
-                        if (!post.author?.username.isNullOrBlank()) {
-                            append("@${post.author?.username} · ")
+                    Column {
+                        // The check beside the name: a reader mid-scroll asks
+                        // whether the author carries the mark, and the glyph
+                        // answers from the expiry the approval wrote.
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = post.author?.displayName ?: "BSDC Member",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            BsdcVerifiedGlyph(verifiedUntil = post.author?.verifiedUntil)
                         }
-                        append("${post.readingTime} min read")
-                    }
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = tokens.mutedText,
-                    )
-                    // Where it was written, when it was written in a room. Plain text, not a link:
-                    // the app has no channel page to land on yet, and a tap that goes nowhere teaches
-                    // the member that nothing here can be trusted. The website links both halves.
-                    post.attribution()?.let { attribution ->
+                        val meta = buildString {
+                            if (!post.author?.username.isNullOrBlank()) {
+                                append("@${post.author?.username} · ")
+                            }
+                            append(
+                                if (bn) {
+                                    "${BanglaDigitFormatter.formatCount(post.readingTime.toLong(), language)} মি. পাঠ"
+                                } else {
+                                    "${post.readingTime} min read"
+                                },
+                            )
+                        }
                         Text(
-                            text = attribution.format(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            text = meta,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = tokens.mutedText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        post.attribution()?.let { attribution ->
+                            Text(
+                                text = attribution.format(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
-            }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (post.kind != PostKind.POST) {
-                    BsdcBadge(
-                        label = post.kind.name,
-                        tone = when (post.kind) {
-                            PostKind.QUESTION -> BsdcTone.INFO
-                            PostKind.POLL -> BsdcTone.WARN
-                            PostKind.SNIPPET -> BsdcTone.OK
-                            else -> BsdcTone.NEUTRAL
-                        },
-                    )
-                }
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "More actions")
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        if (canMutateSocial && !isOwner && !post.author?.uid.isNullOrBlank()) {
-                            DropdownMenuItem(
-                                text = { Text("Follow author") },
-                                leadingIcon = { Icon(Icons.Rounded.PersonAdd, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onFollowAuthor()
-                                },
-                            )
-                        }
-                        if (isOwner) {
-                            DropdownMenuItem(
-                                text = { Text("Move to Trash") },
-                                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onMoveToTrash()
-                                },
-                            )
-                        }
-                        if (canMutateSocial && !isOwner && !post.author?.uid.isNullOrBlank()) {
-                            DropdownMenuItem(
-                                text = { Text("Block author") },
-                                leadingIcon = { Icon(Icons.Rounded.Block, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onBlockAuthor()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Report post") },
-                                leadingIcon = { Icon(Icons.Rounded.Flag, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onOpenReport()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (post.isSensitive && !sensitiveRevealed) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(tokens.surfaceElevated)
-                    .border(1.dp, tokens.border, RoundedCornerShape(12.dp))
-                    .padding(16.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(Icons.Rounded.VisibilityOff, contentDescription = null, tint = tokens.warn)
-                        Text(
-                            text = if (language == AppLanguage.BN) {
-                                "সংবেদনশীল কন্টেন্ট সতর্কতা"
-                            } else {
-                                "Sensitive content hidden by preference"
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (post.kind != PostKind.POST) {
+                        BsdcBadge(
+                            label = post.kind.name,
+                            tone = when (post.kind) {
+                                PostKind.QUESTION -> BsdcTone.INFO
+                                PostKind.POLL -> BsdcTone.WARN
+                                PostKind.SNIPPET -> BsdcTone.OK
+                                else -> BsdcTone.NEUTRAL
                             },
-                            style = MaterialTheme.typography.titleMedium,
                         )
                     }
-                    BsdcButton(
-                        label = if (language == AppLanguage.BN) "তবুও দেখুন" else "Reveal post",
-                        onClick = onRevealSensitive,
-                        secondary = true,
+                    if (isOwner && onEditPost != null) {
+                        BsdcIconPillButton(
+                            icon = Icons.Rounded.Edit,
+                            contentDescription = if (bn) "পোস্ট সম্পাদনা" else "Edit post",
+                            onClick = onEditPost,
+                            active = true,
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenMoreSheet()
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreHoriz,
+                            contentDescription = if (bn) "আরও অপশন" else "More actions",
+                            tint = tokens.mutedText,
+                        )
+                    }
+                }
+            }
+
+            if (post.isSensitive && !sensitiveRevealed) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(tokens.surfaceElevated)
+                        .border(1.dp, tokens.border, RoundedCornerShape(14.dp))
+                        .padding(16.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Rounded.VisibilityOff, contentDescription = null, tint = tokens.warn)
+                            Text(
+                                text = if (bn) {
+                                    "সংবেদনশীল কন্টেন্ট সতর্কতা"
+                                } else {
+                                    "Sensitive content hidden by preference"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
+                        BsdcButton(
+                            label = if (bn) "তবুও দেখুন" else "Reveal post",
+                            onClick = onRevealSensitive,
+                            secondary = true,
+                        )
+                    }
+                }
+            } else {
+                if (post.title.isNotBlank()) {
+                    Text(
+                        text = post.title,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                val previewText = post.excerpt.ifBlank { post.body.take(240) }
+                if (previewText.isNotBlank()) {
+                    Text(
+                        text = previewText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = tokens.mutedText,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                if (post.kind == PostKind.SNIPPET && post.code.isNotBlank()) {
+                    BsdcCodeSnippetBlock(
+                        code = post.code.lines().take(10).joinToString("\n"),
+                        language = post.codeLanguage,
+                    )
+                }
+
+                if (post.kind == PostKind.POLL && post.poll.isNotEmpty()) {
+                    FeedPollWidget(
+                        options = post.poll,
+                        selectedOptionId = selectedPollOptionId,
+                        language = language,
+                        onVote = onVotePoll,
+                    )
+                }
+
+                val primaryImage = post.media.firstOrNull()?.url?.takeIf { it.isNotBlank() }
+                    ?: post.coverUrl.takeIf { it.isNotBlank() }
+                if (primaryImage != null) {
+                    val thumb = post.media.firstOrNull()?.thumbUrl?.takeIf { it.isNotBlank() } ?: primaryImage
+                    BsdcImgbbImage(
+                        fullUrl = primaryImage,
+                        thumbUrl = thumb,
+                        contentDescription = post.media.firstOrNull()?.altText ?: post.title,
+                        imageLoader = imageLoader,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(216.dp),
+                        cornerRadiusDp = 16,
+                        onTapOpenLightbox = { onOpenImageLightbox(primaryImage) },
+                        onDoubleTap = { triggerDoubleTapBurst() },
                     )
                 }
             }
-        } else {
-            if (post.title.isNotBlank()) {
-                Text(
-                    text = post.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
 
-            val previewText = post.excerpt.ifBlank { post.body.take(240) }
-            if (previewText.isNotBlank()) {
-                Text(
-                    text = previewText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = tokens.mutedText,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            if (post.kind == PostKind.SNIPPET && post.code.isNotBlank()) {
-                BsdcCodeSnippetBlock(
-                    code = post.code.lines().take(10).joinToString("\n"),
-                    language = post.codeLanguage,
-                )
-            }
-
-            if (post.kind == PostKind.POLL && post.poll.isNotEmpty()) {
-                FeedPollWidget(
-                    options = post.poll,
-                    selectedOptionId = selectedPollOptionId,
-                    language = language,
-                    onVote = onVotePoll,
-                )
-            }
-
-            val primaryImage = post.media.firstOrNull()?.url?.takeIf { it.isNotBlank() }
-                ?: post.coverUrl.takeIf { it.isNotBlank() }
-            if (primaryImage != null) {
-                val thumb = post.media.firstOrNull()?.thumbUrl?.takeIf { it.isNotBlank() } ?: primaryImage
-                BsdcImgbbImage(
-                    fullUrl = primaryImage,
-                    thumbUrl = thumb,
-                    contentDescription = post.media.firstOrNull()?.altText ?: post.title,
-                    imageLoader = imageLoader,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(210.dp),
-                    onTapOpenLightbox = { onOpenImageLightbox(primaryImage) },
-                )
-            }
-        }
-
-        if (post.tags.isNotEmpty() || rankingReasons.isNotEmpty()) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                rankingReasons.take(2).forEach { reason ->
-                    BsdcBadge(label = reason, tone = BsdcTone.OK)
-                }
-                post.tags.take(4).forEach { tag ->
-                    BsdcBadge(label = "#$tag", tone = BsdcTone.NEUTRAL)
+            if (post.tags.isNotEmpty() || rankingReasons.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    rankingReasons.take(2).forEach { reason ->
+                        BsdcBadge(label = reason, tone = BsdcTone.OK)
+                    }
+                    post.tags.take(4).forEach { tag ->
+                        Box(
+                            modifier = if (onOpenTag != null) {
+                                Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenTag(tag)
+                                    }
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            BsdcBadge(label = "#$tag", tone = BsdcTone.NEUTRAL)
+                        }
+                    }
                 }
             }
-        }
 
-        HorizontalDivider(color = tokens.border)
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ReactionButtonWithDock(
-                activeReaction = interaction.reaction,
+            // Facebook-style overlapping mini glossy reaction orbs + live rolling counter.
+            ReactionSummaryStrip(
                 totalLikes = post.likes,
+                totalComments = post.comments,
+                activeReaction = interaction.reaction,
                 language = language,
-                onSelectReaction = onToggleReaction,
+                onOpenComments = onOpenPost,
             )
 
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .clickable(onClick = onOpenPost)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.ChatBubbleOutline,
-                    contentDescription = "Comments",
-                    tint = tokens.mutedText,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = BanglaDigitFormatter.formatCount(post.comments.toLong(), language),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = tokens.mutedText,
-                )
-            }
+            HorizontalDivider(color = tokens.border.copy(alpha = 0.7f))
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onToggleBookmark) {
-                    Icon(
-                        imageVector = if (interaction.bookmarked) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ReactionButtonWithDock(
+                    activeReaction = interaction.reaction,
+                    totalLikes = post.likes,
+                    language = language,
+                    showCount = false,
+                    onSelectReaction = onToggleReaction,
+                )
+
+                BsdcIconPillButton(
+                    icon = Icons.Rounded.ChatBubbleOutline,
+                    contentDescription = if (bn) "মন্তব্য" else "Comments",
+                    label = if (bn) "মন্তব্য" else "Comment",
+                    onClick = onOpenPost,
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    BsdcIconPillButton(
+                        icon = if (interaction.bookmarked) {
                             Icons.Rounded.Bookmark
                         } else {
                             Icons.Rounded.BookmarkBorder
                         },
-                        contentDescription = "Bookmark",
-                        tint = if (interaction.bookmarked) tokens.brandStrong else tokens.mutedText,
+                        contentDescription = if (bn) "বুকমার্ক" else "Bookmark",
+                        active = interaction.bookmarked,
+                        onClick = onToggleBookmark,
                     )
-                }
-                IconButton(onClick = onShare) {
-                    Icon(
-                        imageVector = Icons.Rounded.Share,
-                        contentDescription = "Share",
-                        tint = tokens.mutedText,
+                    BsdcIconPillButton(
+                        icon = Icons.Rounded.Share,
+                        contentDescription = if (bn) "শেয়ার" else "Share",
+                        onClick = onShare,
                     )
                 }
             }
         }
+
+        // Joyful double-tap glossy heart / emoji burst floating cleanly over the card!
+        DoubleTapReactionBurstOverlay(
+            burstNonce = doubleTapBurstNonce,
+            kind = doubleTapBurstKind,
+            modifier = Modifier.matchParentSize(),
+        )
     }
 }
 
@@ -948,13 +1439,23 @@ fun FeedPollWidget(
                         color = if (chosen) tokens.brandStrong else tokens.mutedText,
                     )
                 }
+                val targetFraction = if (totalVotes > 0) option.votes.toFloat() / totalVotes.toFloat() else 0f
+                val animatedFraction by animateFloatAsState(
+                    targetValue = targetFraction.coerceIn(0f, 1f),
+                    animationSpec = if (BsdcThemeTokens.reducedMotion) {
+                        tween(0)
+                    } else {
+                        tween(durationMillis = 360, easing = BsdcMotionSpecs.SmoothDecelerateEasing)
+                    },
+                    label = "pollBar_${option.id}",
+                )
                 LinearProgressIndicator(
-                    progress = { if (totalVotes > 0) option.votes.toFloat() / totalVotes.toFloat() else 0f },
+                    progress = { animatedFraction },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
+                        .height(7.dp)
                         .clip(RoundedCornerShape(999.dp)),
-                    color = if (chosen) tokens.brandStrong else tokens.mutedText,
+                    color = if (chosen) tokens.brandStrong else tokens.mutedText.copy(alpha = 0.55f),
                     trackColor = tokens.border,
                 )
             }

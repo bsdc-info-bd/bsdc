@@ -294,7 +294,7 @@ class BsdcMediaRepository(
             }
             .memoryCache {
                 MemoryCache.Builder()
-                    .maxSizePercent(context, 0.20)
+                    .maxSizePercent(context, 0.25)
                     .build()
             }
             .diskCache {
@@ -303,7 +303,7 @@ class BsdcMediaRepository(
                     .maxSizeBytes(boundedBytes)
                     .build()
             }
-            .crossfade(true)
+            .crossfade(160)
             .build()
     }
 

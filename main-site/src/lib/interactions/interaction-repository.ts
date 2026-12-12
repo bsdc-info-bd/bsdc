@@ -25,6 +25,7 @@ interface AuthorJoin {
   username: string;
   display_name: string;
   avatar_url: string;
+  verified_until: string | null;
 }
 
 function toAuthor(row: AuthorJoin | null): CommentAuthor | null {
@@ -34,6 +35,7 @@ function toAuthor(row: AuthorJoin | null): CommentAuthor | null {
     username: row.username,
     displayName: row.display_name,
     avatarUrl: row.avatar_url,
+    verifiedUntil: row.verified_until ?? null,
   };
 }
 
@@ -98,7 +100,7 @@ const COMMENT_SELECT = `
   id, post_id, author_uid, parent_id, root_id, depth, body, status,
   likes_count, replies_count, is_answer, edited_at, created_at, updated_at,
   image_url, image_thumb_url, image_alt, image_width, image_height,
-  profiles:author_uid (uid, username, display_name, avatar_url)
+  profiles:author_uid (uid, username, display_name, avatar_url, verified_until)
 `;
 
 type JoinedCommentRow = CommentRow & { profiles: AuthorJoin | null };

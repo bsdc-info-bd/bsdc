@@ -27,11 +27,12 @@ import {
   type TabItem,
 } from '@/design-system';
 import { useFeedPreferences } from '@/hooks/use-feed';
+import { OfflineSyncCard } from '@/components/settings/OfflineSyncCard';
 import { changeLanguage, type Language } from '@/i18n';
 import {
   changePassword,
   deleteMyAccount,
-  logout,
+  revokeAllSessions,
   updateDisplayName,
 } from '@/lib/auth/auth-service';
 import { authErrorKey } from '@/lib/auth/errors';
@@ -48,6 +49,7 @@ import {
 import { ROUTES } from '@/lib/site';
 import { useAuthStore } from '@/store/auth-store';
 import { useProfileStore } from '@/store/profile-store';
+import { useMotionStore, type MotionPreference } from '@/store/motion-store';
 import { useThemeStore, type ThemePreference } from '@/store/theme-store';
 
 function AccountPanel() {
@@ -207,20 +209,38 @@ function AppearancePanel() {
   const { t } = useTranslation();
   const preference = useThemeStore((state) => state.preference);
   const setPreference = useThemeStore((state) => state.setPreference);
+  const motionPreference = useMotionStore((state) => state.preference);
+  const setMotionPreference = useMotionStore((state) => state.setPreference);
 
   return (
-    <Card>
-      <p className="mb-3 text-sm text-muted">{t('settings.appearance.description')}</p>
-      <SelectField
-        label={t('settings.appearance.themeLabel')}
-        value={preference}
-        onChange={(event) => setPreference(event.target.value as ThemePreference)}
-        options={[
-          { value: 'light', label: t('theme.light') },
-          { value: 'dark', label: t('theme.dark') },
-          { value: 'system', label: t('theme.system') },
-        ]}
-      />
+    <Card className="space-y-5">
+      <div>
+        <p className="mb-3 text-sm text-muted">{t('settings.appearance.description')}</p>
+        <SelectField
+          label={t('settings.appearance.themeLabel')}
+          value={preference}
+          onChange={(event) => setPreference(event.target.value as ThemePreference)}
+          options={[
+            { value: 'light', label: t('theme.light') },
+            { value: 'dark', label: t('theme.dark') },
+            { value: 'high-contrast', label: t('theme.highContrast') },
+            { value: 'system', label: t('theme.system') },
+          ]}
+        />
+      </div>
+      <div className="border-t border-border pt-4">
+        <p className="mb-3 text-sm text-muted">{t('motion.description')}</p>
+        <SelectField
+          label={t('motion.label')}
+          value={motionPreference}
+          onChange={(event) => setMotionPreference(event.target.value as MotionPreference)}
+          options={[
+            { value: 'full3d', label: t('motion.full3d') },
+            { value: 'balanced', label: t('motion.balanced') },
+            { value: 'reduced', label: t('motion.reduced') },
+          ]}
+        />
+      </div>
     </Card>
   );
 }
@@ -425,7 +445,7 @@ function SecurityPanel() {
           ) : null}
         </ul>
         <div className="mt-3">
-          <Button variant="danger" onClick={() => void logout()}>
+          <Button variant="danger" onClick={() => void revokeAllSessions()}>
             {t('settings.security.signOutEverywhere')}
           </Button>
         </div>
@@ -536,6 +556,7 @@ function FeedPanel() {
           {t('feed.preferences.save')}
         </Button>
       </Card>
+      <OfflineSyncCard />
     </div>
   );
 }

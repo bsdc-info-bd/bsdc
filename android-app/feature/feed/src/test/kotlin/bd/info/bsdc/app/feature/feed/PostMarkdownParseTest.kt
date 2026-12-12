@@ -30,11 +30,14 @@ class PostMarkdownParseTest {
             ),
             blocks("# One\n## Two\n### Three"),
         )
-        // A fourth level is not a heading here, and is not silently downgraded to one either: it stays
-        // a paragraph, which is what the composer now warns about before publishing.
+        // Headings H1–H6 are all supported; 7+ hashes stay plain paragraphs.
         assertEquals(
-            listOf(MarkdownBlock.Paragraph("#### Four")),
+            listOf(MarkdownBlock.Heading(4, "Four")),
             blocks("#### Four"),
+        )
+        assertEquals(
+            listOf(MarkdownBlock.Paragraph("####### Seven")),
+            blocks("####### Seven"),
         )
     }
 
@@ -124,6 +127,49 @@ class PostMarkdownParseTest {
                 MarkdownBlock.Paragraph("outro"),
             ),
             blocks("intro\n```sql\nselect 1\n```\noutro"),
+        )
+    }
+
+    @Test
+    fun headingsSupportLevelsOneThroughSix() {
+        assertEquals(
+            listOf(
+                MarkdownBlock.Heading(4, "Four"),
+                MarkdownBlock.Heading(5, "Five"),
+                MarkdownBlock.Heading(6, "Six"),
+            ),
+            blocks("#### Four\n##### Five\n###### Six"),
+        )
+    }
+
+    @Test
+    fun parsesGfmPipeTableWithAlignments() {
+        val md = """
+            | Feature | Web | Android |
+            | :--- | :---: | ---: |
+            | Tables | Yes | 100% |
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                MarkdownBlock.Table(
+                    headers = listOf("Feature", "Web", "Android"),
+                    alignments = listOf(TableAlignment.LEFT, TableAlignment.CENTER, TableAlignment.RIGHT),
+                    rows = listOf(listOf("Tables", "Yes", "100%")),
+                ),
+            ),
+            blocks(md),
+        )
+    }
+
+    @Test
+    fun parsesHorizontalRuleAndTildeFence() {
+        assertEquals(
+            listOf(
+                MarkdownBlock.Paragraph("above"),
+                MarkdownBlock.HorizontalRule,
+                MarkdownBlock.CodeFence("yaml", "key: value"),
+            ),
+            blocks("above\n---\n~~~yaml\nkey: value\n~~~"),
         )
     }
 }

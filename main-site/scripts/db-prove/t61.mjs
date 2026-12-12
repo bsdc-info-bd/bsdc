@@ -14,8 +14,8 @@ const ada = 'aaaaaaaa-1111-4111-8111-000000000001';
 const rahim = 'bbbbbbbb-2222-4222-8222-000000000002';
 const secret = 'flush-secret-0123456789abcdefghijklmnopqrstuvwxyz';
 
-const webA = 'https://push.example/device-a-0123456789abcdef';
-const webB = 'https://push.example/device-b-0123456789abcdef';
+const webA = 'https://fcm.googleapis.com/fcm/send/device-a-0123456789abcdef';
+const webB = 'https://updates.push.services.mozilla.com/wpush/v2/device-b-0123456789abcdef';
 const fcmA = 'fcm-token-device-a-0123456789abcdefghijklmnopqrstuvwxyz';
 const fcmB = 'fcm-token-device-b-0123456789abcdefghijklmnopqrstuvwxyz';
 

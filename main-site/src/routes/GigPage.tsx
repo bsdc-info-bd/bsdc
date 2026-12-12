@@ -7,6 +7,7 @@ import { GigEditDialog } from '@/components/listings/ListingEditForm';
 import { OwnerActions } from '@/components/listings/OwnerActions';
 import { MediaImage } from '@/components/media/MediaImage';
 import { ShareLinkButton } from '@/components/share/ShareLinkButton';
+import { SavedOpportunityButton } from '@/components/opportunities/SavedOpportunityButton';
 import { Seo } from '@/components/seo/Seo';
 import {
   Alert,
@@ -268,6 +269,7 @@ export default function GigPage() {
 
               <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
                 <ShareLinkButton title={gig.title} url={`${SITE.url}${path}`} size="md" />
+                {isSignedIn ? <SavedOpportunityButton kind="gig" targetId={gig.id} /> : null}
                 {detail.myProposalStatus !== null ? (
                   <p className="flex items-center gap-2 text-sm">
                     {t('freelance.detail.proposalStatus')}

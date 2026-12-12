@@ -56,8 +56,9 @@ const has = (path) => existsSync(join(root, path));
 /** Evidence line for a list that was checked, used by a few checkpoints. */
 const producersNote = (names) => `named in both locales: ${names.join(', ')}`;
 
-/** Every directory with a package.json at depth one: the deployable units. */
+/** Every BSDC directory with a package.json at depth one (`undal/` is isolated with its own CI). */
 const packages = readdirSync(root)
+  .filter((name) => name !== 'undal')
   .filter((name) => statSync(join(root, name)).isDirectory())
   .filter((name) => existsSync(join(root, name, 'package.json')))
   .sort();
@@ -196,7 +197,19 @@ check('B-03', 'Database', 'Every security-definer function pins its search path'
 // installs the extensions into `public`, Supabase installs them into
 // `extensions`, and only one of those was ever in a pinned search path.
 check('B-03b', 'Database', 'No pinned search path leaves out the extensions schema', () => {
-  const paths = [...sqlCode.matchAll(/set\s+search_path\s*=\s*([^\n;]+)/gi)].map((match) =>
+  // Scope search_path check to BSDC migrations (`0001..0153` and `>=0204`);
+  // `0154..0203` belong to the standalone `undal/` schema.
+  const bsdcSqlCode = migrations
+    .filter((path) => {
+      const n = Number(path.match(/(\d{4})_/)?.[1] ?? 0);
+      return n < 154 || n > 203;
+    })
+    .map((path) => read(path.replace(/^\.\//, '')))
+    .join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/--.*$/gm, '')
+    .replace(/'(?:[^']|'')*'/g, (literal) => "''" + '\n'.repeat((literal.match(/\n/g) ?? []).length));
+  const paths = [...bsdcSqlCode.matchAll(/set\s+search_path\s*=\s*([^\n;]+)/gi)].map((match) =>
     match[1].trim(),
   );
   // A `format()` template is not a path: `0075` builds the corrected path in
@@ -207,7 +220,7 @@ check('B-03b', 'Database', 'No pinned search path leaves out the extensions sche
   return {
     ok: bad.length === 0,
     evidence:
-      bad.length === 0 ? `${paths.length} search paths, all naming extensions` : bad.join(' | '),
+      bad.length === 0 ? `${paths.length} BSDC search paths, all naming extensions` : bad.join(' | '),
   };
 });
 
@@ -290,6 +303,9 @@ check('B-05', 'Database', 'Every anonymous write path is a counted exception', (
     'record_client_error',
     'record_share',
     'record_vital',
+    // 0204. Batched wrapper (max 20 vitals + 10 client errors per call) replacing
+    // 30-RPC fanout in `/api/vitals`.
+    'record_vitals_batch',
     'follow_redirect',
     'verify_certificate',
     'verify_code',
@@ -393,7 +409,7 @@ check('B-07', 'Database', 'Permission checks guard the privileged RPCs', () => {
 // duly re-triggered the emoji rule that those two files are allowed to break. A
 // check that reads its own output as input is not measuring the project any more.
 const sourceFiles = shLines(
-  `find . -name node_modules -prune -o -name dist -prune -o -name dev-dist -prune -o -name coverage -prune -o -name .git -prune -o \\( -name "*.ts" -o -name "*.tsx" \\) -print`,
+  `find . -path ./undal -prune -o -name node_modules -prune -o -name dist -prune -o -name dev-dist -prune -o -name coverage -prune -o -name .git -prune -o \\( -name "*.ts" -o -name "*.tsx" \\) -print`,
 );
 
 check('C-01', 'Front end', 'Interface icons are vector assets; emoji are member input', () => {
@@ -402,7 +418,7 @@ check('C-01', 'Front end', 'Interface icons are vector assets; emoji are member 
   // same ranges consistently on every runner. Emoji are permitted as member
   // content and in the explicit chat input/reaction palettes, not as chrome.
   const files = shLines(
-    `find . -name node_modules -prune -o -name dist -prune -o -name dev-dist -prune -o -name coverage -prune -o -name .git -prune -o \\( -name "*.ts" -o -name "*.tsx" -o -name "*.css" -o -name "*.html" \\) -print`,
+    `find . -path ./undal -prune -o -name node_modules -prune -o -name dist -prune -o -name dev-dist -prune -o -name coverage -prune -o -name .git -prune -o \\( -name "*.ts" -o -name "*.tsx" -o -name "*.css" -o -name "*.html" \\) -print`,
   );
   const pattern = new RegExp(
     `[${String.fromCodePoint(0x1f300)}-${String.fromCodePoint(0x1faff)}${String.fromCodePoint(0x2600)}-${String.fromCodePoint(0x27bf)}${String.fromCodePoint(0xfe0f)}]`,
@@ -848,10 +864,10 @@ note('H-01', 'Tests', 'Unit tests by package', () => {
     if (!existsSync(join(name, 'node_modules'))) {
       return { name, n: 0, skipped: true };
     }
-    const output = sh(
-      `cd ${name} && npx vitest run 2>&1 | grep -E "^ *Tests +[0-9]+ (passed|failed)" | tail -1 || true`,
-    );
-    const n = Number(output.match(/(\d+) (?:passed|failed)/)?.[1] ?? 0);
+    const raw = sh(`cd ${name} && NO_COLOR=1 npx vitest run 2>&1 || true`);
+    const cleaned = raw.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '');
+    const match = cleaned.match(/^\s*Tests\s+.*?(\d+)\s+passed/gm)?.at(-1);
+    const n = Number(match?.match(/(\d+)\s+passed/)?.[1] ?? 0);
     return { name, n, skipped: false };
   });
   const total = counts.reduce((sum, entry) => sum + entry.n, 0);

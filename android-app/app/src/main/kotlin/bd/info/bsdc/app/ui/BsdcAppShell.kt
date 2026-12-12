@@ -3,6 +3,7 @@ package bd.info.bsdc.app.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedContent
@@ -20,11 +21,8 @@ import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -33,8 +31,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -63,21 +59,30 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import bd.info.bsdc.app.BuildConfig
 import bd.info.bsdc.app.R
 import bd.info.bsdc.app.core.auth.AuthGateState
 import bd.info.bsdc.app.core.common.AppLinkUriRouter
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
-import bd.info.bsdc.app.core.database.BsdcDatabaseMappers
+import bd.info.bsdc.app.core.common.VerifiedBadgeRule
 import bd.info.bsdc.app.core.designsystem.BsdcBrandWordmark
+import bd.info.bsdc.app.core.designsystem.BsdcFloatingNavCapsule
 import bd.info.bsdc.app.core.designsystem.BsdcMotionSpecs
+import bd.info.bsdc.app.core.designsystem.BsdcNavCapsuleItem
 import bd.info.bsdc.app.core.designsystem.BsdcPalette
+import bd.info.bsdc.app.core.designsystem.BsdcSmartAlertIsland
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.media.BsdcAvatar
+import bd.info.bsdc.app.core.media.BsdcMediaGalleryStudioScreen
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.BsdcHosts
 import bd.info.bsdc.app.core.model.FeedPost
 import bd.info.bsdc.app.core.model.LinkDestination
+import bd.info.bsdc.app.core.model.MotionPreference
 import bd.info.bsdc.app.core.model.NotificationPrefs
 import bd.info.bsdc.app.core.model.ThemeMode
 import bd.info.bsdc.app.core.permissions.PermissionPreferencesStore
@@ -94,19 +99,21 @@ import bd.info.bsdc.app.di.BsdcAppContainer
 import bd.info.bsdc.app.feature.compose.CreateHubMode
 import bd.info.bsdc.app.feature.compose.CreateHubScreen
 import bd.info.bsdc.app.feature.discover.DiscoverHubScreen
-import bd.info.bsdc.app.feature.discover.GigDetailScreen
 import bd.info.bsdc.app.feature.discover.DiscoverSection
 import bd.info.bsdc.app.feature.discover.EventDetailScreen
+import bd.info.bsdc.app.feature.discover.GigDetailScreen
 import bd.info.bsdc.app.feature.discover.GroupDetailScreen
 import bd.info.bsdc.app.feature.discover.JobDetailScreen
 import bd.info.bsdc.app.feature.discover.MemberProfileScreen
 import bd.info.bsdc.app.feature.discover.ProjectDetailScreen
 import bd.info.bsdc.app.feature.feed.ChannelFeedScreen
 import bd.info.bsdc.app.feature.feed.FeedScreen
+import bd.info.bsdc.app.feature.feed.FeedSuggestionRailData
 import bd.info.bsdc.app.feature.feed.PostDetailScreen
 import bd.info.bsdc.app.feature.market.AdsDashboardScreen
 import bd.info.bsdc.app.feature.market.MarketSection
 import bd.info.bsdc.app.feature.market.MkMarketScreen
+import bd.info.bsdc.app.feature.market.MkOrderTracker
 import bd.info.bsdc.app.feature.market.MkSavedStore
 import bd.info.bsdc.app.feature.messenger.LiveChannelStatus
 import bd.info.bsdc.app.feature.messenger.MessengerRootScreen
@@ -121,7 +128,7 @@ import bd.info.bsdc.app.feature.onboarding.VerifyEmailGateScreen
 import bd.info.bsdc.app.feature.verify.VerifyHubScreen
 import kotlinx.coroutines.launch
 
-private enum class MainTab(
+enum class MainTab(
     val titleRes: Int,
     val icon: ImageVector,
 ) {
@@ -132,6 +139,16 @@ private enum class MainTab(
     EXPLORE(R.string.tab_explore, Icons.Rounded.Explore),
 }
 
+/**
+ * How long one back press guards against a second.
+ *
+ * The nav transitions run 180-220ms, so a member who taps an arrow and sees the screen still there
+ * for a frame often taps again; without a guard that second tap pops a second screen and skips
+ * something they wanted. The guard is armed only by a press that actually moved - see
+ * `safeNavigateBack`.
+ */
+private const val BACK_DEBOUNCE_MS = 180L
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BsdcAppShell(
@@ -140,59 +157,158 @@ fun BsdcAppShell(
     destinationNonce: Long = 0L,
     language: AppLanguage,
     themeMode: ThemeMode,
+    motionPreference: MotionPreference = MotionPreference.FULL_3D,
     onChangeLanguage: (AppLanguage) -> Unit,
     onChangeTheme: (ThemeMode) -> Unit,
+    onChangeMotion: (MotionPreference) -> Unit = {},
     onRouteEvaluated: (LinkDestination) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val useRail = LocalConfiguration.current.screenWidthDp >= 600
+    val navController = rememberNavController()
+    val reducedMotion = BsdcThemeTokens.reducedMotion
 
     val authState by container.authRepository.state.collectAsStateWithLifecycle()
     val syncSettings by container.syncPrefsStore.settingsFlow().collectAsState(initial = OfflineSyncSettings())
-    val cachedEntities by container.database.postDao().observeFeed("latest").collectAsState(initial = emptyList())
-    val cachedPosts = remember(cachedEntities) { cachedEntities.map { BsdcDatabaseMappers.toDomain(it) } }
     val permissionCoordinator = rememberPermissionCoordinator()
     val permissionStore = remember(context) { PermissionPreferencesStore(context.applicationContext) }
     val onboardingSeen by permissionStore.onboardingSeenFlow().collectAsState(initial = true)
 
+    // Root tab + modal sheet state (all 14 full-screen routes live in `navController`).
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     var guestBrowsing by rememberSaveable { mutableStateOf(false) }
     var showAuthModal by rememberSaveable { mutableStateOf(false) }
     var showPermissionSheet by rememberSaveable { mutableStateOf(false) }
-    var showNotificationsScreen by rememberSaveable { mutableStateOf(false) }
-    var showSettingsScreen by rememberSaveable { mutableStateOf(false) }
-    var showMarketScreen by rememberSaveable { mutableStateOf(false) }
-    var showMarketAds by rememberSaveable { mutableStateOf(false) }
-    var activeNewsUrl by rememberSaveable { mutableStateOf<String?>(null) }
-    var activeProfileTarget by rememberSaveable { mutableStateOf<String?>(null) }
-    var activeProjectSlug by rememberSaveable { mutableStateOf<String?>(null) }
-    var activeGigSlug by rememberSaveable { mutableStateOf<String?>(null) }
-    var activeJobSlug by rememberSaveable { mutableStateOf<String?>(null) }
-    var activeEventSlug by rememberSaveable { mutableStateOf<String?>(null) }
-    var activeGroupSlug by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCommandPalette by rememberSaveable { mutableStateOf(false) }
+    var showAccountSheet by rememberSaveable { mutableStateOf(false) }
+    var liveStaffRole by remember { mutableStateOf<bd.info.bsdc.app.core.model.BsdcRole?>(null) }
+
+    var discoverSection by rememberSaveable { mutableStateOf(DiscoverSection.SEARCH) }
+    var pendingMessengerTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    /** Transient pre-loaded post to avoid skeleton flash when opening PostDetail. */
+    var cachedDetailPost by remember { mutableStateOf<FeedPost?>(null) }
     /**
-     * The channel a member chose to write in, carried from the group page to the composer.
-     *
-     * Deliberately not `rememberSaveable`: the composer's own draft persists in Room, and a restored
-     * process landing the member straight into a half-written group post is a surprise, not a
-     * recovery. The target lives only as long as the trip it describes.
+     * Channel target carried from a group/channel screen to the composer.
+     * Deliberately not `rememberSaveable` so process death never traps the member
+     * inside a half-targeted group post.
      */
     var createChannelTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var discoverSection by rememberSaveable { mutableStateOf(DiscoverSection.SEARCH) }
-    var marketSection by rememberSaveable { mutableStateOf(MarketSection.SHOP) }
-    var pendingMessengerTarget by rememberSaveable { mutableStateOf<String?>(null) }
+
     var unreadNotifications by remember { mutableIntStateOf(0) }
+    var unreadMessages by remember { mutableIntStateOf(0) }
     var notificationsLiveNonce by remember { mutableIntStateOf(0) }
-    var localRouteNonce by remember { mutableIntStateOf(0) }
-    var activeDetailSlug by rememberSaveable { mutableStateOf<String?>(null) }
-    var activeDetailPost by remember { mutableStateOf<FeedPost?>(null) }
+    var lastHandledNonce by rememberSaveable { mutableStateOf(-1L) }
+
+    var lastBackAtMs by remember { mutableStateOf(0L) }
+
+    // Personalised home-feed suggestion rails. Keys are compared by value, so this refetches only
+    // when the signed-in member or their skills/city actually change - never per frame. It fails
+    // soft to an empty list, so a suggestion source can never blank or crash the feed itself.
+    var suggestionRails by remember { mutableStateOf<List<FeedSuggestionRailData>>(emptyList()) }
+    LaunchedEffect(authState.session?.uid, authState.profile?.skills, authState.profile?.location) {
+        if (authState.session?.uid == null && authState.profile == null) {
+            suggestionRails = emptyList()
+        } else {
+            suggestionRails = runCatching {
+                FeedSuggestionsAggregator.build(
+                    discover = container.discoverRepository,
+                    mk = container.mkRepository,
+                    compose = container.composeRepository,
+                    feed = container.feedRepository,
+                    memberSkills = authState.profile?.skills ?: emptyList(),
+                    memberLocation = authState.profile?.location ?: "",
+                )
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    fun openRoute(route: BsdcRoute) {
+        navController.navigate(route) {
+            launchSingleTop = true
+        }
+    }
+
+    fun returnToTab(tab: MainTab) {
+        selectedTab = tab
+        if (!navController.popBackStack<BsdcRoute.TabRoot>(inclusive = false)) {
+            navController.navigate(BsdcRoute.TabRoot) {
+                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
+
     /**
-     * The room whose timeline is open: group slug to channel slug, which is the website's address for a
-     * channel and the only pair that identifies one, because a channel slug is unique inside a group and
-     * not across them.
+     * Guaranteed back navigation for every top-bar arrow and `onBack` callback:
+     * debounces accidental rapid double-taps during a transition and falls back
+     * to `TabRoot` (Home) when opened directly from a deep link or notification.
+     *
+     * The debounce is armed *after* the press has moved somewhere, never before. Arming it first
+     * means a press that could not move - nothing left to pop while already on Home - still
+     * swallows the next one for 180ms, and a member who taps twice because the first tap looked
+     * dead gets two no-ops instead of one. That is the difference between "back is slow" and
+     * "back does nothing".
      */
-    var activeChannelFeed by remember { mutableStateOf<Pair<String, String>?>(null) }
+    fun safeNavigateBack() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastBackAtMs < BACK_DEBOUNCE_MS) return
+        val popped = navController.popBackStack()
+        if (!popped && selectedTab == MainTab.HOME) {
+            // Nowhere to go: this press cannot change what is on screen, so it must not arm the
+            // guard and eat the member's next tap.
+            return
+        }
+        if (!popped) {
+            selectedTab = MainTab.HOME
+            navController.navigate(BsdcRoute.TabRoot) {
+                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+        lastBackAtMs = now
+    }
+
+    fun openPostDetail(post: FeedPost) {
+        cachedDetailPost = post
+        openRoute(BsdcRoute.PostDetail(post.slug.ifBlank { post.id }))
+    }
+
+    fun openPostSlug(slugOrId: String) {
+        cachedDetailPost = null
+        openRoute(BsdcRoute.PostDetail(slugOrId))
+    }
+
+    fun refreshBadges() {
+        scope.launch {
+            unreadNotifications = container.notificationsRepository.fetchUnreadCount()
+            unreadMessages = container.messengerRepository.fetchUnreadTotal()
+        }
+    }
+
+    suspend fun wipeLocalAccountData() {
+        container.database.wipeUserScopedTables()
+        // Wish list, recently viewed, and active order tracker state are per-device
+        // and must not outlive the account on a shared phone.
+        MkSavedStore.get(context).clear()
+        MkOrderTracker.clear(context)
+    }
+
+    // Enforce live account/network suspension gate on Android using `my_security_access` RPC.
+    LaunchedEffect(authState.session?.uid) {
+        val uid = authState.session?.uid ?: return@LaunchedEffect
+        if (uid.isBlank()) return@LaunchedEffect
+        container.platformApi.fetchMySecurityAccess().onSuccess { status ->
+            if (!status.allowed) {
+                openRoute(
+                    BsdcRoute.AccessRestricted(
+                        reason = status.reason.orEmpty(),
+                        legalNotice = status.legalNotice.orEmpty(),
+                    ),
+                )
+            }
+        }
+    }
 
     LaunchedEffect(onboardingSeen, permissionCoordinator.allGranted, authState.gate) {
         if (!onboardingSeen && !permissionCoordinator.allGranted && authState.gate != AuthGateState.INITIALIZING) {
@@ -201,147 +317,65 @@ fun BsdcAppShell(
         }
     }
 
-    LaunchedEffect(incomingDestination, destinationNonce, localRouteNonce) {
+    // Route incoming deep links, push taps, and internal path hops onto the NavHost stack.
+    LaunchedEffect(incomingDestination, destinationNonce) {
+        if (destinationNonce == 0L && lastHandledNonce == 0L) return@LaunchedEffect
+        val isInitialHome = destinationNonce == 0L &&
+            incomingDestination is LinkDestination.NativeRoute &&
+            incomingDestination.path == "/"
+        lastHandledNonce = destinationNonce
+        if (isInitialHome) return@LaunchedEffect
+
         when (incomingDestination) {
             is LinkDestination.NativeRoute -> {
-                val p = incomingDestination.path
-                when {
-                    p.startsWith("/p/") -> {
-                        guestBrowsing = true
-                        showNotificationsScreen = false
-                        showSettingsScreen = false
-                        showMarketScreen = false
-                        activeNewsUrl = null
-                        activeProfileTarget = null
-                        selectedTab = MainTab.HOME
-                        activeDetailPost = null
-                        activeDetailSlug = p.removePrefix("/p/").trim('/')
-                    }
-                    p.startsWith("/@") -> {
-                        guestBrowsing = true
-                        showNotificationsScreen = false
-                        showSettingsScreen = false
-                        showMarketScreen = false
-                        activeNewsUrl = null
-                        activeDetailSlug = null
-                        activeProfileTarget = p.removePrefix("/").trim('/')
-                    }
-                    p.startsWith("/notifications") || p.startsWith("/moderation") -> {
-                        activeDetailSlug = null
-                        activeProfileTarget = null
-                        showSettingsScreen = false
-                        showMarketScreen = false
-                        activeNewsUrl = null
-                        showNotificationsScreen = true
-                    }
-                    p.startsWith("/verify") -> {
-                        guestBrowsing = true
-                        showNotificationsScreen = false
-                        showSettingsScreen = false
-                        showMarketScreen = false
-                        activeNewsUrl = null
-                        activeProfileTarget = null
-                        activeDetailSlug = null
-                        selectedTab = MainTab.VERIFY
-                    }
-                    p.startsWith("/compose") || p.startsWith("/create") -> {
-                        showNotificationsScreen = false
-                        showSettingsScreen = false
-                        showMarketScreen = false
-                        activeNewsUrl = null
-                        activeProfileTarget = null
-                        activeDetailSlug = null
-                        selectedTab = MainTab.CREATE
-                    }
-                    p.startsWith("/messages") -> {
-                        showNotificationsScreen = false
-                        showSettingsScreen = false
-                        showMarketScreen = false
-                        activeNewsUrl = null
-                        activeProfileTarget = null
-                        activeDetailSlug = null
-                        selectedTab = MainTab.MESSAGES
-                    }
-                    p.startsWith("/marketplace") || p.startsWith("/shop") || p.startsWith("/cart") ||
-                        p.startsWith("/orders") || p.startsWith("/vendor") || p.startsWith("/ads") ||
-                        p.startsWith("/checkout") -> {
-                        guestBrowsing = true
-                        showNotificationsScreen = false
-                        showSettingsScreen = false
-                        activeNewsUrl = null
-                        activeProfileTarget = null
-                        activeDetailSlug = null
-                        marketSection = when {
-                            p.startsWith("/cart") || p.startsWith("/marketplace/cart") ||
-                                p.startsWith("/marketplace/checkout") || p.startsWith("/checkout") -> MarketSection.CART
-                            p.startsWith("/orders") || p.startsWith("/marketplace/orders") -> MarketSection.ORDERS
-                            p.startsWith("/vendor") || p.startsWith("/marketplace/apply") -> MarketSection.VENDOR
-                            p.startsWith("/ads") -> MarketSection.ADS
-                            else -> MarketSection.SHOP
-                        }
-                        showMarketScreen = true
-                    }
-                    p != "/" -> {
-                        showNotificationsScreen = false
-                        showSettingsScreen = false
-                        showMarketScreen = false
-                        activeNewsUrl = null
-                        activeProfileTarget = null
-                        activeDetailSlug = null
-                        // A collection address opens the collection; an address with a slug
-                        // underneath it opens that one listing, so a shared gig, job, project,
-                        // event or group link lands on the page the sender was reading.
-                        val groupsSlug = slashSlug(p, "/g/", "/groups/")
-                        val eventsSlug = slashSlug(p, "/events/")
-                        val jobsSlug = slashSlug(p, "/jobs/")
-                        val gigSlug = slashSlug(p, "/gigs/", "/freelance/", "/gig/")
-                        val projectsSlug = slashSlug(p, "/projects/")?.takeUnless { it == "new" }
-                        activeGroupSlug = groupsSlug
-                        // `/g/bsdcland/c/ship-it` opens the room on top of the group, so a link pasted
-                        // into chat lands the member where the browser would have.
-                        activeChannelFeed = channelTargetOf(p, listOf("/g/", "/groups/"))
-                        activeEventSlug = eventsSlug
-                        activeJobSlug = jobsSlug
-                        activeGigSlug = gigSlug
-                        activeProjectSlug = projectsSlug
-                        discoverSection = when {
-                            groupsSlug != null || p.startsWith("/groups") || p.startsWith("/g/") -> DiscoverSection.GROUPS
-                            eventsSlug != null || p.startsWith("/events") -> DiscoverSection.EVENTS
-                            jobsSlug != null || p.startsWith("/jobs") -> DiscoverSection.JOBS
-                            gigSlug != null || p.startsWith("/gigs") || p.startsWith("/freelance") -> DiscoverSection.GIGS
-                            projectsSlug != null || p.startsWith("/projects") -> DiscoverSection.PROJECTS
-                            p.startsWith("/courses") || p.startsWith("/learn") -> DiscoverSection.COURSES
-                            p.startsWith("/people") -> DiscoverSection.PEOPLE
-                            else -> DiscoverSection.SEARCH
-                        }
-                        selectedTab = MainTab.EXPLORE
-                    }
-                    else -> {
-                        showNotificationsScreen = false
-                        showSettingsScreen = false
-                        showMarketScreen = false
-                        activeNewsUrl = null
-                        activeProfileTarget = null
-                        activeDetailSlug = null
-                        selectedTab = MainTab.HOME
-                    }
+                val resolved = resolveNativePath(incomingDestination.path)
+                if (resolved.allowGuest) guestBrowsing = true
+                if (resolved.discoverSection != null) discoverSection = resolved.discoverSection
+                if (resolved.tab != null) selectedTab = resolved.tab
+                navController.popBackStack<BsdcRoute.TabRoot>(inclusive = false)
+                resolved.stack.forEach { route ->
+                    if (route is BsdcRoute.PostDetail) cachedDetailPost = null
+                    navController.navigate(route) { launchSingleTop = true }
                 }
             }
             is LinkDestination.NewsReader -> {
                 guestBrowsing = true
-                showNotificationsScreen = false
-                showSettingsScreen = false
-                showMarketScreen = false
-                activeProfileTarget = null
-                activeDetailSlug = null
-                activeNewsUrl = incomingDestination.url
+                navController.popBackStack<BsdcRoute.TabRoot>(inclusive = false)
+                openRoute(BsdcRoute.NewsReader(incomingDestination.url))
             }
-            is LinkDestination.ExternalBrowser -> openInCustomTab(context, incomingDestination.url)
+            is LinkDestination.AdminWebOnly -> {
+                // Opens the strictly RBAC-gated native Staff Console (renders localized
+                // 403 Access Denied for any non-staff, demoted, or suspended account).
+                navController.popBackStack<BsdcRoute.TabRoot>(inclusive = false)
+                openRoute(BsdcRoute.StaffConsole("overview"))
+            }
+            // SEC-10: Never auto-proxy arbitrary third-party URLs from external exported
+            // intents into a BSDC-branded Chrome Custom Tab phishing surface.
+            is LinkDestination.ExternalBrowser -> Unit
             else -> Unit
         }
     }
 
-    // Clear explicit auth overlay automatically, register FCM token, and refresh unread badge
+    // Resolve live server-verified `my_role()` so the Staff Console drawer entry is
+    // strictly hidden from all regular members and cleared immediately on sign-out.
+    LaunchedEffect(authState.gate, authState.session?.uid) {
+        liveStaffRole = if (authState.gate == AuthGateState.READY && !authState.session?.uid.isNullOrBlank()) {
+            val fetched = container.platformApi.fetchMyRole()
+            if (fetched == bd.info.bsdc.app.core.model.BsdcRole.MODERATOR ||
+                fetched == bd.info.bsdc.app.core.model.BsdcRole.MANAGER ||
+                fetched == bd.info.bsdc.app.core.model.BsdcRole.ADMIN ||
+                fetched == bd.info.bsdc.app.core.model.BsdcRole.OWNER
+            ) {
+                fetched
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+    }
+
+    // Register FCM token and refresh both notification & message unread badges on auth ready.
     LaunchedEffect(authState.gate, authState.session?.uid, language) {
         if (authState.gate == AuthGateState.READY) {
             showAuthModal = false
@@ -350,13 +384,22 @@ fun BsdcAppShell(
                 container.pushRegistrationManager.registerCurrentDevice(uid, language)
                 PushRegistrationSyncWorker.enqueueImmediate(context)
                 unreadNotifications = container.notificationsRepository.fetchUnreadCount()
+                unreadMessages = container.messengerRepository.fetchUnreadTotal()
             }
         } else if (authState.gate == AuthGateState.SIGNED_OUT) {
             unreadNotifications = 0
+            unreadMessages = 0
         }
     }
 
-    // Real-time Supabase WebSocket notification stream + live foreground FCM event bus
+    // Re-sync unread message count whenever entering or leaving the Messages tab.
+    LaunchedEffect(selectedTab, authState.gate) {
+        if (authState.gate == AuthGateState.READY) {
+            unreadMessages = container.messengerRepository.fetchUnreadTotal()
+        }
+    }
+
+    // Real-time Supabase WebSocket notification stream + live foreground FCM event bus.
     val readyUid = authState.session?.uid?.takeIf { authState.gate == AuthGateState.READY && it.isNotBlank() }
     DisposableEffect(readyUid) {
         if (readyUid == null) {
@@ -367,9 +410,7 @@ fun BsdcAppShell(
                 listener = object : SupabaseRealtimeTransport.NotificationStreamListener {
                     override fun onNotificationChange() {
                         notificationsLiveNonce++
-                        scope.launch {
-                            unreadNotifications = container.notificationsRepository.fetchUnreadCount()
-                        }
+                        refreshBadges()
                     }
 
                     override fun onNotificationInserted(
@@ -396,19 +437,19 @@ fun BsdcAppShell(
         PushEventBus.events.collect {
             notificationsLiveNonce++
             unreadNotifications = container.notificationsRepository.fetchUnreadCount()
+            unreadMessages = container.messengerRepository.fetchUnreadTotal()
         }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (readyUid != null) {
             notificationsLiveNonce++
-            scope.launch {
-                unreadNotifications = container.notificationsRepository.fetchUnreadCount()
-            }
+            refreshBadges()
             PushRegistrationSyncWorker.enqueueImmediate(context)
         }
     }
 
+    // Gate screens rendered before entering the NavHost shell.
     when {
         authState.gate == AuthGateState.INITIALIZING -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -446,6 +487,9 @@ fun BsdcAppShell(
             return
         }
         (authState.gate == AuthGateState.SIGNED_OUT && !guestBrowsing) || showAuthModal -> {
+            BackHandler(enabled = showAuthModal) {
+                showAuthModal = false
+            }
             BsdcAuthScreen(
                 authState = authState,
                 authRepository = container.authRepository,
@@ -457,609 +501,1070 @@ fun BsdcAppShell(
             )
             return
         }
-        activeDetailSlug != null -> {
-            PostDetailScreen(
-                postSlugOrId = activeDetailSlug!!,
-                initialPost = activeDetailPost,
-                repository = container.feedRepository,
-                imageLoader = container.imageLoader,
-                viewerUid = authState.session?.uid,
-                mediaRepository = container.mediaRepository,
-                language = language,
-                onBack = {
-                    activeDetailSlug = null
-                    activeDetailPost = null
-                },
-                onOpenProfile = { target ->
-                    activeDetailSlug = null
-                    activeDetailPost = null
-                    activeProfileTarget = target
-                },
-                onOpenExternal = { url -> openInCustomTab(context, url) },
-            )
-            return
-        }
-        showNotificationsScreen -> {
-            NotificationsScreen(
-                viewerUid = authState.session?.uid,
-                initialPrefs = authState.profile?.notifications ?: NotificationPrefs(),
-                repository = container.notificationsRepository,
-                pushManager = container.pushRegistrationManager,
-                imageLoader = container.imageLoader,
-                language = language,
-                onBack = { showNotificationsScreen = false },
-                onSignInRequired = { showAuthModal = true },
-                onNavigatePath = { destPath ->
-                    showNotificationsScreen = false
-                    localRouteNonce++
-                    onRouteEvaluated(LinkDestination.NativeRoute(destPath))
-                },
-                liveRefreshNonce = notificationsLiveNonce,
-            )
-            return
-        }
-        activeChannelFeed != null -> {
-            val (channelGroupSlug, channelSlug) = activeChannelFeed!!
-            ChannelFeedScreen(
-                repository = container.feedRepository,
-                groupSlug = channelGroupSlug,
-                channelSlug = channelSlug,
-                language = language,
-                imageLoader = container.imageLoader,
-                onBack = { activeChannelFeed = null },
-                onOpenPost = { post ->
-                    activeChannelFeed = null
-                    activeDetailPost = post
-                    activeDetailSlug = post.slug.ifBlank { post.id }
-                },
-                onWriteHere = { channelId, channelName ->
-                    // Same hop the group page makes: the composer opens aimed at the room, and the
-                    // stack of overlays unwinds so a publish returns to the feed, as it means to.
-                    activeChannelFeed = null
-                    activeGroupSlug = null
-                    createChannelTarget = channelId to channelName
-                    selectedTab = MainTab.CREATE
-                },
-            )
-            return
-        }
-        activeGroupSlug != null -> {
-            GroupDetailScreen(
-                slug = activeGroupSlug!!,
-                viewerUid = authState.session?.uid,
-                repository = container.discoverRepository,
-                imageLoader = container.imageLoader,
-                language = language,
-                onBack = { activeGroupSlug = null },
-                onSignInRequired = { showAuthModal = true },
-                onOpenProfile = { username ->
-                    activeGroupSlug = null
-                    activeProfileTarget = username
-                },
-                onOpenExternal = { url -> openInCustomTab(context, url) },
-                canWriteInChannels = authState.session?.uid != null,
-                canOpenChannels = true,
-                onOpenChannel = { channelSlug -> activeChannelFeed = activeGroupSlug!! to channelSlug },
-                onWriteInChannel = { channelId, channelName ->
-                    activeGroupSlug = null
-                    createChannelTarget = channelId to channelName
-                    selectedTab = MainTab.CREATE
-                },
-            )
-            return
-        }
-        activeEventSlug != null -> {
-            EventDetailScreen(
-                slug = activeEventSlug!!,
-                viewerUid = authState.session?.uid,
-                repository = container.discoverRepository,
-                imageLoader = container.imageLoader,
-                language = language,
-                onBack = { activeEventSlug = null },
-                onSignInRequired = { showAuthModal = true },
-                onOpenExternal = { url -> openInCustomTab(context, url) },
-                mediaRepository = container.mediaRepository,
-            )
-            return
-        }
-        activeJobSlug != null -> {
-            JobDetailScreen(
-                slug = activeJobSlug!!,
-                viewerUid = authState.session?.uid,
-                viewerSkills = authState.profile?.skills ?: emptyList(),
-                repository = container.discoverRepository,
-                imageLoader = container.imageLoader,
-                language = language,
-                onBack = { activeJobSlug = null },
-                onSignInRequired = { showAuthModal = true },
-                onOpenExternal = { url -> openInCustomTab(context, url) },
-                mediaRepository = container.mediaRepository,
-            )
-            return
-        }
-        activeGigSlug != null -> {
-            GigDetailScreen(
-                slug = activeGigSlug!!,
-                viewerUid = authState.session?.uid,
-                viewerSkills = authState.profile?.skills ?: emptyList(),
-                repository = container.discoverRepository,
-                imageLoader = container.imageLoader,
-                language = language,
-                onBack = { activeGigSlug = null },
-                onSignInRequired = { showAuthModal = true },
-                onOpenProfile = { target ->
-                    activeGigSlug = null
-                    activeProfileTarget = target
-                },
-                mediaRepository = container.mediaRepository,
-            )
-            return
-        }
-        activeProjectSlug != null -> {
-            ProjectDetailScreen(
-                slug = activeProjectSlug!!,
-                viewerUid = authState.session?.uid,
-                repository = container.discoverRepository,
-                imageLoader = container.imageLoader,
-                language = language,
-                onBack = { activeProjectSlug = null },
-                onSignInRequired = { showAuthModal = true },
-                onOpenExternal = { url -> openInCustomTab(context, url) },
-            )
-            return
-        }
-        activeProfileTarget != null -> {
-            MemberProfileScreen(
-                usernameOrUid = activeProfileTarget!!,
-                viewerUid = authState.session?.uid,
-                repository = container.discoverRepository,
-                imageLoader = container.imageLoader,
-                language = language,
-                onBack = { activeProfileTarget = null },
-                onSignInRequired = { showAuthModal = true },
-                onOpenMessages = {
-                    pendingMessengerTarget = activeProfileTarget
-                    activeProfileTarget = null
-                    selectedTab = MainTab.MESSAGES
-                },
-                onOpenExternal = { url -> openInCustomTab(context, url) },
-                mediaRepository = container.mediaRepository,
-                onOpenPost = { post ->
-                    activeProfileTarget = null
-                    activeDetailPost = post
-                    activeDetailSlug = post.slug.ifBlank { post.id }
-                },
-                onOpenProfile = { target ->
-                    activeProfileTarget = target
-                },
-                onProfileUpdated = {
-                    scope.launch { container.authRepository.refreshSessionAndProfile() }
-                },
-            )
-            return
-        }
-        activeNewsUrl != null -> {
-            NewsReaderScreen(
-                initialUrl = activeNewsUrl!!,
-                language = language,
-                onBack = { activeNewsUrl = null },
-                onRouteNativeUrl = { nativeUrl ->
-                    activeNewsUrl = null
-                    localRouteNonce++
-                    onRouteEvaluated(AppLinkUriRouter.resolveLink(nativeUrl))
-                },
-                onOpenExternal = { extUrl -> openInCustomTab(context, extUrl) },
-            )
-            return
-        }
-        showMarketScreen -> {
-            if (showMarketAds || marketSection == MarketSection.ADS) {
-                AdsDashboardScreen(
-                    repository = container.adsRepository,
-                    bn = language == AppLanguage.BN,
-                    signedIn = authState.session != null,
+    }
+
+    // Direct NavHost (no unused global SharedTransitionLayout lookahead pass on every frame).
+    NavHost(
+        navController = navController,
+        startDestination = BsdcRoute.TabRoot,
+        modifier = Modifier.fillMaxSize(),
+        enterTransition = { BsdcNavTransitions.enter(reducedMotion) },
+        exitTransition = { BsdcNavTransitions.exit(reducedMotion) },
+        popEnterTransition = { BsdcNavTransitions.popEnter(reducedMotion) },
+        popExitTransition = { BsdcNavTransitions.popExit(reducedMotion) },
+    ) {
+            composable<BsdcRoute.TabRoot> {
+                // Pressing back on a secondary tab unwinds cleanly to Home before exiting.
+                BackHandler(enabled = selectedTab != MainTab.HOME) {
+                    selectedTab = MainTab.HOME
+                }
+
+                val navItems = MainTab.entries.map { tab ->
+                    BsdcNavCapsuleItem(
+                        id = tab,
+                        label = stringResource(tab.titleRes),
+                        icon = tab.icon,
+                        badgeCount = if (tab == MainTab.MESSAGES) unreadMessages else 0,
+                    )
+                }
+
+                val topAvatarUrl = authState.profile?.avatarUrl?.takeIf { it.isNotBlank() }
+                    ?: authState.session?.photoUrl.orEmpty()
+                val topDisplayName = authState.profile?.displayName?.takeIf { it.isNotBlank() }
+                    ?: authState.session?.displayName
+                    ?: "U"
+                val isSignedIn = authState.gate == AuthGateState.READY
+
+                Scaffold(
+                    topBar = {
+                        TopAppBar(
+                            title = {
+                                BsdcBrandWordmark(
+                                    subtitle = if (language == AppLanguage.BN) {
+                                        "বাংলাদেশ ডেভেলপার কমিউনিটি"
+                                    } else {
+                                        "BANGLADESH DEVELOPER COMMUNITY"
+                                    },
+                                )
+                            },
+                            // UX-01: Streamlined to 3 high-clarity touch targets that never overflow on 360dp screens.
+                            actions = {
+                                IconButton(onClick = { showCommandPalette = true }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = if (language == AppLanguage.BN) {
+                                            "দ্রুত খুঁজুন ও কমান্ড"
+                                        } else {
+                                            "Quick jump and search"
+                                        },
+                                    )
+                                }
+                                IconButton(onClick = { openRoute(BsdcRoute.Notifications) }) {
+                                    BadgedBox(
+                                        badge = {
+                                            if (unreadNotifications > 0) {
+                                                Badge {
+                                                    val text = BanglaDigitFormatter.formatCount(
+                                                        unreadNotifications.coerceAtMost(99).toLong(),
+                                                        language,
+                                                    )
+                                                    Text(if (unreadNotifications > 99) "$text+" else text)
+                                                }
+                                            }
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Notifications,
+                                            contentDescription = if (language == AppLanguage.BN) {
+                                                "বিজ্ঞপ্তি"
+                                            } else {
+                                                "Notifications"
+                                            },
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = { showAccountSheet = true }) {
+                                    BadgedBox(
+                                        badge = {
+                                            if (!permissionCoordinator.allGranted) {
+                                                Badge(containerColor = BsdcThemeTokens.colors.warn)
+                                            }
+                                        },
+                                    ) {
+                                        if (isSignedIn) {
+                                            BsdcAvatar(
+                                                avatarUrl = topAvatarUrl,
+                                                displayName = topDisplayName,
+                                                imageLoader = container.imageLoader,
+                                                size = 32.dp,
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.AccountCircle,
+                                                contentDescription = if (language == AppLanguage.BN) {
+                                                    "অ্যাকাউন্ট ও সেটিংস"
+                                                } else {
+                                                    "Account & settings"
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = BsdcThemeTokens.colors.glassBg,
+                            ),
+                        )
+                    },
+                    bottomBar = {
+                        if (!useRail) {
+                            BsdcFloatingNavCapsule(
+                                items = navItems,
+                                selectedId = selectedTab,
+                                language = language,
+                                onSelect = { selectedTab = it },
+                            )
+                        }
+                    },
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                ) { innerPadding ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding)
+                            .imePadding(),
+                    ) {
+                        if (useRail) {
+                            NavigationRail(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            ) {
+                                navItems.forEach { item ->
+                                    NavigationRailItem(
+                                        selected = selectedTab == item.id,
+                                        onClick = { selectedTab = item.id },
+                                        icon = {
+                                            BadgedBox(
+                                                badge = {
+                                                    if (item.badgeCount > 0) {
+                                                        Badge {
+                                                            val txt = BanglaDigitFormatter.formatCount(
+                                                                item.badgeCount.coerceAtMost(99).toLong(),
+                                                                language,
+                                                            )
+                                                            Text(if (item.badgeCount > 99) "$txt+" else txt)
+                                                        }
+                                                    }
+                                                },
+                                            ) {
+                                                Icon(item.icon, contentDescription = item.label)
+                                            }
+                                        },
+                                        label = { Text(item.label, maxLines = 1) },
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            PersistentPermissionReadinessBanner(
+                                coordinator = permissionCoordinator,
+                                language = language,
+                                onOpenSheet = { showPermissionSheet = true },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
+
+                            AnimatedContent(
+                                targetState = selectedTab,
+                                transitionSpec = {
+                                    BsdcMotionSpecs.tabTransition(
+                                        reducedMotion = reducedMotion,
+                                        direction = targetState.ordinal - initialState.ordinal,
+                                    )
+                                },
+                                label = "mainTabTransition",
+                            ) { tab ->
+                                when (tab) {
+                                    MainTab.HOME -> FeedScreen(
+                                        repository = container.feedRepository,
+                                        imageLoader = container.imageLoader,
+                                        viewerUid = authState.session?.uid,
+                                        language = language,
+                                        suggestionRails = suggestionRails,
+                                        onOpenSuggestion = { token ->
+                                            val i = token.indexOf(':')
+                                            if (i > 0) {
+                                                val rest = token.substring(i + 1)
+                                                when (token.substring(0, i)) {
+                                                    "person" -> openRoute(BsdcRoute.MemberProfile(rest))
+                                                    "job" -> openRoute(BsdcRoute.JobDetail(rest))
+                                                    "event" -> openRoute(BsdcRoute.EventDetail(rest))
+                                                    "gig" -> openRoute(BsdcRoute.GigDetail(rest))
+                                                    "group" -> openRoute(BsdcRoute.GroupDetail(rest))
+                                                    "vendor" -> openRoute(BsdcRoute.MarketVendor(rest))
+                                                    // Channel tokens are composite: "<groupSlug>/<channelSlug>".
+                                                    "channel" -> {
+                                                        val p = rest.split('/')
+                                                        if (p.size == 2 && p[0].isNotBlank() && p[1].isNotBlank()) {
+                                                            openRoute(BsdcRoute.ChannelFeed(p[0], p[1]))
+                                                        }
+                                                    }
+                                                    "post" -> openRoute(BsdcRoute.PostDetail(rest))
+                                                    "product" -> openRoute(BsdcRoute.MarketProduct(rest))
+                                                }
+                                            }
+                                        },
+                                        onOpenPost = ::openPostDetail,
+                                        onOpenProfile = { target ->
+                                            openRoute(BsdcRoute.MemberProfile(target))
+                                        },
+                                        onOpenExternal = { url -> openInCustomTab(context, url) },
+                                        onEditPost = { postId ->
+                                            openRoute(BsdcRoute.EditPost(postId))
+                                        },
+                                        onOpenTag = { slug ->
+                                            openRoute(BsdcRoute.TagFeed(slug))
+                                        },
+                                    )
+                                    MainTab.VERIFY -> {
+                                        val verifyRoute = (incomingDestination as? LinkDestination.NativeRoute)
+                                            ?.path
+                                            ?.takeIf { it.startsWith("/verify") }
+                                        VerifyHubScreen(
+                                            repository = container.verifyRepository,
+                                            viewerUid = authState.session?.uid,
+                                            language = language,
+                                            initialRoutePath = verifyRoute,
+                                            onSignInRequired = { showAuthModal = true },
+                                        )
+                                    }
+                                    MainTab.CREATE -> CreateHubScreen(
+                                        viewerUid = authState.session?.uid,
+                                        initialChannelId = createChannelTarget?.first,
+                                        initialChannelName = createChannelTarget?.second,
+                                        composeRepository = container.composeRepository,
+                                        mediaRepository = container.mediaRepository,
+                                        imageLoader = container.imageLoader,
+                                        language = language,
+                                        initialMode = if (incomingDestination is LinkDestination.NativeRoute &&
+                                            incomingDestination.path.startsWith("/create")
+                                        ) {
+                                            CreateHubMode.fromRoute(incomingDestination.path)
+                                        } else {
+                                            CreateHubMode.POST
+                                        },
+                                        onSignInRequired = { showAuthModal = true },
+                                        onPostPublished = { res ->
+                                            createChannelTarget = null
+                                            selectedTab = MainTab.HOME
+                                            openPostSlug(res.slug.ifBlank { res.id })
+                                        },
+                                        onDirectoryCreated = { mode, _ ->
+                                            discoverSection = when (mode) {
+                                                CreateHubMode.EVENT -> DiscoverSection.EVENTS
+                                                CreateHubMode.JOB -> DiscoverSection.JOBS
+                                                CreateHubMode.GIG -> DiscoverSection.GIGS
+                                                CreateHubMode.PROJECT -> DiscoverSection.PROJECTS
+                                                CreateHubMode.GROUP -> DiscoverSection.GROUPS
+                                                CreateHubMode.POST -> DiscoverSection.SEARCH
+                                            }
+                                            selectedTab = MainTab.EXPLORE
+                                        },
+                                    )
+                                    MainTab.MESSAGES -> {
+                                        val deepConversationId = (incomingDestination as? LinkDestination.NativeRoute)
+                                            ?.path
+                                            ?.takeIf { it.startsWith("/messages/") }
+                                            ?.removePrefix("/messages/")
+                                            ?.trim('/')
+                                            ?.takeIf { it.isNotBlank() }
+                                        MessengerRootScreen(
+                                            viewerUid = authState.session?.uid,
+                                            repository = container.messengerRepository,
+                                            realtimeTransport = container.messengerRealtimeTransport,
+                                            mediaRepository = container.mediaRepository,
+                                            imageLoader = container.imageLoader,
+                                            language = language,
+                                            initialConversationId = deepConversationId,
+                                            initialPeerHandleOrUid = pendingMessengerTarget,
+                                            onConsumeInitialPeer = { pendingMessengerTarget = null },
+                                            onSignInRequired = { showAuthModal = true },
+                                            onOpenProfileHandle = { target ->
+                                                openRoute(BsdcRoute.MemberProfile(target))
+                                            },
+                                        )
+                                    }
+                                    MainTab.EXPLORE -> DiscoverHubScreen(
+                                        repository = container.discoverRepository,
+                                        imageLoader = container.imageLoader,
+                                        viewerUid = authState.session?.uid,
+                                        language = language,
+                                        viewerSkills = authState.profile?.skills ?: emptyList(),
+                                        initialSection = discoverSection,
+                                        onSignInRequired = { showAuthModal = true },
+                                        onOpenPost = ::openPostSlug,
+                                        onOpenProfile = { target ->
+                                            openRoute(BsdcRoute.MemberProfile(target))
+                                        },
+                                        onOpenProject = { slug ->
+                                            openRoute(BsdcRoute.ProjectDetail(slug))
+                                        },
+                                        onOpenJob = { slug ->
+                                            openRoute(BsdcRoute.JobDetail(slug))
+                                        },
+                                        onOpenGig = { slug ->
+                                            openRoute(BsdcRoute.GigDetail(slug))
+                                        },
+                                        onOpenEvent = { slug ->
+                                            openRoute(BsdcRoute.EventDetail(slug))
+                                        },
+                                        onOpenGroup = { slug ->
+                                            openRoute(BsdcRoute.GroupDetail(slug))
+                                        },
+                                        onOpenVerifyCode = { code ->
+                                            onRouteEvaluated(LinkDestination.NativeRoute("/verify?code=$code"))
+                                        },
+                                        onOpenExternal = { url -> openInCustomTab(context, url) },
+                                        onOpenMarketplace = {
+                                            openRoute(BsdcRoute.Marketplace(MarketSection.SHOP.name))
+                                        },
+                                        onOpenNewsReader = {
+                                            openRoute(BsdcRoute.NewsReader(BsdcHosts.NEWS_ORIGIN))
+                                        },
+                                        onOpenCreateHub = { selectedTab = MainTab.CREATE },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            composable<BsdcRoute.PostDetail> { entry ->
+                val route = entry.toRoute<BsdcRoute.PostDetail>()
+                val initial = cachedDetailPost?.takeIf {
+                    it.slug == route.slugOrId || it.id == route.slugOrId
+                }
+                PostDetailScreen(
+                    postSlugOrId = route.slugOrId,
+                    initialPost = initial,
+                    repository = container.feedRepository,
+                    imageLoader = container.imageLoader,
+                    viewerUid = authState.session?.uid,
+                    mediaRepository = container.mediaRepository,
+                    language = language,
                     onBack = {
-                        showMarketAds = false
-                        marketSection = MarketSection.SHOP
+                        cachedDetailPost = null
+                        safeNavigateBack()
+                    },
+                    onOpenProfile = { target -> openRoute(BsdcRoute.MemberProfile(target)) },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onEditPost = { postId -> openRoute(BsdcRoute.EditPost(postId)) },
+                )
+            }
+
+            composable<BsdcRoute.Notifications> {
+                NotificationsScreen(
+                    viewerUid = authState.session?.uid,
+                    initialPrefs = authState.profile?.notifications ?: NotificationPrefs(),
+                    repository = container.notificationsRepository,
+                    pushManager = container.pushRegistrationManager,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = {
+                        refreshBadges()
+                        safeNavigateBack()
                     },
                     onSignInRequired = { showAuthModal = true },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onNavigatePath = { destPath ->
+                        onRouteEvaluated(LinkDestination.NativeRoute(destPath))
+                    },
+                    liveRefreshNonce = notificationsLiveNonce,
+                    // The inbox already receives the signed-in member's profile
+                    // for its notification preferences, so the recommendation
+                    // costs no extra query: the cover is read off the row the
+                    // session holds. A null profile - signed out, or still
+                    // loading - suppresses the card rather than guessing.
+                    badgeCover = VerifiedBadgeRule.Cover.of(authState.profile),
                 )
-            } else {
+            }
+
+            composable<BsdcRoute.ChannelFeed> { entry ->
+                val route = entry.toRoute<BsdcRoute.ChannelFeed>()
+                ChannelFeedScreen(
+                    repository = container.feedRepository,
+                    groupSlug = route.groupSlug,
+                    channelSlug = route.channelSlug,
+                    language = language,
+                    imageLoader = container.imageLoader,
+                    onBack = { safeNavigateBack() },
+                    onOpenPost = ::openPostDetail,
+                    onWriteHere = { channelId, channelName ->
+                        createChannelTarget = channelId to channelName
+                        returnToTab(MainTab.CREATE)
+                    },
+                )
+            }
+
+            composable<BsdcRoute.GroupDetail> { entry ->
+                val route = entry.toRoute<BsdcRoute.GroupDetail>()
+                GroupDetailScreen(
+                    slug = route.slug,
+                    viewerUid = authState.session?.uid,
+                    repository = container.discoverRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenProfile = { username -> openRoute(BsdcRoute.MemberProfile(username)) },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    canWriteInChannels = authState.session?.uid != null,
+                    canOpenChannels = true,
+                    mediaRepository = container.mediaRepository,
+                    onOpenChannel = { channelSlug ->
+                        openRoute(BsdcRoute.ChannelFeed(route.slug, channelSlug))
+                    },
+                    onWriteInChannel = { channelId, channelName ->
+                        createChannelTarget = channelId to channelName
+                        returnToTab(MainTab.CREATE)
+                    },
+                )
+            }
+
+            composable<BsdcRoute.EventDetail> { entry ->
+                val route = entry.toRoute<BsdcRoute.EventDetail>()
+                EventDetailScreen(
+                    slug = route.slug,
+                    viewerUid = authState.session?.uid,
+                    repository = container.discoverRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    mediaRepository = container.mediaRepository,
+                )
+            }
+
+            composable<BsdcRoute.JobDetail> { entry ->
+                val route = entry.toRoute<BsdcRoute.JobDetail>()
+                JobDetailScreen(
+                    slug = route.slug,
+                    viewerUid = authState.session?.uid,
+                    viewerSkills = authState.profile?.skills ?: emptyList(),
+                    repository = container.discoverRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    mediaRepository = container.mediaRepository,
+                )
+            }
+
+            composable<BsdcRoute.GigDetail> { entry ->
+                val route = entry.toRoute<BsdcRoute.GigDetail>()
+                GigDetailScreen(
+                    slug = route.slug,
+                    viewerUid = authState.session?.uid,
+                    viewerSkills = authState.profile?.skills ?: emptyList(),
+                    repository = container.discoverRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenProfile = { target -> openRoute(BsdcRoute.MemberProfile(target)) },
+                    mediaRepository = container.mediaRepository,
+                )
+            }
+
+            composable<BsdcRoute.ProjectDetail> { entry ->
+                val route = entry.toRoute<BsdcRoute.ProjectDetail>()
+                ProjectDetailScreen(
+                    slug = route.slug,
+                    viewerUid = authState.session?.uid,
+                    repository = container.discoverRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    mediaRepository = container.mediaRepository,
+                )
+            }
+
+            composable<BsdcRoute.MemberProfile> { entry ->
+                val route = entry.toRoute<BsdcRoute.MemberProfile>()
+                MemberProfileScreen(
+                    usernameOrUid = route.usernameOrUid,
+                    viewerUid = authState.session?.uid,
+                    repository = container.discoverRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenMessages = {
+                        pendingMessengerTarget = route.usernameOrUid
+                        returnToTab(MainTab.MESSAGES)
+                    },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    mediaRepository = container.mediaRepository,
+                    onOpenPost = ::openPostDetail,
+                    onOpenProfile = { target -> openRoute(BsdcRoute.MemberProfile(target)) },
+                    onProfileUpdated = {
+                        scope.launch { container.authRepository.refreshSessionAndProfile() }
+                    },
+                    onOpenBadgeOffer = { openRoute(BsdcRoute.BadgeOffer) },
+                )
+            }
+
+            composable<BsdcRoute.NewsReader> { entry ->
+                val route = entry.toRoute<BsdcRoute.NewsReader>()
+                NewsReaderScreen(
+                    initialUrl = route.url,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onRouteNativeUrl = { nativeUrl ->
+                        onRouteEvaluated(AppLinkUriRouter.resolveLink(nativeUrl))
+                    },
+                    onOpenExternal = { extUrl -> openInCustomTab(context, extUrl) },
+                )
+            }
+
+            composable<BsdcRoute.Marketplace> { entry ->
+                val route = entry.toRoute<BsdcRoute.Marketplace>()
                 MkMarketScreen(
                     repository = container.mkRepository,
                     mediaRepository = container.mediaRepository,
                     imageLoader = container.imageLoader,
                     viewerUid = authState.session?.uid,
                     language = language,
-                    onBack = {
-                        showMarketScreen = false
-                        showMarketAds = false
-                    },
+                    onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenExternal = { url -> openInCustomTab(context, url) },
-                    // Directions go to the system: the Maps app if it is installed, a browser
-                    // otherwise. A Custom Tab would always choose the browser.
                     onOpenGoogleMaps = { url -> openInMaps(context, url) },
-                    onOpenAds = { showMarketAds = true },
-                    initialSection = marketSection,
+                    onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
+                    initialSection = parseMarketSection(route.sectionName),
                 )
             }
-            return
-        }
-        showSettingsScreen -> {
-            SystemDiagnosticsAndSettingsScreen(
-                language = language,
-                themeMode = themeMode,
-                syncSettings = syncSettings,
-                cachedPostCount = cachedPosts.size,
-                incomingDestination = incomingDestination,
-                versionName = BuildConfig.VERSION_NAME,
-                versionCode = BuildConfig.VERSION_CODE,
-                onChangeTheme = onChangeTheme,
-                onChangeLanguage = onChangeLanguage,
-                onChangeSyncPolicy = { policy ->
-                    scope.launch {
-                        container.syncPrefsStore.setNetworkPolicy(policy)
-                        SyncScheduler.applyPeriodicPolicy(context, policy)
-                    }
-                },
-                onTriggerSync = { SyncScheduler.triggerImmediateSync(context, forceManual = true) },
-                onOpenPermissionSheet = { showPermissionSheet = true },
-                onOpenNotifications = {
-                    showSettingsScreen = false
-                    showNotificationsScreen = true
-                },
-                onOpenMarketplace = {
-                    showSettingsScreen = false
-                    marketSection = MarketSection.SHOP
-                    showMarketScreen = true
-                },
-                onOpenNewsReader = {
-                    showSettingsScreen = false
-                    activeNewsUrl = BsdcHosts.NEWS_ORIGIN
-                },
-                onTestRoute = { url ->
-                    showSettingsScreen = false
-                    localRouteNonce++
-                    onRouteEvaluated(AppLinkUriRouter.resolveLink(url))
-                },
-                onOpenExternal = { url -> openInCustomTab(context, url) },
-                onBack = { showSettingsScreen = false },
-                privacyPrefs = authState.profile?.privacy,
-                onUpdatePrivacy = if (authState.session?.uid != null) {
-                    { nextPrivacy ->
-                        val uid = authState.session?.uid ?: return@SystemDiagnosticsAndSettingsScreen
-                        scope.launch {
-                            container.discoverRepository.updatePrivacyPrefs(uid, nextPrivacy)
-                                .onSuccess { container.authRepository.refreshSessionAndProfile() }
-                        }
-                    }
-                } else {
-                    null
-                },
-                // Google Play requires in-app account deletion. The repository
-                // runs the database half, then removes the Firebase user, then
-                // clears the session — the order the two systems force.
-                onDeleteAccount = if (authState.session?.uid != null) {
-                    { container.authRepository.deleteMyAccount() }
-                } else {
-                    null
-                },
-            )
-            return
-        }
-    }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    BsdcBrandWordmark(
-                        subtitle = if (language == AppLanguage.BN) {
-                            "বাংলাদেশ ডেভেলপার কমিউনিটি"
-                        } else {
-                            "BANGLADESH DEVELOPER COMMUNITY"
-                        },
-                    )
-                },
-                actions = {
-                    IconButton(onClick = { showNotificationsScreen = true }) {
-                        BadgedBox(
-                            badge = {
-                                if (unreadNotifications > 0) {
-                                    Badge {
-                                        Text(
-                                            BanglaDigitFormatter.formatCount(
-                                                unreadNotifications.coerceAtMost(99).toLong(),
-                                                language,
-                                            ),
-                                        )
-                                    }
-                                }
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Notifications,
-                                contentDescription = if (language == AppLanguage.BN) "বিজ্ঞপ্তি" else "Notifications",
-                            )
-                        }
-                    }
-                    IconButton(onClick = { showPermissionSheet = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Security,
-                            contentDescription = "Permissions",
-                            tint = if (permissionCoordinator.allGranted) {
-                                BsdcThemeTokens.colors.brandStrong
-                            } else {
-                                BsdcThemeTokens.colors.warn
-                            },
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            val next = if (language == AppLanguage.BN) AppLanguage.EN else AppLanguage.BN
-                            onChangeLanguage(next)
-                        },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Language,
-                            contentDescription = language.nativeLabel,
-                        )
-                    }
-                    IconButton(onClick = { showSettingsScreen = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = if (language == AppLanguage.BN) "সেটিংস" else "Settings",
-                        )
-                    }
-                    if (authState.gate == AuthGateState.READY) {
-                        IconButton(
-                            onClick = {
-                                val target = authState.profile?.username?.takeIf { it.isNotBlank() }
-                                    ?: authState.session?.uid
-                                if (!target.isNullOrBlank()) {
-                                    activeProfileTarget = target
-                                }
-                            },
-                        ) {
-                            val topAvatarUrl = authState.profile?.avatarUrl?.takeIf { it.isNotBlank() }
-                                ?: authState.session?.photoUrl.orEmpty()
-                            val topDisplayName = authState.profile?.displayName?.takeIf { it.isNotBlank() }
-                                ?: authState.session?.displayName
-                                ?: "U"
-                            BsdcAvatar(
-                                avatarUrl = topAvatarUrl,
-                                displayName = topDisplayName,
-                                imageLoader = container.imageLoader,
-                                size = 30.dp,
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                scope.launch {
-                                    container.pushRegistrationManager.unregisterOnSignOut(authState.session?.uid)
-                                    container.authRepository.atomicSignOut {
-                                        container.database.wipeUserScopedTables()
-                                        // Wish list and "recently viewed" are per-device
-                                        // preferences, so they must not outlive the account
-                                        // that created them on a shared phone.
-                                        MkSavedStore.get(context).clear()
-                                    }
-                                }
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Logout,
-                                contentDescription = if (language == AppLanguage.BN) "সাইন আউট" else "Sign out",
-                            )
-                        }
-                    } else {
-                        IconButton(onClick = { showAuthModal = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.AccountCircle,
-                                contentDescription = if (language == AppLanguage.BN) "সাইন ইন" else "Sign in",
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
-        },
-        bottomBar = {
-            if (!useRail) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                ) {
-                    MainTab.entries.forEach { tab ->
-                        val label = stringResource(tab.titleRes)
-                        NavigationBarItem(
-                            selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
-                            icon = { Icon(tab.icon, contentDescription = label) },
-                            label = { Text(label, maxLines = 1) },
-                        )
-                    }
-                }
-            }
-        },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { innerPadding ->
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding)
-                .imePadding(),
-        ) {
-            if (useRail) {
-                NavigationRail(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                ) {
-                    MainTab.entries.forEach { tab ->
-                        val label = stringResource(tab.titleRes)
-                        NavigationRailItem(
-                            selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
-                            icon = { Icon(tab.icon, contentDescription = label) },
-                            label = { Text(label, maxLines = 1) },
-                        )
-                    }
-                }
+            composable<BsdcRoute.AdsDashboard> {
+                AdsDashboardScreen(
+                    repository = container.adsRepository,
+                    bn = language == AppLanguage.BN,
+                    signedIn = authState.session != null,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                )
             }
 
-            Column(modifier = Modifier.fillMaxSize()) {
-                PersistentPermissionReadinessBanner(
-                    coordinator = permissionCoordinator,
+            composable<BsdcRoute.Settings> {
+                val cachedEntities by container.database.postDao()
+                    .observeFeed("latest")
+                    .collectAsState(initial = emptyList())
+                SystemDiagnosticsAndSettingsScreen(
                     language = language,
-                    onOpenSheet = { showPermissionSheet = true },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    themeMode = themeMode,
+                    syncSettings = syncSettings,
+                    cachedPostCount = cachedEntities.size,
+                    incomingDestination = incomingDestination,
+                    versionName = BuildConfig.VERSION_NAME,
+                    versionCode = BuildConfig.VERSION_CODE,
+                    onChangeTheme = onChangeTheme,
+                    onChangeLanguage = onChangeLanguage,
+                    onChangeSyncPolicy = { policy ->
+                        scope.launch {
+                            container.syncPrefsStore.setNetworkPolicy(policy)
+                            SyncScheduler.applyPeriodicPolicy(context, policy)
+                        }
+                    },
+                    onTriggerSync = { SyncScheduler.triggerImmediateSync(context, forceManual = true) },
+                    onOpenPermissionSheet = { showPermissionSheet = true },
+                    onOpenNotifications = { openRoute(BsdcRoute.Notifications) },
+                    onOpenMarketplace = {
+                        openRoute(BsdcRoute.Marketplace(MarketSection.SHOP.name))
+                    },
+                    onOpenNewsReader = {
+                        openRoute(BsdcRoute.NewsReader(BsdcHosts.NEWS_ORIGIN))
+                    },
+                    onTestRoute = { url ->
+                        onRouteEvaluated(AppLinkUriRouter.resolveLink(url))
+                    },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onBack = { safeNavigateBack() },
+                    privacyPrefs = authState.profile?.privacy,
+                    onUpdatePrivacy = authState.session?.uid?.let { uid ->
+                        { nextPrivacy ->
+                            scope.launch {
+                                container.discoverRepository.updatePrivacyPrefs(uid, nextPrivacy)
+                                    .onSuccess { container.authRepository.refreshSessionAndProfile() }
+                            }
+                        }
+                    },
+                    onDeleteAccount = if (authState.session?.uid != null) {
+                        { container.authRepository.deleteMyAccount() }
+                    } else {
+                        null
+                    },
+                    motionPreference = motionPreference,
+                    onChangeMotion = onChangeMotion,
                 )
+            }
 
-                val reducedMotion = BsdcThemeTokens.reducedMotion
-                AnimatedContent(
-                    targetState = selectedTab,
-                    transitionSpec = { BsdcMotionSpecs.tabTransition(reducedMotion) },
-                    label = "mainTabTransition",
-                ) { tab ->
-                when (tab) {
-                    MainTab.HOME -> FeedScreen(
-                        repository = container.feedRepository,
-                        imageLoader = container.imageLoader,
-                        viewerUid = authState.session?.uid,
-                        language = language,
-                        onOpenPost = { post ->
-                            activeDetailPost = post
-                            activeDetailSlug = post.slug.ifBlank { post.id }
-                        },
-                        onOpenProfile = { target ->
-                            activeProfileTarget = target
-                        },
-                        onOpenExternal = { url -> openInCustomTab(context, url) },
-                    )
-                    MainTab.VERIFY -> {
-                        val verifyRoute = (incomingDestination as? LinkDestination.NativeRoute)
-                            ?.path
-                            ?.takeIf { it.startsWith("/verify") }
-                        VerifyHubScreen(
-                            repository = container.verifyRepository,
-                            viewerUid = authState.session?.uid,
-                            language = language,
-                            initialRoutePath = verifyRoute,
-                            onSignInRequired = { showAuthModal = true },
-                        )
-                    }
-                    MainTab.CREATE -> CreateHubScreen(
-                        viewerUid = authState.session?.uid,
-                        initialChannelId = createChannelTarget?.first,
-                        initialChannelName = createChannelTarget?.second,
+            composable<BsdcRoute.TagFeed> { entry ->
+                val route = entry.toRoute<BsdcRoute.TagFeed>()
+                bd.info.bsdc.app.feature.feed.TagFeedScreen(
+                    tagSlug = route.slug,
+                    repository = container.feedRepository,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onOpenPost = { post ->
+                        cachedDetailPost = post
+                        openRoute(BsdcRoute.PostDetail(post.slug.ifBlank { post.id }))
+                    },
+                )
+            }
+
+            composable<BsdcRoute.Bookmarks> {
+                bd.info.bsdc.app.feature.feed.BookmarksScreen(
+                    viewerUid = authState.session?.uid,
+                    repository = container.feedRepository,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onOpenPost = { post ->
+                        cachedDetailPost = post
+                        openRoute(BsdcRoute.PostDetail(post.slug.ifBlank { post.id }))
+                    },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.Trash> {
+                bd.info.bsdc.app.feature.feed.TrashScreen(
+                    viewerUid = authState.session?.uid,
+                    repository = container.feedRepository,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.EditPost> { entry ->
+                val route = entry.toRoute<BsdcRoute.EditPost>()
+                val uid = authState.session?.uid
+                if (uid != null) {
+                    bd.info.bsdc.app.feature.compose.PostComposerScreen(
+                        authorUid = uid,
                         composeRepository = container.composeRepository,
                         mediaRepository = container.mediaRepository,
                         imageLoader = container.imageLoader,
                         language = language,
-                        initialMode = if (incomingDestination is LinkDestination.NativeRoute &&
-                            incomingDestination.path.startsWith("/create")
-                        ) {
-                            // `/create?kind=group` means the group screen, as it does on the web; the
-                            // hub used to read every create link as an event.
-                            CreateHubMode.fromRoute(incomingDestination.path)
-                        } else {
-                            CreateHubMode.POST
-                        },
-                        onSignInRequired = { showAuthModal = true },
-                        onPostPublished = { res ->
-                            createChannelTarget = null
-                            activeDetailPost = null
-                            activeDetailSlug = res.slug.ifBlank { res.id }
-                            selectedTab = MainTab.HOME
-                        },
-                        onDirectoryCreated = { mode, _ ->
-                            discoverSection = when (mode) {
-                                CreateHubMode.EVENT -> DiscoverSection.EVENTS
-                                CreateHubMode.JOB -> DiscoverSection.JOBS
-                                CreateHubMode.GIG -> DiscoverSection.GIGS
-                                CreateHubMode.PROJECT -> DiscoverSection.PROJECTS
-                                CreateHubMode.GROUP -> DiscoverSection.GROUPS
-                                CreateHubMode.POST -> DiscoverSection.SEARCH
-                            }
-                            selectedTab = MainTab.EXPLORE
+                        editPostId = route.postId,
+                        onBack = ::safeNavigateBack,
+                        onPublished = { published ->
+                            val slug = published.slug.ifBlank { published.id }
+                            navController.popBackStack()
+                            if (slug.isNotBlank()) openRoute(BsdcRoute.PostDetail(slug))
                         },
                     )
-                    MainTab.MESSAGES -> {
-                        val deepConversationId = (incomingDestination as? LinkDestination.NativeRoute)
-                            ?.path
-                            ?.takeIf { it.startsWith("/messages/") }
-                            ?.removePrefix("/messages/")
-                            ?.trim('/')
-                            ?.takeIf { it.isNotBlank() }
-                        MessengerRootScreen(
-                            viewerUid = authState.session?.uid,
-                            repository = container.messengerRepository,
-                            realtimeTransport = container.messengerRealtimeTransport,
-                            mediaRepository = container.mediaRepository,
-                            imageLoader = container.imageLoader,
-                            language = language,
-                            initialConversationId = deepConversationId,
-                            initialPeerHandleOrUid = pendingMessengerTarget,
-                            onConsumeInitialPeer = { pendingMessengerTarget = null },
-                            onSignInRequired = { showAuthModal = true },
-                            onOpenProfileHandle = { target -> activeProfileTarget = target },
-                        )
+                } else {
+                    LaunchedEffect(route.postId) {
+                        showAuthModal = true
+                        safeNavigateBack()
                     }
-                    MainTab.EXPLORE -> DiscoverHubScreen(
-                        repository = container.discoverRepository,
-                        imageLoader = container.imageLoader,
-                        viewerUid = authState.session?.uid,
-                        language = language,
-                        viewerSkills = authState.profile?.skills ?: emptyList(),
-                        initialSection = discoverSection,
-                        onSignInRequired = { showAuthModal = true },
-                        onOpenPost = { slugOrId ->
-                            activeDetailPost = null
-                            activeDetailSlug = slugOrId
-                        },
-                        onOpenProfile = { target ->
-                            activeProfileTarget = target
-                        },
-                        onOpenProject = { slug ->
-                            activeProjectSlug = slug
-                        },
-                        onOpenJob = { slug ->
-                            activeJobSlug = slug
-                        },
-                        onOpenGig = { slug ->
-                            activeGigSlug = slug
-                        },
-                        onOpenEvent = { slug ->
-                            activeEventSlug = slug
-                        },
-                        onOpenGroup = { slug ->
-                            activeGroupSlug = slug
-                        },
-                        onOpenVerifyCode = { code ->
-                            localRouteNonce++
-                            onRouteEvaluated(LinkDestination.NativeRoute("/verify?code=$code"))
-                        },
-                        onOpenExternal = { url -> openInCustomTab(context, url) },
-                        onOpenMarketplace = {
-                            marketSection = MarketSection.SHOP
-                            showMarketScreen = true
-                        },
-                        onOpenNewsReader = { activeNewsUrl = BsdcHosts.NEWS_ORIGIN },
-                        onOpenCreateHub = {
-                            showNotificationsScreen = false
-                            showSettingsScreen = false
-                            showMarketScreen = false
-                            activeNewsUrl = null
-                            selectedTab = MainTab.CREATE
-                        },
-                    )
-                }
                 }
             }
-        }
+
+            composable<BsdcRoute.MediaGallery> {
+                BsdcMediaGalleryStudioScreen(
+                    mediaRepository = container.mediaRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                )
+            }
+
+            composable<BsdcRoute.Playground> {
+                bd.info.bsdc.app.feature.discover.PlaygroundScreen(
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onPostAsSnippet = { _, _ ->
+                        safeNavigateBack()
+                        returnToTab(MainTab.CREATE)
+                    },
+                )
+            }
+
+            composable<BsdcRoute.MyJobApplications> {
+                bd.info.bsdc.app.feature.discover.MyJobApplicationsScreen(
+                    viewerUid = authState.session?.uid,
+                    repository = container.discoverRepository,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onOpenJob = { slug -> openRoute(BsdcRoute.JobDetail(slug)) },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.JobApplications> { entry ->
+                val route = entry.toRoute<BsdcRoute.JobApplications>()
+                bd.info.bsdc.app.feature.discover.JobApplicationsScreen(
+                    jobSlug = route.slug,
+                    repository = container.discoverRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onOpenProfile = { handle -> openRoute(BsdcRoute.MemberProfile(handle)) },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onMessageUser = { _ -> returnToTab(MainTab.MESSAGES) },
+                )
+            }
+
+            composable<BsdcRoute.GigProposals> { entry ->
+                val route = entry.toRoute<BsdcRoute.GigProposals>()
+                bd.info.bsdc.app.feature.discover.GigProposalsScreen(
+                    gigSlug = route.slug,
+                    repository = container.discoverRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onOpenProfile = { handle -> openRoute(BsdcRoute.MemberProfile(handle)) },
+                    onMessageUser = { _ -> returnToTab(MainTab.MESSAGES) },
+                )
+            }
+
+            composable<BsdcRoute.ProjectEdit> { entry ->
+                val route = entry.toRoute<BsdcRoute.ProjectEdit>()
+                ProjectDetailScreen(
+                    slug = route.slug,
+                    viewerUid = authState.session?.uid,
+                    repository = container.discoverRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    mediaRepository = container.mediaRepository,
+                    openEditorInitially = true,
+                )
+            }
+
+            composable<BsdcRoute.SavedOpportunities> {
+                bd.info.bsdc.app.feature.discover.SavedOpportunitiesScreen(
+                    viewerUid = authState.session?.uid,
+                    repository = container.discoverRepository,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.SettingsPanel> { entry ->
+                val route = entry.toRoute<BsdcRoute.SettingsPanel>()
+                bd.info.bsdc.app.feature.news.SettingsHubScreen(
+                    initialPanel = bd.info.bsdc.app.feature.news.SettingsPanelId.fromSlug(route.panel),
+                    language = language,
+                    themeMode = themeMode,
+                    signedIn = authState.session?.uid != null,
+                    currentHandle = authState.profile?.username.orEmpty(),
+                    displayName = authState.profile?.displayName.orEmpty(),
+                    email = authState.session?.email.orEmpty(),
+                    versionName = BuildConfig.VERSION_NAME,
+                    versionCode = BuildConfig.VERSION_CODE,
+                    onBack = { safeNavigateBack() },
+                    onChangeTheme = onChangeTheme,
+                    onChangeLanguage = onChangeLanguage,
+                    onFetchNextHandleChange = { container.platformApi.fetchNextUsernameChange() },
+                    onClaimHandle = { next ->
+                        container.platformApi.claimHandle(next).also { res ->
+                            if (res.isSuccess) container.authRepository.refreshSessionAndProfile()
+                        }
+                    },
+                    onRevokeAllSessions = { container.authRepository.revokeAllSessions() },
+                    onDeleteAccount = { container.authRepository.deleteMyAccount() },
+                    onOpenDiagnostics = { openRoute(BsdcRoute.Settings) },
+                    onOpenModeration = { openRoute(BsdcRoute.UserModeration()) },
+                    onOpenVerifiedBadge = { openRoute(BsdcRoute.BadgeOffer) },
+                    onOpenLegal = { slug -> openRoute(BsdcRoute.LegalPage(slug)) },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.UserModeration> { entry ->
+                val route = entry.toRoute<BsdcRoute.UserModeration>()
+                bd.info.bsdc.app.feature.notifications.UserModerationScreen(
+                    platformApi = container.platformApi,
+                    signedIn = authState.session?.uid != null,
+                    language = language,
+                    initialUtcDate = route.utcDate,
+                    initialReportId = route.reportId,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                )
+            }
+
+            composable<BsdcRoute.AccessRestricted> { entry ->
+                val route = entry.toRoute<BsdcRoute.AccessRestricted>()
+                bd.info.bsdc.app.feature.notifications.AccessRestrictedScreen(
+                    reason = route.reason,
+                    legalNotice = route.legalNotice,
+                    language = language,
+                    onSignOut = {
+                        scope.launch {
+                            container.pushRegistrationManager.unregisterOnSignOut(authState.session?.uid)
+                            container.authRepository.atomicSignOut { wipeLocalAccountData() }
+                            safeNavigateBack()
+                        }
+                    },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                )
+            }
+
+            composable<BsdcRoute.LegalPage> { entry ->
+                val route = entry.toRoute<BsdcRoute.LegalPage>()
+                bd.info.bsdc.app.feature.news.BsdcLegalInfoScreen(
+                    slug = route.slug,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                )
+            }
+
+            composable<BsdcRoute.MarketShop> { entry ->
+                val route = entry.toRoute<BsdcRoute.MarketShop>()
+                MkMarketScreen(
+                    repository = container.mkRepository,
+                    mediaRepository = container.mediaRepository,
+                    imageLoader = container.imageLoader,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenGoogleMaps = { url -> openInMaps(context, url) },
+                    onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
+                    initialSection = MarketSection.SHOP,
+                    initialDeepRoute = bd.info.bsdc.app.feature.market.MkRoute.Vendor(route.slug),
+                )
+            }
+
+            composable<BsdcRoute.MarketVendor> { entry ->
+                val route = entry.toRoute<BsdcRoute.MarketVendor>()
+                MkMarketScreen(
+                    repository = container.mkRepository,
+                    mediaRepository = container.mediaRepository,
+                    imageLoader = container.imageLoader,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenGoogleMaps = { url -> openInMaps(context, url) },
+                    onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
+                    initialSection = MarketSection.SHOP,
+                    initialDeepRoute = bd.info.bsdc.app.feature.market.MkRoute.VendorDetails(route.slug),
+                )
+            }
+
+            composable<BsdcRoute.MarketProduct> { entry ->
+                val route = entry.toRoute<BsdcRoute.MarketProduct>()
+                MkMarketScreen(
+                    repository = container.mkRepository,
+                    mediaRepository = container.mediaRepository,
+                    imageLoader = container.imageLoader,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenGoogleMaps = { url -> openInMaps(context, url) },
+                    onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
+                    initialSection = MarketSection.SHOP,
+                    initialDeepRoute = bd.info.bsdc.app.feature.market.MkRoute.Product(route.productId),
+                )
+            }
+
+            composable<BsdcRoute.MarketCheckout> { entry ->
+                val route = entry.toRoute<BsdcRoute.MarketCheckout>()
+                MkMarketScreen(
+                    repository = container.mkRepository,
+                    mediaRepository = container.mediaRepository,
+                    imageLoader = container.imageLoader,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenGoogleMaps = { url -> openInMaps(context, url) },
+                    onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
+                    initialSection = MarketSection.CART,
+                    initialDeepRoute = bd.info.bsdc.app.feature.market.MkRoute.Checkout(
+                        vendorSlug = route.slug,
+                        vendorName = route.slug,
+                        direct = null,
+                    ),
+                )
+            }
+
+            composable<BsdcRoute.StaffConsole> { entry ->
+                val route = entry.toRoute<BsdcRoute.StaffConsole>()
+                bd.info.bsdc.app.feature.staff.StaffConsoleScreen(
+                    repository = container.staffRepository,
+                    signedIn = authState.gate == AuthGateState.READY && !authState.session?.uid.isNullOrBlank(),
+                    language = language,
+                    initialPanel = bd.info.bsdc.app.feature.staff.StaffPanelId.fromSlug(route.panel),
+                    onBack = { safeNavigateBack() },
+                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                )
+            }
+
+            composable<BsdcRoute.BadgeOffer> {
+                bd.info.bsdc.app.feature.badge.BadgeOfferScreen(
+                    repository = container.badgeRepository,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onApply = { plan -> openRoute(BsdcRoute.BadgeApply(plan)) },
+                    onSeeStatus = { openRoute(BsdcRoute.BadgeStatus) },
+                    // There is no native help screen yet, and the web one is
+                    // written, indexed and translated, so it opens in a Custom
+                    // Tab rather than the feature shipping without answers.
+                    onOpenHelp = {
+                        openInCustomTab(context, "${container.backendConfig.siteUrl}/verified/help")
+                    },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.BadgeApply> { entry ->
+                val route = entry.toRoute<BsdcRoute.BadgeApply>()
+                bd.info.bsdc.app.feature.badge.BadgeApplyScreen(
+                    repository = container.badgeRepository,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    initialPlanId = route.plan,
+                    onBack = { safeNavigateBack() },
+                    onSubmitted = { openRoute(BsdcRoute.BadgeHistory) },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.BadgeStatus> {
+                bd.info.bsdc.app.feature.badge.BadgeStatusScreen(
+                    repository = container.badgeRepository,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onRenew = { openRoute(BsdcRoute.BadgeApply("")) },
+                    onSeeRequests = { openRoute(BsdcRoute.BadgeHistory) },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.BadgeHistory> {
+                bd.info.bsdc.app.feature.badge.BadgeHistoryScreen(
+                    repository = container.badgeRepository,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+    }
+
+    BsdcSmartAlertIsland(
+        isBangla = language == AppLanguage.BN,
+        onNavigateRoute = { path ->
+            when {
+                path.startsWith("/vendor") -> openRoute(BsdcRoute.Marketplace(MarketSection.VENDOR.name))
+                path.startsWith("/market") -> openRoute(BsdcRoute.Marketplace(MarketSection.SHOP.name))
+                path.startsWith("/ads") -> openRoute(BsdcRoute.AdsDashboard)
+                path.startsWith("/settings") -> openRoute(BsdcRoute.Settings)
+                path.startsWith("/notifications") -> openRoute(BsdcRoute.Notifications)
+                path.startsWith("/messages") -> returnToTab(MainTab.MESSAGES)
+                else -> returnToTab(MainTab.HOME)
+            }
+        },
+    )
+
+    if (showCommandPalette) {
+        BsdcCommandPaletteSheet(
+            language = language,
+            themeMode = themeMode,
+            motionPreference = motionPreference,
+            signedIn = authState.gate == AuthGateState.READY,
+            onDismiss = { showCommandPalette = false },
+            onSelectTab = ::returnToTab,
+            onOpenDiscoverSection = { section ->
+                discoverSection = section
+                returnToTab(MainTab.EXPLORE)
+            },
+            onOpenMarketplace = { openRoute(BsdcRoute.Marketplace(MarketSection.SHOP.name)) },
+            onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
+            onOpenNews = { openRoute(BsdcRoute.NewsReader(BsdcHosts.NEWS_ORIGIN)) },
+            onOpenNotifications = { openRoute(BsdcRoute.Notifications) },
+            onOpenSettings = { openRoute(BsdcRoute.Settings) },
+            onChangeTheme = onChangeTheme,
+            onChangeMotion = onChangeMotion,
+            onChangeLanguage = onChangeLanguage,
+        )
+    }
+
+    if (showAccountSheet) {
+        val isSignedIn = authState.gate == AuthGateState.READY
+        val sheetAvatarUrl = authState.profile?.avatarUrl?.takeIf { it.isNotBlank() }
+            ?: authState.session?.photoUrl.orEmpty()
+        val sheetDisplayName = authState.profile?.displayName?.takeIf { it.isNotBlank() }
+            ?: authState.session?.displayName.orEmpty()
+        val profileTarget = authState.profile?.username?.takeIf { it.isNotBlank() }
+            ?: authState.session?.uid
+
+        BsdcAccountDrawerSheet(
+            signedIn = isSignedIn,
+            displayName = sheetDisplayName,
+            handle = authState.profile?.username?.takeIf { it.isNotBlank() },
+            avatarUrl = sheetAvatarUrl,
+            imageLoader = container.imageLoader,
+            allPermissionsGranted = permissionCoordinator.allGranted,
+            language = language,
+            themeMode = themeMode,
+            motionPreference = motionPreference,
+            onDismiss = { showAccountSheet = false },
+            onOpenProfile = {
+                if (!profileTarget.isNullOrBlank()) {
+                    openRoute(BsdcRoute.MemberProfile(profileTarget))
+                }
+            },
+            onOpenSignIn = { showAuthModal = true },
+            onOpenMarketplace = { openRoute(BsdcRoute.Marketplace(MarketSection.SHOP.name)) },
+            onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
+            onOpenNews = { openRoute(BsdcRoute.NewsReader(BsdcHosts.NEWS_ORIGIN)) },
+            onOpenPermissions = { showPermissionSheet = true },
+            onOpenSettings = { openRoute(BsdcRoute.SettingsPanel("account")) },
+            onChangeLanguage = onChangeLanguage,
+            onChangeTheme = onChangeTheme,
+            onChangeMotion = onChangeMotion,
+            onSignOut = {
+                scope.launch {
+                    container.pushRegistrationManager.unregisterOnSignOut(authState.session?.uid)
+                    container.authRepository.atomicSignOut { wipeLocalAccountData() }
+                }
+            },
+            onRevokeAllSessions = {
+                scope.launch {
+                    container.pushRegistrationManager.unregisterOnSignOut(authState.session?.uid)
+                    container.authRepository.revokeAllSessions { wipeLocalAccountData() }
+                }
+            },
+            staffRoleLabel = liveStaffRole?.wireValue?.uppercase(),
+            onOpenStaffConsole = if (liveStaffRole != null) {
+                { openRoute(BsdcRoute.StaffConsole("overview")) }
+            } else {
+                null
+            },
+        )
     }
 
     if (showPermissionSheet) {
@@ -1071,15 +1576,6 @@ fun BsdcAppShell(
     }
 }
 
-/**
- * Hands a Google Maps link to the system, preferring the Maps app.
- *
- * [openInCustomTab] is right for a web page, but wrong for directions: a Custom Tab always
- * opens a browser, which hides the one thing a delivery driver wants — turn-by-turn in the
- * navigation app. `ACTION_VIEW` lets Android route the link to Maps when it is installed and
- * fall back to a browser when it is not. Nothing here is required to exist on the device, so
- * both outcomes are normal rather than errors.
- */
 private fun openInMaps(context: Context, url: String) {
     val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return
     if (parsed.scheme != "https") return
@@ -1088,8 +1584,6 @@ private fun openInMaps(context: Context, url: String) {
             Intent(Intent.ACTION_VIEW, parsed).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }.onFailure {
-        // No Maps app and no browser that claims the link: fall back to the in-app tab so the
-        // tap is never silently swallowed.
         openInCustomTab(context, url)
     }
 }
@@ -1111,38 +1605,4 @@ private fun openInCustomTab(context: Context, url: String) {
             context.startActivity(Intent(Intent.ACTION_VIEW, parsed))
         }
     }
-}
-
-/**
- * The slug that follows one of [prefixes] in a route, or null when the route is the bare
- * collection, points somewhere else, or carries no slug at all. Trailing slashes and deeper
- * segments (`/projects/<slug>/edit`) are tolerated: the first segment after the prefix wins.
- */
-/**
- * The room a path names, as `groupSlug to channelSlug`, or null when the path is a group page or
- * something else entirely. `/g/{group}/c/{channel}` is `channelPath()` in `main-site/src/lib/site.ts`.
- */
-private fun channelTargetOf(path: String, prefixes: List<String>): Pair<String, String>? {
-    val clean = path.trim()
-    for (prefix in prefixes) {
-        if (!clean.startsWith(prefix)) continue
-        val rest = clean.removePrefix(prefix)
-        val group = rest.substringBefore('/').substringBefore('?').substringBefore('#').trim()
-        val tail = rest.substringAfter('/', "")
-        if (group.isBlank() || !tail.startsWith("c/")) continue
-        val channel = tail.removePrefix("c/").substringBefore('/').substringBefore('?').substringBefore('#').trim()
-        if (channel.isBlank()) continue
-        return group to channel
-    }
-    return null
-}
-
-private fun slashSlug(path: String, vararg prefixes: String): String? {
-    val clean = path.trim()
-    for (prefix in prefixes) {
-        if (!clean.startsWith(prefix)) continue
-        val rest = clean.removePrefix(prefix).substringBefore('/').substringBefore('?').substringBefore('#').trim()
-        return rest.ifBlank { null }
-    }
-    return null
 }

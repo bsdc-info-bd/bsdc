@@ -2,6 +2,7 @@ import { CheckCircle2, Heart, MessageCircle, Pencil, Trash2 } from 'lucide-react
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { VerifiedNameGlyph } from '@/components/badge/VerifiedNameGlyph';
 import { toast } from 'sonner';
 import { CommentForm } from '@/components/interactions/CommentForm';
 import { Lightbox } from '@/components/media/Lightbox';
@@ -207,7 +208,12 @@ function CommentItem({ node, thread, postAuthorUid, isQuestion }: CommentItemPro
                 to={profilePath(node.author.username, node.author.uid)}
                 className="text-sm font-semibold hover:underline"
               >
-                {node.author.displayName}
+                {node.author.displayName}{' '}
+                <VerifiedNameGlyph
+                  verifiedUntil={node.author.verifiedUntil}
+                  language={language}
+                  className="align-middle"
+                />
               </Link>
             ) : (
               <span className="text-sm font-semibold">{t('interactions.unknownMember')}</span>

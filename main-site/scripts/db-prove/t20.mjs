@@ -107,8 +107,26 @@ const restore = (db, uid, table, id) =>
 // depends on 0090, which this fixture leaves out. Without the skip the replay
 // raised "there is no unique or exclusion constraint matching the ON CONFLICT
 // specification" from a body that was never meant to be applied to this history.
+//
+// 0209 is skipped for the same reason as the five above rather than because it is
+// new: it widens search, and the body it widens is 0050's - including
+// `p.deleted_at is null`, the filter this harness exists to prove. A history with
+// no trash column cannot carry it, and a 0209 written without it would be the
+// regression the "After" half below catches.
 const before = await makeDb({
-  skip: ['0050_', '0052_', '0053_', '0068_', '0085_', '0088_', '0092_', '0106_', '0129_', '0139_'],
+  skip: [
+    '0050_',
+    '0052_',
+    '0053_',
+    '0068_',
+    '0085_',
+    '0088_',
+    '0092_',
+    '0106_',
+    '0129_',
+    '0139_',
+    '0209_',
+  ],
 });
 await before.exec(`
   insert into public.profiles (uid, display_name, username) values

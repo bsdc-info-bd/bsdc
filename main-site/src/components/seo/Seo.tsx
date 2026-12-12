@@ -15,8 +15,14 @@ export interface SeoProps {
   /** Path beginning with "/" — combined with the canonical site origin. */
   path: string;
   image?: string;
+  imageAlt?: string;
   type?: 'website' | 'article' | 'profile';
   noindex?: boolean;
+  keywords?: readonly string[];
+  publishedTime?: string;
+  modifiedTime?: string;
+  author?: string;
+  breadcrumbs?: readonly { readonly name: string; readonly path: string }[];
   /** Extra JSON-LD nodes merged into the page graph. */
   jsonLd?: Record<string, unknown>[];
 }
@@ -32,58 +38,138 @@ function sanitizeGraphNode(node: Record<string, unknown>): Record<string, unknow
 
 /**
  * Per-route SEO: title, description, canonical, hreflang alternates, Open
- * Graph, Twitter cards and a JSON-LD graph. Runtime meta here is mirrored by
- * the build-time prerender pipeline so crawlers receive full HTML.
+ * Graph, Twitter cards, article meta, and a full Schema.org `@graph`
+ * (`Organization`, `WebSite`, `WebPage`, optional `BreadcrumbList`, and
+ * route-specific entities).
  */
 export function Seo({
   title,
   description,
   path,
   image = '/og/og-image.png',
+  imageAlt,
   type = 'website',
   noindex = false,
+  keywords,
+  publishedTime,
+  modifiedTime,
+  author,
+  breadcrumbs,
   jsonLd = [],
 }: SeoProps) {
   const { i18n } = useTranslation();
   const language = i18n.language === 'bn' ? 'bn' : 'en';
-  // The canonical form, the length limits and the list of pages that are
-  // never indexed all come from the SEO engine, so this component cannot
-  // disagree with the sitemap, the prerender or the edge.
   const canonical = absoluteUrl(canonicalPath(path));
   const imageUrl = absoluteUrl(image);
   const withheld = noindex || isPrivatePath(path);
   const clippedTitle = clipText(title, 70);
   const clippedDescription = clipText(description, 180);
+  const resolvedImageAlt = clipText(imageAlt ?? clippedTitle, 140);
+  const cleanKeywords = (keywords ?? [])
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0)
+    .slice(0, 12);
 
   const extraNodes = jsonLd.map(sanitizeGraphNode).filter((node) => Object.keys(node).length > 0);
+  const hasExplicitBreadcrumb = extraNodes.some((node) => node['@type'] === 'BreadcrumbList');
+  const breadcrumbNode =
+    !hasExplicitBreadcrumb && breadcrumbs && breadcrumbs.length > 0
+      ? pruneJsonLd({
+          '@type': 'BreadcrumbList',
+          '@id': `${canonical}#breadcrumb`,
+          itemListElement: breadcrumbs.map((crumb, index) => ({
+            '@type': 'ListItem',
+            position: index + 1,
+            name: crumb.name,
+            item: absoluteUrl(canonicalPath(crumb.path)),
+          })),
+        })
+      : null;
+
+  const pageNode = pruneJsonLd({
+    '@type': 'WebPage',
+    '@id': `${canonical}#webpage`,
+    url: canonical,
+    name: clippedTitle,
+    description: clippedDescription,
+    inLanguage: language === 'bn' ? 'bn-BD' : 'en-US',
+    isPartOf: { '@id': `${SITE.url}/#website` },
+    about: { '@id': `${SITE.url}/#organization` },
+    primaryImageOfPage: {
+      '@type': 'ImageObject',
+      url: imageUrl,
+      width: 1200,
+      height: 630,
+      caption: resolvedImageAlt,
+    },
+    ...(publishedTime ? { datePublished: publishedTime } : {}),
+    ...(modifiedTime ? { dateModified: modifiedTime } : {}),
+    ...(breadcrumbNode ? { breadcrumb: { '@id': `${canonical}#breadcrumb` } } : {}),
+    speakable: {
+      '@type': 'SpeakableSpecification',
+      cssSelector: ['h1', 'meta[name="description"]'],
+    },
+  });
 
   const graph: Record<string, unknown>[] = [
-    {
+    pruneJsonLd({
       '@type': 'Organization',
       '@id': `${SITE.url}/#organization`,
       name: SITE.name,
       alternateName: SITE.shortName,
       url: SITE.url,
-      logo: absoluteUrl('/icons/icon-512.png'),
+      logo: {
+        '@type': 'ImageObject',
+        '@id': `${SITE.url}/#logo`,
+        url: absoluteUrl('/icons/icon-512.png'),
+        contentUrl: absoluteUrl('/icons/icon-512.png'),
+        width: 512,
+        height: 512,
+        caption: SITE.name,
+      },
+      image: { '@id': `${SITE.url}/#logo` },
       email: SITE.emails.primary,
       parentOrganization: { '@type': 'Organization', name: SITE.parentOrganization },
       founder: { '@type': 'Person', name: SITE.owner.name },
+      areaServed: { '@type': 'Country', name: 'Bangladesh' },
+      address: {
+        '@type': 'PostalAddress',
+        addressCountry: 'BD',
+      },
+      knowsLanguage: ['bn', 'en'],
+      contactPoint: [
+        {
+          '@type': 'ContactPoint',
+          contactType: 'customer support',
+          email: SITE.emails.primary,
+          availableLanguage: ['Bengali', 'English'],
+        },
+        {
+          '@type': 'ContactPoint',
+          contactType: 'security',
+          email: SITE.emails.primary,
+          availableLanguage: ['Bengali', 'English'],
+        },
+      ],
       sameAs: [SITE.repository, SITE.altUrl],
-    },
-    {
+    }),
+    pruneJsonLd({
       '@type': 'WebSite',
       '@id': `${SITE.url}/#website`,
       url: SITE.url,
       name: SITE.name,
       alternateName: SITE.shortName,
-      inLanguage: [language === 'bn' ? 'bn-BD' : 'en-US'],
+      description: SITE.tagline.en,
+      inLanguage: ['bn-BD', 'en-US'],
       publisher: { '@id': `${SITE.url}/#organization` },
       potentialAction: {
         '@type': 'SearchAction',
         target: { '@type': 'EntryPoint', urlTemplate: `${SITE.url}/search?q={search_term_string}` },
         'query-input': 'required name=search_term_string',
       },
-    },
+    }),
+    pageNode,
+    ...(breadcrumbNode ? [breadcrumbNode] : []),
     ...extraNodes,
   ];
 
@@ -92,13 +178,28 @@ export function Seo({
       <html lang={language} />
       <title>{clippedTitle}</title>
       <meta name="description" content={clippedDescription} />
+      {cleanKeywords.length > 0 && <meta name="keywords" content={cleanKeywords.join(', ')} />}
+      {author && <meta name="author" content={author} />}
       <link rel="canonical" href={canonical} />
       <meta
         name="robots"
-        content={withheld ? 'noindex,nofollow' : 'index,follow,max-image-preview:large'}
+        content={
+          withheld
+            ? 'noindex,nofollow'
+            : 'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1'
+        }
+      />
+      <meta
+        name="googlebot"
+        content={
+          withheld
+            ? 'noindex,nofollow'
+            : 'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1'
+        }
       />
 
       <link rel="alternate" hrefLang="bn" href={alternateLangUrl(canonical, 'bn')} />
+      <link rel="alternate" hrefLang="bn-BD" href={alternateLangUrl(canonical, 'bn')} />
       <link rel="alternate" hrefLang="en" href={alternateLangUrl(canonical, 'en')} />
       <link rel="alternate" hrefLang="x-default" href={canonical} />
 
@@ -108,15 +209,25 @@ export function Seo({
       <meta property="og:description" content={clippedDescription} />
       <meta property="og:url" content={canonical} />
       <meta property="og:image" content={imageUrl} />
+      <meta property="og:image:secure_url" content={imageUrl} />
       <meta property="og:image:width" content="1200" />
       <meta property="og:image:height" content="630" />
+      <meta property="og:image:alt" content={resolvedImageAlt} />
       <meta property="og:locale" content={language === 'bn' ? 'bn_BD' : 'en_US'} />
       <meta property="og:locale:alternate" content={language === 'bn' ? 'en_US' : 'bn_BD'} />
+      {type === 'article' && publishedTime && (
+        <meta property="article:published_time" content={publishedTime} />
+      )}
+      {type === 'article' && modifiedTime && (
+        <meta property="article:modified_time" content={modifiedTime} />
+      )}
+      {type === 'article' && author && <meta property="article:author" content={author} />}
 
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:title" content={clippedTitle} />
       <meta name="twitter:description" content={clippedDescription} />
       <meta name="twitter:image" content={imageUrl} />
+      <meta name="twitter:image:alt" content={resolvedImageAlt} />
 
       <script type="application/ld+json">
         {JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })}

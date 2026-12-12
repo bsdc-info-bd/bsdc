@@ -407,6 +407,20 @@ class AuthRepository(
         _state.value = AuthStateSnapshot(gate = AuthGateState.SIGNED_OUT)
     }
 
+    /**
+     * Real "Sign out everywhere" (SEC-15, full parity with Web `revokeAllSessions()`).
+     * Invalidates all Firebase refresh tokens server-side and clears every registered
+     * Web Push + FCM device before signing out locally.
+     */
+    suspend fun revokeAllSessions(onAfterSignOutCleanup: suspend () -> Unit = {}): Boolean {
+        val revoked = runCatching {
+            val token = firebaseAuth.currentUser?.getIdToken(false)?.await()?.token.orEmpty()
+            if (token.isNotBlank()) platformApi.revokeAllSessions(token) else false
+        }.getOrDefault(false)
+        atomicSignOut(onAfterSignOutCleanup)
+        return revoked
+    }
+
     fun close() {
         firebaseAuth.removeAuthStateListener(authListener)
     }

@@ -4,9 +4,11 @@ import { ArrowRight, LocateFixed, MapPin, Search, Star, Store } from 'lucide-rea
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { AdSlot } from '@/components/ads/AdSlot';
 import { Seo } from '@/components/seo/Seo';
 import { MarketNav } from '@/components/mk/customer/MarketNav';
 import { OrderTimeline } from '@/components/mk/customer/OrderTimeline';
+import { RecentlyViewedStrip } from '@/components/mk/customer/RecentlyViewedStrip';
 import { EmptyState, PageSkeleton } from '@/design-system';
 import { useListedShops, useMyOrders } from '@/hooks/use-mk';
 import { mkCopy } from '@/lib/mk/mk-copy';
@@ -156,6 +158,27 @@ export default function MarketplacePage() {
           />
         ))}
       </div>
+
+      <RecentlyViewedStrip />
+
+      <AdSlot
+        placement="shop"
+        topic={debounced.trim() || type || undefined}
+        topics={[
+          ...(debounced.trim()
+            ? debounced
+                .trim()
+                .split(/[\s,/]+/)
+                .filter(Boolean)
+            : []),
+          ...(type ? [type] : []),
+          'marketplace',
+          'shop',
+        ]}
+        slotIndex={0}
+        slotContext="marketplace_banner"
+        className="mb-5"
+      />
 
       {shops.isLoading ? <PageSkeleton label={copy.loading} /> : null}
 

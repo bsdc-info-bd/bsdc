@@ -17,6 +17,7 @@ function result(partial: Partial<SearchResult> & { kind: SearchResult['kind'] })
     imageUrl: '',
     rank: 0.5,
     createdAt: '2026-01-01T00:00:00.000Z',
+    verifiedUntil: null,
     ...partial,
   };
 }

@@ -54,6 +54,15 @@ export type ProfileRow = {
   following_count: number;
   posts_count: number;
   reputation: number;
+  /**
+   * The paid verification badge (migration 0208). Both columns are
+   * server-owned: only `badge_admin_decide_application` writes them, and the
+   * badge is active exactly while `verified_until` is still in the future, so
+   * a lapse needs no scheduled job to notice it.
+   */
+  verified_until: string | null;
+  /** When this member was first verified. A lapse does not clear it. */
+  verified_since: string | null;
   last_seen_at: string | null;
   created_at: string;
   updated_at: string;
@@ -80,6 +89,8 @@ export type ProfileInsert = Pick<ProfileRow, 'uid' | 'display_name'> &
       | 'following_count'
       | 'posts_count'
       | 'reputation'
+      | 'verified_until'
+      | 'verified_since'
       | 'last_seen_at'
       | 'created_at'
       | 'updated_at'
@@ -1241,6 +1252,12 @@ export type SearchResultRow = {
   image_url: string;
   rank: number;
   created_at: string;
+  /**
+   * 0209: a person row carries the member's own badge expiry, a post row carries
+   * its author's, every other kind carries null. Additive on purpose: consumers
+   * that never learned the column exist keep working.
+   */
+  verified_until: string | null;
 };
 
 export type SearchSuggestionRow = {
@@ -1583,7 +1600,7 @@ export type DbAdStatus =
   | 'rejected'
   | 'completed';
 export type DbAdPlacement = 'feed' | 'sidebar' | 'shop' | 'search' | 'article';
-export type DbAdLayout = 'banner' | 'card' | 'compact' | 'native';
+export type DbAdLayout = 'banner' | 'card' | 'compact' | 'native' | 'spotlight' | 'inline_article';
 export type DbAdPlatform = 'web' | 'android';
 export type DbAdPricing = 'cpm' | 'cpc';
 export type DbAdEventKind = 'impression' | 'click';
@@ -1675,6 +1692,17 @@ export type ServedAdRow = {
   layout?: DbAdLayout;
   accent_color?: string;
   badge_label?: string;
+  match_reason?: string;
+  why_shown?: string;
+  quality_score?: number;
+  effective_ecpm?: number;
+  is_fallback?: boolean;
+  objective?: string;
+  secondary_cta_label?: string;
+  secondary_cta_url?: string;
+  advertiser_name?: string;
+  verified_advertiser?: boolean;
+  sponsored_sublabel?: string;
 };
 
 export type MyCampaignRow = {
@@ -2471,6 +2499,73 @@ export type Database = {
         Update: Partial<Pick<ReportRow, 'status' | 'handled_by' | 'handled_at'>>;
         Relationships: [];
       };
+      saved_searches: {
+        Row: {
+          id: string;
+          uid: string;
+          query: string;
+          scope: string;
+          filters: Json;
+          alert_enabled: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          uid: string;
+          query: string;
+          scope?: string;
+          filters?: Json;
+          alert_enabled?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          query?: string;
+          scope?: string;
+          filters?: Json;
+          alert_enabled?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      mk_wishlist: {
+        Row: {
+          id: string;
+          uid: string;
+          product_id: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          uid: string;
+          product_id: string;
+          created_at?: string;
+        };
+        Update: never;
+        Relationships: [];
+      };
+      mk_recently_viewed: {
+        Row: {
+          id: string;
+          uid: string;
+          product_id: string;
+          viewed_at: string;
+          view_count: number;
+        };
+        Insert: {
+          id?: string;
+          uid: string;
+          product_id: string;
+          viewed_at?: string;
+          view_count?: number;
+        };
+        Update: {
+          viewed_at?: string;
+          view_count?: number;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<never, never>;
     Functions: {
@@ -2836,12 +2931,51 @@ export type Database = {
           p_language?: string;
           p_topic?: string;
           p_city?: string;
+          p_topics?: string[];
+          p_viewer_token?: string;
+          p_exclude_creatives?: string[];
+          p_allow_fallback?: boolean;
+          p_content_language?: string;
+          p_slot_context?: string;
         };
         Returns: ServedAdRow[];
       };
       record_ad_event: {
-        Args: { p_creative_id: string; p_kind: DbAdEventKind; p_viewer_token?: string };
+        Args: {
+          p_creative_id: string;
+          p_kind: DbAdEventKind;
+          p_viewer_token?: string;
+          p_slot_placement?: DbAdPlacement;
+          p_dwell_ms?: number;
+          p_viewable?: boolean;
+        };
         Returns: boolean;
+      };
+      ad_submit_feedback: {
+        Args: { p_creative_id: string; p_reason?: string };
+        Returns: boolean;
+      };
+      ad_delivery_diagnostics: {
+        Args: { p_campaign_id: string };
+        Returns: Json;
+      };
+      ad_update_campaign_settings: {
+        Args: { p_campaign_id: string; p: Json };
+        Returns: Json;
+      };
+      ad_estimate_reach: {
+        Args: {
+          p_placement?: string;
+          p_auto_placements?: boolean;
+          p_platforms?: string[];
+          p_language?: string;
+          p_cities?: string[];
+          p_topics?: string[];
+          p_pricing?: string;
+          p_bid?: number;
+          p_daily_budget?: number;
+        };
+        Returns: Json;
       };
       create_campaign: {
         Args: {
@@ -3041,9 +3175,24 @@ export type Database = {
         };
         Returns: CatalogProductRow[];
       };
-      global_search: {
+      /**
+       * The widened search (migration 0209): nine columns, the ninth being the
+       * verification expiry a person row carries for itself and a post row for
+       * its author. This is the one the client calls.
+       */
+      global_search_v2: {
         Args: { p_query: string; p_kinds?: string[] | null; p_limit?: number };
         Returns: SearchResultRow[];
+      };
+      /**
+       * The eight-column search 0017 defined and 0050 refined, now a projection
+       * of `global_search_v2`. Typed without the badge column because it does
+       * not return one: a caller that reached for the old name would otherwise
+       * be promised a field that is never there.
+       */
+      global_search: {
+        Args: { p_query: string; p_kinds?: string[] | null; p_limit?: number };
+        Returns: Omit<SearchResultRow, 'verified_until'>[];
       };
       search_suggestions: {
         Args: { p_prefix: string; p_limit?: number };
@@ -3326,6 +3475,128 @@ export type Database = {
         Args: { p_purchase_id: string; p_decision: string; p_note?: string };
         Returns: Json;
       };
+      clear_my_push_devices: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
+      toggle_saved_opportunity: {
+        Args: { p_kind: string; p_target_id: string; p_note?: string };
+        Returns: boolean;
+      };
+      my_saved_opportunities: {
+        Args: { p_kind?: string | null; p_limit?: number };
+        Returns: Array<{
+          id: string;
+          kind: string;
+          target_id: string;
+          note: string;
+          created_at: string;
+        }>;
+      };
+      verify_code: {
+        Args: { p_code: string };
+        Returns: Array<{
+          code: string;
+          kind: string;
+          valid: boolean;
+          state: string;
+          reason: string | null;
+          subject: string | null;
+          detail: string | null;
+          issuer: string | null;
+          issued_on: string | null;
+          expires_on: string | null;
+          verifications: number;
+        }>;
+      };
+      verify_performance_report: {
+        Args: { p_id: string };
+        Returns: Array<{
+          receipt_id: string;
+          app: string;
+          days: number;
+          title: string;
+          sections: string[];
+          generated_at: string;
+          sha256: string;
+        }>;
+      };
+      notice_feed: {
+        Args: { p_limit?: number };
+        Returns: Array<{
+          id: string;
+          code: string;
+          title: string;
+          summary: string;
+          body: string;
+          category: string;
+          audience: string;
+          priority: string;
+          pinned: boolean;
+          requires_ack: boolean;
+          publish_at: string | null;
+          expires_at: string | null;
+          acknowledged: boolean;
+        }>;
+      };
+      acknowledge_notice: {
+        Args: { p_id: string };
+        Returns: undefined;
+      };
+      my_quiet_hours: {
+        Args: Record<string, never>;
+        Returns: Array<{
+          quiet_hours_enabled: boolean;
+          quiet_hours_start: string;
+          quiet_hours_end: string;
+          quiet_hours_tz: string;
+          bypass_order_alarm: boolean;
+          bypass_security: boolean;
+          notification_digest_mode: string;
+        }>;
+      };
+      update_quiet_hours: {
+        Args: {
+          p_enabled?: boolean | null;
+          p_start?: string | null;
+          p_end?: string | null;
+          p_tz?: string | null;
+          p_bypass_order_alarm?: boolean | null;
+          p_bypass_security?: boolean | null;
+          p_digest_mode?: string | null;
+        };
+        Returns: Array<{
+          quiet_hours_enabled: boolean;
+          quiet_hours_start: string;
+          quiet_hours_end: string;
+          quiet_hours_tz: string;
+          bypass_order_alarm: boolean;
+          bypass_security: boolean;
+          notification_digest_mode: string;
+        }>;
+      };
+      record_vitals_batch: {
+        Args: { p_vitals?: Json; p_errors?: Json };
+        Returns: number;
+      };
+      // The paid verification badge (0208). Every one is SECURITY DEFINER and
+      // answers jsonb, so the shapes those objects take are described in
+      // src/lib/badge/badge-types.ts rather than repeated here.
+      badge_list_plans: { Args: never; Returns: Json };
+      badge_instructions: { Args: never; Returns: Json };
+      badge_submit_application: { Args: { p: Json }; Returns: Json };
+      badge_my_applications: { Args: { p_limit?: number }; Returns: Json };
+      badge_my_status: { Args: never; Returns: Json };
+      badge_my_analytics: { Args: never; Returns: Json };
+      badge_admin_list_applications: {
+        Args: { p_status?: string; p_limit?: number };
+        Returns: Json;
+      };
+      badge_admin_decide_application: {
+        Args: { p_application_id: string; p_decision: string; p_note?: string };
+        Returns: Json;
+      };
+      badge_admin_stats: { Args: never; Returns: Json };
     };
     Enums: {
       bsdc_role: DbRole;

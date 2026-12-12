@@ -31,6 +31,7 @@ private data class JoinedPostAuthorDto(
     val username: String? = null,
     @SerialName("display_name") val displayName: String? = null,
     @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("verified_until") val verifiedUntil: String? = null,
 )
 
 @Serializable
@@ -103,7 +104,7 @@ class FeedPrefetchService(
 
     companion object {
         const val POST_SELECT_COMPACT =
-            "*,profiles:author_uid(uid,username,display_name,avatar_url),post_tags(tag_slug),poll_options(id,label,votes,position),post_media(media_id,position,alt_text,media_assets(url,thumb_url,width,height))"
+            "*,profiles:author_uid(uid,username,display_name,avatar_url,verified_until),post_tags(tag_slug),poll_options(id,label,votes,position),post_media(media_id,position,alt_text,media_assets(url,thumb_url,width,height))"
     }
 
     suspend fun runSyncPass(forceManual: Boolean = false): Int = withContext(Dispatchers.IO) {
@@ -199,6 +200,7 @@ class FeedPrefetchService(
                         username = prof.username.orEmpty(),
                         displayName = prof.displayName?.ifBlank { "Member" } ?: "Member",
                         avatarUrl = prof.avatarUrl.orEmpty(),
+                        verifiedUntil = prof.verifiedUntil,
                     )
                 },
                 tags = dto.postTags.orEmpty().map { it.tagSlug }.filter { it.isNotBlank() },

@@ -72,6 +72,8 @@ export const ROUTES = {
   notifications: '/notifications',
   bookmarks: '/bookmarks',
   trash: '/trash',
+  gallery: '/gallery',
+  saved: '/saved',
   messages: '/messages',
   groups: '/groups',
   events: '/events',
@@ -104,7 +106,38 @@ export const ROUTES = {
   search: '/search',
   learn: '/learn',
   verifyCertificate: '/verify',
+  notices: '/notices',
+  news: '/news',
+  /**
+   * The paid verification badge (migration 0208).
+   *
+   * `/verified` is public on purpose: the price is the first thing a member
+   * needs in order to decide whether to pay, and a page that demands sign-in
+   * before it will say "120 taka" is a page that loses the sale. The function
+   * behind it is granted to `anon` for the same reason. Everything below it is
+   * member-scoped, and the three `/admin/badge` routes need `badge.review` —
+   * which the database enforces whether or not the interface remembers to.
+   *
+   * These are not "tabs on one page". Each has its own address so a member can
+   * bookmark their renewal, send a reviewer the exact request, and use the back
+   * button, which a `useState` inside one route silently breaks.
+   */
+  badge: '/verified',
+  badgeApply: '/verified/apply',
+  badgeStatus: '/verified/status',
+  badgeHistory: '/verified/history',
+  badgeRenew: '/verified/renew',
+  badgeAnalytics: '/verified/analytics',
+  badgeHelp: '/verified/help',
+  adminBadge: '/admin/badge',
+  adminBadgeReview: '/admin/badge/review',
+  adminBadgeStats: '/admin/badge/stats',
 } as const;
+
+/** One badge application under review: /admin/badge/review/id. */
+export function badgeReviewPath(applicationId: string): string {
+  return `${ROUTES.adminBadgeReview}/${applicationId}`;
+}
 
 /** Post permalink: /p/slug. */
 export function postPath(slug: string): string {

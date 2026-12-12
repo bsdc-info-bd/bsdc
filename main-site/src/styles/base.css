@@ -91,6 +91,23 @@
   --bsdc-selection-bg: #b7e4c7;
   --bsdc-selection-ink: #081c15;
 
+  /* Spatial Emerald 2.0 — tactile glass, specular sheen, multi-layer depth, aurora & foil. */
+  --bsdc-glass-bg: color-mix(in srgb, #f8fcfa 80%, transparent);
+  --bsdc-glass-bg-strong: color-mix(in srgb, #ffffff 90%, transparent);
+  --bsdc-glass-border: color-mix(in srgb, #2d6a4f 18%, transparent);
+  --bsdc-glass-blur: 18px;
+  --bsdc-specular: color-mix(in srgb, #ffffff 68%, transparent);
+  --bsdc-depth-1: 0 1px 2px rgb(16 36 27 / 0.05), 0 4px 12px rgb(16 36 27 / 0.04);
+  --bsdc-depth-2: 0 4px 10px rgb(16 36 27 / 0.07), 0 14px 32px rgb(16 36 27 / 0.08);
+  --bsdc-depth-3: 0 10px 24px rgb(16 36 27 / 0.1), 0 28px 60px rgb(16 36 27 / 0.14);
+  --bsdc-depth-4: 0 18px 40px rgb(8 28 21 / 0.18), 0 42px 88px rgb(8 28 21 / 0.2);
+  --bsdc-aurora-1: color-mix(in srgb, #52b788 22%, transparent);
+  --bsdc-aurora-2: color-mix(in srgb, #1461c9 14%, transparent);
+  --bsdc-aurora-3: color-mix(in srgb, #b7e4c7 28%, transparent);
+  --bsdc-foil-1: #1b4332;
+  --bsdc-foil-2: #52b788;
+  --bsdc-foil-3: #1461c9;
+
   --bsdc-ring: var(--bsdc-green-500);
   --bsdc-app-bar-h: 56px;
   --bsdc-bottom-nav-h: 60px;
@@ -147,7 +164,92 @@
   --bsdc-selection-bg: #2d6a4f;
   --bsdc-selection-ink: #e9f2ed;
 
+  /* Spatial Emerald 2.0 dark glass & luminous emerald depth tokens. */
+  --bsdc-glass-bg: color-mix(in srgb, #0e1c17 78%, transparent);
+  --bsdc-glass-bg-strong: color-mix(in srgb, #101e19 90%, transparent);
+  --bsdc-glass-border: color-mix(in srgb, #74c69d 22%, transparent);
+  --bsdc-glass-blur: 20px;
+  --bsdc-specular: color-mix(in srgb, #b7e4c7 28%, transparent);
+  --bsdc-depth-1: 0 2px 6px rgb(2 8 6 / 0.32), 0 6px 18px rgb(2 8 6 / 0.24);
+  --bsdc-depth-2: 0 6px 16px rgb(2 8 6 / 0.44), 0 18px 42px rgb(2 8 6 / 0.34);
+  --bsdc-depth-3: 0 12px 30px rgb(2 8 6 / 0.56), 0 32px 70px rgb(4 20 14 / 0.44);
+  --bsdc-depth-4: 0 22px 48px rgb(1 6 4 / 0.68), 0 46px 96px rgb(4 22 15 / 0.55);
+  --bsdc-aurora-1: color-mix(in srgb, #52b788 18%, transparent);
+  --bsdc-aurora-2: color-mix(in srgb, #4e9bff 14%, transparent);
+  --bsdc-aurora-3: color-mix(in srgb, #2d6a4f 22%, transparent);
+  --bsdc-foil-1: #52b788;
+  --bsdc-foil-2: #d8f3e6;
+  --bsdc-foil-3: #4e9bff;
+
   --bsdc-ring: var(--bsdc-green-200);
+  color-scheme: dark;
+}
+
+/* Spatial Emerald 2.0 — WCAG AAA High-Contrast accessible theme (≥7:1). */
+[data-theme='high-contrast'] {
+  --bsdc-bg: #020806;
+  --bsdc-surface: #07130f;
+  --bsdc-surface-2: #0f241c;
+  --bsdc-border: #8be0b5;
+  --bsdc-text: #ffffff;
+  --bsdc-text-muted: #d8f3e6;
+
+  --bsdc-green-900: #ffffff;
+  --bsdc-green-800: #e9f9f1;
+  --bsdc-green-700: #9ef0c5;
+  --bsdc-green-500: #6ee7a8;
+  --bsdc-green-300: #4ade93;
+  --bsdc-green-200: #b7f7d6;
+
+  --bsdc-blue: #8ec5ff;
+  --bsdc-blue-soft: #0a1f3a;
+  --bsdc-blue-text: #a8d2ff;
+  --bsdc-blue-fill: #8ec5ff;
+  --bsdc-on-blue: #000b1a;
+  --bsdc-danger: #ff9498;
+  --bsdc-on-danger: #1a0002;
+  --bsdc-danger-text: #ffb3b6;
+  --bsdc-warn: #ffe066;
+  --bsdc-success: #9ef0c5;
+  --bsdc-success-soft: #0c291d;
+  --bsdc-danger-soft: #33080c;
+  --bsdc-warn-soft: #2e2400;
+  --bsdc-warn-text: #ffe066;
+  --bsdc-online: #7af27a;
+
+  --bsdc-hero-from: #020806;
+  --bsdc-hero-via: #091d15;
+  --bsdc-hero-to: #103224;
+  --bsdc-on-hero: #ffffff;
+
+  --bsdc-primary: #8be0b5;
+  --bsdc-primary-hover: #b7f7d6;
+  --bsdc-primary-active: #ffffff;
+  --bsdc-on-primary: #000f09;
+  --bsdc-scrim: #000000;
+  --bsdc-rating: #ffe066;
+  --bsdc-chat-outgoing: #145238;
+  --bsdc-chat-outgoing-hover: #1b6b4a;
+  --bsdc-selection-bg: #8be0b5;
+  --bsdc-selection-ink: #000f09;
+
+  --bsdc-glass-bg: #07130f;
+  --bsdc-glass-bg-strong: #020806;
+  --bsdc-glass-border: #8be0b5;
+  --bsdc-glass-blur: 0px;
+  --bsdc-specular: color-mix(in srgb, #ffffff 42%, transparent);
+  --bsdc-depth-1: 0 0 0 1px #8be0b5;
+  --bsdc-depth-2: 0 0 0 2px #8be0b5;
+  --bsdc-depth-3: 0 0 0 2px #b7f7d6;
+  --bsdc-depth-4: 0 0 0 3px #ffffff;
+  --bsdc-aurora-1: transparent;
+  --bsdc-aurora-2: transparent;
+  --bsdc-aurora-3: transparent;
+  --bsdc-foil-1: #8be0b5;
+  --bsdc-foil-2: #ffffff;
+  --bsdc-foil-3: #8ec5ff;
+
+  --bsdc-ring: #ffe066;
   color-scheme: dark;
 }
 
@@ -237,5 +339,15 @@
       transition-duration: 0.001ms !important;
       scroll-behavior: auto !important;
     }
+  }
+
+  /* Explicit user motion preference override (mirrors Android MotionPreference.REDUCED). */
+  [data-motion='reduced'] *,
+  [data-motion='reduced'] *::before,
+  [data-motion='reduced'] *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }

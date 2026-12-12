@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Groups
@@ -49,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
@@ -98,6 +98,7 @@ fun GroupDetailScreen(
      */
     onOpenChannel: (channelSlug: String) -> Unit = {},
     canOpenChannels: Boolean = false,
+    mediaRepository: bd.info.bsdc.app.core.media.BsdcMediaRepository? = null,
     modifier: Modifier = Modifier,
 ) {
     val bn = language == AppLanguage.BN
@@ -108,6 +109,9 @@ fun GroupDetailScreen(
     var viewer by remember(slug) { mutableStateOf(GroupViewerState(null, null)) }
     var channels by remember(slug) { mutableStateOf<List<GroupChannelDto>>(emptyList()) }
     var members by remember(slug) { mutableStateOf<List<GroupMemberDto>>(emptyList()) }
+    var joinRequests by remember(slug) { mutableStateOf<List<GroupJoinRequestItemDto>>(emptyList()) }
+    var requestBusyUid by remember(slug) { mutableStateOf<String?>(null) }
+    var roleMenuUid by remember(slug) { mutableStateOf<String?>(null) }
     var membersFailed by remember(slug) { mutableStateOf(false) }
     var pendingDelete by remember(slug) { mutableStateOf(false) }
     var ownerBusy by remember(slug) { mutableStateOf(false) }
@@ -146,6 +150,12 @@ fun GroupDetailScreen(
             repository.fetchGroupMembers(loaded.id)
                 .onSuccess { members = GroupDetailLogic.sortMembers(it, { m -> m.role }, { m -> m.joinedAt }); membersFailed = false }
                 .onFailure { membersFailed = true }
+            if (GroupDetailLogic.canModerate(viewer.role)) {
+                repository.fetchGroupJoinRequests(loaded.id)
+                    .onSuccess { joinRequests = it }
+            } else {
+                joinRequests = emptyList()
+            }
         }
         loading = false
     }
@@ -262,12 +272,7 @@ fun GroupDetailScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = if (bn) "ফিরে যান" else "Back",
-                )
-            }
+            BsdcBackButton(onClick = onBack)
             Text(
                 text = group?.name ?: (if (bn) "গ্রুপ" else "Group"),
                 style = MaterialTheme.typography.titleMedium,
@@ -548,6 +553,14 @@ fun GroupDetailScreen(
                                     leadingIcon = Icons.Rounded.Groups,
                                     countLabel = current.membersCount.toString(),
                                 )
+                                if (GroupDetailLogic.canModerate(viewer.role)) {
+                                    BsdcFilterPill(
+                                        label = if (bn) "অনুরোধ" else "Requests",
+                                        selected = tab == GroupTab.REQUESTS,
+                                        onClick = { tab = GroupTab.REQUESTS },
+                                        countLabel = joinRequests.size.toString(),
+                                    )
+                                }
                             }
                         }
 
@@ -765,6 +778,163 @@ fun GroupDetailScreen(
                                             else -> null
                                         }
                                         label?.let { BsdcBadge(label = it, tone = BsdcTone.OK) }
+                                        val canManageRoles = (viewer.role == "owner" || viewer.role == "admin") &&
+                                            member.uid != viewerUid &&
+                                            member.role != "owner"
+                                        if (canManageRoles) {
+                                            androidx.compose.foundation.layout.Box {
+                                                IconButton(onClick = { roleMenuUid = member.uid }) {
+                                                    Text("...", style = MaterialTheme.typography.titleMedium)
+                                                }
+                                                androidx.compose.material3.DropdownMenu(
+                                                    expanded = roleMenuUid == member.uid,
+                                                    onDismissRequest = { roleMenuUid = null },
+                                                ) {
+                                                    val actions = listOf(
+                                                        "admin" to (if (bn) "অ্যাডমিন করুন" else "Promote to Admin"),
+                                                        "moderator" to (if (bn) "মডারেটর করুন" else "Promote to Moderator"),
+                                                        "member" to (if (bn) "সাধারণ সদস্য করুন" else "Demote to Member"),
+                                                    ).filter { it.first != member.role }
+                                                    actions.forEach { (nextRole, titleText) ->
+                                                        androidx.compose.material3.DropdownMenuItem(
+                                                            text = { Text(titleText) },
+                                                            onClick = {
+                                                                roleMenuUid = null
+                                                                scope.launch {
+                                                                    repository.setGroupRole(current.id, member.uid, nextRole)
+                                                                        .onSuccess {
+                                                                            members = members.map { m ->
+                                                                                if (m.uid == member.uid) m.copy(role = nextRole) else m
+                                                                            }
+                                                                            notice = (if (bn) "ভূমিকা হালনাগাদ হয়েছে।" else "Member role updated.") to BsdcTone.OK
+                                                                        }
+                                                                        .onFailure { err ->
+                                                                            val msg = if (err.message?.contains("42501") == true) {
+                                                                                if (bn) "এই ভূমিকা পরিবর্তনের অনুমতি আপনার নেই।" else "You do not have permission to change this role."
+                                                                            } else {
+                                                                                err.message ?: (if (bn) "ভূমিকা পরিবর্তন ব্যর্থ।" else "Role update failed.")
+                                                                            }
+                                                                            notice = msg to BsdcTone.BAD
+                                                                        }
+                                                                }
+                                                            },
+                                                        )
+                                                    }
+                                                    androidx.compose.material3.DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                text = if (bn) "গ্রুপ থেকে সরান" else "Remove member",
+                                                                color = MaterialTheme.colorScheme.error,
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            roleMenuUid = null
+                                                            scope.launch {
+                                                                repository.removeGroupMember(current.id, member.uid)
+                                                                    .onSuccess {
+                                                                        members = members.filterNot { it.uid == member.uid }
+                                                                        notice = (if (bn) "সদস্যকে সরানো হয়েছে।" else "Member removed.") to BsdcTone.INFO
+                                                                    }
+                                                                    .onFailure { err ->
+                                                                        notice = (err.message ?: if (bn) "অপসারণ ব্যর্থ।" else "Could not remove member.") to BsdcTone.BAD
+                                                                    }
+                                                            }
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            GroupTab.REQUESTS -> {
+                                if (joinRequests.isEmpty()) {
+                                    item {
+                                        BsdcEmptyState(
+                                            icon = Icons.Rounded.Groups,
+                                            title = if (bn) "কোনো পেন্ডিং অনুরোধ নেই" else "No pending join requests",
+                                            subtitle = if (bn) "নতুন যোগদানের অনুরোধ এখানে দেখা যাবে।" else "New requests to join this group will appear here.",
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                        )
+                                    }
+                                }
+                                items(joinRequests, key = { it.uid }) { req ->
+                                    val p = req.profiles
+                                    val displayName = p?.displayName.orEmpty().ifBlank { p?.username.orEmpty().ifBlank { req.uid.take(8) } }
+                                    val handle = p?.username.orEmpty()
+                                    val isBusy = requestBusyUid == req.uid
+                                    BsdcCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            BsdcAvatar(
+                                                avatarUrl = p?.avatarUrl.orEmpty(),
+                                                displayName = displayName,
+                                                imageLoader = imageLoader,
+                                                size = 40.dp,
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(text = displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                                if (handle.isNotBlank()) {
+                                                    Text(text = "@$handle", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
+                                            req.createdAt?.take(10)?.let { date ->
+                                                Text(text = date, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                        if (req.message.isNotBlank()) {
+                                            Text(text = req.message, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                                        }
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.padding(top = 10.dp),
+                                        ) {
+                                            BsdcButton(
+                                                label = if (bn) "অনুমোদন" else "Approve",
+                                                enabled = !isBusy,
+                                                busy = isBusy,
+                                                onClick = {
+                                                    requestBusyUid = req.uid
+                                                    scope.launch {
+                                                        repository.decideJoinRequest(current.id, req.uid, approve = true)
+                                                            .onSuccess {
+                                                                joinRequests = joinRequests.filterNot { it.uid == req.uid }
+                                                                reloadNonce += 1
+                                                                notice = (if (bn) "সদস্যপদ অনুমোদিত হয়েছে।" else "Join request approved.") to BsdcTone.OK
+                                                            }
+                                                            .onFailure { err ->
+                                                                notice = (err.message ?: if (bn) "ব্যর্থ হয়েছে।" else "Action failed.") to BsdcTone.BAD
+                                                            }
+                                                        requestBusyUid = null
+                                                    }
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            BsdcButton(
+                                                label = if (bn) "প্রত্যাখ্যান" else "Decline",
+                                                secondary = true,
+                                                enabled = !isBusy,
+                                                onClick = {
+                                                    requestBusyUid = req.uid
+                                                    scope.launch {
+                                                        repository.decideJoinRequest(current.id, req.uid, approve = false)
+                                                            .onSuccess {
+                                                                joinRequests = joinRequests.filterNot { it.uid == req.uid }
+                                                                notice = (if (bn) "অনুরোধ প্রত্যাখ্যাত হয়েছে।" else "Join request declined.") to BsdcTone.INFO
+                                                            }
+                                                            .onFailure { err ->
+                                                                notice = (err.message ?: if (bn) "ব্যর্থ হয়েছে।" else "Action failed.") to BsdcTone.BAD
+                                                            }
+                                                        requestBusyUid = null
+                                                    }
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -783,6 +953,8 @@ fun GroupDetailScreen(
             bn = bn,
             saving = editSaving,
             errorMessage = editError,
+            imageLoader = imageLoader,
+            mediaRepository = mediaRepository,
             onDismiss = { if (!editSaving) showEditSheet = false },
             onSave = { payload -> saveGroupEdit(payload) },
         )
@@ -959,7 +1131,7 @@ private fun AddChannelDialog(
     )
 }
 
-private enum class GroupTab { CHANNELS, MEMBERS }
+private enum class GroupTab { CHANNELS, MEMBERS, REQUESTS }
 
 private data class MemberView(val username: String, val displayName: String, val avatarUrl: String?)
 

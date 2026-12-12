@@ -350,6 +350,7 @@ describe('a comment that carries a picture', () => {
         username: 'ada',
         displayName: 'Ada First',
         avatarUrl: '',
+        verifiedUntil: null,
       },
       liked: false,
       children: [],

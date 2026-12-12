@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.compose
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,9 +44,16 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
+import bd.info.bsdc.app.core.designsystem.BsdcConfirmDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -120,17 +128,50 @@ fun PostComposerScreen(
      */
     initialChannelId: String? = null,
     initialChannelName: String? = null,
+    /** When non-null, loads an existing post via [ComposeRepository.fetchPostDraftForEdit] for `/compose/:postId`. */
+    editPostId: String? = null,
+    /** When non-null (e.g. standalone `/compose/:postId` edit route), displays a TopAppBar with Back navigation. */
+    onBack: (() -> Unit)? = null,
     onPublished: (PublishedResult) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tokens = BsdcThemeTokens.colors
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val bn = language == AppLanguage.BN
+    val isEditing = !editPostId.isNullOrBlank()
 
     var draft by remember { mutableStateOf(initialDraft) }
+    var loadedOriginalSignature by remember(editPostId) { mutableStateOf<String?>(null) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    var pollVoteLocked by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var statusMsg by remember { mutableStateOf<String?>(null) }
     // The body field keeps its own selection so the formatting buttons can act on
     // what is selected; the draft keeps the text, which is what gets saved.
     var bodyField by remember { mutableStateOf(TextFieldValue(initialDraft.body)) }
+
+    LaunchedEffect(editPostId) {
+        val targetId = editPostId?.trim().orEmpty()
+        if (targetId.isEmpty() || draft.remotePostId == targetId) return@LaunchedEffect
+        runCatching { composeRepository.fetchPostDraftForEdit(targetId) }
+            .onSuccess { (loaded, locked) ->
+                draft = loaded
+                bodyField = TextFieldValue(loaded.body)
+                loadedOriginalSignature = "${loaded.title}\u0000${loaded.body}\u0000${loaded.tags.joinToString(",")}"
+                pollVoteLocked = locked
+                if (locked) {
+                    statusMsg = if (bn) {
+                        "এই পোলে ইতোমধ্যে ভোট পড়েছে — বিকল্পসমূহ লক করা আছে।"
+                    } else {
+                        "Poll options are locked because votes have already been cast."
+                    }
+                }
+            }
+            .onFailure { err ->
+                errorMsg = err.message ?: if (bn) "পোস্ট লোড করা যায়নি।" else "Could not load post for editing."
+            }
+    }
 
     fun applyMarkdown(edit: MarkdownEdit?) {
         if (edit == null) return
@@ -154,8 +195,6 @@ fun PostComposerScreen(
     var tagInput by remember { mutableStateOf("") }
     var publishing by remember { mutableStateOf(false) }
     var savingDraft by remember { mutableStateOf(false) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-    var statusMsg by remember { mutableStateOf<String?>(null) }
     var showSavedDraftsSheet by remember { mutableStateOf(false) }
     var showLibrary by remember { mutableStateOf(false) }
     val library = GalleryCopy.forLanguage(bn)
@@ -320,8 +359,45 @@ fun PostComposerScreen(
         }
     }
 
+    val currentSignature = "${draft.title}\u0000${draft.body}\u0000${draft.tags.joinToString(",")}"
+    val hasUnsavedChanges = if (isEditing) {
+        loadedOriginalSignature != null && loadedOriginalSignature != currentSignature
+    } else {
+        draft.title.isNotBlank() || draft.body.isNotBlank()
+    }
+
+    fun requestNavigateBack() {
+        val backCallback = onBack ?: return
+        if (hasUnsavedChanges && !publishing) {
+            showDiscardDialog = true
+        } else {
+            backCallback()
+        }
+    }
+
+    BackHandler(
+        enabled = showDiscardDialog ||
+            showLibrary ||
+            showSavedDraftsSheet ||
+            showChannelSheet ||
+            showVisibilitySheet ||
+            mode != MkComposerMode.WRITE ||
+            onBack != null,
+    ) {
+        when {
+            showDiscardDialog -> showDiscardDialog = false
+            showLibrary -> showLibrary = false
+            showSavedDraftsSheet -> showSavedDraftsSheet = false
+            showChannelSheet -> showChannelSheet = false
+            showVisibilitySheet -> showVisibilitySheet = false
+            mode != MkComposerMode.WRITE -> mode = MkComposerMode.WRITE
+            else -> requestNavigateBack()
+        }
+    }
+
+    val composerListContent: @Composable (Modifier) -> Unit = { listModifier ->
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = listModifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -992,6 +1068,56 @@ fun PostComposerScreen(
             }
         }
     }
+    }
+
+    if (onBack != null) {
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = when {
+                                isEditing && bn -> "পোস্ট সম্পাদনা"
+                                isEditing -> "Edit post"
+                                bn -> "নতুন পোস্ট"
+                                else -> "New post"
+                            },
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
+                    navigationIcon = {
+                        BsdcBackButton(onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                requestNavigateBack()
+                            })
+                    },
+                )
+            },
+        ) { innerPadding ->
+            composerListContent(Modifier.padding(innerPadding))
+        }
+    } else {
+        composerListContent(modifier)
+    }
+
+    BsdcConfirmDialog(
+        visible = showDiscardDialog,
+        title = if (bn) "পরিবর্তন বাতিল করবেন?" else "Discard unsaved changes?",
+        message = if (bn) {
+            "ফিরে গেলে আপনার অসংরক্ষিত পরিবর্তনগুলো মুছে যাবে।"
+        } else {
+            "Your unsaved edits will be lost if you leave now."
+        },
+        confirmLabel = if (bn) "বাতিল করুন" else "Discard",
+        cancelLabel = if (bn) "থাকুন" else "Keep editing",
+        destructive = true,
+        onDismiss = { showDiscardDialog = false },
+        onConfirm = {
+            showDiscardDialog = false
+            onBack?.invoke()
+        },
+    )
 
     MkChannelPickerSheet(
         visible = showChannelSheet,

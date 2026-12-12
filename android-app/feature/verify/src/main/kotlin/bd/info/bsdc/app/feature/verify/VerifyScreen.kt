@@ -57,14 +57,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
 import bd.info.bsdc.app.core.common.DocCodeChecksum
 import bd.info.bsdc.app.core.common.PdfSha256Verifier
 import bd.info.bsdc.app.core.database.VerificationHistoryEntity
+import bd.info.bsdc.app.core.designsystem.BsdcAuroraSurface
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcEmptyState
+import bd.info.bsdc.app.core.designsystem.BsdcHolographicShield3D
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
@@ -227,17 +230,26 @@ fun VerifyHubScreen(
         }
     }
 
+    BackHandler(enabled = docResult != null || reportResult != null) {
+        docResult = null
+        reportResult = null
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            BsdcCard {
+            BsdcAuroraSurface(cornerRadius = 20.dp) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    BsdcHolographicShield3D(
+                        label = if (bn) "অফিশিয়াল যাচাইকরণ কেন্দ্র" else "Official Verification Shield",
+                        subtitle = "verify.bsdc.info.bd",
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -612,7 +624,7 @@ fun VerifyHubScreen(
                     }
                 } else {
                     items(notices, key = { it.id }) { notice ->
-                        BsdcCard {
+                        BsdcCard(modifier = Modifier.animateItem()) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -751,6 +763,9 @@ fun VerifyHubScreen(
                 } else {
                     items(history, key = { it.code }) { entry ->
                         HistoryRowCard(
+                            // Every verification run prepends a row: animate it in so the
+                            // member sees their own action land at the top of the list.
+                            modifier = Modifier.animateItem(),
                             entry = entry,
                             language = language,
                             onSelect = {
@@ -875,6 +890,11 @@ private fun VerificationResultCard(
             )
 
             if (result.state == VerificationState.VALID) {
+                bd.info.bsdc.app.core.designsystem.BsdcHolographicShield3D(
+                    label = if (bn) "যাচাইকৃত ও বৈধ সনদ" else "Verified Authentic",
+                    subtitle = result.code,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 OutlinedButton(
                     onClick = onShare,
                     modifier = Modifier.fillMaxWidth(),
@@ -890,6 +910,7 @@ private fun VerificationResultCard(
 
 @Composable
 private fun HistoryRowCard(
+    modifier: Modifier = Modifier,
     entry: VerificationHistoryEntity,
     language: AppLanguage,
     onSelect: () -> Unit,
@@ -900,7 +921,7 @@ private fun HistoryRowCard(
         "EXPIRED", "WITHDRAWN" -> BsdcTone.WARN
         else -> BsdcTone.BAD
     }
-    BsdcCard(modifier = Modifier.clickable(onClick = onSelect)) {
+    BsdcCard(modifier = modifier.clickable(onClick = onSelect)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

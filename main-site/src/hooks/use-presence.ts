@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import { isConfigured } from '@/lib/env';
 import type { PresenceRecord, PresenceState } from '@/lib/realtime/presence';
 import { useAuthStore } from '@/store/auth-store';
+import { useProfileStore } from '@/store/profile-store';
 
-/** Publishes the signed-in member's presence for as long as the app is open. */
+/** Publishes the signed-in member's presence while respecting `privacy.showActivity`. */
 export function usePublishPresence(): void {
   const uid = useAuthStore((state) => state.user?.uid ?? null);
+  const showActivity = useProfileStore((state) => state.profile?.privacy.showActivity ?? true);
 
   useEffect(() => {
-    if (!uid || !isConfigured.firebase) return;
+    if (!uid || !isConfigured.firebase || !showActivity) return;
     let stop: (() => void) | null = null;
     let cancelled = false;
 
@@ -22,15 +24,18 @@ export function usePublishPresence(): void {
       cancelled = true;
       stop?.();
     };
-  }, [uid]);
+  }, [uid, showActivity]);
 }
 
-/** Watches another member's presence; reports "offline" until data arrives. */
-export function usePresence(uid: string | null): PresenceState {
+/** Watches another member's presence; honors optional block list and defaults to "offline". */
+export function usePresence(uid: string | null, isBlocked = false): PresenceState {
   const [state, setState] = useState<PresenceState>('offline');
 
   useEffect(() => {
-    if (!uid || !isConfigured.firebase) return;
+    if (!uid || isBlocked || !isConfigured.firebase) {
+      setState('offline');
+      return;
+    }
     let stop: (() => void) | null = null;
     let cancelled = false;
 
@@ -45,7 +50,7 @@ export function usePresence(uid: string | null): PresenceState {
       cancelled = true;
       stop?.();
     };
-  }, [uid]);
+  }, [uid, isBlocked]);
 
-  return state;
+  return isBlocked ? 'offline' : state;
 }

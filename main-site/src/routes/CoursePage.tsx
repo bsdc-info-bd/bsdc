@@ -15,6 +15,7 @@ import {
   Chip,
   PageSkeleton,
   ProgressBar,
+  ProgressRing3D,
   SectionHeading,
 } from '@/design-system';
 import { useCourse, useQuiz } from '@/hooks/use-learning';
@@ -353,11 +354,24 @@ export default function CoursePage() {
 
           <aside>
             <Card>
-              <ProgressBar
-                value={progress}
-                label={t('learn.progressLabel', { percent: progress })}
-              />
-              <p className="mt-2 text-sm">{t('learn.progressLabel', { percent: progress })}</p>
+              <div className="mb-3 flex items-center gap-3">
+                <ProgressRing3D
+                  value={progress}
+                  size={56}
+                  strokeWidth={5}
+                  label={`${formatNumber(progress, language)}%`}
+                  ariaLabel={t('learn.progressLabel', { percent: progress })}
+                />
+                <div className="min-w-0 flex-1">
+                  <ProgressBar
+                    value={progress}
+                    label={t('learn.progressLabel', { percent: progress })}
+                  />
+                  <p className="mt-1.5 text-sm">
+                    {t('learn.progressLabel', { percent: progress })}
+                  </p>
+                </div>
+              </div>
               {remaining > 0 ? (
                 <p className="text-xs text-muted">
                   {t('learn.remaining', { duration: formatDuration(remaining, language) })}

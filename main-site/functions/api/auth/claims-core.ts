@@ -284,32 +284,75 @@ const BSDC_PAGES_PROJECTS: ReadonlySet<string> = new Set([
   'bsdc-notice',
 ]);
 
-function isBsdcPagesHost(host: string): boolean {
+function isBsdcPagesHost(host: string, allowPreviewSubdomains: boolean): boolean {
   if (!host.endsWith('.pages.dev')) return false;
   const label = host.slice(0, -'.pages.dev'.length);
   const parts = label.split('.');
   if (parts.length === 1) return BSDC_PAGES_PROJECTS.has(parts[0] ?? '');
-  if (parts.length === 2) {
-    return /^[a-z0-9-]+$/.test(parts[0] ?? '') && BSDC_PAGES_PROJECTS.has(parts[1] ?? '');
+  if (allowPreviewSubdomains && parts.length === 2) {
+    // Allow only 8-character lowercase hex Cloudflare Pages immutable deployment hashes.
+    return /^[0-9a-f]{8}$/.test(parts[0] ?? '') && BSDC_PAGES_PROJECTS.has(parts[1] ?? '');
   }
   return false;
 }
 
+export interface CorsOptions {
+  /** Allow `http://localhost:<port>` and `http://127.0.0.1:<port>` (dev only). */
+  readonly allowLocalDev?: boolean;
+  /** Allow `<8-hex>.<project>.pages.dev` immutable preview hosts (Pages deployments only). */
+  readonly allowPreviewSubdomains?: boolean;
+}
+
+/** True only when the incoming request itself targets a loopback dev host. */
+export function isLocalRequestUrl(requestUrl: string): boolean {
+  try {
+    const host = new URL(requestUrl).hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1';
+  } catch {
+    return false;
+  }
+}
+
+/** True only when the incoming request itself targets a `.pages.dev` host. */
+export function isPagesRequestUrl(requestUrl: string): boolean {
+  try {
+    return new URL(requestUrl).hostname.toLowerCase().endsWith('.pages.dev');
+  } catch {
+    return false;
+  }
+}
+
+/** Derives CORS options strictly from the request's own target host. */
+export function corsOptionsForRequest(requestUrl: string): CorsOptions {
+  if (requestUrl.length === 0) return {};
+  return {
+    allowLocalDev: isLocalRequestUrl(requestUrl),
+    allowPreviewSubdomains: isPagesRequestUrl(requestUrl),
+  };
+}
+
 /**
- * Cross-origin headers allowing BSDC's sibling consoles (`*.bsdc.info.bd`,
- * BSDC Cloudflare Pages console deployments) and local development servers to
- * mint their own `role: "authenticated"` claim against `main-site`'s
- * `/api/auth/claims` endpoint.
+ * Cross-origin headers allowing BSDC's official consoles (`https://bsdc.info.bd`,
+ * `https://*.bsdc.info.bd`, and exact production BSDC Cloudflare Pages hosts).
+ * Loopback dev origins and arbitrary `.pages.dev` preview subdomains are denied
+ * by default in production (SEC-04).
  */
-export function corsHeadersFor(origin: string | null): Record<string, string> {
+export function corsHeadersFor(
+  origin: string | null,
+  options: CorsOptions = {},
+): Record<string, string> {
   if (!origin) return {};
   try {
     const parsed = new URL(origin);
     const host = parsed.hostname.toLowerCase();
     const isBsdc =
       parsed.protocol === 'https:' &&
-      (host === 'bsdc.info.bd' || host.endsWith('.bsdc.info.bd') || isBsdcPagesHost(host));
+      parsed.port === '' &&
+      (host === 'bsdc.info.bd' ||
+        host.endsWith('.bsdc.info.bd') ||
+        isBsdcPagesHost(host, options.allowPreviewSubdomains === true));
     const isLocalDev =
+      options.allowLocalDev === true &&
       parsed.protocol === 'http:' &&
       (host === 'localhost' || host === '127.0.0.1') &&
       parsed.port !== '';

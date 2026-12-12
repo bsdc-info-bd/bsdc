@@ -13,6 +13,7 @@ import bd.info.bsdc.app.core.network.SupabaseRestClient
 import bd.info.bsdc.app.core.push.BsdcPushRegistrationManager
 import bd.info.bsdc.app.core.sync.FeedPrefetchService
 import bd.info.bsdc.app.core.sync.OfflineSyncPreferencesStore
+import bd.info.bsdc.app.feature.badge.BadgeRepository
 import bd.info.bsdc.app.feature.compose.ComposeRepository
 import bd.info.bsdc.app.feature.discover.DiscoverRepository
 import bd.info.bsdc.app.feature.feed.FeedRepository
@@ -21,6 +22,7 @@ import bd.info.bsdc.app.feature.market.MkRepository
 import bd.info.bsdc.app.feature.messenger.MessengerRepository
 import bd.info.bsdc.app.feature.messenger.SupabaseRealtimeTransport
 import bd.info.bsdc.app.feature.notifications.NotificationsRepository
+import bd.info.bsdc.app.feature.staff.StaffRepository
 import bd.info.bsdc.app.feature.verify.VerifyRepository
 import coil3.ImageLoader
 import com.google.firebase.FirebaseApp
@@ -187,6 +189,24 @@ class BsdcAppContainer(appContext: Context) {
 
     val mkRepository: MkRepository by lazy {
         MkRepository(
+            supabase = supabaseRestClient,
+        )
+    }
+
+    val staffRepository: StaffRepository by lazy {
+        StaffRepository(
+            supabase = supabaseRestClient,
+            platformApi = platformApi,
+        )
+    }
+
+    /**
+     * The paid verified badge. Nine functions in migration 0208, all of them
+     * security definer, because the table behind them holds identity documents
+     * and denies every direct read.
+     */
+    val badgeRepository: BadgeRepository by lazy {
+        BadgeRepository(
             supabase = supabaseRestClient,
         )
     }

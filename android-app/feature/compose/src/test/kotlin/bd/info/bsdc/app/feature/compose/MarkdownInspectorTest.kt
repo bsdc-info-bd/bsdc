@@ -51,13 +51,17 @@ class MarkdownInspectorTest {
     }
 
     @Test
-    fun aFourthLevelIsNotAHeadingHere() {
+    fun headingsUpToLevelSixAreSupportedAndSevenWarns() {
+        val h4Report = MarkdownInspector.analyze("#### Deep\n###### Sixth\ncontent")
+        assertEquals(
+            listOf(MarkdownHeading(4, "Deep", 1), MarkdownHeading(6, "Sixth", 2)),
+            h4Report.headings,
+        )
+        assertTrue(h4Report.notes.isEmpty())
         assertEquals(
             listOf(MarkdownNoteKind.HEADING_TOO_DEEP to 1),
-            notes("#### Deep\ncontent"),
+            notes("####### Too deep\ncontent"),
         )
-        // The reader only ever styles three levels, so the report must not pretend otherwise.
-        assertTrue(MarkdownInspector.analyze("#### Deep\ncontent").headings.isEmpty())
     }
 
     @Test
@@ -93,7 +97,7 @@ class MarkdownInspectorTest {
         assertTrue(notes("1. first\n2. second").isEmpty())
         assertTrue(notes("- [ ] buy milk").isEmpty())
         assertTrue(notes("+ plus bullet").isEmpty())
-        assertEquals(listOf(MarkdownNoteKind.TABLE to 1), notes("| a | b |"))
+        assertTrue(notes("| a | b |\n| --- | --- |\n| 1 | 2 |").isEmpty())
         assertEquals(listOf(MarkdownNoteKind.EMPTY_HEADING to 1), notes("##   "))
         assertEquals(listOf(MarkdownNoteKind.IMAGE_WITHOUT_URL to 2), notes("look\n![no address]()"))
         // A normal bullet and a quote are supported and must stay quiet.
@@ -102,9 +106,12 @@ class MarkdownInspectorTest {
 
     @Test
     fun notesReadTopDown() {
-        val report = MarkdownInspector.analyze("| a | b |\n\n| a | b |\nplain line\n")
+        val report = MarkdownInspector.analyze("##   \n\n![no address]()\nplain line\n")
         assertEquals(listOf(1, 3), report.notes.map { it.line })
-        assertEquals(2, report.notes.count { it.kind == MarkdownNoteKind.TABLE })
+        assertEquals(
+            listOf(MarkdownNoteKind.EMPTY_HEADING, MarkdownNoteKind.IMAGE_WITHOUT_URL),
+            report.notes.map { it.kind },
+        )
     }
 
     @Test

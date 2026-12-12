@@ -1,19 +1,22 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { ensureRealtimeAuth, getSupabase } from '@/lib/supabase/client';
+import { computeBackoffMs, useRealtimeStatusStore } from '@/lib/realtime/realtime-status-store';
 import type { NotificationRow } from '@/lib/supabase/types';
 
 export interface NotificationStreamHandlers {
   onNotification: (row: NotificationRow, eventType: 'INSERT' | 'UPDATE') => void;
   onStatus?: (status: 'connecting' | 'live' | 'reconnecting' | 'offline') => void;
+  onLatency?: (ms: number) => void;
+  onReadSync?: (notificationId: string) => void;
 }
 
 const AUTH_REFRESH_MS = 45 * 60 * 1_000;
-const AUTH_RETRY_MS = 12_000;
 
 /**
- * Joins a per-member Supabase Realtime subscription over `public.notifications`
- * (`REPLICA IDENTITY FULL`, RLS-filtered) so in-app badges, notification inbox,
- * and live toast previews react immediately without polling delays.
+ * Joins a private RLS-authorized per-member Supabase Realtime subscription over
+ * `public.notifications` (`REPLICA IDENTITY FULL`, `config: { private: true }`)
+ * with jittered exponential backoff reconnect, proactive token refresh, latency
+ * tracking, and cross-device read-sync broadcasts.
  */
 export function joinNotificationStream(
   uid: string,
@@ -23,25 +26,51 @@ export function joinNotificationStream(
   let channel: RealtimeChannel | null = null;
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let attempt = 0;
 
   const client = getSupabase();
   const topic = `notifications:${uid}:${Math.random().toString(36).slice(2, 8)}`;
+  const store = useRealtimeStatusStore.getState();
+
+  const reportStatus = (status: 'connecting' | 'live' | 'reconnecting' | 'offline') => {
+    store.setStatus(status);
+    handlers.onStatus?.(status);
+  };
+
+  const scheduleReconnect = () => {
+    if (stopped || retryTimer !== null) return;
+    const delay = computeBackoffMs(attempt);
+    attempt += 1;
+    store.setReconnectAttempts(attempt);
+    reportStatus('reconnecting');
+    const prev = channel;
+    channel = null;
+    if (prev !== null) {
+      void client.removeChannel(prev).catch(() => undefined);
+    }
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      void start();
+    }, delay);
+  };
 
   async function start(): Promise<void> {
     if (stopped) return;
+    const startedAt = Date.now();
     try {
       await ensureRealtimeAuth(uid);
     } catch {
       if (stopped) return;
-      handlers.onStatus?.('reconnecting');
-      retryTimer = setTimeout(() => void start(), AUTH_RETRY_MS);
+      scheduleReconnect();
       return;
     }
     if (stopped) return;
 
-    handlers.onStatus?.('connecting');
+    reportStatus(attempt === 0 ? 'connecting' : 'reconnecting');
     channel = client
-      .channel(topic)
+      .channel(topic, {
+        config: { private: true, broadcast: { self: false } },
+      })
       .on(
         'postgres_changes',
         {
@@ -52,7 +81,10 @@ export function joinNotificationStream(
         },
         (payload) => {
           const row = payload.new as NotificationRow | undefined;
-          if (row && typeof row.id === 'string') handlers.onNotification(row, 'INSERT');
+          if (row && typeof row.id === 'string') {
+            store.recordEvent();
+            handlers.onNotification(row, 'INSERT');
+          }
         },
       )
       .on(
@@ -65,24 +97,42 @@ export function joinNotificationStream(
         },
         (payload) => {
           const row = payload.new as NotificationRow | undefined;
-          if (row && typeof row.id === 'string') handlers.onNotification(row, 'UPDATE');
+          if (row && typeof row.id === 'string') {
+            store.recordEvent();
+            handlers.onNotification(row, 'UPDATE');
+          }
         },
       )
+      .on('broadcast', { event: 'read_sync' }, ({ payload }) => {
+        const id = (payload as { id?: unknown } | undefined)?.id;
+        if (typeof id === 'string') {
+          store.recordEvent();
+          handlers.onReadSync?.(id);
+        }
+      })
       .subscribe((status: string) => {
         if (stopped) return;
         switch (status) {
-          case 'SUBSCRIBED':
-            handlers.onStatus?.('live');
+          case 'SUBSCRIBED': {
+            attempt = 0;
+            const rtt = Date.now() - startedAt;
+            store.recordLatency(rtt);
+            handlers.onLatency?.(rtt);
+            reportStatus('live');
             break;
+          }
           case 'CHANNEL_ERROR':
-            handlers.onStatus?.('reconnecting');
+          case 'CLOSED':
+            scheduleReconnect();
             break;
           case 'TIMED_OUT':
-            handlers.onStatus?.('offline');
+            reportStatus('offline');
+            scheduleReconnect();
             break;
         }
       });
 
+    if (refreshTimer !== null) clearInterval(refreshTimer);
     refreshTimer = setInterval(() => {
       void ensureRealtimeAuth(uid).catch(() => undefined);
     }, AUTH_REFRESH_MS);

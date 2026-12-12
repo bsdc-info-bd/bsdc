@@ -36,6 +36,8 @@ import bd.info.bsdc.app.core.designsystem.BsdcAnimatedEntrance
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcFilterPill
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
+import bd.info.bsdc.app.core.media.BsdcMediaRepository
+import coil3.ImageLoader
 
 /**
  * The group editor, in the app.
@@ -56,14 +58,34 @@ fun MkGroupEditSheet(
     errorMessage: String?,
     onDismiss: () -> Unit,
     onSave: (GroupEditPayload) -> Unit,
+    imageLoader: ImageLoader? = null,
+    mediaRepository: BsdcMediaRepository? = null,
 ) {
     if (!visible) return
     val tokens = BsdcThemeTokens.colors
-    var form by remember(group.id) { mutableStateOf(GroupEditLogic.formFrom(group)) }
-    // `initial` is keyed the same way the fields are, so a group that reloads under the sheet — a
-    // moderator renaming it from the browser at the same moment — re-seeds both, and the Save button
-    // cannot stay enabled against a row that is already what the member asked for.
-    val initial = remember(group.id, group.name, group.description, group.rules) {
+    // Key BOTH `form` and `initial` on every editable column so a background reload
+    // (or reopening the sheet after another moderator edited the group) re-seeds cleanly
+    // and never leaves stale state or a mismatched dirty check.
+    var form by remember(
+        group.id,
+        group.name,
+        group.description,
+        group.rules,
+        group.privacy,
+        group.language,
+        group.avatarUrl,
+        group.coverUrl,
+    ) { mutableStateOf(GroupEditLogic.formFrom(group)) }
+    val initial = remember(
+        group.id,
+        group.name,
+        group.description,
+        group.rules,
+        group.privacy,
+        group.language,
+        group.avatarUrl,
+        group.coverUrl,
+    ) {
         GroupEditLogic.formFrom(group)
     }
 
@@ -193,41 +215,72 @@ fun MkGroupEditSheet(
                 }
             }
 
-            OutlinedTextField(
-                value = form.avatarUrl,
-                onValueChange = { form = form.copy(avatarUrl = it) },
-                label = { Text(if (bn) "অ্যাভাটারের ঠিকানা" else "Avatar URL") },
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Next,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = form.coverUrl,
-                onValueChange = { form = form.copy(coverUrl = it) },
-                label = { Text(if (bn) "কভারের ঠিকানা" else "Cover URL") },
-                singleLine = true,
-                supportingText = {
-                    Text(
-                        text = if (bn) {
-                            "খালি করলে কভার মুছে যাবে"
-                        } else {
-                            "Clear this box to remove the cover"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tokens.mutedText,
-                    )
-                },
-                leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Done,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (imageLoader != null && mediaRepository != null) {
+                Text(
+                    text = if (bn) "গ্রুপ অ্যাভাটার" else "Group Avatar",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = tokens.mutedText,
+                )
+                MkListingCoverField(
+                    coverUrl = form.avatarUrl,
+                    onCoverUrl = { form = form.copy(avatarUrl = it) },
+                    bn = bn,
+                    allowed = true,
+                    imageLoader = imageLoader,
+                    mediaRepository = mediaRepository,
+                    enabled = !saving,
+                )
+                Text(
+                    text = if (bn) "গ্রুপ কভার" else "Group Cover",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = tokens.mutedText,
+                )
+                MkListingCoverField(
+                    coverUrl = form.coverUrl,
+                    onCoverUrl = { form = form.copy(coverUrl = it) },
+                    bn = bn,
+                    allowed = true,
+                    imageLoader = imageLoader,
+                    mediaRepository = mediaRepository,
+                    enabled = !saving,
+                )
+            } else {
+                OutlinedTextField(
+                    value = form.avatarUrl,
+                    onValueChange = { form = form.copy(avatarUrl = it) },
+                    label = { Text(if (bn) "অ্যাভাটারের ঠিকানা" else "Avatar URL") },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Next,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = form.coverUrl,
+                    onValueChange = { form = form.copy(coverUrl = it) },
+                    label = { Text(if (bn) "কভারের ঠিকানা" else "Cover URL") },
+                    singleLine = true,
+                    supportingText = {
+                        Text(
+                            text = if (bn) {
+                                "খালি করলে কভার মুছে যাবে"
+                            } else {
+                                "Clear this box to remove the cover"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tokens.mutedText,
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Done,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             if (issues.isNotEmpty()) {
                 issues.forEach { issue ->

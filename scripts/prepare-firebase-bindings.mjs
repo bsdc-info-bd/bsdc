@@ -108,6 +108,9 @@ export function runtimeServiceBindings(source = process.env) {
   const pushSubject = firstNonEmpty(source.PUSH_VAPID_SUBJECT);
   if (pushSubject !== '') extra.PUSH_VAPID_SUBJECT = pushSubject;
 
+  const edgeIpSecret = firstNonEmpty(source.EDGE_IP_SIGNING_SECRET);
+  if (edgeIpSecret.length >= 32) extra.EDGE_IP_SIGNING_SECRET = edgeIpSecret;
+
   return extra;
 }
 
@@ -233,6 +236,7 @@ if (process.argv.includes('--self-test')) {
       VITE_SUPABASE_URL: 'https://example.supabase.co',
       VITE_SUPABASE_PUBLISHABLE_KEY: 'pub-key',
       PUSH_FLUSH_SECRET: 'short',
+      EDGE_IP_SIGNING_SECRET: 'too-short',
       PUSH_WORKER_URL: 'https://push.api.bsdc.info.bd',
     }),
     {
@@ -241,6 +245,11 @@ if (process.argv.includes('--self-test')) {
       SUPABASE_ANON_KEY: 'pub-key',
       PUSH_WORKER_URL: 'https://push.api.bsdc.info.bd',
     },
+  );
+  const validEdgeSecret = 'e'.repeat(48);
+  assert.deepEqual(
+    runtimeServiceBindings({ EDGE_IP_SIGNING_SECRET: validEdgeSecret }),
+    { EDGE_IP_SIGNING_SECRET: validEdgeSecret },
   );
   assert.deepEqual(pushWorkerBindings({}), {});
   assert.deepEqual(

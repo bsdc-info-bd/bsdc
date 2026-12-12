@@ -3,46 +3,58 @@
  *
  * Authenticated instant wake-up triggered by web or Android clients right after
  * committing a message, comment, reaction, order, or review. Verifies the
- * caller's Firebase ID token against Google's JWKS and forwards a bounded push
- * flush using the server-held `PUSH_FLUSH_SECRET` (preferring the encrypted
- * push worker and falling back to local Web Push + FCM HTTP v1 delivery).
+ * caller's Firebase ID token via unified `_jwt.ts`, applies per-IP and per-UID
+ * rate limits (SEC-13), and triggers a bounded push flush using `PUSH_FLUSH_SECRET`.
  */
-import { verifyFirebaseIdToken } from '../../_fcm';
-import { corsHeadersFor } from '../auth/claims-core';
+import { verifyFirebaseJwt } from '../../_jwt';
+import { checkRateLimit, clientIpOf, rateLimitedResponse } from '../../_rate-limit';
+import { bearerTokenOf } from '../../_secret';
+import { corsHeadersFor, corsOptionsForRequest } from '../auth/claims-core';
 import { executePushRun, type PushEnv } from './run';
 
 const DEFAULT_WORKER_URL = 'https://push.api.bsdc.info.bd';
 
-function wakeResponse(body: unknown, status: number, origin: string | null): Response {
+function wakeResponse(
+  body: unknown,
+  status: number,
+  origin: string | null,
+  requestUrl: string,
+): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
-      ...corsHeadersFor(origin),
+      ...corsHeadersFor(origin, corsOptionsForRequest(requestUrl)),
     },
   });
 }
 
-function bearer(request: Request): string | null {
-  const header = request.headers.get('authorization') ?? '';
-  if (!header.toLowerCase().startsWith('bearer ')) return null;
-  const token = header.slice(7).trim();
-  return token.length > 20 ? token : null;
-}
-
 export const onRequestOptions: PagesFunction<PushEnv> = async (context) => {
   const origin = context.request.headers.get('origin');
-  return new Response(null, { status: 204, headers: corsHeadersFor(origin) });
+  return new Response(null, {
+    status: 204,
+    headers: corsHeadersFor(origin, corsOptionsForRequest(context.request.url)),
+  });
 };
 
 export const onRequestPost: PagesFunction<PushEnv> = async (context) => {
   const { env, request } = context;
   const origin = request.headers.get('origin');
-  const token = bearer(request);
-  if (token === null) {
-    return wakeResponse({ error: 'unauthorized' }, 401, origin);
+  const requestUrl = request.url;
+
+  const ipLimit = checkRateLimit('push-wake-ip', clientIpOf(request), 40, 60_000);
+  if (!ipLimit.allowed) {
+    return rateLimitedResponse(
+      ipLimit.retryAfterSeconds,
+      corsHeadersFor(origin, corsOptionsForRequest(requestUrl)),
+    );
+  }
+
+  const token = bearerTokenOf(request);
+  if (token === null || token.length <= 20) {
+    return wakeResponse({ error: 'unauthorized' }, 401, origin, requestUrl);
   }
 
   const allowedProjects = [
@@ -50,15 +62,22 @@ export const onRequestPost: PagesFunction<PushEnv> = async (context) => {
     (env.FB2_PROJECT_ID ?? env.VITE_FB2_PROJECT_ID ?? 'bsdc-second').trim(),
   ].filter((p) => p.length > 0);
 
+  let uid: string;
   try {
-    await verifyFirebaseIdToken(token, allowedProjects);
+    const verified = await verifyFirebaseJwt(token, allowedProjects);
+    uid = verified.uid;
   } catch {
-    return wakeResponse({ error: 'unauthorized' }, 401, origin);
+    return wakeResponse({ error: 'unauthorized' }, 401, origin, requestUrl);
+  }
+
+  const userLimit = checkRateLimit('push-wake-uid', uid, 20, 60_000);
+  if (!userLimit.allowed) {
+    return wakeResponse({ ok: true, throttled: true }, 202, origin, requestUrl);
   }
 
   const secret = (env.PUSH_FLUSH_SECRET ?? '').trim();
   if (secret.length < 32) {
-    return wakeResponse({ ok: false, skipped: 'unconfigured' }, 202, origin);
+    return wakeResponse({ ok: false, skipped: 'unconfigured' }, 202, origin, requestUrl);
   }
 
   const outcome = await executePushRun(env, {
@@ -76,8 +95,14 @@ export const onRequestPost: PagesFunction<PushEnv> = async (context) => {
     },
     outcome.status >= 500 ? 202 : outcome.status,
     origin,
+    requestUrl,
   );
 };
 
 export const onRequestGet: PagesFunction<PushEnv> = async (context) =>
-  wakeResponse({ error: 'method not allowed' }, 405, context.request.headers.get('origin'));
+  wakeResponse(
+    { error: 'method not allowed' },
+    405,
+    context.request.headers.get('origin'),
+    context.request.url,
+  );

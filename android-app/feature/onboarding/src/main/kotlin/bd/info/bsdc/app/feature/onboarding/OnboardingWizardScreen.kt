@@ -108,6 +108,9 @@ fun OnboardingWizardScreen(
 
     val existing = authState.profile
     var step by rememberSaveable { mutableIntStateOf(0) }
+    androidx.activity.compose.BackHandler(enabled = step > 0) {
+        step = (step - 1).coerceAtLeast(0)
+    }
     var displayName by rememberSaveable {
         mutableStateOf(
             existing?.displayName?.takeIf { it.isNotBlank() }

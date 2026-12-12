@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Notifications
@@ -25,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -44,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.designsystem.BsdcAuroraSurface
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
@@ -52,6 +52,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcTone
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.BsdcHosts
 import bd.info.bsdc.app.core.model.LinkDestination
+import bd.info.bsdc.app.core.model.MotionPreference
 import bd.info.bsdc.app.core.model.PrivacyPrefs
 import bd.info.bsdc.app.core.model.SyncNetworkPolicy
 import bd.info.bsdc.app.core.model.ThemeMode
@@ -83,6 +84,8 @@ fun SystemDiagnosticsAndSettingsScreen(
     privacyPrefs: PrivacyPrefs? = null,
     onUpdatePrivacy: ((PrivacyPrefs) -> Unit)? = null,
     onDeleteAccount: (suspend () -> Result<Unit>)? = null,
+    motionPreference: MotionPreference = MotionPreference.FULL_3D,
+    onChangeMotion: ((MotionPreference) -> Unit)? = null,
 ) {
     val bn = language == AppLanguage.BN
     var testUrl by remember { mutableStateOf(BsdcHosts.NEWS_ORIGIN) }
@@ -100,9 +103,7 @@ fun SystemDiagnosticsAndSettingsScreen(
                     Text(if (bn) "সেটিংস, শপ, নিউজ ও ডায়াগনস্টিকস" else "Settings, Store, News & System")
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
+                    BsdcBackButton(onClick = onBack)
                 },
             )
         },
@@ -193,24 +194,59 @@ fun SystemDiagnosticsAndSettingsScreen(
 
             item {
                 BsdcCard {
-                    Text(
-                        text = if (bn) "থিম ও ভাষা" else "Theme & Language",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = themeMode == mode,
-                                onClick = { onChangeTheme(mode) },
-                                label = { Text(mode.name) },
+                    BsdcAuroraSurface(cornerRadius = 16.dp) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = if (bn) "থিম, ভাষা ও থ্রিডি মোশন" else "Theme, Language & 3D Motion",
+                                style = MaterialTheme.typography.titleMedium,
                             )
-                        }
-                        AppLanguage.entries.forEach { lang ->
-                            FilterChip(
-                                selected = language == lang,
-                                onClick = { onChangeLanguage(lang) },
-                                label = { Text(lang.nativeLabel) },
-                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ThemeMode.entries.forEach { mode ->
+                                    FilterChip(
+                                        selected = themeMode == mode,
+                                        onClick = { onChangeTheme(mode) },
+                                        label = {
+                                            Text(
+                                                when (mode) {
+                                                    ThemeMode.SYSTEM -> if (bn) "সিস্টেম" else "System"
+                                                    ThemeMode.LIGHT -> if (bn) "হালকা" else "Light"
+                                                    ThemeMode.DARK -> if (bn) "গাঢ়" else "Dark"
+                                                    ThemeMode.HIGH_CONTRAST -> if (bn) "হাই কনট্রাস্ট (AAA)" else "High Contrast"
+                                                },
+                                            )
+                                        },
+                                    )
+                                }
+                                AppLanguage.entries.forEach { lang ->
+                                    FilterChip(
+                                        selected = language == lang,
+                                        onClick = { onChangeLanguage(lang) },
+                                        label = { Text(lang.nativeLabel) },
+                                    )
+                                }
+                            }
+                            if (onChangeMotion != null) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    MotionPreference.entries.forEach { pref ->
+                                        FilterChip(
+                                            selected = motionPreference == pref,
+                                            onClick = { onChangeMotion(pref) },
+                                            label = {
+                                                Text(
+                                                    when (pref) {
+                                                        MotionPreference.FULL_3D -> if (bn) "পূর্ণ থ্রিডি" else "Full 3D"
+                                                        MotionPreference.BALANCED -> if (bn) "ভারসাম্যপূর্ণ" else "Balanced"
+                                                        MotionPreference.REDUCED -> if (bn) "কম মোশন" else "Reduced"
+                                                    },
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -18,13 +18,15 @@ A platform of **RRC Development** — Rizwan Rahim Chowdhury, CEO.
 
 ## Architecture
 
-One repository, one folder per deployable application. **Every app is a
-standalone Vite + React 18 + TypeScript project with its own dependency stack
-and its own Cloudflare Pages project.** The seven corporate consoles compile
-one shared source folder, `corporate-kit/`, through a path alias: it is not a
-published package and is never deployed, it exists so that seven staff tools
-cannot drift into seven different answers to the same question. All apps talk
-to the same three databases.
+One repository, one folder per deployable application. **Every web app is a
+standalone Vite + React 18 + TypeScript project with its own pinned lockfile
+(`package-lock.json`) and its own Cloudflare Pages project.** The twelve
+corporate staff consoles compile one shared source folder, `corporate-kit/`,
+through a path alias: it is not a published package and is never deployed, it
+exists so that the staff tools cannot drift into conflicting answers to the same
+question. All BSDC apps share the same Supabase, Firebase, and ImgBB backend
+(`undal/` is a separate isolated delivery platform in this monorepo with its own
+CI workflows and migrations `0154`–`0203`).
 
 | #   | Folder                  | Pages project  | Domain                                                        | Access |
 | --- | ----------------------- | -------------- | ------------------------------------------------------------- | ------ |
@@ -42,9 +44,11 @@ to the same three databases.
 | 12  | `certificate-site/`     | `bsdc-cert`    | generate.certificate.main.bsdc.info.bd                        | Staff  |
 | 13  | `vf-site/`              | `bsdc-vf`      | vf.main.bsdc.info.bd                                          | Public |
 | 14  | `notice-site/`          | `bsdc-notice`  | notice.site.main.bsdc.info.bd                                 | Staff  |
-| 15  | `android-app/`          | —              | Capacitor shell, package `bd.info.bsdc.app`                   | Store  |
+| 15  | `android-app/`          | —              | Pure native Kotlin 2.0 + Java 21 + Jetpack Compose (20 modules, `bd.info.bsdc.app`) | Store  |
 | 16  | `brand/`                | —              | Master brand asset library (not deployed)                     | —      |
-| —   | `corporate-kit/`        | —              | Shared source for the seven corporate consoles (not deployed) | —      |
+| —   | `corporate-kit/`        | —              | Shared source for the twelve corporate consoles (not deployed) | —      |
+
+> **Enterprise Upgrade Ledger:** Active security hardening, 3D motion, real-time alerts, and 100% Web ↔ Android bidirectional parity tracking lives in [`docs/upgrade-ledger.md`](./docs/upgrade-ledger.md) (generated from [`docs/bsdc-enterprise-3d-upgrade-master-prompt.md`](./docs/bsdc-enterprise-3d-upgrade-master-prompt.md)). Run `node scripts/check-parity.mjs --check` to verify parity drift locally.
 
 ### Data layer
 

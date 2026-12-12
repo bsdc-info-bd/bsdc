@@ -17,6 +17,7 @@ import { MediaImage } from '@/components/media/MediaImage';
 import { MediaGallery } from '@/components/media/MediaGallery';
 import { toGalleryItems } from '@/lib/media/gallery-items';
 import { ShareLinkButton } from '@/components/share/ShareLinkButton';
+import { SavedOpportunityButton } from '@/components/opportunities/SavedOpportunityButton';
 import { Seo } from '@/components/seo/Seo';
 import {
   Alert,
@@ -201,6 +202,9 @@ export default function ProjectPage() {
                     url={`${SITE.url}${projectPath(project.slug)}`}
                     size="md"
                   />
+                  {isSignedIn ? (
+                    <SavedOpportunityButton kind="project" targetId={project.id} />
+                  ) : null}
                   <Button
                     variant={project.starred ? 'secondary' : 'outline'}
                     size="md"

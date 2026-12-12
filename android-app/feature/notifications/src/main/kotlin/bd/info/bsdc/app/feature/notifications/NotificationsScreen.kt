@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -54,12 +53,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.common.VerifiedBadgeRule
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
@@ -67,14 +69,19 @@ import bd.info.bsdc.app.core.designsystem.BsdcEmptyState
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
+import bd.info.bsdc.app.core.designsystem.BsdcVerifiedNudgeCard
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.NotificationPrefs
+import bd.info.bsdc.app.core.network.AppUiPreferences
 import bd.info.bsdc.app.core.push.BsdcPushRegistrationManager
 import bd.info.bsdc.app.core.push.PushEventBus
 import bd.info.bsdc.app.core.push.RegisteredFcmDevice
 import coil3.ImageLoader
+import java.time.Instant
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,12 +96,33 @@ fun NotificationsScreen(
     onSignInRequired: () -> Unit,
     onNavigatePath: (String) -> Unit,
     liveRefreshNonce: Int = 0,
+    /**
+     * The signed-in member's own badge cover, or null while their profile has
+     * not loaded — the distinction the recommendation rule needs, because an
+     * unloaded profile must not be read as "this member has no badge" and then
+     * sold one. `VerifiedBadgeRule.Cover.of(authState.profile)` at the call site.
+     */
+    badgeCover: VerifiedBadgeRule.Cover? = null,
 ) {
     val bn = language == AppLanguage.BN
     val scope = rememberCoroutineScope()
+    // The badge recommendation keeps its dismissal in the device preference
+    // store, so this screen needs the context it was previously happy without.
+    val context = LocalContext.current
+
+    // When this member last chose "not now" on the badge recommendation: a
+    // preference of this device, stored beside the theme and language choices.
+    var badgeNudgeDismissedAt by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        badgeNudgeDismissedAt = withContext(Dispatchers.IO) {
+            AppUiPreferences.getBadgeNudgeDismissedAt(context)
+        }
+    }
 
     var items by remember { mutableStateOf<List<NotificationInboxItem>>(emptyList()) }
     var devices by remember { mutableStateOf<List<RegisteredFcmDevice>>(emptyList()) }
+    var webDevices by remember { mutableStateOf<List<RegisteredWebPushDevice>>(emptyList()) }
+    var quietHours by remember { mutableStateOf(QuietHoursPrefs()) }
     var prefs by remember(initialPrefs) { mutableStateOf(initialPrefs) }
     var filter by rememberSaveable { mutableStateOf(NotificationsFilterEngine.CategoryFilter.ALL) }
     var refreshing by remember { mutableStateOf(false) }
@@ -126,6 +154,8 @@ fun NotificationsScreen(
             }
             .onFailure { err -> errorMsg = err.message }
         devices = runCatching { pushManager.listMyDevices() }.getOrDefault(emptyList())
+        webDevices = runCatching { repository.fetchWebPushDevices() }.getOrDefault(emptyList())
+        quietHours = runCatching { repository.fetchQuietHours() }.getOrDefault(quietHours)
         refreshing = false
     }
 
@@ -133,9 +163,7 @@ fun NotificationsScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
-                    }
+                    BsdcBackButton(onClick = onBack)
                 },
                 title = {
                     Text(if (bn) "বিজ্ঞপ্তি" else "Notifications")
@@ -314,6 +342,29 @@ fun NotificationsScreen(
                                 onOpenPrefs = { showPrefsSheet = true },
                             )
                         }
+                        // A recommendation, not a notification: no row was
+                        // written to my_inbox and nothing scheduled this. It sits
+                        // above the inbox because it is the one card here that is
+                        // about the member rather than about something that
+                        // happened to them, and the shared rule decides whether it
+                        // appears at all — the same rule the member's own profile
+                        // asks, so the two surfaces cannot disagree.
+                        item(key = "badgeNudge") {
+                            BsdcVerifiedNudgeCard(
+                                cover = badgeCover,
+                                dismissedAt = badgeNudgeDismissedAt,
+                                onSeePlans = { onNavigatePath("/verified") },
+                                onDismiss = {
+                                    val at = Instant.now().toString()
+                                    badgeNudgeDismissedAt = at
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            AppUiPreferences.setBadgeNudgeDismissedAt(context, at)
+                                        }
+                                    }
+                                },
+                            )
+                        }
                         items(filtered, key = { it.id }) { item ->
                             // Reading a notification removes its emphasis, and a filter removes the row:
                             // both are shown as movement, so the list keeps its shape under a thumb.
@@ -437,10 +488,60 @@ fun NotificationsScreen(
                         }
                     },
                 )
-                if (devices.isNotEmpty()) {
+                HorizontalDivider()
+                Text(
+                    text = if (bn) "নীরব সময় (Quiet Hours)" else "Quiet hours & digest",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                PrefToggleRow(
+                    title = if (bn) "নীরব সময় (${quietHours.start}–${quietHours.end})" else "Quiet hours (${quietHours.start}–${quietHours.end})",
+                    checked = quietHours.enabled,
+                    onCheckedChange = { enabled ->
+                        val prev = quietHours
+                        val next = quietHours.copy(enabled = enabled)
+                        quietHours = next
+                        scope.launch {
+                            runCatching { repository.updateQuietHours(next) }
+                                .onSuccess { quietHours = it }
+                                .onFailure { err ->
+                                    quietHours = prev
+                                    pushMsg = err.message ?: (if (bn) "নীরব সময় সংরক্ষণ ব্যর্থ" else "Could not save quiet hours.")
+                                }
+                        }
+                    },
+                )
+                PrefToggleRow(
+                    title = if (bn) "অর্ডার অ্যালার্ম সবসময় বাজবে" else "Always ring vendor order alarms",
+                    checked = quietHours.bypassOrderAlarm,
+                    onCheckedChange = { bypass ->
+                        val prev = quietHours
+                        val next = quietHours.copy(bypassOrderAlarm = bypass)
+                        quietHours = next
+                        scope.launch {
+                            runCatching { repository.updateQuietHours(next) }
+                                .onSuccess { quietHours = it }
+                                .onFailure { quietHours = prev }
+                        }
+                    },
+                )
+                PrefToggleRow(
+                    title = if (bn) "নিরাপত্তা সতর্কতা সবসময় আসবে" else "Always deliver security alerts",
+                    checked = quietHours.bypassSecurity,
+                    onCheckedChange = { bypass ->
+                        val prev = quietHours
+                        val next = quietHours.copy(bypassSecurity = bypass)
+                        quietHours = next
+                        scope.launch {
+                            runCatching { repository.updateQuietHours(next) }
+                                .onSuccess { quietHours = it }
+                                .onFailure { quietHours = prev }
+                        }
+                    },
+                )
+                if (devices.isNotEmpty() || webDevices.isNotEmpty()) {
                     HorizontalDivider()
                     Text(
-                        text = if (bn) "নিবন্ধিত পুশ ডিভাইস" else "Registered FCM devices",
+                        text = if (bn) "সকল পুশ ডিভাইস (FCM ও ওয়েব)" else "All push devices (FCM & Web)",
                         style = MaterialTheme.typography.titleMedium,
                     )
                     devices.forEach { dev ->
@@ -453,7 +554,7 @@ fun NotificationsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(dev.userAgent.ifBlank { dev.platform }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    "${dev.platform} · ${dev.language}",
+                                    "FCM · ${dev.platform} · ${dev.language}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = BsdcThemeTokens.colors.mutedText,
                                 )
@@ -466,6 +567,61 @@ fun NotificationsScreen(
                                     else -> BsdcTone.BAD
                                 },
                             )
+                            IconButton(
+                                onClick = {
+                                    scope.launch {
+                                        runCatching { repository.forgetFcmDevice(dev.tokenHash) }
+                                            .onSuccess {
+                                                devices = devices.filterNot { it.tokenHash == dev.tokenHash }
+                                            }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DeleteSweep,
+                                    contentDescription = if (bn) "ডিভাইস মুছুন" else "Revoke device",
+                                )
+                            }
+                        }
+                    }
+                    webDevices.forEach { dev ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(dev.userAgent.ifBlank { "Web browser" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "Web Push · ${dev.language}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = BsdcThemeTokens.colors.mutedText,
+                                )
+                            }
+                            BsdcBadge(
+                                label = dev.state,
+                                tone = when (dev.state) {
+                                    "live" -> BsdcTone.OK
+                                    "invalid" -> BsdcTone.WARN
+                                    else -> BsdcTone.BAD
+                                },
+                            )
+                            IconButton(
+                                onClick = {
+                                    scope.launch {
+                                        runCatching { repository.forgetWebPushDevice(dev.endpoint) }
+                                            .onSuccess {
+                                                webDevices = webDevices.filterNot { it.endpoint == dev.endpoint }
+                                            }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DeleteSweep,
+                                    contentDescription = if (bn) "ব্রাউজার মুছুন" else "Revoke browser",
+                                )
+                            }
                         }
                     }
                 }

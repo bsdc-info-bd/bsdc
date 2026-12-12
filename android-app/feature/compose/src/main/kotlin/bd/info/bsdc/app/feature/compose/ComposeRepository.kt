@@ -18,14 +18,19 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.Instant
 
 @Serializable
 private data class TagRowDto(
     val slug: String = "",
-    @SerialName("name_en") val nameEn: String = "",
-    @SerialName("name_bn") val nameBn: String = "",
+    @SerialName("label_en") val nameEn: String = "",
+    @SerialName("label_bn") val nameBn: String = "",
     @SerialName("posts_count") val postsCount: Int = 0,
 )
 
@@ -162,7 +167,10 @@ class ComposeRepository(
             val raw = supabase.getJsonText(
                 table = "tags",
                 queryPairs = listOf(
-                    "select" to "slug,name_en,name_bn,posts_count",
+                    // The curated vocabulary columns are `label_en` / `label_bn` (0003), not
+                    // `name_*`; selecting the wrong names made PostgREST reject the query and
+                    // `runCatching` silently returned no tags at all to the composer.
+                    "select" to "slug,label_en,label_bn,posts_count",
                     "order" to "posts_count.desc",
                     "limit" to limit.toString(),
                 ),
@@ -245,6 +253,13 @@ class ComposeRepository(
                     put("reading_time", readingTime)
                     put("is_sensitive", draft.isSensitive)
                     put("allow_comments", draft.allowComments)
+                    // Deterministic client idempotency key for new-post retries (SEC-18, migration 0204).
+                    if (draft.remotePostId.isNullOrBlank() && draft.localDraftId.isNotBlank()) {
+                        val clientUuid = java.util.UUID.nameUUIDFromBytes(
+                            draft.localDraftId.toByteArray(Charsets.UTF_8),
+                        ).toString()
+                        put("client_id", clientUuid)
+                    }
                 },
             )
             put("p_tags", buildJsonArray { tagSlugs.forEach { add(it) } })
@@ -471,6 +486,74 @@ class ComposeRepository(
         )
         supabase.wakePushDelivery("group-created")
         slug
+    }
+
+    /**
+     * Loads an existing published/draft post into a [PostComposerDraft] for editing (`/compose/:postId`).
+     * Preserves `channelTouched = false` so `save_post` never accidentally pulls a post out of its
+     * group channel unless the member explicitly interacts with the channel selector.
+     */
+    suspend fun fetchPostDraftForEdit(postId: String): Pair<PostComposerDraft, Boolean> = withContext(Dispatchers.IO) {
+        val raw = supabase.getJsonText(
+            table = "posts",
+            queryPairs = listOf(
+                // `posts` has no `lang`, `tags` or `poll_total_votes` column - selecting them made
+                // PostgREST reject the whole query ("column posts.lang does not exist") and editing
+                // could never open. `language` is the real column; curated tags live in the
+                // `post_tags` join and the poll in the `poll_options` table, both embedded here
+                // exactly as the feed query does; the vote total is summed from the options below.
+                "select" to "id,kind,visibility,channel_id,language,title,body,cover_url,code,code_language,post_tags(tag_slug),poll_options(id,label,votes,position)",
+                "id" to "eq.$postId",
+                "limit" to "1",
+            ),
+            requireAuth = true,
+        )
+        val rows = json.parseToJsonElement(raw).jsonArray
+        val obj = rows.firstOrNull()?.jsonObject
+            ?: error("Post not found or you do not have permission to edit it.")
+        val kindWire = obj["kind"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val parsedKind = PostKind.entries.firstOrNull {
+            it.name.equals(kindWire, ignoreCase = true)
+        } ?: PostKind.POST
+        val langWire = obj["language"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val parsedLang = if (langWire.equals("en", ignoreCase = true)) AppLanguage.EN else AppLanguage.BN
+        // Tags arrive as the `post_tags` embed - one `{ "tag_slug": ... }` row per tag.
+        val tags = obj["post_tags"]?.let { el ->
+            if (el is kotlinx.serialization.json.JsonArray) {
+                el.mapNotNull { row ->
+                    (row as? kotlinx.serialization.json.JsonObject)
+                        ?.get("tag_slug")?.jsonPrimitive?.contentOrNull
+                }
+            } else {
+                emptyList()
+            }
+        }.orEmpty()
+        // The poll arrives as the `poll_options` embed; keep the member's order via `position` and
+        // derive the vote total here, since `posts` stores no `poll_total_votes` column.
+        val pollRows = (obj["poll_options"] as? kotlinx.serialization.json.JsonArray)
+            ?.mapNotNull { it as? kotlinx.serialization.json.JsonObject }
+            .orEmpty()
+            .sortedBy { it["position"]?.jsonPrimitive?.intOrNull ?: 0 }
+        val pollOpts = pollRows
+            .mapNotNull { it["label"]?.jsonPrimitive?.contentOrNull }
+            .ifEmpty { listOf("", "") }
+        val totalVotes = pollRows.sumOf { it["votes"]?.jsonPrimitive?.intOrNull ?: 0 }
+        val draft = PostComposerDraft(
+            remotePostId = obj["id"]?.jsonPrimitive?.contentOrNull ?: postId,
+            kind = parsedKind,
+            visibility = obj["visibility"]?.jsonPrimitive?.contentOrNull ?: "public",
+            channelId = obj["channel_id"]?.jsonPrimitive?.contentOrNull,
+            channelTouched = false,
+            language = parsedLang,
+            title = obj["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            body = obj["body"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            coverUrl = obj["cover_url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            code = obj["code"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            codeLanguage = obj["code_language"]?.jsonPrimitive?.contentOrNull ?: "kotlin",
+            tags = tags,
+            pollOptions = pollOpts,
+        )
+        draft to (totalVotes > 0)
     }
 
     /**

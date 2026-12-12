@@ -33,6 +33,8 @@ export interface PrerenderRoute {
 export function escapeHtml(value: string): string;
 export function escapeXml(value: string): string;
 export function absoluteUrl(path: string, origin?: string): string;
+/** The CI commit sha the build was stamped with, or `dev` without one. */
+export function buildStamp(): string;
 export function renderHead(route: PrerenderRoute, origin?: string): string;
 export function renderJsonLd(route: PrerenderRoute, origin?: string): string;
 export function renderShell(route: PrerenderRoute, routes: readonly PrerenderRoute[]): string;

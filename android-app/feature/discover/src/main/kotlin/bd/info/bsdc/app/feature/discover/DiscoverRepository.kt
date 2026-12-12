@@ -36,6 +36,8 @@ private data class MemberPostAuthorDto(
     val username: String? = null,
     @SerialName("display_name") val displayName: String? = null,
     @SerialName("avatar_url") val avatarUrl: String? = null,
+    /** When the author's paid verification ends (migration 0208). */
+    @SerialName("verified_until") val verifiedUntil: String? = null,
 )
 
 @Serializable
@@ -205,7 +207,12 @@ class DiscoverRepository(
                 }
                 put("p_limit", limit)
             }
-            val raw = supabase.rpcText("global_search", params = params, requireAuth = false)
+            // global_search_v2 is the widened function migration 0209 added: the
+            // same search plus a ninth column carrying the verification expiry,
+            // so the check can be drawn beside a name in results. The
+            // eight-column global_search is a projection of it, kept for callers
+            // that predate the badge - one body decides what search returns.
+            val raw = supabase.rpcText("global_search_v2", params = params, requireAuth = false)
             val rows = supabase.decode<List<SearchResultDto>>(raw)
             database.savedSearchDao().upsert(
                 SavedSearchEntity(
@@ -681,23 +688,24 @@ class DiscoverRepository(
             }
         }
 
-    /** The signed-in member's own applications, newest first, with the job they were sent to. */
-    suspend fun fetchMyApplications(applicantUid: String, limit: Int = 40): Result<List<JobApplicationDto>> =
+    /** The signed-in member's own applications via `my_job_applications(p_limit)` (migration 0126). */
+    suspend fun fetchMyJobApplications(limit: Int = 40): Result<List<MyJobApplicationRowDto>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val raw = supabase.getJsonText(
-                    table = "job_applications",
-                    queryPairs = listOf(
-                        "select" to "*,job_id",
-                        "applicant_uid" to "eq.$applicantUid",
-                        "order" to "created_at.desc",
-                        "limit" to limit.toString(),
-                    ),
+                val raw = supabase.rpcText(
+                    "my_job_applications",
+                    params = buildJsonObject { put("p_limit", limit.coerceIn(1, 100)) },
                     requireAuth = true,
                 )
-                supabase.decode<List<JobApplicationDto>>(raw)
+                supabase.decode<List<MyJobApplicationRowDto>>(raw)
             }
         }
+
+    /** Backwards-compatible delegate wired to [fetchMyJobApplications]. */
+    suspend fun fetchMyApplications(
+        @Suppress("UNUSED_PARAMETER") applicantUid: String,
+        limit: Int = 40,
+    ): Result<List<MyJobApplicationRowDto>> = fetchMyJobApplications(limit)
 
     suspend fun fetchGigs(limit: Int = 60): Result<List<GigDto>> = withContext(Dispatchers.IO) {
         runCatching {
@@ -1105,7 +1113,7 @@ class DiscoverRepository(
                 val raw = supabase.getJsonText(
                     table = "posts",
                     queryPairs = listOf(
-                        "select" to "*,profiles:author_uid(uid,username,display_name,avatar_url),post_tags(tag_slug),poll_options(id,label,votes,position),post_media(media_id,position,alt_text,media_assets(url,thumb_url,width,height))",
+                        "select" to "*,profiles:author_uid(uid,username,display_name,avatar_url,verified_until),post_tags(tag_slug),poll_options(id,label,votes,position),post_media(media_id,position,alt_text,media_assets(url,thumb_url,width,height))",
                         "author_uid" to "eq.$uid",
                         "status" to "eq.published",
                         "deleted_at" to "is.null",
@@ -1161,6 +1169,7 @@ class DiscoverRepository(
                                     username = prof.username.orEmpty(),
                                     displayName = prof.displayName?.ifBlank { "Member" } ?: "Member",
                                     avatarUrl = prof.avatarUrl.orEmpty(),
+                                    verifiedUntil = prof.verifiedUntil,
                                 )
                             },
                             tags = dto.postTags.orEmpty().map { it.tagSlug }.filter { it.isNotBlank() },
@@ -1632,6 +1641,282 @@ class DiscoverRepository(
                     requireAuth = true,
                 )
                 supabase.decode<List<GroupRoleRowDto>>(raw).firstOrNull()?.role
+            }
+        }
+
+    // -------------------------------------------------------------------------
+    // Response 6 — Group Join Requests, Roles, Pages, Projects & Saved Items
+    // -------------------------------------------------------------------------
+
+    /** Pending join requests for a group visible to its moderators/admins (RLS enforced). */
+    suspend fun fetchGroupJoinRequests(groupId: String): Result<List<GroupJoinRequestItemDto>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val raw = supabase.getJsonText(
+                    table = "group_join_requests",
+                    queryPairs = listOf(
+                        "select" to "group_id,uid,status,message,created_at,profiles:uid(username,display_name,avatar_url)",
+                        "group_id" to "eq.$groupId",
+                        "status" to "eq.pending",
+                        "order" to "created_at.asc",
+                        "limit" to "100",
+                    ),
+                    requireAuth = true,
+                )
+                supabase.decode<List<GroupJoinRequestItemDto>>(raw)
+            }
+        }
+
+    /** Approves or declines a pending private-group join request (`decide_join_request`). */
+    suspend fun decideJoinRequest(groupId: String, uid: String, approve: Boolean): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                supabase.rpcText(
+                    "decide_join_request",
+                    params = buildJsonObject {
+                        put("p_group_id", groupId)
+                        put("p_uid", uid)
+                        put("p_approve", approve)
+                    },
+                    requireAuth = true,
+                )
+                supabase.wakePushDelivery("group-join-decision")
+                Unit
+            }
+        }
+
+    /** Promotes or demotes a group member (`set_group_role`: `member`, `moderator`, `admin`). */
+    suspend fun setGroupRole(groupId: String, uid: String, role: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                supabase.rpcText(
+                    "set_group_role",
+                    params = buildJsonObject {
+                        put("p_group_id", groupId)
+                        put("p_uid", uid)
+                        put("p_role", role)
+                    },
+                    requireAuth = true,
+                )
+                Unit
+            }
+        }
+
+    /** Removes a member from a group (admin/owner RLS enforced). */
+    suspend fun removeGroupMember(groupId: String, uid: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                supabase.deleteRows(
+                    table = "group_members",
+                    queryPairs = listOf(
+                        "group_id" to "eq.$groupId",
+                        "uid" to "eq.$uid",
+                    ),
+                )
+                Unit
+            }
+        }
+
+    /** Toggles following an official/community page (`toggle_page_follow`). */
+    suspend fun togglePageFollow(pageId: String): Result<Boolean> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val raw = supabase.rpcText(
+                    "toggle_page_follow",
+                    params = buildJsonObject { put("p_page_id", pageId) },
+                    requireAuth = true,
+                )
+                raw.trim().equals("true", ignoreCase = true)
+            }
+        }
+
+    /** Toggles a synced saved job, gig, event, or project (`toggle_saved_opportunity`, 0206). */
+    suspend fun toggleSavedOpportunity(
+        kind: String,
+        targetId: String,
+        note: String = "",
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        runCatching {
+            val raw = supabase.rpcText(
+                "toggle_saved_opportunity",
+                params = buildJsonObject {
+                    put("p_kind", kind.trim().lowercase())
+                    put("p_target_id", targetId)
+                    put("p_note", note.trim().take(280))
+                },
+                requireAuth = true,
+            )
+            raw.trim().equals("true", ignoreCase = true)
+        }
+    }
+
+    /** Loads the signed-in member's synced saved items (`my_saved_opportunities`, 0206). */
+    suspend fun fetchMySavedOpportunities(
+        kind: String? = null,
+        limit: Int = 60,
+    ): Result<List<SavedOpportunityDto>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val raw = supabase.rpcText(
+                "my_saved_opportunities",
+                params = buildJsonObject {
+                    if (kind.isNullOrBlank()) put("p_kind", JsonNull) else put("p_kind", kind.trim().lowercase())
+                    put("p_limit", limit.coerceIn(1, 120))
+                },
+                requireAuth = true,
+            )
+            supabase.decode<List<SavedOpportunityDto>>(raw)
+        }
+    }
+
+    /** Updates an open-source project's editable fields (author-only RLS, preserves tag casing). */
+    suspend fun updateProject(projectId: String, draft: ProjectUpdateDraft): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                supabase.patchJson(
+                    table = "projects",
+                    body = buildJsonObject {
+                        put("name", draft.name.trim())
+                        put("tagline", draft.tagline.trim())
+                        put("description", draft.description.trim())
+                        put("repo_url", draft.repoUrl.trim())
+                        put("demo_url", draft.demoUrl.trim())
+                        put("cover_url", draft.coverUrl.trim())
+                        put(
+                            "tech",
+                            buildJsonArray {
+                                draft.tech.forEach { tag -> add(JsonPrimitive(tag)) }
+                            },
+                        )
+                        put("license", draft.license.trim())
+                        put("looking_for_contributors", draft.lookingForContributors)
+                    },
+                    queryPairs = listOf("id" to "eq.$projectId"),
+                    prefer = "return=minimal",
+                )
+                draft.screenshots?.let { shots ->
+                    replaceProjectScreenshots(projectId, shots).getOrThrow()
+                }
+                Unit
+            }
+        }
+
+    /** Replaces the project screenshot gallery in the author's exact order (matching Web). */
+    suspend fun replaceProjectScreenshots(
+        projectId: String,
+        screenshots: List<ProjectScreenshotDraft>,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            supabase.deleteRows(
+                table = "project_media",
+                queryPairs = listOf("project_id" to "eq.$projectId"),
+            )
+            val valid = screenshots.filter { it.mediaId.isNotBlank() }
+            valid.forEachIndexed { index, shot ->
+                supabase.postJson(
+                    table = "project_media",
+                    body = buildJsonObject {
+                        put("project_id", projectId)
+                        put("media_id", shot.mediaId.trim())
+                        put("position", index)
+                        put("alt_text", shot.altText.trim().take(280))
+                    },
+                    prefer = "return=minimal",
+                )
+            }
+            Unit
+        }
+    }
+
+    /** Permanently deletes a project (author-only RLS; DB cascades `project_media` & stars). */
+    suspend fun deleteProject(projectId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                supabase.deleteRows(
+                    table = "projects",
+                    queryPairs = listOf("id" to "eq.$projectId"),
+                )
+                Unit
+            }
+        }
+
+    /** Lists the signed-in member's synced `saved_searches` (migration `0206`). */
+    suspend fun fetchSavedSearches(limit: Int = 20): Result<List<SavedSearchDto>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val raw = supabase.getJsonText(
+                    table = "saved_searches",
+                    queryPairs = listOf(
+                        "select" to "id,query,scope,alert_enabled,updated_at",
+                        "order" to "updated_at.desc",
+                        "limit" to limit.coerceIn(1, 50).toString(),
+                    ),
+                    requireAuth = true,
+                )
+                supabase.decode<List<SavedSearchDto>>(raw)
+            }
+        }
+
+    /** Saves a search query under owner-only RLS (`0206` `saved_searches`). */
+    suspend fun saveSearchQuery(
+        uid: String,
+        query: String,
+        scope: String = "all",
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val clean = query.trim().take(160)
+        if (clean.isEmpty()) return@withContext Result.success(Unit)
+        runCatching {
+            val safeScope = scope.takeIf {
+                it in setOf(
+                    "all",
+                    "posts",
+                    "people",
+                    "groups",
+                    "events",
+                    "jobs",
+                    "gigs",
+                    "projects",
+                    "courses",
+                    "shop",
+                )
+            } ?: "all"
+            supabase.postJson(
+                table = "saved_searches",
+                body = buildJsonObject {
+                    put("uid", uid)
+                    put("query", clean)
+                    put("scope", safeScope)
+                },
+                prefer = "resolution=merge-duplicates,return=minimal",
+            )
+            Unit
+        }
+    }
+
+    /** Toggles `alert_enabled` on a synced saved search (`0206`). */
+    suspend fun setSavedSearchAlert(id: String, enabled: Boolean): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                supabase.patchJson(
+                    table = "saved_searches",
+                    body = buildJsonObject {
+                        put("alert_enabled", enabled)
+                    },
+                    queryPairs = listOf("id" to "eq.$id"),
+                    prefer = "return=minimal",
+                )
+                Unit
+            }
+        }
+
+    /** Deletes a synced saved search row (`0206`). */
+    suspend fun deleteSavedSearch(id: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                supabase.deleteRows(
+                    table = "saved_searches",
+                    queryPairs = listOf("id" to "eq.$id"),
+                )
+                Unit
             }
         }
 

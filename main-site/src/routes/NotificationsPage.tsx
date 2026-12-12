@@ -1,14 +1,61 @@
 import { BellOff, CheckCheck, Trash2 } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { useProfileStore } from '@/store/profile-store';
+import { useBadgeNudge } from '@/hooks/use-badge';
+import { BadgeNudgeCard } from '@/components/badge/BadgeNudgeCard';
 import { PushCard } from '@/components/notifications/PushCard';
+import { QuietHoursCard } from '@/components/notifications/QuietHoursCard';
 import { Seo } from '@/components/seo/Seo';
 import { Alert, Avatar, Button, EmptyState, PageSkeleton, SectionHeading } from '@/design-system';
 import { useNotifications } from '@/hooks/use-interactions';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime } from '@/lib/format';
+import { useRealtimeStatusStore } from '@/lib/realtime/realtime-status-store';
 import { profilePath, ROUTES } from '@/lib/site';
+
+type InboxFilter = 'all' | 'unread' | 'messages' | 'community' | 'commerce' | 'security';
+
+const INBOX_FILTERS: ReadonlyArray<{ id: InboxFilter; en: string; bn: string }> = [
+  { id: 'all', en: 'All', bn: 'সব' },
+  { id: 'unread', en: 'Unread', bn: 'অপঠিত' },
+  { id: 'messages', en: 'Messages', bn: 'বার্তা' },
+  { id: 'community', en: 'Community', bn: 'কমিউনিটি' },
+  { id: 'commerce', en: 'Commerce', bn: 'বাজার' },
+  { id: 'security', en: 'Security', bn: 'নিরাপত্তা' },
+];
+
+function matchesInboxFilter(
+  item: { kind: string; isUnread: boolean; targetUrl?: string | null },
+  filter: InboxFilter,
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'unread') return item.isUnread;
+  const k = item.kind.toLowerCase();
+  const url = (item.targetUrl ?? '').toLowerCase();
+  if (filter === 'messages') return k === 'message' || url.startsWith('/messages');
+  if (filter === 'commerce') {
+    return (
+      k.includes('order') ||
+      k.startsWith('mk_') ||
+      url.startsWith('/vendor') ||
+      url.startsWith('/market') ||
+      url.startsWith('/mk')
+    );
+  }
+  if (filter === 'security') {
+    return (
+      k === 'security' ||
+      k === 'moderation' ||
+      k === 'report' ||
+      k === 'account_warning' ||
+      url.startsWith('/u/moderation') ||
+      url.startsWith('/settings')
+    );
+  }
+  return k === 'comment' || k === 'reply' || k === 'mention' || k === 'follow' || k === 'reaction';
+}
 
 /**
  * The inbox: everything the community did that concerns this member.
@@ -29,8 +76,20 @@ import { profilePath, ROUTES } from '@/lib/site';
 export default function NotificationsPage() {
   const { t, i18n } = useTranslation();
   const language = i18n.language === 'en' ? 'en' : 'bn';
+  const profile = useProfileStore((state) => state.profile);
+  // A recommendation, not a notification: read off the cover timestamp the
+  // store already holds, so the inbox costs no extra request to decide whether
+  // to ask.
+  const nudge = useBadgeNudge(profile?.verifiedUntil);
   const { notifications, isLoading, isError, markAllRead, markRead, clearRead, isClearing } =
     useNotifications();
+  const [filter, setFilter] = useState<InboxFilter>('all');
+  const rtStatus = useRealtimeStatusStore((s) => s.status);
+  const rtLatency = useRealtimeStatusStore((s) => s.latencyMs);
+  const filteredNotifications = useMemo(
+    () => notifications.filter((item) => matchesInboxFilter(item, filter)),
+    [notifications, filter],
+  );
   const hasUnread = notifications.some((item) => item.isUnread);
   const hasRead = notifications.some((item) => !item.isUnread);
   const marked = useRef(new Set<string>());
@@ -82,8 +141,49 @@ export default function NotificationsPage() {
           }
         />
 
-        <div className="mt-4">
+        <div className="mt-4 space-y-3">
           <PushCard variant="prompt" />
+          <QuietHoursCard />
+          {profile && nudge.visible ? (
+            <BadgeNudgeCard language={language} onDismiss={nudge.dismiss} />
+          ) : null}
+        </div>
+
+        {/* Category filter pills + live private Realtime status indicator */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="tablist"
+            aria-label={language === 'bn' ? 'বিজ্ঞপ্তি ফিল্টার' : 'Notification filters'}
+          >
+            {INBOX_FILTERS.map((f) => {
+              const active = filter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setFilter(f.id)}
+                  className={cn(
+                    'rounded-full px-3 py-1 text-xs font-medium transition',
+                    active
+                      ? 'bg-primary text-on-primary shadow-sm'
+                      : 'border border-border bg-surface text-text hover:border-primary',
+                  )}
+                >
+                  {language === 'bn' ? f.bn : f.en}
+                </button>
+              );
+            })}
+          </div>
+          {rtStatus === 'live' ? (
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted">
+              <span className="size-2 rounded-full bg-primary" aria-hidden="true" />
+              {language === 'bn' ? 'লাইভ' : 'Live'}
+              {rtLatency !== null ? ` · ${rtLatency}ms` : ''}
+            </span>
+          ) : null}
         </div>
 
         {isLoading ? <PageSkeleton label={t('common.loading')} /> : null}
@@ -93,7 +193,7 @@ export default function NotificationsPage() {
           </Alert>
         ) : null}
 
-        {!isLoading && !isError && notifications.length === 0 ? (
+        {!isLoading && !isError && filteredNotifications.length === 0 ? (
           <EmptyState
             icon={<BellOff size={22} />}
             title={t('notifications.emptyTitle')}
@@ -102,7 +202,7 @@ export default function NotificationsPage() {
         ) : null}
 
         <ul className="mt-4 flex flex-col gap-2">
-          {notifications.map((item) => {
+          {filteredNotifications.map((item) => {
             const actorName = item.actor?.displayName || t('notifications.someone');
             const rowClass = cn(
               'flex items-start gap-3 rounded-xl border border-border bg-surface p-3 transition hover:border-primary',

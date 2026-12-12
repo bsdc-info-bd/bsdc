@@ -1,4 +1,5 @@
 import {
+  fetchWithTimeout,
   resolveSupabasePublic,
   siteOrigin,
   supabaseAnonHeaders,
@@ -32,10 +33,13 @@ export const onRequestGet: PagesFunction<RpcEnv> = async (context) => {
       'posts?select=slug,title,excerpt,published_at,updated_at' +
       '&status=eq.published&visibility=eq.public&deleted_at=is.null&channel_id=is.null&order=published_at.desc.nullslast&limit=30';
     try {
-      const response = await fetch(`${target.base}/rest/v1/${query}`, {
-        headers: supabaseAnonHeaders(target.key),
-      });
+      const response = await fetchWithTimeout(
+        `${target.base}/rest/v1/${query}`,
+        { headers: supabaseAnonHeaders(target.key) },
+        6_000,
+      );
       if (response.ok) posts = (await response.json()) as PostRow[];
+      else void response.body?.cancel().catch(() => undefined);
     } catch {
       // An unreachable database means an empty feed, never a broken one.
       posts = [];

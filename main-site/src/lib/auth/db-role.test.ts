@@ -1,5 +1,16 @@
-import { describe, expect, it } from 'vitest';
-import { asRole, claimsDiffer, reconcileClaims, ROLE_RANK, type DatabaseRole } from './db-role';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+const supabaseMocks = vi.hoisted(() => ({ rpc: vi.fn() }));
+vi.mock('@/lib/env', () => ({ isConfigured: { supabase: true, firebase: false } }));
+vi.mock('@/lib/supabase/client', () => ({ getSupabase: () => ({ rpc: supabaseMocks.rpc }) }));
+
+import {
+  asRole,
+  claimsDiffer,
+  fetchMyRole,
+  reconcileClaims,
+  ROLE_RANK,
+  type DatabaseRole,
+} from './db-role';
 import { DEFAULT_CLAIMS } from '@/store/auth-store';
 
 const member: DatabaseRole = { role: 'member', staff: false, bootstrap: false };
@@ -76,5 +87,33 @@ describe('ROLE_RANK', () => {
   it('puts the staff line between moderator and vendor', () => {
     expect(ROLE_RANK.moderator).toBeGreaterThanOrEqual(ROLE_RANK.moderator);
     expect(ROLE_RANK.vendor).toBeLessThan(ROLE_RANK.moderator);
+  });
+});
+
+describe('fetchMyRole resilience', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('returns null instead of throwing when the data client rejects outright', async () => {
+    supabaseMocks.rpc.mockImplementationOnce(() => ({
+      returns: () => Promise.reject(new Error('auth/data-access-bootstrap-failed')),
+    }));
+    await expect(fetchMyRole()).resolves.toBeNull();
+  });
+
+  it('reads the effective rank when the call succeeds', async () => {
+    supabaseMocks.rpc.mockImplementationOnce(() => ({
+      returns: () =>
+        Promise.resolve({
+          data: [{ role: 'moderator', staff: true, bootstrap: false }],
+          error: null,
+        }),
+    }));
+    await expect(fetchMyRole()).resolves.toEqual({
+      role: 'moderator',
+      staff: true,
+      bootstrap: false,
+    });
   });
 });

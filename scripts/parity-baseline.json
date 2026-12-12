@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "note": "Ratcheted Web <-> Android parity & hardening baseline. Entries may only be removed as Responses 2-10 close gaps; adding new drift fails CI.",
+  "webOnlyRpcs": [
+    "my_push_subscriptions",
+    "push_public_config",
+    "register_push_subscription",
+    "unregister_push_subscription"
+  ],
+  "androidOnlyRpcs": [],
+  "rawRequestJsonFiles": [],
+  "untimeoutedFetchFiles": [],
+  "unencryptedSharedPrefFiles": [],
+  "minBackHandlerFiles": 6
+}

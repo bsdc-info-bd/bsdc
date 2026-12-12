@@ -1,6 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import { Seo } from '@/components/seo/Seo';
-import { Card, LinkButton, Prose, SectionHeading } from '@/design-system';
+import {
+  AmbientAurora3D,
+  HolographicBadge3D,
+  LinkButton,
+  Prose,
+  SectionHeading,
+  SpatialCard3D,
+} from '@/design-system';
 import { ROUTES, SITE } from '@/lib/site';
 
 const PRINCIPLE_KEYS = ['free', 'bilingual', 'accessible', 'honest'] as const;
@@ -32,7 +39,14 @@ export default function AboutPage() {
       />
 
       <article className="fab-container py-6 sm:py-10">
-        <h1 className="text-3xl">{t('about.heading')}</h1>
+        <AmbientAurora3D
+          showShield
+          shieldSize={180}
+          className="rounded-3xl border border-border bg-surface p-6 sm:p-8"
+        >
+          <HolographicBadge3D label={SITE.shortName} subtitle={SITE.parentOrganization} size="sm" />
+          <h1 className="mt-3 text-3xl sm:pe-40">{t('about.heading')}</h1>
+        </AmbientAurora3D>
 
         <section className="mt-6">
           <SectionHeading title={t('about.missionTitle')} level={2} />
@@ -45,9 +59,11 @@ export default function AboutPage() {
           <SectionHeading title={t('about.principlesTitle')} level={2} />
           <ul className="grid gap-3 sm:grid-cols-2">
             {PRINCIPLE_KEYS.map((key) => (
-              <Card as="li" key={key}>
-                <p className="text-sm">{t(`about.principles.${key}`)}</p>
-              </Card>
+              <li key={key} className="flex">
+                <SpatialCard3D className="flex-1">
+                  <p className="text-sm">{t(`about.principles.${key}`)}</p>
+                </SpatialCard3D>
+              </li>
             ))}
           </ul>
         </section>

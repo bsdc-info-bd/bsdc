@@ -33,9 +33,13 @@
  * and used once. A member cannot delete somebody else's file, because a member
  * never sees a token.
  */
-import { rpc, type RpcEnv } from '../../_rpc';
+import { fetchWithTimeout, rpc, type RpcEnv } from '../../_rpc';
+import { bearerTokenOf, resolveScopedSecret, sameSecret } from '../../_secret';
 
 interface PurgeEnv extends RpcEnv {
+  /** Dedicated secret for media cleanup jobs (SEC-03). */
+  MEDIA_PURGE_SECRET?: string;
+  /** Legacy fallback used ONLY while MEDIA_PURGE_SECRET is unset. */
   PUSH_FLUSH_SECRET?: string;
 }
 
@@ -61,21 +65,6 @@ function json(body: unknown, status = 200): Response {
       'x-content-type-options': 'nosniff',
     },
   });
-}
-
-/** Equal in the same time whether the strings match or not. */
-function sameSecret(presented: string, expected: string): boolean {
-  if (expected.length === 0 || presented.length !== expected.length) return false;
-  let difference = 0;
-  for (let index = 0; index < expected.length; index += 1) {
-    difference |= presented.charCodeAt(index) ^ expected.charCodeAt(index);
-  }
-  return difference === 0;
-}
-
-function bearer(request: Request): string {
-  const header = request.headers.get('authorization') ?? '';
-  return header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
 }
 
 /**
@@ -120,14 +109,21 @@ async function askHost(row: PendingRow): Promise<{ verdict: Verdict; status: num
   const request = deletionRequest(row);
   if (request === null) return { verdict: 'refused', status: null };
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8_000);
   try {
-    const response = await fetch(request.url, {
-      method: request.method,
-      signal: controller.signal,
-      headers: { 'user-agent': 'bsdc-media-sweeper/1.0 (+https://www.bsdc.info.bd)' },
-    });
+    const response = await fetchWithTimeout(
+      request.url,
+      {
+        method: request.method,
+        redirect: 'manual',
+        headers: { 'user-agent': 'bsdc-media-sweeper/1.0 (+https://www.bsdc.info.bd)' },
+      },
+      8_000,
+    );
+    void response.body?.cancel().catch(() => undefined);
+    // Refuse HTTP redirects so a tampered delete URL cannot bounce off ImgBB (SEC-02).
+    if (response.status >= 300 && response.status < 400) {
+      return { verdict: 'refused', status: response.status };
+    }
     // 404/410 is the outcome that was wanted: the file is not there. It is a
     // confirmation, not a failure, and treating it as a failure would retry
     // forever.
@@ -143,8 +139,6 @@ async function askHost(row: PendingRow): Promise<{ verdict: Verdict; status: num
     return { verdict: 'unanswered', status: response.status };
   } catch {
     return { verdict: 'unanswered', status: null };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -162,11 +156,12 @@ export const onRequestPost: PagesFunction<PurgeEnv> = async (context) => {
   const started = Date.now();
   const { env, request } = context;
 
-  const secret = (env.PUSH_FLUSH_SECRET ?? '').trim();
+  const secret = resolveScopedSecret(env.MEDIA_PURGE_SECRET, env.PUSH_FLUSH_SECRET);
   if (secret.length < 32) {
     return json({ error: 'media clean-up is not configured on this deployment' }, 503);
   }
-  if (!sameSecret(bearer(request), secret)) {
+  const presented = bearerTokenOf(request);
+  if (presented === null || !(await sameSecret(presented, secret))) {
     return json({ error: 'forbidden' }, 403);
   }
 

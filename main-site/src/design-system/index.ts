@@ -38,3 +38,34 @@ export { TextareaField, type TextareaFieldProps } from './TextareaField';
 export { ThemeToggle } from './ThemeToggle';
 export { TimeAgo, type TimeAgoProps } from './TimeAgo';
 export { Toaster } from './Toaster';
+export { SpatialCard3D, type SpatialCard3DProps } from './SpatialCard3D';
+export {
+  HolographicBadge3D,
+  type HolographicBadge3DProps,
+  type HolographicTone,
+} from './HolographicBadge3D';
+export { AmbientAurora3D, type AmbientAurora3DProps } from './AmbientAurora3D';
+export { BSDC_SPRINGS } from './springs';
+export {
+  FloatingActionBar,
+  GlassModal3D,
+  MagneticButton,
+  MorphingTabs,
+  PageTransition3D,
+  ProgressRing3D,
+  ShimmerSkeleton3D,
+  SpringReactionDock,
+  StaggerItem,
+  StaggerList,
+  type FloatingActionBarProps,
+  type GlassModal3DProps,
+  type MagneticButtonProps,
+  type MorphingTabItem,
+  type MorphingTabsProps,
+  type PageTransition3DProps,
+  type ProgressRing3DProps,
+  type ReactionOption,
+  type ShimmerSkeleton3DProps,
+  type SpringReactionDockProps,
+  type StaggerListProps,
+} from './SpatialMotion';

@@ -150,3 +150,46 @@ describe('matching an address', () => {
     expect(isEdgeNoindexPath('/projects/my-app/edit')).toBe(true);
   });
 });
+
+describe('which badge pages a search engine is allowed to see', () => {
+  it('indexes the price list and the answers', () => {
+    // The two pages somebody weighing up a payment needs to be able to find:
+    // what it costs, and what happens to the NID number they would hand over.
+    expect(isEdgeNoindexPath('/verified')).toBe(false);
+    expect(isEdgeNoindexPath('/verified/help')).toBe(false);
+  });
+
+  it('keeps every page that belongs to one member out of the index', () => {
+    for (const path of [
+      '/verified/apply',
+      '/verified/status',
+      '/verified/history',
+      '/verified/renew',
+      '/verified/analytics',
+    ]) {
+      expect(isEdgeNoindexPath(path), path).toBe(true);
+    }
+  });
+
+  it('keeps the review screens out, including one addressed by id', () => {
+    // `/admin` is already a noindex prefix, so the queue is covered by it; the
+    // per-request address is pinned too, because that is the page that shows an
+    // NID number and somebody's identity documents.
+    expect(isEdgeNoindexPath('/admin/badge')).toBe(true);
+    expect(isEdgeNoindexPath('/admin/badge/review/app-1')).toBe(true);
+    expect(isEdgeNoindexPath('/admin/badge/stats')).toBe(true);
+  });
+
+  it('answers a badge address as a page rather than as a member handle', () => {
+    // `/verified` is one segment long, so without its own manifest entry it
+    // would fall through to `/:handle` and be read as somebody's username —
+    // which is a 404 shaped like a person who does not exist.
+    expect(matchAppRoute('/verified')).toEqual({ kind: 'static', path: '/verified' });
+    expect(matchAppRoute('/verified/help')).toEqual({ kind: 'static', path: '/verified/help' });
+    expect(matchAppRoute('/verified/status')).toEqual({ kind: 'static', path: '/verified/status' });
+    expect(matchAppRoute('/admin/badge/review/app-1')).toEqual({
+      kind: 'param',
+      pattern: '/admin/badge/review/:id',
+    });
+  });
+});

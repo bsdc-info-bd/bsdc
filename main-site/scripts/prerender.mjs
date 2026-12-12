@@ -59,11 +59,25 @@ export function alternateLangUrl(canonical, lang) {
   }
 }
 
+/**
+ * The stamp of the deployment these documents were built by: the CI commit sha
+ * when the build has one, `dev` otherwise. `public/recover.js` compares it with
+ * the stamp of the deployment that is live now (`/build-id.json`) and heals a
+ * document a cache kept across a deploy. It is written here, into every
+ * prerendered head, because the prerender replaces the template head whole —
+ * a stamp left in `index.html` would never ship.
+ */
+export function buildStamp() {
+  const sha = (process.env.VITE_BUILD_SHA ?? '').trim();
+  return /^[0-9a-f]{7,40}$/i.test(sha) ? sha : 'dev';
+}
+
 /** The head of one page: identical in shape to `headTags()` in the engine. */
 export function renderHead(route, origin = SITE_URL) {
   const canonical = absoluteUrl(route.path, origin);
   const image = `${origin.replace(/\/+$/, '')}/og/og-image.png`;
   return [
+    `<meta name="bsdc-build" content="${escapeHtml(buildStamp())}" />`,
     `<title>${escapeHtml(route.title)}</title>`,
     `<meta name="description" content="${escapeHtml(route.description)}" />`,
     `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
@@ -220,11 +234,15 @@ export function renderJsonLd(route, origin = SITE_URL) {
 const HERO_SHAPES = {
   home: ({ eyebrow, title, description }) =>
     [
+      '<div class="rounded-3xl border border-border bg-surface p-6 shadow-sm sm:p-8">',
+      '<div class="max-w-[60ch] sm:pe-44">',
       eyebrow
         ? `<p class="text-xs font-semibold uppercase tracking-wide text-green-700">${escapeHtml(eyebrow)}</p>`
         : '',
       `<h1 class="mt-2 text-4xl">${escapeHtml(title)}</h1>`,
-      `<p class="mt-3 max-w-[60ch] text-base text-muted">${escapeHtml(description)}</p>`,
+      `<p class="mt-3 text-base text-muted">${escapeHtml(description)}</p>`,
+      '</div>',
+      '</div>',
     ]
       .filter(Boolean)
       .join(''),

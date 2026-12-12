@@ -234,6 +234,7 @@ export default function OnboardingPage() {
             <Alert tone="warning" title={t('auth.profileSync.title')}>
               {t('auth.profileSync.body')}
             </Alert>
+            {profileError && <p className="font-mono text-xs opacity-70">{profileError}</p>}
             <div className="grid gap-2">
               <Button
                 block

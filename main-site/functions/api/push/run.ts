@@ -25,7 +25,8 @@ import {
   type FcmEnv,
   type FcmPendingRow,
 } from '../../_fcm';
-import { rpc } from '../../_rpc';
+import { fetchWithTimeout, rpc } from '../../_rpc';
+import { bearerTokenOf, sameSecret as sameSecretSha256 } from '../../_secret';
 
 export interface PushEnv extends FcmEnv {
   PUSH_FLUSH_SECRET?: string;
@@ -61,20 +62,15 @@ export function json(body: unknown, status = 200): Response {
   });
 }
 
-/** Equal in the same time whether the strings match or not. */
+/** Constant-time-shaped synchronous comparison (kept for unit-test compatibility). */
 export function sameSecret(presented: string, expected: string): boolean {
-  if (expected.length === 0 || presented.length !== expected.length) return false;
-  let difference = 0;
-  for (let index = 0; index < expected.length; index += 1) {
-    difference |= presented.charCodeAt(index) ^ expected.charCodeAt(index);
+  if (expected.length === 0) return false;
+  const maxLen = Math.max(presented.length, expected.length);
+  let difference = presented.length ^ expected.length;
+  for (let index = 0; index < maxLen; index += 1) {
+    difference |= (presented.charCodeAt(index) || 0) ^ (expected.charCodeAt(index) || 0);
   }
   return difference === 0;
-}
-
-function bearer(request: Request): string | null {
-  const header = request.headers.get('authorization') ?? '';
-  if (!header.toLowerCase().startsWith('bearer ')) return null;
-  return header.slice(7).trim();
 }
 
 interface PendingRow {
@@ -158,11 +154,18 @@ async function sendWebPush(
   }
 
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      body,
-      headers,
-    });
+    const response = await fetchWithTimeout(
+      endpoint,
+      {
+        method: 'POST',
+        body,
+        redirect: 'manual',
+        headers,
+      },
+      10_000,
+    );
+    void response.body?.cancel().catch(() => undefined);
+    if (response.status >= 300 && response.status < 400) return 'failed';
     if (isDeadEndpointStatus(response.status)) return 'dead';
     return response.ok ? 'sent' : 'failed';
   } catch {
@@ -490,8 +493,8 @@ export const onRequestPost: PagesFunction<PushEnv> = async (context) => {
     return json({ error: 'push is not configured on this deployment' }, 503);
   }
 
-  const presented = bearer(request);
-  if (presented === null || !sameSecret(presented, secret)) {
+  const presented = bearerTokenOf(request);
+  if (presented === null || !(await sameSecretSha256(presented, secret))) {
     return json({ error: 'forbidden' }, 403);
   }
 

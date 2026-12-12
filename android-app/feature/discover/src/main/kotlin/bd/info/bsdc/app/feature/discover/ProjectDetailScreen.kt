@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Code
@@ -50,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
@@ -78,10 +78,20 @@ fun ProjectDetailScreen(
     onBack: () -> Unit,
     onSignInRequired: () -> Unit,
     onOpenExternal: (String) -> Unit,
+    mediaRepository: bd.info.bsdc.app.core.media.BsdcMediaRepository? = null,
+    openEditorInitially: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val bn = language == AppLanguage.BN
     val context = LocalContext.current
+    var showEditSheet by remember(slug, openEditorInitially) { mutableStateOf(openEditorInitially) }
+    var editSaving by remember(slug) { mutableStateOf(false) }
+    var editError by remember(slug) { mutableStateOf<String?>(null) }
+    var showDeleteConfirm by remember(slug) { mutableStateOf(false) }
+    var deleteTypedName by remember(slug) { mutableStateOf("") }
+    var deleteBusy by remember(slug) { mutableStateOf(false) }
+    var savedLocally by remember(slug) { mutableStateOf(false) }
+    var saveBusy by remember(slug) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     var project by remember(slug) { mutableStateOf<ProjectDto?>(null) }
@@ -177,12 +187,7 @@ fun ProjectDetailScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = if (bn) "ফিরে যান" else "Back",
-                )
-            }
+            BsdcBackButton(onClick = onBack)
             Text(
                 text = current?.name ?: (if (bn) "প্রজেক্ট" else "Project"),
                 style = MaterialTheme.typography.titleMedium,
@@ -385,6 +390,30 @@ fun ProjectDetailScreen(
                                     secondary = true,
                                     leadingIcon = Icons.Rounded.Share,
                                 )
+                                BsdcButton(
+                                    label = when {
+                                        savedLocally && bn -> "সংরক্ষিত"
+                                        savedLocally -> "Saved"
+                                        bn -> "সংরক্ষণ"
+                                        else -> "Save"
+                                    },
+                                    busy = saveBusy,
+                                    secondary = true,
+                                    onClick = {
+                                        if (viewerUid.isNullOrBlank()) {
+                                            onSignInRequired()
+                                            return@BsdcButton
+                                        }
+                                        if (saveBusy) return@BsdcButton
+                                        saveBusy = true
+                                        scope.launch {
+                                            repository.toggleSavedOpportunity("project", current.id)
+                                                .onSuccess { savedLocally = it }
+                                                .onFailure { err -> actionError = err.message }
+                                            saveBusy = false
+                                        }
+                                    },
+                                )
                                 val repo = DiscoverSearchEngine.safeHttpUrlOrEmpty(current.repoUrl)
                                 if (repo.isNotBlank()) {
                                     BsdcButton(
@@ -444,9 +473,127 @@ fun ProjectDetailScreen(
                                 }
                             }
                         }
+                        val isOwner = viewerUid != null && viewerUid == current.ownerUid
+                        if (isOwner) {
+                            item {
+                                BsdcCard {
+                                    BsdcSectionHeader(
+                                        title = if (bn) "মালিকের নিয়ন্ত্রণ" else "Owner Actions",
+                                        subtitle = if (bn) "প্রজেক্ট হালনাগাদ বা স্থায়ীভাবে অপসারণ করুন" else "Edit details, reorder screenshots, or delete this project",
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(top = 10.dp),
+                                    ) {
+                                        BsdcButton(
+                                            label = if (bn) "সম্পাদনা" else "Edit Project",
+                                            onClick = {
+                                                editError = null
+                                                showEditSheet = true
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        BsdcButton(
+                                            label = if (bn) "মুছে ফেলুন" else "Delete",
+                                            secondary = true,
+                                            onClick = {
+                                                deleteTypedName = ""
+                                                showDeleteConfirm = true
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
+        }
+    }
+
+    val activeProject = project
+    if (activeProject != null && viewerUid != null && viewerUid == activeProject.ownerUid) {
+        ProjectEditSheet(
+            visible = showEditSheet,
+            project = activeProject,
+            bn = bn,
+            saving = editSaving,
+            errorMessage = editError,
+            imageLoader = imageLoader,
+            mediaRepository = mediaRepository,
+            onDismiss = { if (!editSaving) showEditSheet = false },
+            onSave = { draft ->
+                if (editSaving) return@ProjectEditSheet
+                editSaving = true
+                editError = null
+                scope.launch {
+                    repository.updateProject(activeProject.id, draft)
+                        .onSuccess {
+                            showEditSheet = false
+                            reloadNonce += 1
+                        }
+                        .onFailure { err ->
+                            editError = err.message ?: if (bn) "সংরক্ষণ ব্যর্থ হয়েছে।" else "Could not update project."
+                        }
+                    editSaving = false
+                }
+            },
+        )
+        if (showDeleteConfirm) {
+            val confirmed = deleteTypedName.trim().equals(activeProject.name.trim(), ignoreCase = true)
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { if (!deleteBusy) showDeleteConfirm = false },
+                title = { Text(if (bn) "প্রজেক্ট স্থায়ীভাবে মুছবেন?" else "Delete project permanently?") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            if (bn) "নিশ্চিত করতে প্রজেক্টের নাম “${activeProject.name}” লিখুন।"
+                            else "Type \"${activeProject.name}\" to permanently delete this project and its stars.",
+                        )
+                        androidx.compose.material3.OutlinedTextField(
+                            value = deleteTypedName,
+                            onValueChange = { deleteTypedName = it },
+                            singleLine = true,
+                            label = { Text(activeProject.name) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        enabled = confirmed && !deleteBusy,
+                        onClick = {
+                            deleteBusy = true
+                            scope.launch {
+                                repository.deleteProject(activeProject.id)
+                                    .onSuccess {
+                                        showDeleteConfirm = false
+                                        onBack()
+                                    }
+                                    .onFailure { err ->
+                                        actionError = err.message
+                                        showDeleteConfirm = false
+                                    }
+                                deleteBusy = false
+                            }
+                        },
+                    ) {
+                        Text(
+                            if (bn) "মুছে ফেলুন" else "Delete",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(
+                        enabled = !deleteBusy,
+                        onClick = { showDeleteConfirm = false },
+                    ) {
+                        Text(if (bn) "বাতিল" else "Cancel")
+                    }
+                },
+            )
         }
     }
 }

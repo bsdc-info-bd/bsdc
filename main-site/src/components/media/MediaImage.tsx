@@ -1,5 +1,12 @@
 import { ImageOff } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ImgHTMLAttributes } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ImgHTMLAttributes,
+  type MouseEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 import { isRepairableMediaHost } from '@/lib/media/hosts';
@@ -295,18 +302,60 @@ export function MediaImage({
   const proxyPrefix = proxyUrlFor('').split('?')[0] ?? '/media/i';
   const isProxied = painting.url.startsWith(proxyPrefix);
 
+  const triggerManualRetry = useCallback(() => {
+    if (primary.length === 0) return;
+    clearTimer();
+    machine.current = initialRecoveryState(primary);
+    upgradedLegacyThumb.current = false;
+    nextKey.current += 1;
+    setGaveUp(false);
+    setLoaded(false);
+    setPainting({
+      url: canProxy ? proxyUrlFor(primary) : primary,
+      attempt: 1,
+      key: nextKey.current,
+    });
+  }, [primary, canProxy, clearTimer]);
+
+  const handleManualRetry = useCallback(
+    (event: MouseEvent<HTMLSpanElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      triggerManualRetry();
+    },
+    [triggerManualRetry],
+  );
+
   if (failed) {
     return (
       <span
         role="img"
         aria-label={alt || t('media.gallery.imageUnavailable')}
         className={cn(
-          'inline-flex items-center justify-center gap-2 bg-surface-2 text-muted',
+          'inline-flex flex-col items-center justify-center gap-1.5 bg-surface-2 text-muted',
           className,
         )}
       >
         <ImageOff size={20} aria-hidden="true" />
         <span className="fab-sr-only">{t('media.gallery.imageUnavailable')}</span>
+        {primary.length > 0 && (
+          <span
+            role="button"
+            tabIndex={0}
+            onClick={handleManualRetry}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                event.stopPropagation();
+                triggerManualRetry();
+              }
+            }}
+            aria-label={t('common.retry', { defaultValue: 'Retry' })}
+            className="cursor-pointer rounded-md bg-surface px-2 py-0.5 text-xs font-medium text-text transition hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            {t('common.retry', { defaultValue: 'Retry' })}
+          </span>
+        )}
       </span>
     );
   }
@@ -325,7 +374,7 @@ export function MediaImage({
       key={painting.key}
       src={painting.url}
       alt={alt}
-      className={cn(!loaded && 'bg-surface-2', className)}
+      className={cn(!loaded && 'animate-pulse bg-surface-2', className)}
       loading={priority ? 'eager' : (imageProps.loading ?? 'lazy')}
       {...(priority
         ? HIGH_PRIORITY

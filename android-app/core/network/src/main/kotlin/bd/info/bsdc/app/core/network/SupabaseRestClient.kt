@@ -258,6 +258,12 @@ data class ProfileRowDto(
     @SerialName("posts_count") val postsCount: Int? = null,
     val reputation: Int? = null,
     val verified: Boolean? = null,
+    /**
+     * The paid badge's expiry (migration 0208). Nullable and defaulted so a
+     * server that has not applied the migration yet still decodes: an absent
+     * column reads as "no cover", which is the truth until somebody buys one.
+     */
+    @SerialName("verified_until") val verifiedUntil: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
 )
@@ -297,6 +303,7 @@ object ProfileRowCoercer {
             postsCount = (row.postsCount ?: 0).coerceAtLeast(0),
             reputation = (row.reputation ?: 0).coerceAtLeast(0),
             verified = row.verified == true,
+            verifiedUntil = row.verifiedUntil?.trim()?.takeIf { it.isNotEmpty() },
             createdAt = row.createdAt.orEmpty(),
             updatedAt = row.updatedAt.orEmpty(),
         )

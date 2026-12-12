@@ -16,9 +16,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,14 +62,34 @@ fun PostMarkdownRenderer(
             when (block) {
                 is MarkdownBlock.Heading -> {
                     val style = when (block.level) {
-                        1 -> MaterialTheme.typography.headlineMedium
-                        2 -> MaterialTheme.typography.titleLarge
-                        else -> MaterialTheme.typography.titleMedium
+                        1 -> MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
+                        2 -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                        3 -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                        4 -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                        5 -> MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                        else -> MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
                     }
                     Text(
                         text = renderInlineMarkdown(block.text, tokens.brandStrong),
                         style = style,
-                        color = primaryText,
+                        color = if (block.level >= 6) tokens.mutedText else primaryText,
+                    )
+                }
+
+                is MarkdownBlock.HorizontalRule -> {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = tokens.border,
+                    )
+                }
+
+                is MarkdownBlock.Table -> {
+                    BsdcMarkdownTableBlock(
+                        table = block,
+                        brandAccent = tokens.brandStrong,
+                        headerBg = tokens.surfaceElevated,
+                        borderColor = tokens.border,
+                        textColor = primaryText,
                     )
                 }
 
@@ -180,6 +202,69 @@ fun PostMarkdownRenderer(
 }
 
 @Composable
+private fun BsdcMarkdownTableBlock(
+    table: MarkdownBlock.Table,
+    brandAccent: Color,
+    headerBg: Color,
+    borderColor: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+            .horizontalScroll(rememberScrollState()),
+    ) {
+        Row(
+            modifier = Modifier
+                .background(headerBg)
+                .padding(vertical = 8.dp, horizontal = 6.dp),
+        ) {
+            table.headers.forEachIndexed { idx, header ->
+                val align = when (table.alignments.getOrElse(idx) { TableAlignment.LEFT }) {
+                    TableAlignment.CENTER -> TextAlign.Center
+                    TableAlignment.RIGHT -> TextAlign.End
+                    TableAlignment.LEFT -> TextAlign.Start
+                }
+                Text(
+                    text = renderInlineMarkdown(header, brandAccent),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = textColor,
+                    textAlign = align,
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp),
+                )
+            }
+        }
+        table.rows.forEachIndexed { rIdx, row ->
+            HorizontalDivider(color = borderColor.copy(alpha = 0.7f))
+            Row(
+                modifier = Modifier
+                    .background(if (rIdx % 2 == 1) headerBg.copy(alpha = 0.45f) else Color.Transparent)
+                    .padding(vertical = 7.dp, horizontal = 6.dp),
+            ) {
+                row.forEachIndexed { idx, cell ->
+                    val align = when (table.alignments.getOrElse(idx) { TableAlignment.LEFT }) {
+                        TableAlignment.CENTER -> TextAlign.Center
+                        TableAlignment.RIGHT -> TextAlign.End
+                        TableAlignment.LEFT -> TextAlign.Start
+                    }
+                    Text(
+                        text = renderInlineMarkdown(cell, brandAccent),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = textColor,
+                        textAlign = align,
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun BsdcCodeSnippetBlock(
     code: String,
     language: String,
@@ -187,6 +272,14 @@ fun BsdcCodeSnippetBlock(
 ) {
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
+    var showLineNumbers by remember { mutableStateOf(false) }
+    val highlighted = remember(code, language) {
+        PostSyntaxHighlighter.highlight(code, language)
+    }
+    val lineNumbersText = remember(code) {
+        val count = maxOf(1, code.trimEnd('\n').lines().size)
+        (1..count).joinToString("\n")
+    }
 
     Column(
         modifier = modifier
@@ -203,43 +296,71 @@ fun BsdcCodeSnippetBlock(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = language.ifBlank { "code" }.uppercase(),
+                text = PostSyntaxHighlighter.canonicalLanguage(language)
+                    .ifBlank { language.ifBlank { "code" } }
+                    .uppercase(),
                 style = MaterialTheme.typography.labelSmall,
                 color = BsdcPalette.LightGreen300,
                 fontWeight = FontWeight.SemiBold,
             )
             Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable {
-                        clipboard.setText(AnnotatedString(code))
-                        copied = true
-                    }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                    contentDescription = "Copy code",
-                    tint = if (copied) BsdcPalette.LightGreen300 else Color(0xFFCBD5E1),
-                    modifier = Modifier.size(14.dp),
-                )
                 Text(
-                    text = if (copied) "Copied" else "Copy",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (copied) BsdcPalette.LightGreen300 else Color(0xFFCBD5E1),
+                    text = "#",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (showLineNumbers) BsdcPalette.LightGreen300 else Color(0xFFCBD5E1),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { showLineNumbers = !showLineNumbers }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
                 )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            clipboard.setText(AnnotatedString(code))
+                            copied = true
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                        contentDescription = "Copy code",
+                        tint = if (copied) BsdcPalette.LightGreen300 else Color(0xFFCBD5E1),
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = if (copied) "Copied" else "Copy",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (copied) BsdcPalette.LightGreen300 else Color(0xFFCBD5E1),
+                    )
+                }
             }
         }
-        Text(
-            text = code,
-            style = BsdcCodeTextStyle,
-            color = Color(0xFFE9F2ED),
+        Row(
             modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(14.dp),
-        )
+                .horizontalScroll(rememberScrollState()),
+        ) {
+            if (showLineNumbers) {
+                Text(
+                    text = lineNumbersText,
+                    style = BsdcCodeTextStyle,
+                    color = Color(0xFF64748B),
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
+                )
+            }
+            Text(
+                text = highlighted,
+                style = BsdcCodeTextStyle,
+                color = Color(0xFFE9F2ED),
+                modifier = Modifier.padding(14.dp),
+            )
+        }
     }
 }
 

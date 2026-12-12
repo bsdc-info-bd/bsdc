@@ -5,29 +5,36 @@
 
     "presence": {
       "$uid": {
-        ".read": "auth != null",
+        ".read": "auth != null && (auth.uid === $uid || auth.token.staff === true)",
         ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.hasChildren(['state', 'changedAt'])",
-        "state": { ".validate": "newData.isString() && (newData.val() === 'online' || newData.val() === 'offline' || newData.val() === 'away')" },
-        "changedAt": { ".validate": "newData.isNumber()" },
-        "device": { ".validate": "newData.isString() && newData.val().length <= 64" },
+        "state": {
+          ".validate": "newData.isString() && (newData.val() === 'online' || newData.val() === 'offline' || newData.val() === 'away')"
+        },
+        "changedAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+        },
+        "device": {
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        },
         "$other": { ".validate": false }
       }
     },
 
     "typing": {
       "$threadId": {
+        ".read": false,
         "$uid": {
-          ".read": "auth != null",
-          ".write": "auth != null && auth.uid === $uid",
-          ".validate": "newData.isNumber()"
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid && $threadId.length >= 8 && $threadId.length <= 64",
+          ".validate": "newData.isNumber() && newData.val() <= now + 60000"
         }
       }
     },
 
     "counters": {
       "$scope": {
-        ".read": true,
+        ".read": "auth != null",
         ".write": false
       }
     }

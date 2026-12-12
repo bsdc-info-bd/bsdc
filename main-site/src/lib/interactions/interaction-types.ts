@@ -26,6 +26,21 @@ export interface CommentAuthor {
   username: string;
   displayName: string;
   avatarUrl: string;
+  /** Expiry of the paid verification badge; null when the author has none. */
+  verifiedUntil: string | null;
+}
+
+/**
+ * Who caused a notification. Deliberately not `CommentAuthor`: an inbox row
+ * carries the actor as four flat columns from `my_inbox`, and borrowing the
+ * comment type dragged the badge field into a surface that neither shows nor
+ * receives it - the glyph beside a name lives where the name is rendered.
+ */
+export interface NotificationActor {
+  uid: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string;
 }
 
 /**
@@ -100,7 +115,7 @@ export interface AppNotification {
   occurrences: number;
   unreadCount: number;
   isUnread: boolean;
-  actor: CommentAuthor | null;
+  actor: NotificationActor | null;
 }
 
 /**

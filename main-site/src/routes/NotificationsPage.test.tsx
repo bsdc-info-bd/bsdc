@@ -41,7 +41,12 @@ function line(overrides: Partial<AppNotification> = {}): AppNotification {
     occurrences: 1,
     unreadCount: 1,
     isUnread: true,
-    actor: { uid: 'rahim', username: 'rahim', displayName: 'Rahim Second', avatarUrl: '' },
+    actor: {
+      uid: 'rahim',
+      username: 'rahim',
+      displayName: 'Rahim Second',
+      avatarUrl: '',
+    },
     ...overrides,
   };
 }

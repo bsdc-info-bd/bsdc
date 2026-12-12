@@ -21,7 +21,7 @@ const DEFAULT_MAX_BYTES = 12 * 1024 * 1024;
 const EDGE_TTL_SECONDS = 60 * 60 * 24 * 7;
 const BROWSER_TTL_SECONDS = 60 * 60 * 24 * 7;
 
-/** Only verified image MIME types are forwarded. */
+/** Only verified image MIME types are forwarded (SVGs strictly sandboxed without inline style/script). */
 const IMAGE_TYPES: readonly string[] = [
   'image/jpeg',
   'image/jpg',
@@ -77,7 +77,33 @@ function clampTtl(value: string | null): number {
 
 const MAX_REDIRECTS = 3;
 
-async function fetchAllowlisted(
+function sniffMimeFromBytes(head: Uint8Array): string | null {
+  if (head.length < 4) return null;
+  if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return 'image/jpeg';
+  if (head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47) return 'image/png';
+  if (head[0] === 0x47 && head[1] === 0x49 && head[2] === 0x46 && head[3] === 0x38) return 'image/gif';
+  if (
+    head.length >= 12 &&
+    head[0] === 0x52 &&
+    head[1] === 0x49 &&
+    head[2] === 0x46 &&
+    head[3] === 0x46 &&
+    head[8] === 0x57 &&
+    head[9] === 0x45 &&
+    head[10] === 0x42 &&
+    head[11] === 0x50
+  ) {
+    return 'image/webp';
+  }
+  if (head.length >= 12 && head[4] === 0x66 && head[5] === 0x74 && head[6] === 0x79 && head[7] === 0x70) {
+    return 'image/avif';
+  }
+  return null;
+}
+
+const TRANSIENT_PROXY_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504, 520, 522, 524]);
+
+async function fetchAllowlistedOnce(
   method: 'GET' | 'HEAD',
   source: URL,
   signal: AbortSignal,
@@ -115,10 +141,37 @@ async function fetchAllowlisted(
   return null;
 }
 
+async function fetchAllowlisted(
+  method: 'GET' | 'HEAD',
+  source: URL,
+  signal: AbortSignal,
+): Promise<Response | null> {
+  let first: Response | null = null;
+  let threw = false;
+  try {
+    first = await fetchAllowlistedOnce(method, source, signal);
+  } catch (err) {
+    if (signal.aborted) throw err;
+    threw = true;
+  }
+  // A `null` return without throwing means a disallowed redirect target —
+  // refuse immediately without issuing a second upstream fetch.
+  if (!threw && first === null) return null;
+  if (first !== null && !TRANSIENT_PROXY_STATUSES.has(first.status)) {
+    return first;
+  }
+  if (first !== null) {
+    await first.body?.cancel().catch(() => undefined);
+  }
+  if (signal.aborted) return first;
+  await new Promise((resolve) => setTimeout(resolve, 220));
+  return fetchAllowlistedOnce(method, source, signal);
+}
+
 async function forward(request: Request, env: MediaEnv, source: URL): Promise<Response> {
   const limit = maxBytes(env);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12_000);
+  const timeout = setTimeout(() => controller.abort(), 14_000);
 
   try {
     const upstream = await fetchAllowlisted(
@@ -135,11 +188,16 @@ async function forward(request: Request, env: MediaEnv, source: URL): Promise<Re
       return problem(upstream.status === 404 || upstream.status === 410 ? 404 : 502, 'upstream');
     }
 
-    const type =
+    const declaredType =
       (upstream.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
-    if (!IMAGE_TYPES.includes(type)) {
+    const isOctetFallback =
+      declaredType === '' ||
+      declaredType === 'application/octet-stream' ||
+      declaredType === 'binary/octet-stream';
+    if (!IMAGE_TYPES.includes(declaredType) && !(request.method === 'GET' && isOctetFallback)) {
       return problem(502, 'the source is not an image');
     }
+    let type = declaredType;
 
     const declared = Number.parseInt(upstream.headers.get('content-length') ?? '', 10);
     if (Number.isFinite(declared) && declared > limit) return problem(413, 'too large');
@@ -152,7 +210,8 @@ async function forward(request: Request, env: MediaEnv, source: URL): Promise<Re
       };
       if (type === 'image/svg+xml') {
         headHeaders['content-security-policy'] =
-          "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+          "default-src 'none'; script-src 'none'; style-src 'none'; img-src 'none'; sandbox";
+        headHeaders['content-disposition'] = 'attachment';
       }
       return new Response(null, { status: 200, headers: headHeaders });
     }
@@ -187,8 +246,16 @@ async function forward(request: Request, env: MediaEnv, source: URL): Promise<Re
     // HTML rate-limit page under `content-type: image/jpeg` would otherwise be
     // handed on — and cached here for a week, and in the member's browser for a
     // week — as the picture. That is the shape of "the images stopped loading".
-    if (!looksLikeImageBytes(body.subarray(0, IMAGE_SNIFF_BYTES))) {
+    const head = body.subarray(0, IMAGE_SNIFF_BYTES);
+    if (!looksLikeImageBytes(head)) {
       return problem(502, 'the source is not a picture');
+    }
+    if (isOctetFallback) {
+      const sniffed = sniffMimeFromBytes(head);
+      if (sniffed === null || !IMAGE_TYPES.includes(sniffed)) {
+        return problem(502, 'the source is not an image');
+      }
+      type = sniffed;
     }
 
     const ttl = clampTtl(
@@ -210,7 +277,8 @@ async function forward(request: Request, env: MediaEnv, source: URL): Promise<Re
     };
     if (type === 'image/svg+xml') {
       responseHeaders['content-security-policy'] =
-        "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+        "default-src 'none'; script-src 'none'; style-src 'none'; img-src 'none'; sandbox";
+      responseHeaders['content-disposition'] = 'attachment';
     }
 
     return new Response(body, {

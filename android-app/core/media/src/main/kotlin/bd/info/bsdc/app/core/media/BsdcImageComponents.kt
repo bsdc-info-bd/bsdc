@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,6 +62,7 @@ import bd.info.bsdc.app.core.designsystem.bsdcShimmerPlaceholder
 import bd.info.bsdc.app.core.designsystem.pressBounceScale
 import bd.info.bsdc.app.core.model.BsdcHosts
 import coil3.ImageLoader
+import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
@@ -221,13 +223,17 @@ fun BsdcAvatar(
         }
     }
 
+    val avatarRequest = remember(context, activeUrl) {
+        ImageRequest.Builder(context)
+            .data(activeUrl)
+            .build()
+    }
+
     Box(modifier = clickMod.size(size)) {
-        SubcomposeAsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(activeUrl)
-                .build(),
-            imageLoader = imageLoader,
+        AsyncImage(
+            model = avatarRequest,
             contentDescription = displayName,
+            imageLoader = imageLoader,
             contentScale = ContentScale.Crop,
             onError = {
                 if (!useProxyRepair && ImgbbUrlAllowlist.isRepairableImageUrl(normalizedUrl)) {
@@ -239,6 +245,7 @@ fun BsdcAvatar(
             modifier = Modifier
                 .size(size)
                 .clip(CircleShape)
+                .background(ext.surfaceElevated)
                 .then(
                     if (borderWidth > 0.dp) {
                         Modifier.border(borderWidth, borderColor, CircleShape)
@@ -246,20 +253,6 @@ fun BsdcAvatar(
                         Modifier
                     },
                 ),
-            loading = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .bsdcShimmerPlaceholder(),
-                )
-            },
-            error = {
-                BsdcAvatarCircle(
-                    initials = displayName.ifBlank { "B" },
-                    online = false,
-                    size = size,
-                )
-            },
         )
         if (online) {
             Box(
@@ -283,64 +276,91 @@ fun BsdcImgbbImage(
     contentDescription: String?,
     imageLoader: ImageLoader,
     modifier: Modifier = Modifier,
-    targetWidthPx: Int = 640,
+    targetWidthPx: Int = BsdcImageUrlResolver.DEFAULT_TARGET_WIDTH_PX,
     contentScale: ContentScale = ContentScale.Crop,
     cornerRadiusDp: Int = 14,
     onTapOpenLightbox: (() -> Unit)? = null,
+    onDoubleTap: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val colors = BsdcThemeTokens.colors
+    // BsdcImageUrlResolver owns this choice so the feed's prefetcher warms exactly the URL
+    // this painter is about to request instead of a variant nobody will ask for.
     val preferredUrl = remember(fullUrl, thumbUrl, targetWidthPx) {
-        val raw = ImgbbUrlAllowlist.selectResponsiveUrl(fullUrl, thumbUrl, targetWidthPx)
-        ImgbbUrlAllowlist.normalizeImageUrl(raw).ifEmpty { raw.trim() }
+        BsdcImageUrlResolver.preferredUrl(fullUrl, thumbUrl, targetWidthPx)
     }
     var useProxyRepair by remember(preferredUrl) { mutableStateOf(false) }
-    val activeUrl = if (useProxyRepair) {
-        ImgbbUrlAllowlist.edgeRepairUrl(BsdcHosts.SITE_ORIGIN, preferredUrl)
-    } else {
-        preferredUrl
+    var loadFailed by remember(preferredUrl, useProxyRepair) { mutableStateOf(false) }
+    var isLoading by remember(preferredUrl, useProxyRepair) { mutableStateOf(true) }
+    val activeUrl = remember(preferredUrl, useProxyRepair) {
+        if (useProxyRepair) {
+            ImgbbUrlAllowlist.edgeRepairUrl(BsdcHosts.SITE_ORIGIN, preferredUrl)
+        } else {
+            preferredUrl
+        }
     }
-
-    val clickMod = if (onTapOpenLightbox != null) {
-        modifier.clickable(onClick = onTapOpenLightbox)
-    } else {
-        modifier
-    }
-
-    SubcomposeAsyncImage(
-        model = ImageRequest.Builder(context)
+    val request = remember(context, activeUrl) {
+        ImageRequest.Builder(context)
             .data(activeUrl)
-            .build(),
-        imageLoader = imageLoader,
-        contentDescription = contentDescription,
-        contentScale = contentScale,
-        onError = {
-            if (!useProxyRepair && ImgbbUrlAllowlist.isRepairableImageUrl(preferredUrl)) {
-                useProxyRepair = true
-            }
-        },
-        modifier = clickMod.clip(RoundedCornerShape(cornerRadiusDp.dp)),
-        loading = {
+            .build()
+    }
+    val shape = remember(cornerRadiusDp) { RoundedCornerShape(cornerRadiusDp.dp) }
+
+    val gestureMod = when {
+        onDoubleTap != null -> modifier.pointerInput(onTapOpenLightbox, onDoubleTap) {
+            detectTapGestures(
+                onTap = { onTapOpenLightbox?.invoke() },
+                onDoubleTap = { onDoubleTap() },
+            )
+        }
+        onTapOpenLightbox != null -> modifier.clickable(onClick = onTapOpenLightbox)
+        else -> modifier
+    }
+
+    Box(
+        modifier = gestureMod
+            .clip(shape)
+            .background(colors.surfaceElevated),
+        contentAlignment = Alignment.Center,
+    ) {
+        AsyncImage(
+            model = request,
+            contentDescription = contentDescription,
+            imageLoader = imageLoader,
+            contentScale = contentScale,
+            onLoading = {
+                isLoading = true
+                loadFailed = false
+            },
+            onSuccess = {
+                isLoading = false
+                loadFailed = false
+            },
+            onError = {
+                if (!useProxyRepair && ImgbbUrlAllowlist.isRepairableImageUrl(preferredUrl)) {
+                    useProxyRepair = true
+                } else {
+                    isLoading = false
+                    loadFailed = true
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (isLoading && !loadFailed) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .bsdcShimmerPlaceholder(),
             )
-        },
-        error = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(BsdcThemeTokens.colors.surfaceElevated),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.BrokenImage,
-                    contentDescription = contentDescription,
-                    tint = BsdcThemeTokens.colors.mutedText,
-                )
-            }
-        },
-    )
+        }
+        if (loadFailed) {
+            Icon(
+                imageVector = Icons.Rounded.BrokenImage,
+                contentDescription = contentDescription,
+                tint = colors.mutedText,
+            )
+        }
+    }
 }
 
 @Composable
@@ -369,9 +389,26 @@ fun BsdcMediaLightboxDialog(
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (scale > 1.15f) {
+                scale = 1f
+                offsetX = 0f
+                offsetY = 0f
+            } else {
+                onDismiss()
+            }
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        BackHandler {
+            if (scale > 1.15f) {
+                scale = 1f
+                offsetX = 0f
+                offsetY = 0f
+            } else {
+                onDismiss()
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()

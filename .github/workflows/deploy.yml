@@ -267,6 +267,7 @@ jobs:
           VITE_PUSH_VAPID_PUBLIC_KEY: ${{ secrets.VITE_PUSH_VAPID_PUBLIC_KEY }}
           PUSH_VAPID_PRIVATE_KEY: ${{ secrets.PUSH_VAPID_PRIVATE_KEY }}
           PUSH_VAPID_SUBJECT: ${{ secrets.PUSH_VAPID_SUBJECT }}
+          EDGE_IP_SIGNING_SECRET: ${{ secrets.EDGE_IP_SIGNING_SECRET }}
         run: |
           node scripts/prepare-firebase-bindings.mjs "$RUNNER_TEMP/bsdc-auth-bindings.json"
           node scripts/sync-push-secrets.mjs --target pages --bindings "$RUNNER_TEMP/bsdc-auth-bindings.json"
@@ -407,6 +408,84 @@ jobs:
             exit 1
           fi
           rm -f /tmp/bsdc-wake-check.json
+
+      # Read-only truth serum for the signed-in member path: the same reads a
+      # member's browser makes (REST with the anon key, the session endpoint)
+      # plus one psql impersonation of a real member row through
+      # bsdc.current_uid() and RLS. Prints counts and statuses only — never
+      # member data. continue-on-error so a probe failure reports without
+      # masking an otherwise successful publish.
+      - name: Probe production member data paths
+        if: steps.scope.outputs.run == 'true' && matrix.app == 'main-site' && steps.target.outputs.is_prod == 'true'
+        continue-on-error: true
+        working-directory: main-site
+        env:
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_ANON_KEY }}
+          PROBE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -uo pipefail
+          oneline() { printf '%s' "${1//$'\n'/,}"; }
+
+          echo "== Auth edge diagnosis (read-only, fake-signature tokens only) =="
+          DIAG_OUT=$(node "$GITHUB_WORKSPACE/scripts/diagnose-auth-edge.mjs" 2>&1) || true
+          echo "$DIAG_OUT"
+
+          echo "== HTTPS member-path probes =="
+          PROBE_OUT=$(node scripts/probe-member-paths.mjs 2>&1) && PROBE_RC=0 || PROBE_RC=$?
+          echo "$PROBE_OUT"
+          PROBE_SUMMARY=$(printf '%s\n' "$PROBE_OUT" | grep -E '^(PASS|FAIL)' | tr '\n' ';')
+          if [ "$PROBE_RC" -ne 0 ]; then
+            echo "::warning title=Member-path probe failed::$(oneline "$PROBE_SUMMARY")"
+          else
+            echo "::notice title=Member-path probe::$(oneline "$PROBE_SUMMARY")"
+          fi
+
+          echo "== Member-impersonation RLS probe (read-only) =="
+          if [ -z "${SUPABASE_DB_URL:-}" ] || ! command -v psql >/dev/null 2>&1; then
+            echo "SUPABASE_DB_URL or psql unavailable; skipping the SQL probe."
+            echo "::warning title=Member SQL probe skipped::SUPABASE_DB_URL or psql unavailable."
+          else
+            STATUS_DIST=$(psql "$SUPABASE_DB_URL" -Atc "select status || '=' || count(*) from public.profiles group by status order by status" || true)
+            echo "Profile status distribution: $STATUS_DIST"
+            MEMBER_LINE=""
+            FEED_LINE=""
+            MEMBER_UID=$(psql "$SUPABASE_DB_URL" -Atc "select uid from public.profiles order by created_at limit 1" || true)
+            if [ -z "$MEMBER_UID" ]; then
+              echo "No member rows yet; nothing to impersonate."
+              MEMBER_LINE="no-member-rows"
+            else
+              echo "Impersonating the oldest member row as role=authenticated:"
+              MEMBER_LINE=$(psql "$SUPABASE_DB_URL" -At <<SQL 2>&1 || true
+          begin;
+          set local role authenticated;
+          select set_config('request.jwt.claims', jsonb_build_object('sub', '$MEMBER_UID', 'role', 'authenticated')::text, true);
+          select 'status=' || coalesce(status::text, '?') || ' identity_matches=' || (uid = bsdc.current_uid())::text from public.profiles where uid = '$MEMBER_UID';
+          select 'own_profile_visible=' || count(*)::text from public.profiles where uid = bsdc.current_uid();
+          select 'grants: my_role=' || has_function_privilege('authenticated', 'public.my_role()', 'execute')::text || ' claim_bootstrap_role=' || has_function_privilege('authenticated', 'public.claim_bootstrap_role()', 'execute')::text;
+          select 'my_role=' || coalesce((select row_to_json(r)::text from public.my_role() r limit 1), 'none');
+          rollback;
+          SQL
+              )
+              echo "$MEMBER_LINE"
+              echo "Impersonating anonymous traffic for the home feed RPC:"
+              FEED_LINE=$(psql "$SUPABASE_DB_URL" -At <<SQL 2>&1 || true
+          begin;
+          set local role anon;
+          select set_config('request.jwt.claims', '{"role":"anon"}', true);
+          select 'anon_feed_rows=' || count(*)::text from public.feed_candidates(5, null::timestamptz);
+          rollback;
+          SQL
+              )
+              echo "$FEED_LINE"
+            fi
+            SQL_SUMMARY="dist=[$(oneline "$STATUS_DIST")] member=[$(oneline "$MEMBER_LINE")] feed=[$(oneline "$FEED_LINE")]"
+            if [ -z "$STATUS_DIST" ] && [ -z "$MEMBER_LINE" ]; then
+              echo "::warning title=Member SQL probe failed::$SQL_SUMMARY"
+            else
+              echo "::notice title=Member SQL probe::$SQL_SUMMARY"
+            fi
+          fi
 
       - name: Record where it went
         if: steps.scope.outputs.run == 'true'

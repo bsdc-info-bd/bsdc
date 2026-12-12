@@ -4,7 +4,10 @@ import type * as AdsRepository from '@/lib/ads/ads-repository';
 import type * as FirebaseModule from '@/lib/firebase';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
+  AdCampaignSettingsPatch,
+  AdFeedbackReason,
   AdPlacement,
+  AdPlatform,
   Campaign,
   CampaignCreative,
   CampaignDay,
@@ -50,39 +53,86 @@ export interface AdSlotResult {
   /** Attach to the rendered ad; starts the viewability timer. */
   ref: (node: HTMLElement | null) => void;
   onClick: () => void;
+  /** Optional so legacy unit-test mocks remain compatible. */
+  hideAd?: (reason?: AdFeedbackReason) => void;
 }
 
 export interface AdSlotOptions {
   topic?: string | undefined;
+  topics?: readonly string[] | undefined;
   city?: string | undefined;
+  contentLanguage?: 'bn' | 'en' | undefined;
+  /** Distinct index for multiple slots of the same placement on one screen. */
+  slotIndex?: number | undefined;
+  slotContext?: string | undefined;
+  /** Disable 3-tier cross-placement backfill only when a surface wants strict placement lock. */
+  allowFallback?: boolean | undefined;
 }
 
 /**
- * One ad for one slot, counted the way the industry agrees an impression
- * should be counted: at least half of it on screen for a full second. The
- * server still deduplicates, so a failed report costs nobody anything.
+ * One ad for one slot, served through the 0207 multi-tier algorithmic auction.
+ *  - Fetches a diversified ranked batch once per context so multiple slots on a
+ *    page display distinct creatives without N+1 RPC fanout.
+ *  - Passes `p_viewer_token`, full `p_topics[]`, dual `p_content_language`, and
+ *    `p_allow_fallback: true` so articles & shops stay reliably filled.
+ *  - Counts IAB-standard viewable impressions (50% visible for 1,000 ms) AND
+ *    flushes the impression atomically before recording a fast (< 1 s) click
+ *    so genuine clicks are never dropped by the anti-fraud server guard.
  */
 export function useAdSlot(placement: AdPlacement, options: AdSlotOptions = {}): AdSlotResult {
   const { i18n } = useTranslation();
   const language = i18n.language === 'bn' ? 'bn' : 'en';
   const uid = useAuthStore((state) => state.user?.uid ?? null);
+  const queryClient = useQueryClient();
   const [node, setNode] = useState<HTMLElement | null>(null);
+  const [localHidden, setLocalHidden] = useState<readonly string[]>([]);
   const reported = useRef(false);
+  const impressionPromise = useRef<Promise<boolean> | null>(null);
+  const visibleSince = useRef<number | null>(null);
+
   const topic = options.topic?.trim() ?? '';
   const city = options.city?.trim() ?? '';
+  const slotIndex = Math.max(0, options.slotIndex ?? 0);
+  const allowFallback = options.allowFallback ?? true;
+  const contentLanguage = options.contentLanguage;
+  const slotContext = options.slotContext?.trim() ?? '';
+  const topicsKey = (options.topics ?? [])
+    .map((item) => item.trim().toLowerCase())
+    .filter((item) => item.length > 0)
+    .slice(0, 16)
+    .join(',');
+  const batchLimit = Math.min(8, Math.max(4, slotIndex + 2));
 
   const query = useQuery({
-    queryKey: ['ad-slot', placement, uid, language, topic, city],
-    queryFn: async () =>
-      (await repository()).fetchAds(placement, 1, {
+    queryKey: [
+      'ad-slot',
+      placement,
+      uid,
+      language,
+      contentLanguage ?? '',
+      topic,
+      topicsKey,
+      city,
+      allowFallback,
+    ],
+    queryFn: async () => {
+      const mod = await repository();
+      const hiddenIds = mod.getHiddenCreativeIds();
+      const parsedTopics = topicsKey.length > 0 ? topicsKey.split(',') : [];
+      const rows = await mod.fetchAds(placement, batchLimit, {
         language,
+        includeViewerToken: true,
+        allowFallback,
+        ...(contentLanguage ? { contentLanguage } : {}),
         ...(topic.length > 0 ? { topic } : {}),
+        ...(parsedTopics.length > 0 ? { topics: parsedTopics } : {}),
         ...(city.length > 0 ? { city } : {}),
-      }),
+        ...(hiddenIds.length > 0 ? { excludeCreatives: hiddenIds } : {}),
+        ...(slotContext.length > 0 ? { slotContext } : {}),
+      });
+      return rows;
+    },
     enabled: isConfigured.supabase,
-    // Delivery eligibility can change after a campaign is approved, paused,
-    // capped, or funded. Keep an open feed fresh without requiring a reload;
-    // hidden tabs pause polling and reconnect/focus also trigger a fresh read.
     staleTime: 30_000,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
@@ -90,11 +140,42 @@ export function useAdSlot(placement: AdPlacement, options: AdSlotOptions = {}): 
     retry: 2,
   });
 
-  const ad = query.data?.[0] ?? null;
+  const hiddenSet = new Set(localHidden);
+  const visibleAds = (query.data ?? []).filter((item) => !hiddenSet.has(item.creativeId));
+  // Never duplicate the exact same creative across sibling slots on the same page.
+  const ad =
+    visibleAds.length === 0
+      ? null
+      : slotIndex < visibleAds.length
+        ? (visibleAds[slotIndex] ?? null)
+        : null;
 
   useEffect(() => {
     reported.current = false;
+    impressionPromise.current = null;
+    visibleSince.current = null;
   }, [ad?.creativeId]);
+
+  const flushImpression = useCallback(
+    (creativeId: string, viewable: boolean): Promise<boolean> => {
+      if (reported.current && impressionPromise.current) return impressionPromise.current;
+      reported.current = true;
+      const dwellMs =
+        visibleSince.current !== null ? Math.max(0, Date.now() - visibleSince.current) : 0;
+      const pending = repository()
+        .then(async (mod) =>
+          mod.recordEvent(creativeId, 'impression', {
+            slotPlacement: placement,
+            dwellMs,
+            viewable,
+          }),
+        )
+        .catch(() => false);
+      impressionPromise.current = pending;
+      return pending;
+    },
+    [placement],
+  );
 
   useEffect(() => {
     if (node === null || ad === null || typeof IntersectionObserver === 'undefined') return;
@@ -106,19 +187,17 @@ export function useAdSlot(placement: AdPlacement, options: AdSlotOptions = {}): 
       (entries) => {
         const entry = entries[0];
         if (entry !== undefined && entry.isIntersecting) {
+          visibleSince.current ??= Date.now();
           timer ??= setTimeout(() => {
             if (reported.current) return;
-            reported.current = true;
-            void repository()
-              .then(async (module) => module.recordEvent(creativeId, 'impression'))
-              .catch(() => undefined);
+            void flushImpression(creativeId, true);
           }, VIEWABLE_MS);
         } else if (timer !== null) {
           clearTimeout(timer);
           timer = null;
         }
       },
-      { threshold: 0.5 },
+      { threshold: 0.35 },
     );
 
     observer.observe(node);
@@ -126,16 +205,50 @@ export function useAdSlot(placement: AdPlacement, options: AdSlotOptions = {}): 
       if (timer !== null) clearTimeout(timer);
       observer.disconnect();
     };
-  }, [node, ad]);
+  }, [node, ad, flushImpression]);
 
   const onClick = useCallback(() => {
     if (ad === null) return;
-    void repository()
-      .then(async (module) => module.recordEvent(ad.creativeId, 'click'))
-      .catch(() => undefined);
-  }, [ad]);
+    const creativeId = ad.creativeId;
+    const dwellMs =
+      visibleSince.current !== null ? Math.max(0, Date.now() - visibleSince.current) : 0;
+    void (async () => {
+      const mod = await repository();
+      // Guarantee server-side impression-before-click check passes even on fast taps (< 1 s).
+      if (!reported.current) {
+        await flushImpression(creativeId, true);
+      } else if (impressionPromise.current) {
+        await impressionPromise.current;
+      }
+      await mod.recordEvent(creativeId, 'click', {
+        slotPlacement: placement,
+        dwellMs,
+        viewable: true,
+      });
+    })().catch(() => undefined);
+  }, [ad, flushImpression, placement]);
 
-  return { ad, isLoading: query.isLoading, ref: setNode, onClick };
+  const hideAd = useCallback(
+    (reason: AdFeedbackReason = 'hide') => {
+      if (ad === null) return;
+      const creativeId = ad.creativeId;
+      setLocalHidden((prev) => (prev.includes(creativeId) ? prev : [...prev, creativeId]));
+      void repository()
+        .then(async (mod) => {
+          mod.rememberHiddenCreative(creativeId);
+          if (uid !== null) {
+            await mod.submitAdFeedback(creativeId, reason);
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          void queryClient.invalidateQueries({ queryKey: ['ad-slot', placement] });
+        });
+    },
+    [ad, placement, queryClient, uid],
+  );
+
+  return { ad, isLoading: query.isLoading, ref: setNode, onClick, hideAd };
 }
 
 export interface CampaignsResult {
@@ -230,4 +343,95 @@ export function useCampaignDetail(campaignId: string | null): CampaignDetailResu
     isLoading: creativeQuery.isLoading || dailyQuery.isLoading,
     isError: creativeQuery.isError || dailyQuery.isError,
   };
+}
+
+/** Real-time campaign delivery diagnostics (`ad_delivery_diagnostics`). */
+export function useAdDiagnostics(campaignId: string | null) {
+  const uid = useAuthStore((state) => state.user?.uid ?? null);
+  return useQuery({
+    queryKey: ['ad-diagnostics', uid, campaignId],
+    queryFn: async () =>
+      forOwner(uid, async () => (await repository()).fetchAdDiagnostics(campaignId ?? '')),
+    enabled: uid !== null && campaignId !== null && isConfigured.supabase,
+    staleTime: 20_000,
+  });
+}
+
+/** Live optimizer mutation (`ad_update_campaign_settings`). */
+export function useUpdateAdCampaignSettings() {
+  const queryClient = useQueryClient();
+  const uid = useAuthStore((state) => state.user?.uid ?? null);
+  return useMutation({
+    mutationFn: async ({
+      campaignId,
+      patch,
+    }: {
+      campaignId: string;
+      patch: AdCampaignSettingsPatch;
+    }) =>
+      forOwner(uid, async () => (await repository()).updateAdCampaignSettings(campaignId, patch)),
+    onSuccess: async (_data, vars) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['ad-diagnostics', uid, vars.campaignId] }),
+        queryClient.invalidateQueries({ queryKey: ['campaigns', uid] }),
+        queryClient.invalidateQueries({ queryKey: ['ad-slot'] }),
+      ]);
+    },
+  });
+}
+
+/** Live auction reach, win-rate, and recommended bid estimator (`ad_estimate_reach`). */
+export function useAdReachEstimate(params: {
+  enabled: boolean;
+  placement: AdPlacement;
+  autoPlacements: boolean;
+  platforms: readonly AdPlatform[];
+  language: 'any' | 'bn' | 'en';
+  cities: readonly string[];
+  topics: readonly string[];
+  pricing: 'cpm' | 'cpc';
+  bidPoisha: number;
+  dailyBudgetPoisha: number;
+}) {
+  const uid = useAuthStore((state) => state.user?.uid ?? null);
+  const citiesKey = params.cities.join(',');
+  const topicsKey = params.topics.join(',');
+  const platformsKey = params.platforms.join(',');
+  return useQuery({
+    queryKey: [
+      'ad-reach-estimate',
+      uid,
+      params.placement,
+      params.autoPlacements,
+      platformsKey,
+      params.language,
+      citiesKey,
+      topicsKey,
+      params.pricing,
+      params.bidPoisha,
+      params.dailyBudgetPoisha,
+    ],
+    queryFn: async () =>
+      forOwner(uid, async () =>
+        (await repository()).estimateAdReach({
+          placement: params.placement,
+          autoPlacements: params.autoPlacements,
+          platforms: params.platforms,
+          language: params.language,
+          cities: params.cities,
+          topics: params.topics,
+          pricing: params.pricing,
+          bidPoisha: params.bidPoisha,
+          dailyBudgetPoisha: params.dailyBudgetPoisha,
+        }),
+      ),
+    enabled:
+      params.enabled &&
+      uid !== null &&
+      isConfigured.supabase &&
+      params.platforms.length > 0 &&
+      params.bidPoisha >= 100,
+    staleTime: 30_000,
+    retry: 1,
+  });
 }

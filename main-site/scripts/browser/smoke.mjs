@@ -120,6 +120,14 @@ try {
         consoleErrors.length = 0;
         stubbedApiFailures = 0;
         await page.goto(server.origin + route, { waitUntil: 'networkidle' });
+        // Lazy-loaded route chunks can commit a frame after `networkidle` resolves,
+        // briefly displaying the textless PageSkeleton inside <main>.
+        await page
+          .waitForFunction(
+            () => (document.querySelector('main')?.innerText.trim().length ?? 0) > 0,
+            { timeout: 5000 },
+          )
+          .catch(() => {});
         assert(await page.locator('main').innerText(), 'Main content must render');
         assert.deepEqual(errors, [], 'No uncaught browser exceptions');
         assert.deepEqual(failures, [], 'No missing non-API resources');

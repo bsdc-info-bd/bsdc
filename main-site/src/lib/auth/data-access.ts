@@ -19,8 +19,34 @@ export class DataAccessBootstrapError extends Error {
   }
 }
 
+/**
+ * How long a positive standing check silences the next one. Every Supabase
+ * request asks this module for a token, and a dashboard fires dozens of them
+ * in one burst; standing is a property of the session, not of the query, so it
+ * is verified at session cadence while Postgres RLS (`bsdc.current_uid()`)
+ * keeps enforcing it on every single row read underneath.
+ */
+const ACCESS_CHECK_TTL_MS = 5 * 60_000;
+/**
+ * How long a previous positive check may carry a member through a transient
+ * verification blip (throttle, replica lag, network flap). Beyond it, or with
+ * no positive check ever recorded, the bootstrap fails closed.
+ */
+const ACCESS_CHECK_GRACE_MS = 15 * 60_000;
+
+let accessChecks = new WeakMap<User, number>();
+
+/** Test hook: forget every recorded standing check. */
+export function resetAccessChecksForTests(): void {
+  accessChecks = new WeakMap();
+}
+
 /** Checks account standing before any profile/bootstrap database writes. */
 async function checkAccountAccess(user: User): Promise<void> {
+  const now = Date.now();
+  const last = accessChecks.get(user);
+  if (last !== undefined && now - last < ACCESS_CHECK_TTL_MS) return;
+  const withinGrace = last !== undefined && now - last < ACCESS_CHECK_GRACE_MS;
   const token = await user.getIdToken();
   let response: Response;
   try {
@@ -32,8 +58,15 @@ async function checkAccountAccess(user: User): Promise<void> {
   } catch {
     // Access cannot be established without the edge decision. The middleware
     // and database both enforce standing, so an unavailable check must not let
-    // profile bootstrap or subsequent database reads continue.
+    // profile bootstrap or subsequent database reads continue — unless a
+    // recent positive check says this session was already vetted, in which
+    // case the database's own RLS remains the authority for every row.
+    if (withinGrace) return;
     throw new DataAccessBootstrapError(503);
+  }
+  if (response.status === 429 || response.status === 503) {
+    if (withinGrace) return;
+    throw new DataAccessBootstrapError(response.status);
   }
   if (response.status === 451 || response.status === 403) {
     const body = (await response.json().catch(() => ({}))) as {
@@ -60,6 +93,7 @@ async function checkAccountAccess(user: User): Promise<void> {
     }
   }
   if (!response.ok) throw new DataAccessBootstrapError(response.status || 503);
+  accessChecks.set(user, Date.now());
 }
 
 /** Capture a trusted Cloudflare edge address after the member profile exists. */

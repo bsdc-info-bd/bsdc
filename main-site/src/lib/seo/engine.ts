@@ -372,11 +372,159 @@ export function breadcrumbJsonLd(crumbs: readonly Crumb[], origin: string = SITE
   );
 }
 
+/** Pure Schema.org CollectionPage node for index/feed/directory routes. */
+export function buildCollectionPageJsonLd(
+  input: {
+    readonly name: string;
+    readonly description: string;
+    readonly path: string;
+    readonly items?: readonly {
+      readonly name: string;
+      readonly path: string;
+      readonly description?: string;
+    }[];
+  },
+  origin: string = SITE.url,
+): Record<string, unknown> {
+  const url = absoluteUrl(input.path, origin);
+  return pruneJsonLd({
+    '@type': 'CollectionPage',
+    '@id': `${url}#collection`,
+    name: input.name,
+    description: clipText(input.description, 220),
+    url,
+    isPartOf: { '@id': `${origin.replace(/\/+$/, '')}/#website` },
+    ...(input.items && input.items.length > 0
+      ? {
+          mainEntity: {
+            '@type': 'ItemList',
+            numberOfItems: input.items.length,
+            itemListElement: input.items.slice(0, 20).map((item, idx) => ({
+              '@type': 'ListItem',
+              position: idx + 1,
+              name: item.name,
+              url: absoluteUrl(item.path, origin),
+              description: item.description ? clipText(item.description, 160) : undefined,
+            })),
+          },
+        }
+      : {}),
+  });
+}
+
+/** Pure Schema.org SpecialAnnouncement node for official BSDC public notices. */
+export function buildNoticeAnnouncementJsonLd(
+  input: {
+    readonly name: string;
+    readonly text: string;
+    readonly code?: string;
+    readonly datePosted: string;
+    readonly expires?: string | null;
+    readonly path: string;
+  },
+  origin: string = SITE.url,
+): Record<string, unknown> {
+  const base = origin.replace(/\/+$/, '');
+  const url = absoluteUrl(input.path, origin);
+  return pruneJsonLd({
+    '@type': 'SpecialAnnouncement',
+    '@id': `${url}#notice`,
+    name: clipText(input.name, 140),
+    text: clipText(input.text, 500),
+    identifier: input.code,
+    datePosted: input.datePosted,
+    expires: input.expires ?? undefined,
+    url,
+    spatialCoverage: { '@type': 'Country', name: 'Bangladesh' },
+    announcementLocation: { '@type': 'VirtualLocation', url },
+    publisher: { '@id': `${base}/#organization` },
+  });
+}
+
+/** Pure Schema.org FAQPage node for informational & verification pages. */
+export function buildFaqPageJsonLd(
+  entries: readonly { readonly question: string; readonly answer: string }[],
+  path: string,
+  origin: string = SITE.url,
+): Record<string, unknown> {
+  const url = absoluteUrl(path, origin);
+  return pruneJsonLd({
+    '@type': 'FAQPage',
+    '@id': `${url}#faq`,
+    url,
+    mainEntity: entries
+      .filter((e) => e.question.trim().length > 0 && e.answer.trim().length > 0)
+      .map((entry) => ({
+        '@type': 'Question',
+        name: entry.question.trim(),
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: entry.answer.trim(),
+        },
+      })),
+  });
+}
+
+/** Pure Schema.org Store / LocalBusiness node for BSDC Marketplace vendor shops. */
+export function buildVendorStoreJsonLd(
+  input: {
+    readonly name: string;
+    readonly slug: string;
+    readonly description?: string;
+    readonly image?: string;
+    readonly city?: string;
+    readonly ratingValue?: number | null;
+    readonly reviewCount?: number | null;
+  },
+  origin: string = SITE.url,
+): Record<string, unknown> {
+  const url = absoluteUrl(`/marketplace/shop/${input.slug}`, origin);
+  return pruneJsonLd({
+    '@type': 'Store',
+    '@id': `${url}#store`,
+    name: input.name,
+    url,
+    description: input.description ? clipText(input.description, 240) : undefined,
+    image: input.image ? absoluteUrl(input.image, origin) : undefined,
+    priceRange: 'BDT',
+    paymentAccepted: 'Cash on Delivery, bKash',
+    currenciesAccepted: 'BDT',
+    address: {
+      '@type': 'PostalAddress',
+      addressLocality: input.city,
+      addressCountry: 'BD',
+    },
+    ...(input.ratingValue && input.reviewCount && input.reviewCount > 0
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: Number(input.ratingValue.toFixed(2)),
+            reviewCount: input.reviewCount,
+          },
+        }
+      : {}),
+  });
+}
+
 /** The head of a prerendered page, as a string the build writes into HTML. */
+/**
+ * The stamp of the deployment this bundle was built by: the CI commit sha when
+ * the build has one, `dev` otherwise. `public/recover.js` compares it with the
+ * stamp of the deployment that is live now and heals a document a cache kept
+ * across a deploy. scripts/prerender.mjs writes the very same meta from the
+ * same rule, and engine.test asserts the two heads stay byte-identical.
+ */
+export function buildStamp(): string {
+  const sha =
+    typeof import.meta.env.VITE_BUILD_SHA === 'string' ? import.meta.env.VITE_BUILD_SHA.trim() : '';
+  return /^[0-9a-f]{7,40}$/i.test(sha) ? sha : 'dev';
+}
+
 export function headTags(meta: PageMeta, origin: string = SITE.url): string {
   const canonical = absoluteUrl(meta.path, origin);
   const image = absoluteUrl(meta.image, origin);
   return [
+    `<meta name="bsdc-build" content="${escapeHtml(buildStamp())}" />`,
     `<title>${escapeHtml(meta.title)}</title>`,
     `<meta name="description" content="${escapeHtml(meta.description)}" />`,
     `<link rel="canonical" href="${escapeHtml(canonical)}" />`,

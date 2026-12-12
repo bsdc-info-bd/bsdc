@@ -2,6 +2,7 @@ package bd.info.bsdc.app.feature.market.map
 
 import android.annotation.SuppressLint
 import android.content.Context
+import bd.info.bsdc.app.core.network.BsdcSecurePrefs
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -93,7 +94,7 @@ private object MkMapEngine {
         if (!configured.compareAndSet(false, true)) return
         val app = context.applicationContext
         val config = Configuration.getInstance()
-        config.load(app, app.getSharedPreferences("bsdc_osmdroid", Context.MODE_PRIVATE))
+        config.load(app, BsdcSecurePrefs.open(app, "bsdc_osmdroid"))
         val cacheDir = BsdcMapKit.tileCacheDir(app.cacheDir)
         if (!cacheDir.isDirectory) cacheDir.mkdirs()
         config.setOsmdroidTileCache(cacheDir)

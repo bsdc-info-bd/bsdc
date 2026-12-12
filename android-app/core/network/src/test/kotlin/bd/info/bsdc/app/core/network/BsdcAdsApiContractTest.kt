@@ -134,5 +134,77 @@ class BsdcAdsApiContractTest {
         assertEquals("#15803d", AdSafetyValidator.sanitizeHexColor("#15803d"))
         assertNull(AdSafetyValidator.sanitizeHexColor("#fff"))
         assertNull(AdSafetyValidator.sanitizeHexColor("green"))
+        assertEquals(AdLayout.SPOTLIGHT, AdLayout.fromWire("spotlight"))
+        assertEquals(AdLayout.INLINE_ARTICLE, AdLayout.fromWire("inline_article"))
+    }
+
+    @Test
+    fun fetchServedAdsSendsEnterpriseContextualFallbackAndDecodes0207Metadata() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    [
+                      {
+                        "creative_id": "11111111-1111-1111-1111-111111111111",
+                        "campaign_id": "22222222-2222-2222-2222-222222222222",
+                        "headline": "React & Kotlin Summit",
+                        "body": "Join Dhaka engineers.",
+                        "image_url": "https://i.ibb.co/demo/summit.webp",
+                        "cta_label": "Register",
+                        "target_url": "https://www.bsdc.info.bd/events",
+                        "placement": "feed",
+                        "layout": "inline_article",
+                        "match_reason": "cross_placement_fill",
+                        "why_shown": "Active BSDC sponsor adapted for this page",
+                        "quality_score": 88,
+                        "effective_ecpm": 3200,
+                        "is_fallback": true,
+                        "objective": "conversions",
+                        "secondary_cta_label": "Schedule",
+                        "secondary_cta_url": "https://www.bsdc.info.bd/news",
+                        "advertiser_name": "BSDC Events",
+                        "verified_advertiser": true,
+                        "sponsored_sublabel": "Dhaka · Tech"
+                      }
+                    ]
+                    """.trimIndent(),
+                ),
+        )
+
+        val baseUrl = server.url("/").toString().trimEnd('/')
+        val client = SupabaseRestClient(
+            config = BsdcBackendConfig(baseUrl, "sb_publishable_demo", siteUrl = baseUrl),
+            httpClient = BsdcHttpClientFactory.createKtorClient(),
+            tokenProvider = { null },
+        )
+
+        val result = client.fetchServedAds(
+            placement = AdPlacement.ARTICLE,
+            limit = 4,
+            language = AppLanguage.BN,
+            topics = listOf("react", "kotlin"),
+            excludeCreatives = listOf("33333333-3333-3333-3333-333333333333"),
+            allowFallback = true,
+            contentLanguage = AppLanguage.EN,
+            slotContext = "android_article_inline",
+        )
+
+        assertTrue(result.isSuccess)
+        val ad = result.getOrThrow().single()
+        assertEquals("cross_placement_fill", ad.matchReason)
+        assertEquals(88, ad.qualityScore)
+        assertEquals(3200, ad.effectiveEcpm)
+        assertTrue(ad.isFallback)
+        assertTrue(ad.verifiedAdvertiser)
+        assertEquals("Schedule", ad.secondaryCtaLabel)
+
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"p_placement\":\"article\""))
+        assertTrue(body.contains("\"p_allow_fallback\":true"))
+        assertTrue(body.contains("\"p_content_language\":\"en\""))
+        assertTrue(body.contains("\"p_topics\":[\"react\",\"kotlin\"]"))
+        assertTrue(body.contains("\"p_slot_context\":\"android_article_inline\""))
     }
 }

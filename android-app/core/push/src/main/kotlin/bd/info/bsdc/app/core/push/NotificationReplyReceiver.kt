@@ -35,12 +35,14 @@ class NotificationReplyReceiver : BroadcastReceiver() {
         if (replyText.isEmpty()) return
 
         val conversationId = intent.getStringExtra(PushNotificationRouter.EXTRA_CONVERSATION_ID)
-            ?.takeIf { it.isNotBlank() } ?: return
+            ?.trim()
+            ?.takeIf { UUID_REGEX.matches(it) } ?: return
         val notifId = intent.getIntExtra(PushNotificationRouter.EXTRA_NOTIFICATION_ID, 0)
         val deps = context.applicationContext as? PushRuntimeDependencies ?: return
 
         val pendingResult = goAsync()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val job = SupervisorJob()
+        val scope = CoroutineScope(job + Dispatchers.IO)
         scope.launch {
             try {
                 val clientId = UUID.randomUUID().toString()
@@ -94,13 +96,23 @@ class NotificationReplyReceiver : BroadcastReceiver() {
                             Manifest.permission.POST_NOTIFICATIONS,
                         ) == PackageManager.PERMISSION_GRANTED
                     if (canNotify) {
+                        val publicAck = NotificationCompat.Builder(
+                            context,
+                            PushNotificationRouter.CHANNEL_MESSENGER,
+                        )
+                            .setSmallIcon(R.drawable.ic_stat_bsdc)
+                            .setColor(ContextCompat.getColor(context, R.color.bsdc_notification_accent))
+                            .setContentText(if (sent.isSuccess) "Reply sent" else "Reply queued")
+                            .setAutoCancel(true)
+                            .build()
                         val ack = NotificationCompat.Builder(
                             context,
                             PushNotificationRouter.CHANNEL_MESSENGER,
                         )
                             .setSmallIcon(R.drawable.ic_stat_bsdc)
                             .setColor(ContextCompat.getColor(context, R.color.bsdc_notification_accent))
-                            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                            .setPublicVersion(publicAck)
                             .setContentText(
                                 if (sent.isSuccess) "Sent: $replyText" else "Queued offline: $replyText",
                             )
@@ -110,8 +122,15 @@ class NotificationReplyReceiver : BroadcastReceiver() {
                     }
                 }
             } finally {
+                job.cancel()
                 pendingResult.finish()
             }
         }
+    }
+
+    private companion object {
+        val UUID_REGEX = Regex(
+            "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+        )
     }
 }

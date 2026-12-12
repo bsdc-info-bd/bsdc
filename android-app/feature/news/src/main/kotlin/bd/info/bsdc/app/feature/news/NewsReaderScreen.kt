@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.news
 
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Bitmap
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
@@ -63,6 +63,15 @@ fun NewsReaderScreen(
     var textZoom by remember { mutableIntStateOf(100) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
+    androidx.activity.compose.BackHandler {
+        val wv = webViewRef
+        if (wv != null && wv.canGoBack()) {
+            wv.goBack()
+        } else {
+            onBack()
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             webViewRef?.apply {
@@ -92,18 +101,14 @@ fun NewsReaderScreen(
                         }
                     },
                     navigationIcon = {
-                        IconButton(
-                            onClick = {
+                        BsdcBackButton(onClick = {
                                 val wv = webViewRef
                                 if (wv != null && wv.canGoBack()) {
                                     wv.goBack()
                                 } else {
                                     onBack()
                                 }
-                            },
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                        }
+                            })
                     },
                     actions = {
                         IconButton(

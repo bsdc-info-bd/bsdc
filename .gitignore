@@ -59,11 +59,10 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 
-# Lockfiles are not committed: the applications share one pinned set of
-# dependency ranges, and a lockfile per application would be eight copies of
-# the same resolution to keep in step. Continuous integration installs with
-# `npm install`.
-package-lock.json
+# Lockfiles are committed for every BSDC JS package (`main-site`, `push-worker`,
+# `corporate-kit`, and the 13 sibling sites) so CI and local installs run
+# deterministically via `npm ci`. Keep root stray lockfiles untracked.
+/package-lock.json
 
 # Local release gate logs
 .release-check/
@@ -83,3 +82,6 @@ __pycache__/
 # Undal build output
 undal/apps/site/dist/
 undal/workers/*/.wrangler/
+
+# Generated at build time by main-site/scripts/write-build-id.mjs (stale-deploy recovery stamp)
+main-site/public/build-id.json

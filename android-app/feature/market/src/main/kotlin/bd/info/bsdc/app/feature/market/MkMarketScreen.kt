@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Campaign
@@ -59,7 +58,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.media.BsdcAdSlot
 import bd.info.bsdc.app.core.media.BsdcMediaRepository
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
@@ -73,6 +74,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcInfoPill
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
+import bd.info.bsdc.app.core.model.AdPlacement
 import bd.info.bsdc.app.core.model.AppLanguage
 import coil3.ImageLoader
 import kotlinx.coroutines.delay
@@ -109,10 +111,18 @@ fun MkMarketScreen(
     onOpenGoogleMaps: (String) -> Unit = onOpenExternal,
     onOpenAds: () -> Unit,
     initialSection: MarketSection = MarketSection.SHOP,
+    initialDeepRoute: MkRoute? = null,
     modifier: Modifier = Modifier,
 ) {
     val bn = language == AppLanguage.BN
-    val stack = remember { mutableStateListOf<MkRoute>(initialSection.toRoute()) }
+    val stack = remember {
+        mutableStateListOf<MkRoute>().apply {
+            add(initialSection.toRoute())
+            if (initialDeepRoute != null && initialDeepRoute != first()) {
+                add(initialDeepRoute)
+            }
+        }
+    }
     val current = stack.last()
 
     fun push(route: MkRoute) {
@@ -124,9 +134,12 @@ fun MkMarketScreen(
         stack.add(route)
     }
 
-    // Deep links (/cart, /orders, /vendor) change the section while this screen is already open.
-    LaunchedEffect(initialSection) {
+    // Deep links (/cart, /orders, /vendor, /marketplace/shop/:slug, /product/:id, /checkout/:slug)
+    LaunchedEffect(initialSection, initialDeepRoute) {
         switchTab(initialSection.toRoute())
+        if (initialDeepRoute != null && initialDeepRoute != stack.lastOrNull()) {
+            push(initialDeepRoute)
+        }
         if (initialSection == MarketSection.ADS) onOpenAds()
     }
 
@@ -173,9 +186,7 @@ fun MkMarketScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = { if (!popOrLeave()) onBack() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = mkText(bn, "Back", "ফিরে যান"))
-                    }
+                    BsdcBackButton(onClick = { if (!popOrLeave()) onBack() })
                 },
                 actions = {
                     if (current is MkRoute.Shops) {
@@ -216,6 +227,7 @@ fun MkMarketScreen(
                     imageLoader = imageLoader,
                     bn = bn,
                     onOpenShop = { slug -> push(MkRoute.Vendor(slug)) },
+                    onOpenExternal = onOpenExternal,
                 )
                 is MkRoute.Vendor -> MkVendorPageScreen(
                     repository = repository,
@@ -313,6 +325,7 @@ fun MkShopListScreen(
     imageLoader: ImageLoader,
     bn: Boolean,
     onOpenShop: (String) -> Unit,
+    onOpenExternal: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -368,6 +381,28 @@ fun MkShopListScreen(
                         add(mkText(bn, "Saved", "সংরক্ষিত") to wishlist.size.toString())
                     }
                 },
+            )
+        }
+
+        item("shop_sponsored_ad") {
+            val shopTopics = buildList {
+                if (query.isNotBlank()) {
+                    addAll(query.trim().split(Regex("[\\s,/]+")).filter { it.isNotBlank() })
+                }
+                if (type.isNotBlank()) add(type.trim())
+                add("marketplace")
+                add("shop")
+            }
+            BsdcAdSlot(
+                placement = AdPlacement.SHOP,
+                supabase = repository.restClient,
+                imageLoader = imageLoader,
+                language = if (bn) AppLanguage.BN else AppLanguage.EN,
+                topic = query.trim().ifBlank { type.trim() }.ifBlank { null },
+                topics = shopTopics,
+                slotIndex = 0,
+                slotContext = "android_marketplace",
+                onOpenExternal = onOpenExternal,
             )
         }
 

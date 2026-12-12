@@ -143,6 +143,7 @@ class SupabaseRealtimeTransport(
                                 putJsonObject("payload") {
                                     if (token.isNotBlank()) put("access_token", token)
                                     putJsonObject("config") {
+                                        put("private", true)
                                         putJsonObject("broadcast") { put("self", false) }
                                         putJsonObject("presence") { put("key", viewerUid) }
                                         putJsonArray("postgres_changes") {
@@ -338,6 +339,7 @@ class SupabaseRealtimeTransport(
                                 putJsonObject("payload") {
                                     if (token.isNotBlank()) put("access_token", token)
                                     putJsonObject("config") {
+                                        put("private", true)
                                         putJsonArray("postgres_changes") {
                                             add(buildJsonObject {
                                                 put("event", "INSERT")
@@ -487,6 +489,7 @@ class SupabaseRealtimeTransport(
                                 putJsonObject("payload") {
                                     if (token.isNotBlank()) put("access_token", token)
                                     putJsonObject("config") {
+                                        put("private", true)
                                         putJsonArray("postgres_changes") {
                                             add(buildJsonObject {
                                                 put("event", "*")

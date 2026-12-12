@@ -72,6 +72,15 @@ vi.mock('@/hooks/use-ads', () => ({
     isLoading: false,
     isError: false,
   }),
+  useAdDiagnostics: () => ({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+  }),
+  useUpdateAdCampaignSettings: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
 }));
 
 const campaign: Campaign = {

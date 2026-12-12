@@ -25,6 +25,17 @@ jobs:
       - name: Validate inventory, evidence records and generated matrix
         run: node scripts/response10-ledger.mjs --check
 
+  parity-guard:
+    name: Bidirectional parity & drift guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check Web <-> Android parity baseline, lockfiles, and Java syntax
+        run: node scripts/check-parity.mjs --check
+
   secrets-scan:
     name: Secret scan
     runs-on: ubuntu-latest
@@ -39,12 +50,17 @@ jobs:
       - name: gitleaks
         env:
           GITLEAKS_VERSION: 8.18.4
+          # Verified against official gitleaks v8.18.4 release checksums.txt
+          GITLEAKS_SHA256: ba6dbb656933921c775ee5a2d1c13a91046e7952e9d919f9bac4cec61d628e7d
         run: |
           set -o pipefail
           {
-            curl -sSfL \
-              "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
-              | tar -xz gitleaks &&
+            curl -sSfL --retry 3 --retry-delay 2 --connect-timeout 15 \
+              -o /tmp/gitleaks.tar.gz \
+              "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" &&
+            echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum --check --strict &&
+            tar -xzf /tmp/gitleaks.tar.gz gitleaks &&
+            rm -f /tmp/gitleaks.tar.gz &&
             ./gitleaks detect --source . --config .gitleaks.toml --redact --no-banner \
               --report-format json --report-path /tmp/gitleaks.json --exit-code 1
           } > /tmp/gitleaks.out 2>&1 || status=$?
@@ -125,7 +141,12 @@ jobs:
         working-directory: .
         run: |
           if grep -q '"@kit"' "${{ matrix.app }}/tsconfig.json" 2>/dev/null; then
-            cd corporate-kit && npm install --legacy-peer-deps --no-audit --no-fund
+            cd corporate-kit
+            if [ -f package-lock.json ]; then
+              npm ci --no-audit --no-fund
+            else
+              npm install --legacy-peer-deps --no-audit --no-fund
+            fi
           else
             echo "${{ matrix.app }} does not use the corporate kit"
           fi
@@ -303,12 +324,12 @@ jobs:
         with:
           node-version: 20
       - name: Install
-        # `npm install`, not `npm ci`: this repository deliberately does not
-        # commit lockfiles (see .gitignore), so `npm ci` fails with EUSAGE before
-        # it resolves anything. The matrix jobs all use `npm install` for the same
-        # reason; this one was missed, and the whole job failed on its fourth step
-        # for it.
-        run: npm install --legacy-peer-deps --no-audit --no-fund
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --legacy-peer-deps --no-audit --no-fund
+          fi
       - name: Typecheck
         run: npm run typecheck
       - name: Format check

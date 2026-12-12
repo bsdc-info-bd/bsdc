@@ -147,6 +147,7 @@ fun PermissionReadinessModalSheet(
     onDismiss: () -> Unit,
 ) {
     val bn = language == AppLanguage.BN
+    androidx.activity.compose.BackHandler { onDismiss() }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier

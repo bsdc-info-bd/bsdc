@@ -1,6 +1,7 @@
 package bd.info.bsdc.app.feature.messenger
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,7 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -122,6 +122,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
@@ -224,6 +225,9 @@ fun MessengerRootScreen(
     }
 
     val openId = selectedConversationId
+    BackHandler(enabled = openId != null) {
+        selectedConversationId = null
+    }
     if (openId == null) {
         Column(modifier = Modifier.fillMaxSize()) {
             launchError?.let { msg ->
@@ -795,22 +799,22 @@ private fun ConversationThreadScreen(
     var draftSeeded by remember(conversationId) { mutableStateOf(false) }
     var snippetMode by rememberSaveable(conversationId) { mutableStateOf(false) }
     var snippetLanguage by rememberSaveable(conversationId) { mutableStateOf("kotlin") }
-    var replyTarget by remember { mutableStateOf<ChatMessageItem?>(null) }
-    var editingTarget by remember { mutableStateOf<ChatMessageItem?>(null) }
-    var selectedActionMsg by remember { mutableStateOf<ChatMessageItem?>(null) }
-    var lightboxUrl by remember { mutableStateOf<String?>(null) }
-    var uploadProgress by remember { mutableStateOf<Int?>(null) }
-    var errorBanner by remember { mutableStateOf<String?>(null) }
-    var showLibrary by remember { mutableStateOf(false) }
+    var replyTarget by remember(conversationId) { mutableStateOf<ChatMessageItem?>(null) }
+    var editingTarget by remember(conversationId) { mutableStateOf<ChatMessageItem?>(null) }
+    var selectedActionMsg by remember(conversationId) { mutableStateOf<ChatMessageItem?>(null) }
+    var lightboxUrl by remember(conversationId) { mutableStateOf<String?>(null) }
+    var uploadProgress by remember(conversationId) { mutableStateOf<Int?>(null) }
+    var errorBanner by remember(conversationId) { mutableStateOf<String?>(null) }
+    var showLibrary by remember(conversationId) { mutableStateOf(false) }
     val library = GalleryCopy.forLanguage(bn)
 
-    var searchingInThread by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    var searchHits by remember { mutableStateOf<List<MessageSearchHitItem>>(emptyList()) }
-    var showPinsSheet by remember { mutableStateOf(false) }
-    var showMembersSheet by remember { mutableStateOf(false) }
-    var confirmLeave by remember { mutableStateOf(false) }
-    var menuExpanded by remember { mutableStateOf(false) }
+    var searchingInThread by remember(conversationId) { mutableStateOf(false) }
+    var searchQuery by remember(conversationId) { mutableStateOf("") }
+    var searchHits by remember(conversationId) { mutableStateOf<List<MessageSearchHitItem>>(emptyList()) }
+    var showPinsSheet by remember(conversationId) { mutableStateOf(false) }
+    var showMembersSheet by remember(conversationId) { mutableStateOf(false) }
+    var confirmLeave by remember(conversationId) { mutableStateOf(false) }
+    var menuExpanded by remember(conversationId) { mutableStateOf(false) }
 
     suspend fun loadThread() {
         runCatching {
@@ -829,6 +833,7 @@ private fun ConversationThreadScreen(
             }
             draftSeeded = true
             errorBanner = null
+            runCatching { repository.markConversationRead(conversationId) }
             msgs.lastOrNull { it.senderUid != viewerUid }?.let { lastIncoming ->
                 runCatching { repository.markMessageRead(lastIncoming.id) }
             }
@@ -1034,9 +1039,7 @@ private fun ConversationThreadScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
-                    }
+                    BsdcBackButton(onClick = onBack)
                 },
                 title = {
                     Column(

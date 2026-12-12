@@ -481,7 +481,7 @@ export function GalleryPickerDialog({
                               onClick={() => setPreview(index)}
                               className={cn(
                                 'absolute left-1 top-1 flex h-6 w-6 items-center justify-center rounded-full',
-                                'bg-scrim/50 text-bg transition-opacity',
+                                'bg-scrim/80 text-white transition-opacity',
                                 index === active
                                   ? 'opacity-100'
                                   : 'opacity-0 group-hover:opacity-100',
@@ -546,7 +546,7 @@ export function GalleryPickerDialog({
                         onClick={() =>
                           setSelected((current) => current.filter((id) => id !== image.id))
                         }
-                        className="absolute inset-0 flex items-center justify-center bg-scrim/60 text-bg opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+                        className="absolute inset-0 flex items-center justify-center bg-scrim/80 text-white opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100"
                       >
                         <X size={13} />
                       </button>

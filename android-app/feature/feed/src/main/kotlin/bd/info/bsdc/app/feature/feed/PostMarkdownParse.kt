@@ -1,44 +1,93 @@
 package bd.info.bsdc.app.feature.feed
 
 /**
- * The block grammar a post is read with, on the app's side.
+ * Unified BSDC Markdown block grammar (100% parity with Web `markdown.ts`).
  *
- * This used to be a private function inside the renderer file, which is a polite way of saying it had
- * no tests: proving anything about it needed a device, and a device is not something this repository
- * can assert. The model and the parser now live here, and the renderer only paints what they return.
- *
- * Two block types are new. `1.` items and `- [ ]` boxes have both been valid Markdown that the
- * website renders properly — and the app printed as an ordinary paragraph, or as a bullet whose text
- * was literally "[x] buy milk". The composer's own toolbar has been offering a "1." button the whole
- * time, so the app was handing members a tool that produced syntax it could not read.
+ * Supports:
+ *  - Headings H1–H6 (`#` through `######`)
+ *  - Blockquotes (`> `)
+ *  - Unordered bullets (`- `, `* `, `+ `)
+ *  - Ordered lists (`1. `, `1) ` preserving author index)
+ *  - GFM task list boxes (`- [ ]`, `- [x]`)
+ *  - GFM pipe tables (`| col | col |` with `:---`, `:---:`, `---:` alignment)
+ *  - Horizontal rules (`---`, `***`, `___`)
+ *  - Fenced code blocks (```` ``` ```` and `~~~`) with 15-language highlighting
+ *  - Paragraphs
  */
+internal enum class TableAlignment {
+    LEFT,
+    CENTER,
+    RIGHT,
+}
+
 internal sealed interface MarkdownBlock {
     data class Heading(val level: Int, val text: String) : MarkdownBlock
     data class Quote(val text: String) : MarkdownBlock
     data class Bullet(val text: String) : MarkdownBlock
 
-    /**
-     * An `1.` item. The author's number is kept rather than renumbered from one, because a reader who
-     * wrote "3. deploy" and sees "1. deploy" loses the step they meant.
-     */
+    /** An `1.` item keeping the author's explicit start index. */
     data class Ordered(val index: Int, val text: String) : MarkdownBlock
 
-    /** A `- [x]` item, with the box actually drawn instead of the brackets left in the text. */
+    /** A `- [x]` / `- [ ]` task list item. */
     data class Task(val checked: Boolean, val text: String) : MarkdownBlock
 
+    /** A GFM pipe table with parsed header cells, column alignments, and body rows. */
+    data class Table(
+        val headers: List<String>,
+        val alignments: List<TableAlignment>,
+        val rows: List<List<String>>,
+    ) : MarkdownBlock
+
+    data object HorizontalRule : MarkdownBlock
     data class CodeFence(val language: String, val code: String) : MarkdownBlock
     data class Paragraph(val text: String) : MarkdownBlock
 }
 
-/**
- * `1.` / `1)` items. The pattern is matched against the trimmed line, because the reader has always
- * trimmed before it looked for a marker; a stricter rule here would be a grammar the rest of this
- * function does not have.
- */
+private val HEADING_ITEM = Regex("""^(#{1,6})\s+(.*)$""")
 private val ORDERED_ITEM = Regex("""^(\d{1,9})[.)]\s+(.*)$""")
-
-/** `- [ ]` / `* [x]` task items, tried before the bullet rule or the box is swallowed as text. */
 private val TASK_ITEM = Regex("""^[-*+]\s*\[([ xX])]\s*(.*)$""")
+private val HR_ITEM = Regex("""^(?:-\s*-\s*-+|\*\s*\*\s*\*+|_\s*_\s*_+)\s*$""")
+private val TABLE_ALIGN_CELL = Regex("""^:?-{1,}:?$""")
+
+private fun splitTableRow(raw: String): List<String> {
+    var s = raw.trim()
+    if (s.startsWith('|')) s = s.drop(1)
+    if (s.endsWith('|') && !s.endsWith("\\|")) s = s.dropLast(1)
+    val cells = mutableListOf<String>()
+    val cur = StringBuilder()
+    var escaped = false
+    for (ch in s) {
+        if (escaped) {
+            cur.append(ch)
+            escaped = false
+        } else if (ch == '\\') {
+            escaped = true
+        } else if (ch == '|') {
+            cells += cur.toString().trim()
+            cur.setLength(0)
+        } else {
+            cur.append(ch)
+        }
+    }
+    cells += cur.toString().trim()
+    return cells
+}
+
+private fun parseAlignmentRow(raw: String): List<TableAlignment>? {
+    val trimmed = raw.trim()
+    if (!trimmed.contains('|') && !trimmed.contains('-')) return null
+    val cells = splitTableRow(trimmed)
+    if (cells.isEmpty() || !cells.all { TABLE_ALIGN_CELL.matches(it) }) return null
+    return cells.map { cell ->
+        val left = cell.startsWith(':')
+        val right = cell.endsWith(':')
+        when {
+            left && right -> TableAlignment.CENTER
+            right -> TableAlignment.RIGHT
+            else -> TableAlignment.LEFT
+        }
+    }
+}
 
 internal fun parseMarkdownBlocks(raw: String): List<MarkdownBlock> {
     if (raw.isBlank()) return emptyList()
@@ -46,6 +95,7 @@ internal fun parseMarkdownBlocks(raw: String): List<MarkdownBlock> {
     val out = mutableListOf<MarkdownBlock>()
     val paraBuffer = mutableListOf<String>()
     var inCode = false
+    var fenceMarker = "```"
     var codeLang = ""
     val codeBuffer = mutableListOf<String>()
 
@@ -56,41 +106,73 @@ internal fun parseMarkdownBlocks(raw: String): List<MarkdownBlock> {
         }
     }
 
-    for (line in lines) {
+    var i = 0
+    while (i < lines.size) {
+        val line = lines[i]
         val trimmed = line.trim()
-        if (trimmed.startsWith("```")) {
-            if (inCode) {
-                out += MarkdownBlock.CodeFence(codeLang, codeBuffer.joinToString("\n"))
-                codeBuffer.clear()
-                codeLang = ""
-                inCode = false
-            } else {
-                flushPara()
-                inCode = true
-                codeLang = trimmed.removePrefix("```").trim()
-            }
+
+        if (!inCode && (trimmed.startsWith("```") || trimmed.startsWith("~~~"))) {
+            flushPara()
+            inCode = true
+            fenceMarker = if (trimmed.startsWith("~~~")) "~~~" else "```"
+            codeLang = trimmed.removePrefix(fenceMarker).trim()
+            i += 1
+            continue
+        }
+        if (inCode && trimmed.startsWith(fenceMarker)) {
+            out += MarkdownBlock.CodeFence(codeLang, codeBuffer.joinToString("\n"))
+            codeBuffer.clear()
+            codeLang = ""
+            inCode = false
+            i += 1
             continue
         }
         if (inCode) {
             codeBuffer += line
+            i += 1
             continue
         }
         if (trimmed.isEmpty()) {
             flushPara()
+            i += 1
             continue
         }
+
+        // GFM pipe table: header row containing `|` followed by alignment divider row.
+        if (trimmed.contains('|') && i + 1 < lines.size) {
+            val alignments = parseAlignmentRow(lines[i + 1])
+            if (alignments != null) {
+                val headers = splitTableRow(trimmed)
+                if (headers.size == alignments.size && headers.isNotEmpty()) {
+                    flushPara()
+                    val rows = mutableListOf<List<String>>()
+                    i += 2
+                    while (i < lines.size) {
+                        val rowLine = lines[i].trim()
+                        if (rowLine.isEmpty() || !rowLine.contains('|')) break
+                        val parsed = splitTableRow(rowLine)
+                        val normalized = List(headers.size) { idx -> parsed.getOrElse(idx) { "" } }
+                        rows += normalized
+                        i += 1
+                    }
+                    out += MarkdownBlock.Table(headers = headers, alignments = alignments, rows = rows)
+                    continue
+                }
+            }
+        }
+
+        val headingMatch = HEADING_ITEM.matchEntire(trimmed)
         when {
-            trimmed.startsWith("### ") -> {
+            headingMatch != null -> {
                 flushPara()
-                out += MarkdownBlock.Heading(3, trimmed.removePrefix("### ").trim())
+                out += MarkdownBlock.Heading(
+                    level = headingMatch.groupValues[1].length.coerceIn(1, 6),
+                    text = headingMatch.groupValues[2].trim(),
+                )
             }
-            trimmed.startsWith("## ") -> {
+            HR_ITEM.matches(trimmed) -> {
                 flushPara()
-                out += MarkdownBlock.Heading(2, trimmed.removePrefix("## ").trim())
-            }
-            trimmed.startsWith("# ") -> {
-                flushPara()
-                out += MarkdownBlock.Heading(1, trimmed.removePrefix("# ").trim())
+                out += MarkdownBlock.HorizontalRule
             }
             trimmed.startsWith("> ") -> {
                 flushPara()
@@ -118,6 +200,7 @@ internal fun parseMarkdownBlocks(raw: String): List<MarkdownBlock> {
             }
             else -> paraBuffer += line
         }
+        i += 1
     }
 
     if (inCode && codeBuffer.isNotEmpty()) {

@@ -2,19 +2,12 @@
  * Shared Firebase JWT verification and FCM HTTP v1 dispatch helper for Pages Functions.
  * Underscore-prefixed so Cloudflare Pages never exposes it as an HTTP endpoint.
  */
-import { rpc, type RpcEnv } from './_rpc';
+import { verifyFirebaseJwt } from './_jwt';
+import { fetchWithTimeout, rpc, type RpcEnv } from './_rpc';
 
-const JWKS_URL =
-  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 
-interface CachedJwks {
-  keys: JsonWebKey[];
-  expiresAt: number;
-}
-
-let cachedJwks: CachedJwks | null = null;
 const cachedOAuthTokens = new Map<string, { token: string; expiresAt: number }>();
 
 export interface FcmEnv extends RpcEnv {
@@ -81,64 +74,13 @@ function pemToPkcs8(pem: string): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
 
-async function fetchJwks(): Promise<JsonWebKey[]> {
-  const now = Date.now();
-  if (cachedJwks && cachedJwks.expiresAt > now) return cachedJwks.keys;
-  const response = await fetch(JWKS_URL);
-  if (!response.ok) throw new Error('jwks-fetch-failed');
-  const data = (await response.json()) as { keys?: JsonWebKey[] };
-  const keys = Array.isArray(data.keys) ? data.keys : [];
-  cachedJwks = { keys, expiresAt: now + 10 * 60 * 1000 };
-  return keys;
-}
-
-/** Verifies a Firebase ID token against Google's secure-token JWKS. */
+/** Verifies a Firebase ID token via the unified hardened `_jwt.ts` verifier (SEC-05). */
 export async function verifyFirebaseIdToken(
   token: string,
   allowedProjects: readonly string[],
 ): Promise<Record<string, unknown>> {
-  const parts = token.split('.');
-  if (parts.length !== 3) throw new Error('malformed-token');
-  const [headerPart, payloadPart, signaturePart] = parts as [string, string, string];
-
-  const header = decodeSegment(headerPart);
-  const payload = decodeSegment(payloadPart);
-  const aud = typeof payload['aud'] === 'string' ? payload['aud'] : '';
-  if (!allowedProjects.includes(aud)) throw new Error('bad-audience');
-
-  const kid = typeof header['kid'] === 'string' ? header['kid'] : '';
-  let keys = await fetchJwks();
-  let jwk = keys.find((c) => (c as { kid?: string }).kid === kid);
-  if (!jwk) {
-    cachedJwks = null;
-    keys = await fetchJwks();
-    jwk = keys.find((c) => (c as { kid?: string }).kid === kid);
-  }
-  if (!jwk) throw new Error('unknown-key');
-
-  const key = await crypto.subtle.importKey(
-    'jwk',
-    jwk,
-    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-    false,
-    ['verify'],
-  );
-
-  const valid = await crypto.subtle.verify(
-    'RSASSA-PKCS1-v1_5',
-    key,
-    base64UrlToBytes(signaturePart),
-    new TextEncoder().encode(`${headerPart}.${payloadPart}`),
-  );
-  if (!valid) throw new Error('bad-signature');
-
-  const now = Math.floor(Date.now() / 1000);
-  const exp = typeof payload['exp'] === 'number' ? payload['exp'] : 0;
-  if (exp < now) throw new Error('expired');
-  if (payload['iss'] !== `https://securetoken.google.com/${aud}`) throw new Error('bad-issuer');
-  if (typeof payload['sub'] !== 'string' || payload['sub'].length === 0) throw new Error('bad-sub');
-
-  return payload;
+  const verified = await verifyFirebaseJwt(token, allowedProjects);
+  return verified.claims;
 }
 
 export function resolveFcmCredentials(
@@ -201,14 +143,18 @@ async function getOAuthAccessToken(creds: {
   );
   const assertion = `${header}.${claim}.${bytesToBase64Url(signature)}`;
 
-  const response = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion,
-    }),
-  });
+  const response = await fetchWithTimeout(
+    TOKEN_URL,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        assertion,
+      }),
+    },
+    8_000,
+  );
   if (!response.ok) throw new Error(`fcm-token-${response.status}`);
   const payload = (await response.json()) as { access_token?: unknown };
   if (typeof payload.access_token !== 'string' || payload.access_token.length === 0) {
@@ -541,15 +487,21 @@ export async function fcmFallbackDispatch(
             };
 
       try {
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${accessToken}`,
-            'content-type': 'application/json',
+        const res = await fetchWithTimeout(
+          endpoint,
+          {
+            method: 'POST',
+            redirect: 'manual',
+            headers: {
+              authorization: `Bearer ${accessToken}`,
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify({ message }),
           },
-          body: JSON.stringify({ message }),
-        });
+          10_000,
+        );
         const text = res.ok ? '' : await res.text().catch(() => '');
+        if (res.ok) void res.body?.cancel().catch(() => undefined);
         const outcome = classifyStatus(res.status, text);
         if (outcome === 'sent') {
           sent += 1;

@@ -24,6 +24,35 @@ export const AD_PLACEMENTS: readonly AdPlacement[] = [
   'article',
 ] as const;
 
+export const AD_LAYOUTS: readonly AdLayout[] = [
+  'card',
+  'banner',
+  'compact',
+  'native',
+  'spotlight',
+  'inline_article',
+] as const;
+
+export type AdObjective = 'awareness' | 'traffic' | 'engagement' | 'conversions' | 'app_installs';
+
+export type AdBiddingStrategy = 'manual' | 'auto_ecpm' | 'maximize_clicks' | 'target_cpc';
+export type AdPacingMode = 'even' | 'accelerated';
+export type AdAbRotation = 'bandit' | 'even' | 'weighted';
+export type AdFeedbackReason =
+  | 'hide'
+  | 'not_relevant'
+  | 'seen_too_often'
+  | 'inappropriate'
+  | 'already_bought';
+
+export type AdMatchReason =
+  | 'exact_targeted'
+  | 'contextual_topic'
+  | 'auto_placement'
+  | 'cross_placement_fill'
+  | 'broad_fill'
+  | 'house_fill';
+
 export interface ServedAd {
   creativeId: string;
   campaignId: string;
@@ -38,6 +67,88 @@ export interface ServedAd {
   layout?: AdLayout;
   accentColor?: string;
   badgeLabel?: string;
+  matchReason?: AdMatchReason;
+  whyShown?: string;
+  qualityScore?: number;
+  effectiveEcpm?: number;
+  isFallback?: boolean;
+  objective?: AdObjective;
+  secondaryCtaLabel?: string;
+  secondaryCtaUrl?: string;
+  advertiserName?: string;
+  verifiedAdvertiser?: boolean;
+  sponsoredSublabel?: string;
+}
+
+export interface AdDiagnosticCheck {
+  code: string;
+  level: 'pass' | 'warn' | 'fail';
+  label: string;
+}
+
+export interface AdDeliveryDiagnostics {
+  campaignId: string;
+  healthScore: number;
+  statusVerdict: 'delivering' | 'limited' | 'blocked' | 'paused' | 'pending';
+  objective: AdObjective;
+  biddingStrategy: AdBiddingStrategy;
+  pacingMode: AdPacingMode;
+  pacingMultiplier: number;
+  autoPlacements: boolean;
+  freqCapDaily: number;
+  abRotation: AdAbRotation;
+  daypartHours: number[];
+  utmCampaign: string;
+  targetLanguage: 'any' | 'bn' | 'en';
+  targetCities: string[];
+  targetTopics: string[];
+  coveredPlacements: AdPlacement[];
+  coveredPlatforms: AdPlatform[];
+  enabledCreatives: number;
+  totalCreatives: number;
+  avgQualityScore: number;
+  predictedCtrBps: number;
+  effectiveEcpmPoisha: number;
+  walletBalancePoisha: number;
+  budgetRemainingPoisha: number;
+  spendTodayPoisha: number;
+  impressions24h: number;
+  clicks24h: number;
+  hidesTotal: number;
+  spamRejections24h: number;
+  checks: AdDiagnosticCheck[];
+  recommendations: string[];
+}
+
+export interface AdReachEstimate {
+  audienceBand: 'narrow' | 'balanced' | 'broad';
+  competition: 'low' | 'medium' | 'high';
+  activeCompetitors: number;
+  winRatePct: number;
+  predictedCtrBps: number;
+  yourEcpmPoisha: number;
+  medianEcpmPoisha: number;
+  recommendedBidMinPoisha: number;
+  recommendedBidMaxPoisha: number;
+  estDailyImpressionsLow: number;
+  estDailyImpressionsHigh: number;
+  estDailyClicksLow: number;
+  estDailyClicksHigh: number;
+}
+
+export interface AdCampaignSettingsPatch {
+  objective?: AdObjective;
+  bidding_strategy?: AdBiddingStrategy;
+  pacing_mode?: AdPacingMode;
+  auto_placements?: boolean;
+  freq_cap_daily?: number;
+  ab_rotation?: AdAbRotation;
+  target_language?: 'any' | 'bn' | 'en';
+  target_cities?: string[];
+  target_topics?: string[];
+  daypart_hours?: number[];
+  additional_placements?: AdPlacement[];
+  utm_campaign?: string;
 }
 
 export interface Campaign {

@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Seo } from '@/components/seo/Seo';
+import { getSupabase } from '@/lib/supabase/client';
 
 interface RestrictionDetails {
   notice?: unknown;
@@ -20,8 +21,36 @@ function readRestriction(): RestrictionDetails {
 /** A direct, accessible restriction notice; deliberately does not require auth or site assets. */
 export default function AccessRestrictedPage() {
   const details = useMemo(readRestriction, []);
-  const notice = typeof details.notice === 'string' ? details.notice : '';
-  const reason = typeof details.reason === 'string' ? details.reason : '';
+  const initialNotice = typeof details.notice === 'string' ? details.notice : '';
+  const initialReason = typeof details.reason === 'string' ? details.reason : '';
+  const [liveNotice, setLiveNotice] = useState(initialNotice);
+  const [liveReason, setLiveReason] = useState(initialReason);
+
+  useEffect(() => {
+    if (initialNotice || initialReason) return;
+    let active = true;
+    void (async () => {
+      try {
+        const { data } = await getSupabase().rpc('my_security_access');
+        const row = Array.isArray(data) ? data[0] : null;
+        if (!active || !row || row.allowed) return;
+        if (typeof row.legal_notice === 'string' && row.legal_notice) {
+          setLiveNotice(row.legal_notice);
+        }
+        if (typeof row.reason === 'string' && row.reason) {
+          setLiveReason(row.reason);
+        }
+      } catch {
+        // Keep the generic static restriction notice when offline or unauthenticated.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [initialNotice, initialReason]);
+
+  const notice = liveNotice;
+  const reason = liveReason;
 
   return (
     <>

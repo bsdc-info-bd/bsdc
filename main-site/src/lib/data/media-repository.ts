@@ -92,7 +92,30 @@ function isAuthRefreshableError(error: { code?: string; message?: string }): boo
   return (
     error.code === 'PGRST301' ||
     error.code === '28000' ||
-    (typeof error.message === 'string' && error.message.includes('auth/required'))
+    error.code === '42501' ||
+    (typeof error.message === 'string' &&
+      (error.message.includes('auth/required') || error.message.includes('JWT expired')))
+  );
+}
+
+function isTransientRecordError(error: { code?: string; message?: string }): boolean {
+  if (
+    error.code === 'PGRST000' ||
+    error.code === '57014' ||
+    error.code === '08000' ||
+    error.code === '08006' ||
+    error.code === '40001'
+  ) {
+    return true;
+  }
+  const msg = (error.message ?? '').toLowerCase();
+  return (
+    msg.includes('failed to fetch') ||
+    msg.includes('networkerror') ||
+    msg.includes('timeout') ||
+    msg.includes('502') ||
+    msg.includes('503') ||
+    msg.includes('504')
   );
 }
 
@@ -148,6 +171,11 @@ export async function recordMediaAsset(
   let { data, error } = await getSupabase().rpc('record_media_asset', rpcArgs);
 
   if (error && isAuthRefreshableError(error) && (await tryRefreshMemberToken(ownerUid))) {
+    ({ data, error } = await getSupabase().rpc('record_media_asset', rpcArgs));
+  }
+
+  if (error && isTransientRecordError(error)) {
+    await new Promise((resolve) => setTimeout(resolve, 450));
     ({ data, error } = await getSupabase().rpc('record_media_asset', rpcArgs));
   }
 

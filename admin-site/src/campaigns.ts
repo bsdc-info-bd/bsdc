@@ -22,7 +22,7 @@ export type AdStatus = 'draft' | 'pending_review' | 'active' | 'rejected' | 'pau
 
 export type AdPlacement = 'feed' | 'sidebar' | 'search' | 'shop' | 'article';
 
-export type AdLayout = 'banner' | 'card' | 'compact' | 'native';
+export type AdLayout = 'banner' | 'card' | 'compact' | 'native' | 'spotlight' | 'inline_article';
 
 export type AdPlatform = 'web' | 'android';
 
@@ -191,13 +191,22 @@ export const PLACEMENT_LABELS: Readonly<Record<AdPlacement, string>> = {
   article: 'Article',
 };
 
-export const LAYOUTS: readonly AdLayout[] = ['card', 'banner', 'compact', 'native'];
+export const LAYOUTS: readonly AdLayout[] = [
+  'card',
+  'banner',
+  'compact',
+  'native',
+  'spotlight',
+  'inline_article',
+];
 
 export const LAYOUT_LABELS: Readonly<Record<AdLayout, string>> = {
   card: 'Card (standard)',
   banner: 'Wide banner',
   compact: 'Compact thumbnail',
   native: 'Native story',
+  spotlight: 'Spotlight hero',
+  inline_article: 'Inline article editorial',
 };
 
 export const PLATFORMS: readonly AdPlatform[] = ['web', 'android'];

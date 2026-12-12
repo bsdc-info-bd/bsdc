@@ -27,13 +27,19 @@ public final class AppLinkUriRouter {
             return new LinkDestination.Ignored("There was no address in the intent.");
         }
         String value = raw.trim();
-        if (value.isEmpty()) {
-            return new LinkDestination.Ignored("There was no address in the intent.");
+        if (value.isEmpty() || value.length() > 2048) {
+            return new LinkDestination.Ignored("There was no valid address in the intent.");
+        }
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch <= 0x1F || ch == 0x7F) {
+                return new LinkDestination.Ignored("Control characters in deep links are refused.");
+            }
         }
 
         // Bare relative paths only permitted when strictly clean internal app paths.
         if (value.startsWith("/")) {
-            if (value.startsWith("//") || value.startsWith("/\\") || value.contains("..")) {
+            if (value.startsWith("//") || value.contains("\\") || value.contains("..")) {
                 return new LinkDestination.Ignored("Protocol-relative or traversal paths are refused.");
             }
             return routeNativePath(value);

@@ -2,7 +2,11 @@ import { getRedirectResult, onAuthStateChanged, onIdTokenChanged, type User } fr
 import { getFirebaseAuth } from '@/lib/firebase';
 import { clearQueryCache } from '@/lib/query-client';
 import { bootstrapDisplayName, ensureProfile, fetchProfile } from '@/lib/profile/profile-service';
-import { ensureDataAccess, recordCurrentAccess } from '@/lib/auth/data-access';
+import {
+  DataAccessBootstrapError,
+  ensureDataAccess,
+  recordCurrentAccess,
+} from '@/lib/auth/data-access';
 import { syncRoleWithDatabase } from '@/lib/auth/db-role';
 import { authErrorKey } from '@/lib/auth/errors';
 import {
@@ -11,6 +15,7 @@ import {
   hasPendingOAuthRedirect,
 } from '@/lib/auth/oauth-state';
 import { readClaims } from '@/lib/auth/session-claims';
+import { isConfigured } from '@/lib/env';
 import { DEFAULT_CLAIMS, type SessionClaims } from '@/store/auth-store';
 import type { Profile } from '@/lib/profile/profile-service';
 
@@ -35,14 +40,58 @@ export const AUTH_CHANNEL = 'bsdc.auth';
 export type ProfileOutcome =
   | { kind: 'profile'; profile: Profile }
   | { kind: 'none' }
-  | { kind: 'failed' };
+  | { kind: 'failed'; code: string };
+
+/**
+ * Short diagnostic code for a failed profile read, surfaced in the retry UI so
+ * a member's screenshot says what actually broke instead of a generic wall.
+ */
+function profileFailureCode(error: unknown): string {
+  const record = (error ?? {}) as { code?: unknown; status?: unknown; message?: unknown };
+  if (typeof record.status === 'number') return `http-${record.status}`;
+  if (typeof record.code === 'string' && record.code.length > 0) {
+    return record.code.slice(0, 32);
+  }
+  const message =
+    typeof record.message === 'string' ? record.message : typeof error === 'string' ? error : '';
+  if (/failed to fetch|network|timeout|aborted/i.test(message)) return 'network';
+  return 'unknown';
+}
+
+function accessFailure(code?: string): string {
+  return code ? `profile/access-failed:${code}` : 'profile/access-failed';
+}
+
+/**
+ * Last net under a failing bootstrap. When the failure is transient — a
+ * throttle, an edge 5xx, a claims outage — the member's own profile is
+ * usually still in the Firestore mirror, and publishing it turns a hard wall
+ * into a degraded but usable app: every Supabase call re-runs the bootstrap
+ * underneath, so database access still fails closed. A hard denial
+ * (restricted, unauthenticated, forbidden, blocked) never soft-lands.
+ */
+async function mirrorFallbackProfile(user: User, error: unknown): Promise<Profile | null> {
+  if (
+    error instanceof DataAccessBootstrapError &&
+    (error.restricted || error.status === 401 || error.status === 403 || error.status === 451)
+  ) {
+    return null;
+  }
+  if (!isConfigured.firebase) return null;
+  try {
+    const { firestoreProfileBackend } = await import('@/lib/profile/firestore-backend');
+    return await firestoreProfileBackend.fetchProfile(user.uid);
+  } catch {
+    return null;
+  }
+}
 
 async function loadOrBootstrapProfile(user: User): Promise<ProfileOutcome> {
   let existing: Profile | null;
   try {
     existing = await fetchProfile(user.uid);
-  } catch {
-    return { kind: 'failed' };
+  } catch (error) {
+    return { kind: 'failed', code: profileFailureCode(error) };
   }
   if (existing) return { kind: 'profile', profile: existing };
 
@@ -52,8 +101,14 @@ async function loadOrBootstrapProfile(user: User): Promise<ProfileOutcome> {
     // member's avatar and preferences are on screen from the first render.
     const created = await fetchProfile(user.uid);
     return created ? { kind: 'profile', profile: created } : { kind: 'none' };
-  } catch {
-    return { kind: 'failed' };
+  } catch (error) {
+    // A row RLS hides (a status that is not 'active' makes current_uid()
+    // null) reads as "no row" and then refuses the bootstrap upsert. The
+    // member's own mirror copy still describes them: soft-land on it for
+    // anything that is not a hard denial, wall with the code otherwise.
+    const mirrored = await mirrorFallbackProfile(user, error);
+    if (mirrored) return { kind: 'profile', profile: mirrored };
+    return { kind: 'failed', code: profileFailureCode(error) };
   }
 }
 
@@ -167,14 +222,21 @@ export function startAuthListener(handlers: SessionHandlers): () => void {
           publishedUid = user.uid;
         } else {
           // The read did not complete. Say so, and keep what is on screen.
-          handlers.onProfileError('profile/access-failed');
+          handlers.onProfileError(accessFailure(result.outcome.code));
         }
         handlers.onProfileSettled();
       })
-      .catch(() => {
+      .catch(async (error: unknown) => {
+        if (!isCurrent()) return;
+        const mirrored = await mirrorFallbackProfile(user, error);
         if (!isCurrent()) return;
         handlers.onSession(user, DEFAULT_CLAIMS);
-        handlers.onProfileError('profile/access-failed');
+        if (mirrored) {
+          handlers.onProfile(mirrored);
+          publishedUid = user.uid;
+        } else {
+          handlers.onProfileError(accessFailure(profileFailureCode(error)));
+        }
         handlers.onProfileSettled();
       });
   });
@@ -189,9 +251,9 @@ export function startAuthListener(handlers: SessionHandlers): () => void {
           handlers.onSession(user, readClaims(token.claims));
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (active && generation === currentGeneration && auth.currentUser === user) {
-          handlers.onProfileError('profile/access-failed');
+          handlers.onProfileError(accessFailure(profileFailureCode(error)));
         }
       });
   });
@@ -266,12 +328,19 @@ export async function retryProfileSync(): Promise<boolean> {
       useAuthStore.getState().setProfileLoaded(true);
       return true;
     }
-    useProfileStore.getState().setError('profile/access-failed');
+    useProfileStore.getState().setError(accessFailure(outcome.code));
     useAuthStore.getState().setProfileLoaded(true);
     return false;
-  } catch {
+  } catch (error) {
     if (auth.currentUser === user) {
-      useProfileStore.getState().setError('profile/access-failed');
+      const mirrored = await mirrorFallbackProfile(user, error);
+      if (auth.currentUser !== user) return false;
+      if (mirrored) {
+        useProfileStore.getState().setProfile(mirrored);
+        useAuthStore.getState().setProfileLoaded(true);
+        return true;
+      }
+      useProfileStore.getState().setError(accessFailure(profileFailureCode(error)));
       useAuthStore.getState().setProfileLoaded(true);
     }
     return false;

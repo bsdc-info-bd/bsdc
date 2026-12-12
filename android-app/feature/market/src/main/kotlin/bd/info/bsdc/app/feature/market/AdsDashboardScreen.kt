@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Payments
@@ -24,8 +23,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
@@ -54,8 +52,10 @@ import bd.info.bsdc.app.core.designsystem.BsdcTone
 import kotlinx.coroutines.launch
 
 /**
- * Advertiser dashboard: ad wallet, totals, and each campaign's budget, delivery and pause control.
- * Money is shown in taka (৳). Campaigns are created and edited on the web.
+ * Advertiser dashboard: ad wallet, totals, campaign builder (`AdsCampaignBuilderScreen`),
+ * payment submissions (`AdsPaymentScreen`), delivery metrics, and pause control.
+ * Money is shown in taka (৳). Extended wallet history, daily charts, creative editing, and
+ * credit requests are tracked in `docs/upgrade-ledger.md` (Response 8).
  */
 @Composable
 fun AdsDashboardScreen(
@@ -69,6 +69,9 @@ fun AdsDashboardScreen(
 ) {
     val scope = rememberCoroutineScope()
     var balance by remember { mutableStateOf(0L) }
+    var showWalletLedger by remember { mutableStateOf(false) }
+    var showCreditTopUp by remember { mutableStateOf(false) }
+    var analyticsCampaign by remember { mutableStateOf<AdCampaignDto?>(null) }
     var campaigns by remember { mutableStateOf<List<AdCampaignDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var loadFailed by remember { mutableStateOf(false) }
@@ -80,6 +83,18 @@ fun AdsDashboardScreen(
     var builderOpen by remember { mutableStateOf(false) }
     var paymentTarget by remember { mutableStateOf<Pair<String, Long>?>(null) }
     var sendingId by remember { mutableStateOf<String?>(null) }
+
+    androidx.activity.compose.BackHandler {
+        when {
+            showCreditTopUp -> showCreditTopUp = false
+            showWalletLedger -> showWalletLedger = false
+            analyticsCampaign != null -> analyticsCampaign = null
+            paymentTarget != null -> paymentTarget = null
+            builderOpen -> builderOpen = false
+            selectedId != null -> selectedId = null
+            else -> onBack()
+        }
+    }
 
     suspend fun reload() {
         repository.fetchWalletBalance()
@@ -202,12 +217,7 @@ fun AdsDashboardScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = mkText(bn, "Back", "ফিরে যান"),
-                    )
-                }
+                BsdcBackButton(onClick = onBack)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = mkText(bn, "Ads", "বিজ্ঞাপন"),
@@ -242,6 +252,36 @@ fun AdsDashboardScreen(
                 tone = BsdcTone.OK,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+
+        if (balance < 10_000L && campaigns.any { it.status == "active" }) {
+            item {
+                BsdcStatusBanner(
+                    title = mkText(bn, "Low ad wallet balance", "অ্যাড ওয়ালেটে ব্যালেন্স কম"),
+                    body = mkText(
+                        bn,
+                        "Active campaigns pause automatically when balance reaches ৳0. Submit a business credit request to stay live.",
+                        "ব্যালেন্স ৳০ হলে চলমান ক্যাম্পেইন স্বয়ংক্রিয়ভাবে বিরতিতে যাবে।",
+                    ),
+                    tone = BsdcTone.WARN,
+                )
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                BsdcButton(
+                    label = mkText(bn, "Wallet history", "ওয়ালেট ইতিহাস"),
+                    secondary = true,
+                    onClick = { showWalletLedger = true },
+                    modifier = Modifier.weight(1f),
+                )
+                BsdcButton(
+                    label = mkText(bn, "Request credits", "ক্রেডিট অনুরোধ"),
+                    onClick = { showCreditTopUp = true },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
 
         item {
@@ -398,10 +438,44 @@ fun AdsDashboardScreen(
                     },
                 )
             }
+            BsdcButton(
+                label = mkText(bn, "Daily chart & creatives", "দৈনিক চার্ট ও ক্রিয়েটিভ"),
+                secondary = true,
+                onClick = { analyticsCampaign = campaign },
+                modifier = Modifier.fillMaxWidth(),
+            )
             }
         }
 
         item { Spacer(Modifier.height(24.dp)) }
+    }
+
+    if (showWalletLedger) {
+        AdWalletLedgerSheet(
+            visible = true,
+            bn = bn,
+            repository = repository,
+            onDismiss = { showWalletLedger = false },
+        )
+    }
+
+    if (showCreditTopUp) {
+        AdCreditTopUpSheet(
+            visible = true,
+            bn = bn,
+            repository = repository,
+            onDismiss = { showCreditTopUp = false },
+            onSubmitted = { scope.launch { reload() } },
+        )
+    }
+
+    analyticsCampaign?.let { active ->
+        CampaignDetailAnalyticsSheet(
+            campaign = active,
+            bn = bn,
+            repository = repository,
+            onDismiss = { analyticsCampaign = null },
+        )
     }
 }
 
@@ -578,12 +652,7 @@ private fun AdsCampaignDetail(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = mkText(bn, "Back", "ফিরে যান"),
-                    )
-                }
+                BsdcBackButton(onClick = onBack)
                 Text(
                     text = campaign.name,
                     style = MaterialTheme.typography.headlineSmall,

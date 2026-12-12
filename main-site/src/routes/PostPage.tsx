@@ -2,8 +2,34 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Clock, Eye, MessageSquare, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { VerifiedNameGlyph } from '@/components/badge/VerifiedNameGlyph';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AdSlot } from '@/components/ads/AdSlot';
+
+/**
+ * Finds a safe blank-line paragraph break roughly 42% through an article body
+ * (never splitting inside fenced code blocks) so an editorial in-article ad
+ * renders naturally mid-read without breaking markdown syntax.
+ */
+function findInlineAdSplit(body: string, kind: string): number {
+  if (body.length < 480) return -1;
+  if (body.length < 900 && kind !== 'article') return -1;
+  const target = Math.floor(body.length * 0.42);
+  let inFence = false;
+  let cursor = 0;
+  let best = -1;
+  const lines = body.split('\n');
+  for (const line of lines) {
+    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    cursor += line.length + 1;
+    if (!inFence && line.trim() === '' && cursor >= 240 && cursor <= body.length - 200) {
+      if (best === -1 || Math.abs(cursor - target) < Math.abs(best - target)) {
+        best = cursor;
+      }
+    }
+  }
+  return best;
+}
 import { MediaImage } from '@/components/media/MediaImage';
 import { MarkdownView } from '@/components/content/MarkdownView';
 import { CommentThread } from '@/components/interactions/CommentThread';
@@ -274,7 +300,12 @@ export default function PostPage() {
                   to={profilePath(post.author.username, post.author.uid)}
                   className="fab-truncate block font-semibold hover:underline"
                 >
-                  {post.author.displayName}
+                  {post.author.displayName}{' '}
+                  <VerifiedNameGlyph
+                    verifiedUntil={post.author.verifiedUntil}
+                    language={language}
+                    className="align-middle"
+                  />
                 </Link>
                 <p className="text-xs text-muted">
                   {formatAbsoluteDate(new Date(published), language)}
@@ -320,7 +351,35 @@ export default function PostPage() {
             />
           ) : null}
 
-          {post.body.length > 0 ? <MarkdownView markdown={post.body} className="mt-5" /> : null}
+          {post.body.length > 0
+            ? (() => {
+                const articleTopics = [
+                  ...post.tags,
+                  post.kind,
+                  ...(post.codeLanguage ? [post.codeLanguage] : []),
+                ];
+                const splitIndex = findInlineAdSplit(post.body, post.kind);
+                if (splitIndex > 0) {
+                  return (
+                    <>
+                      <MarkdownView markdown={post.body.slice(0, splitIndex)} className="mt-5" />
+                      <AdSlot
+                        placement="article"
+                        topic={post.tags[0]}
+                        topics={articleTopics}
+                        contentLanguage={post.language}
+                        slotIndex={0}
+                        slotContext="article_inline"
+                        variant="editorial"
+                        className="my-6"
+                      />
+                      <MarkdownView markdown={post.body.slice(splitIndex)} className="mt-4" />
+                    </>
+                  );
+                }
+                return <MarkdownView markdown={post.body} className="mt-5" />;
+              })()
+            : null}
 
           {post.kind === 'snippet' && post.code.length > 0 ? (
             <MarkdownView
@@ -403,7 +462,16 @@ export default function PostPage() {
             />
           </div>
 
-          <AdSlot placement="article" topic={post.tags[0]} className="mt-6" />
+          <AdSlot
+            placement="article"
+            topic={post.tags[0]}
+            topics={[...post.tags, post.kind, ...(post.codeLanguage ? [post.codeLanguage] : [])]}
+            contentLanguage={post.language}
+            slotIndex={findInlineAdSplit(post.body, post.kind) > 0 ? 1 : 0}
+            slotContext="article_footer"
+            variant="editorial"
+            className="mt-6"
+          />
 
           <div className="mt-8">
             <CommentThread

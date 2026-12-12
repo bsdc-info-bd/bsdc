@@ -81,13 +81,59 @@ export function useNotificationRealtime(): void {
             const preview = row.body?.trim();
             const route = targetRouteFor(row);
 
-            toast.info(label, {
-              ...(preview ? { description: preview } : {}),
-              action: {
-                label: t('notifications.open'),
-                onClick: () => navigate(route),
-              },
-            });
+            // Urgent vendor new-order alert triggers the continuous shared WAV loop + pulsing overlay.
+            void import('@/lib/alerts/smart-alerts')
+              .then(({ isOrderAlarmTarget, useAlertIslandStore }) => {
+                if (isOrderAlarmTarget(row.target_url, row.kind)) {
+                  void import('@/lib/mk/order-alarm').then(({ startVendorOrderAlarm }) => {
+                    startVendorOrderAlarm(row.id, preview || label);
+                  });
+                  return;
+                }
+                const kind = String(row.kind).toLowerCase();
+                const severity =
+                  kind === 'moderation' || kind === 'security' || kind === 'report'
+                    ? 'security'
+                    : 'realtime';
+                const domain =
+                  severity === 'security'
+                    ? 'security'
+                    : route.startsWith('/vendor') || route.startsWith('/market')
+                      ? 'commerce'
+                      : 'community';
+                const shown = useAlertIslandStore.getState().enqueue({
+                  dedupeKey: `notif:${row.id}`,
+                  domain,
+                  severity,
+                  title: label,
+                  body: preview || t('notifications.title'),
+                  primaryAction: {
+                    label: t('notifications.open'),
+                    href: route,
+                  },
+                });
+                if (!shown) {
+                  toast.info(label, {
+                    ...(preview ? { description: preview } : {}),
+                    action: {
+                      label: t('notifications.open'),
+                      onClick: () => navigate(route),
+                    },
+                  });
+                }
+              })
+              .catch(() => {
+                toast.info(label, {
+                  ...(preview ? { description: preview } : {}),
+                  action: {
+                    label: t('notifications.open'),
+                    onClick: () => navigate(route),
+                  },
+                });
+              });
+          },
+          onReadSync() {
+            refreshAll(false);
           },
         });
       })
@@ -98,6 +144,11 @@ export function useNotificationRealtime(): void {
       if (data?.type !== 'bsdc:notification') return;
       const url = typeof data.url === 'string' ? data.url : '';
       refreshAll(url.startsWith('/messages'));
+      if (/[?&]alarm=new(&|#|$)/.test(url)) {
+        void import('@/lib/mk/order-alarm').then(({ startVendorOrderAlarm }) => {
+          startVendorOrderAlarm(null, t('notifications.title'));
+        });
+      }
     };
 
     const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;

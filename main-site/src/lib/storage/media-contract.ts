@@ -87,29 +87,43 @@ export const MAX_BYTES: Record<MediaKind, number> = {
   image: 10 * 1024 * 1024,
 };
 
+/**
+ * Maximum raw phone-camera image size accepted before client-side WebP/JPEG
+ * downscaling (downscaled result must still fit within `MAX_BYTES.image`).
+ */
+export const MAX_RAW_CAMERA_BYTES = 25 * 1024 * 1024;
+
 export const IMAGE_TYPES: readonly string[] = [
   'image/jpeg',
   'image/png',
   'image/webp',
   'image/gif',
   'image/avif',
+  'image/bmp',
 ];
 
 const MIME_ALIASES: Record<string, string> = {
   'image/jpg': 'image/jpeg',
   'image/pjpeg': 'image/jpeg',
+  'image/jfif': 'image/jpeg',
   'image/x-png': 'image/png',
+  'image/x-ms-bmp': 'image/bmp',
+  'image/x-bmp': 'image/bmp',
 };
 
 const EXTENSION_MIME_MAP: Record<string, string> = {
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   jpe: 'image/jpeg',
+  jfif: 'image/jpeg',
   png: 'image/png',
   webp: 'image/webp',
   gif: 'image/gif',
   avif: 'image/avif',
+  bmp: 'image/bmp',
 };
+
+const GENERIC_BINARY_MIMES = new Set(['application/octet-stream', 'binary/octet-stream']);
 
 /** Normalises MIME casing, parameters, and legacy image aliases. */
 export function normalizeMimeType(mimeType: string): string {
@@ -120,21 +134,22 @@ export function normalizeMimeType(mimeType: string): string {
 /**
  * Resolves the effective MIME type for an uploaded file.
  *
- * When a browser supplies a MIME type (standard or alias/uppercase), that
- * normalised value is returned directly. Only when a mobile file picker leaves
- * `file.type` completely empty do we infer from a known image extension; the
- * edge uploader still verifies the magic bytes before sending to ImgBB.
+ * When a browser supplies a concrete MIME type (standard or alias/uppercase),
+ * that normalised value is returned directly. When a mobile or desktop picker
+ * leaves `file.type` empty or labels an image as `application/octet-stream`,
+ * we infer from a known image extension; the edge uploader still verifies the
+ * real magic bytes before sending to ImgBB.
  */
 export function effectiveMimeType(file: { readonly type: string; readonly name: string }): string {
   const normalized = normalizeMimeType(file.type);
-  if (normalized.length > 0) return normalized;
+  if (normalized.length > 0 && !GENERIC_BINARY_MIMES.has(normalized)) return normalized;
   const dot = file.name.lastIndexOf('.');
-  if (dot < 0) return '';
+  if (dot < 0) return normalized;
   const ext = file.name
     .slice(dot + 1)
     .trim()
     .toLowerCase();
-  return EXTENSION_MIME_MAP[ext] ?? '';
+  return EXTENSION_MIME_MAP[ext] ?? normalized;
 }
 
 /** Classifies a file by MIME type; non-image and unknown types are rejected outright. */

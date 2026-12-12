@@ -3,7 +3,9 @@ name: Android
 # Builds, tests, lints, and signs the pure native Kotlin + Java + Jetpack Compose
 # Android application (`bd.info.bsdc.app`) in `android-app/`.
 #
-#   Every push and pull request  -> JUnit tests, Android Lint, Debug APK artifact.
+#   Every push and pull request  -> JUnit tests, Android Lint, Debug APK artifact, plus an
+#                                   unsigned release build so R8 and the merged baseline profile
+#                                   (app/src/main/baseline-prof.txt) are verified before a tag.
 #   A tag like `android-v1.0.0`  -> Signed Release APK + Play Store AAB + R8 mapping.
 
 on:
@@ -21,8 +23,10 @@ on:
         type: boolean
         default: false
 
+# Least privilege: build & PR jobs only read the repository.
+# `contents: write` is granted solely to the tagged `publish-release` job below.
 permissions:
-  contents: write # needed only when publishing tagged releases
+  contents: read
 
 concurrency:
   group: android-${{ github.ref }}
@@ -54,6 +58,8 @@ jobs:
       - name: Provision Android SDK (API 35)
         env:
           CMDLINE_TOOLS_URL: https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          # Verified against Google Android SDK cmdline-tools 12.0 (11076708) Linux archive
+          CMDLINE_TOOLS_SHA256: 2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258
         run: |
           set -o pipefail
           {
@@ -61,8 +67,11 @@ jobs:
             echo "using $sdk"
             if [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
               mkdir -p "$sdk/cmdline-tools"
-              curl -sSfL -o /tmp/cmdline-tools.zip "$CMDLINE_TOOLS_URL"
+              curl -sSfL --retry 3 --retry-delay 2 --connect-timeout 15 \
+                -o /tmp/cmdline-tools.zip "$CMDLINE_TOOLS_URL"
+              echo "${CMDLINE_TOOLS_SHA256}  /tmp/cmdline-tools.zip" | sha256sum --check --strict
               unzip -q /tmp/cmdline-tools.zip -d "$sdk/cmdline-tools"
+              rm -f /tmp/cmdline-tools.zip
               mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
             fi
             manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
@@ -135,6 +144,26 @@ jobs:
           if grep -q 'android.permission.RECORD_AUDIO' "$manifest"; then echo "::error::RECORD_AUDIO declared but unused (voice search uses the system recogniser)"; exit 1; fi
           echo "Native manifest invariants verified."
 
+      # Strong skipping is what makes a composable skippable when its parameters are lambdas or
+      # unstable data classes - which describes every screen in this app. Removing the flag fails
+      # no test and crashes nothing; the app just starts dropping frames. So it is asserted here,
+      # before Gradle, because a two-second check should not wait nine minutes behind a build.
+      # The module list is derived, not enumerated: a new Compose module is covered on day one.
+      - name: Check every Compose module compiles with strong skipping
+        run: |
+          set -euo pipefail
+          modules=$(grep -rl "alias(libs.plugins.kotlin.compose)" --include=build.gradle.kts android-app \
+            | grep -v '^android-app/build.gradle.kts$' | sort)
+          missing=0
+          for module in $modules; do
+            if ! grep -q "ComposeFeatureFlag.StrongSkipping" "$module"; then
+              echo "::error file=$module::Compose strong skipping is not enabled here, so this module's composables are compiled as non-skippable. Add the composeCompiler block; see feature/feed/build.gradle.kts for why the feed needs it."
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] || exit 1
+          echo "compose strong skipping: enabled in all $(echo "$modules" | wc -l | tr -d ' ') Compose modules"
+
       - name: Prepare debug Firebase configuration
         working-directory: android-app
         env:
@@ -152,7 +181,7 @@ jobs:
           RAW_ANDROID_GOOGLE_WEB_CLIENT_ID: ${{ secrets.ANDROID_GOOGLE_WEB_CLIENT_ID }}
         run: node scripts/prepare-backend-env.mjs
 
-      - name: Run all module unit tests, Android Lint & build debug APK
+      - name: Run all module unit tests, Android Lint & build debug + release APKs
         working-directory: android-app
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
@@ -177,9 +206,11 @@ jobs:
             :feature:discover:testDebugUnitTest \
             :feature:market:testDebugUnitTest \
             :feature:news:testDebugUnitTest \
+            :feature:badge:testDebugUnitTest \
             :app:testDebugUnitTest \
             :app:lintDebug \
-            :app:assembleDebug 2>&1 | tee /tmp/gradle.out || status=$?
+            :app:assembleDebug \
+            :app:assembleRelease 2>&1 | tee /tmp/gradle.out || status=$?
           status="${status:-0}"
           if [ "$status" -ne 0 ]; then
             summary=$(grep -E '(^e: |error:|FAILURE:|Execution failed for task)' /tmp/gradle.out | head -n 12 | tr '\n' ' ')
@@ -284,6 +315,7 @@ jobs:
             :feature:discover:testReleaseUnitTest \
             :feature:market:testReleaseUnitTest \
             :feature:news:testReleaseUnitTest \
+            :feature:badge:testReleaseUnitTest \
             :app:testReleaseUnitTest \
             :app:lintRelease \
             :app:assembleRelease \
@@ -318,14 +350,27 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  publish-release:
+    name: Publish tagged Android GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/android-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download signed release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: bsdc-native-release
+          path: release-artifacts
+
       - name: Publish GitHub Release on tag
-        if: startsWith(github.ref, 'refs/tags/android-v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            android-app/app/build/outputs/apk/release/*.apk
-            android-app/app/build/outputs/bundle/release/*.aab
-            android-app/app/build/outputs/mapping/release/mapping.txt
+            release-artifacts/**/*.apk
+            release-artifacts/**/*.aab
+            release-artifacts/**/mapping.txt
           body: |
             BSDC Native Android ${{ github.ref_name }} (`bd.info.bsdc.app`).
             - Signed universal/release APK for direct install

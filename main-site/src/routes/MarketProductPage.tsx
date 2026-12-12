@@ -8,10 +8,13 @@ import { toast } from 'sonner';
 import { Seo } from '@/components/seo/Seo';
 import { MarketNav } from '@/components/mk/customer/MarketNav';
 import { QuantityStepper } from '@/components/mk/customer/QuantityStepper';
+import { WishlistButton } from '@/components/mk/customer/WishlistButton';
 import { Button, EmptyState, PageSkeleton } from '@/design-system';
 import { useMyCart, useProductDetail, useSetCartQty } from '@/hooks/use-mk';
 import { mkCopy } from '@/lib/mk/mk-copy';
 import { formatTaka, variantFor, type Language } from '@/lib/mk/mk-logic';
+import { recordRecentlyViewedProduct } from '@/lib/mk/wishlist-repository';
+import { useAuthStore } from '@/store/auth-store';
 
 export default function MarketProductPage() {
   const { id = '' } = useParams();
@@ -20,9 +23,16 @@ export default function MarketProductPage() {
   const copy = mkCopy(language);
   const navigate = useNavigate();
   const reduce = useReducedMotion() ?? false;
+  const uid = useAuthStore((s) => s.user?.uid ?? null);
   const product = useProductDetail(id);
   const cart = useMyCart();
   const setQty = useSetCartQty();
+
+  useEffect(() => {
+    const pid = product.data?.id;
+    if (!uid || !pid) return;
+    void recordRecentlyViewedProduct(uid, pid).catch(() => undefined);
+  }, [uid, product.data?.id]);
   const [picked, setPicked] = useState(0);
   const [active, setActive] = useState(0);
   const [added, setAdded] = useState(false);
@@ -213,6 +223,7 @@ export default function MarketProductPage() {
                 >
                   {copy.buyer.buyNow}
                 </Button>
+                <WishlistButton productId={data.id} />
               </div>
               {inCart > 0 ? (
                 <p className="text-xs text-muted">

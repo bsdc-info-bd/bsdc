@@ -3,9 +3,9 @@
   X-Frame-Options: SAMEORIGIN
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(self), microphone=(), geolocation=(self), payment=()
+  Permissions-Policy: camera=(self), microphone=(self), geolocation=(self), payment=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
-  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com https://apis.google.com https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ibb.co https://*.ibb.co https://i.ibb.co.com https://*.ibb.co.com https://*.tile.openstreetmap.org https://*.googleusercontent.com https://avatars.githubusercontent.com https://*.yimg.com; font-src 'self' data:; frame-src 'self' https://www.bsdc.info.bd https://bsdc.info.bd https://bsdc-bd.firebaseapp.com https://bsdc-bd.web.app; connect-src 'self' https://www.bsdc.info.bd https://bsdc.info.bd https://*.supabase.co wss://*.supabase.co https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://bsdc-bd.firebaseapp.com https://bsdc-bd.web.app https://*.googleapis.com https://onesignal.com https://nominatim.openstreetmap.org; media-src 'self' https://i.ibb.co https://*.ibb.co https://i.ibb.co.com https://*.ibb.co.com; worker-src 'self'; manifest-src 'self'; form-action 'self'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ibb.co https://*.ibb.co https://i.ibb.co.com https://*.ibb.co.com https://*.tile.openstreetmap.org https://*.googleusercontent.com https://avatars.githubusercontent.com https://*.yimg.com; font-src 'self' data:; frame-src 'self' https://www.bsdc.info.bd https://bsdc.info.bd https://bsdc-bd.firebaseapp.com https://bsdc-bd.web.app; connect-src 'self' https://www.bsdc.info.bd https://bsdc.info.bd https://*.supabase.co wss://*.supabase.co https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://bsdc-bd.firebaseapp.com https://bsdc-bd.web.app https://*.googleapis.com https://nominatim.openstreetmap.org; media-src 'self' https://i.ibb.co https://*.ibb.co https://i.ibb.co.com https://*.ibb.co.com; worker-src 'self'; manifest-src 'self'; form-action 'self'; upgrade-insecure-requests
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
@@ -15,6 +15,18 @@
 
 /sw.js
   Cache-Control: no-cache
+
+# The recovery bootstrap and the build stamp it reads are the pair that lets a
+# document cached from an earlier deployment notice the deployment it missed.
+# Caching either of them would defeat the only mechanism that heals a stale
+# shell, so both are always refetched.
+/recover.js
+  Cache-Control: no-store
+  X-Content-Type-Options: nosniff
+
+/build-id.json
+  Cache-Control: no-store
+  X-Content-Type-Options: nosniff
 
 # The manifest decides whether an install is possible at all — on iOS it is the
 # difference between a home-screen web app that can be woken and a bookmark that
@@ -42,6 +54,11 @@
 # is safe here and saves a revalidation on every repeat visit.
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Static audio alert assets (vendor new-order alarm loop shared with Android).
+/audio/*
+  Cache-Control: public, max-age=604800
+  X-Content-Type-Options: nosniff
 
 # Deliberately no rule for /media/i.
 #

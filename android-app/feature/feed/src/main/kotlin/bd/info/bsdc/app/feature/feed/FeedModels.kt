@@ -79,6 +79,23 @@ data class FeedLoadBundle(
     val reasonsByPostId: Map<String, List<String>>,
     val isFromOfflineCache: Boolean,
     val emptyReason: FeedRankingEngine.EmptyReason = FeedRankingEngine.EmptyReason.NONE,
+    /**
+     * The `published_at` cursor for the page below this one, or `null` when the feed is exhausted.
+     * Always `null` for a page served from the offline cache: Room holds one page, and pretending
+     * otherwise would offer a load-more that cannot be answered.
+     */
+    val nextCursor: String? = null,
+)
+
+/**
+ * One page of a simple list - a tag timeline or the bookmark shelf - and the cursor below it.
+ *
+ * Separate from [FeedLoadBundle] because those lists have no ranking reasons, no interaction map
+ * and no offline cache: a bundle with four empty fields is a type that lies about what it carries.
+ */
+data class FeedListPage(
+    val posts: List<FeedPost>,
+    val nextCursor: String? = null,
 )
 
 enum class ReportReason(val wireValue: String, val labelEn: String, val labelBn: String) {

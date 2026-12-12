@@ -25,6 +25,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Event
@@ -84,6 +86,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcSectionHeader
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
+import bd.info.bsdc.app.core.designsystem.BsdcVerifiedGlyph
 import bd.info.bsdc.app.core.media.BsdcAdSlot
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.media.BsdcImgbbImage
@@ -132,11 +135,33 @@ fun DiscoverHubScreen(
     }
     var searchInput by rememberSaveable { mutableStateOf("") }
     var selectedKindFilter by rememberSaveable { mutableStateOf<String?>(null) }
+
+    androidx.activity.compose.BackHandler(
+        enabled = searchInput.isNotBlank() ||
+            selectedKindFilter != null ||
+            section != DiscoverSection.SEARCH,
+    ) {
+        when {
+            searchInput.isNotBlank() -> searchInput = ""
+            selectedKindFilter != null -> selectedKindFilter = null
+            section != DiscoverSection.SEARCH -> section = DiscoverSection.SEARCH
+        }
+    }
     var searchResults by remember { mutableStateOf<List<SearchResultDto>>(emptyList()) }
     var liveSuggestions by remember { mutableStateOf<List<RichSearchSuggestionDto>>(emptyList()) }
+    var syncedSavedSearches by remember(viewerUid) { mutableStateOf<List<SavedSearchDto>>(emptyList()) }
     var trending by remember { mutableStateOf<List<TrendingSearchDto>>(emptyList()) }
     var searchBusy by remember { mutableStateOf(false) }
     var nearMeCity by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(section, viewerUid) {
+        if (section == DiscoverSection.SEARCH && !viewerUid.isNullOrBlank()) {
+            repository.fetchSavedSearches(limit = 12)
+                .onSuccess { syncedSavedSearches = it }
+        } else if (viewerUid.isNullOrBlank()) {
+            syncedSavedSearches = emptyList()
+        }
+    }
 
     LaunchedEffect(section, searchInput) {
         if (section != DiscoverSection.SEARCH) {
@@ -149,8 +174,24 @@ fun DiscoverHubScreen(
             return@LaunchedEffect
         }
         delay(220L)
-        repository.fetchRichSuggestions(clean, limit = 10)
-            .onSuccess { liveSuggestions = it }
+        val rich = repository.fetchRichSuggestions(clean, limit = 10).getOrDefault(emptyList())
+        if (rich.size >= 5) {
+            liveSuggestions = rich
+        } else {
+            val basic = repository.fetchSuggestions(clean).getOrDefault(emptyList())
+            val seen = rich.map { "${it.kind}:${it.slug}" }.toHashSet()
+            val merged = rich + basic
+                .filter { seen.add("${it.kind}:${it.slug}") }
+                .map { item ->
+                    RichSearchSuggestionDto(
+                        kind = item.kind,
+                        id = item.slug,
+                        slug = item.slug,
+                        title = item.title,
+                    )
+                }
+            liveSuggestions = merged.take(10)
+        }
     }
 
     var groups by remember { mutableStateOf<List<GroupDirectoryDto>>(emptyList()) }
@@ -595,6 +636,92 @@ fun DiscoverHubScreen(
                     }
                 }
 
+                if (!viewerUid.isNullOrBlank() && (syncedSavedSearches.isNotEmpty() || searchInput.trim().length >= 2)) {
+                    item {
+                        BsdcCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (bn) "সংরক্ষিত অনুসন্ধান" else "Saved searches",
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                if (searchInput.trim().length >= 2) {
+                                    TextButton(
+                                        onClick = {
+                                            val q = searchInput.trim()
+                                            val sc = selectedKindFilter ?: "all"
+                                            scope.launch {
+                                                repository.saveSearchQuery(viewerUid, q, sc)
+                                                    .onSuccess {
+                                                        repository.fetchSavedSearches(limit = 12)
+                                                            .onSuccess { syncedSavedSearches = it }
+                                                    }
+                                            }
+                                        },
+                                    ) {
+                                        Text(if (bn) "সংরক্ষণ" else "Save")
+                                    }
+                                }
+                            }
+                            if (syncedSavedSearches.isNotEmpty()) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    syncedSavedSearches.forEach { saved ->
+                                        AssistChip(
+                                            onClick = { executeSearch(saved.query) },
+                                            leadingIcon = {
+                                                IconButton(
+                                                    onClick = {
+                                                        val nextAlert = !saved.alertEnabled
+                                                        scope.launch {
+                                                            repository.setSavedSearchAlert(saved.id, nextAlert)
+                                                                .onSuccess {
+                                                                    syncedSavedSearches = syncedSavedSearches.map { item ->
+                                                                        if (item.id == saved.id) item.copy(alertEnabled = nextAlert) else item
+                                                                    }
+                                                                }
+                                                        }
+                                                    },
+                                                    modifier = Modifier.size(18.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (saved.alertEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
+                                                        contentDescription = if (bn) "অ্যালার্ট টগল" else "Toggle match alert",
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
+                                            },
+                                            label = { Text(saved.query) },
+                                            trailingIcon = {
+                                                IconButton(
+                                                    onClick = {
+                                                        scope.launch {
+                                                            repository.deleteSavedSearch(saved.id)
+                                                                .onSuccess {
+                                                                    syncedSavedSearches = syncedSavedSearches
+                                                                        .filterNot { it.id == saved.id }
+                                                                }
+                                                        }
+                                                    },
+                                                    modifier = Modifier.size(18.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Close,
+                                                        contentDescription = if (bn) "মুছুন" else "Remove",
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (trending.isNotEmpty() && searchResults.isEmpty()) {
                     item {
                         BsdcCard {
@@ -643,13 +770,21 @@ fun DiscoverHubScreen(
                 }
 
                 item("search_ad") {
+                    val trimmedSearch = searchInput.trim()
                     BsdcAdSlot(
                         placement = AdPlacement.SEARCH,
                         supabase = repository.restClient,
                         imageLoader = imageLoader,
                         language = language,
-                        topic = searchInput.trim().takeIf { it.isNotEmpty() },
+                        topic = trimmedSearch.takeIf { it.isNotEmpty() },
+                        topics = if (trimmedSearch.isNotEmpty()) {
+                            trimmedSearch.split(Regex("[\\s,/]+")).filter { it.isNotBlank() }
+                        } else {
+                            emptyList()
+                        },
                         city = nearMeCity,
+                        slotIndex = 0,
+                        slotContext = "android_discover_search",
                         onOpenExternal = onOpenExternal,
                     )
                 }
@@ -680,7 +815,22 @@ fun DiscoverHubScreen(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 BsdcBadge(label = row.kind.uppercase(), tone = BsdcTone.INFO)
-                                Text(text = row.title, style = MaterialTheme.typography.titleMedium)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = row.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    // Search is the surface where a stranger
+                                    // decides whom to trust, which is exactly
+                                    // where the mark has to be visible.
+                                    BsdcVerifiedGlyph(verifiedUntil = row.verifiedUntil)
+                                }
                                 if (row.subtitle.isNotBlank()) {
                                     Text(
                                         text = row.subtitle,

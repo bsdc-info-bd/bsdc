@@ -1,6 +1,5 @@
 import {
   Archive,
-  BadgeCheck,
   Bell,
   BellOff,
   Bookmark,
@@ -10,6 +9,7 @@ import {
   Pin,
   Plus,
   Search,
+  ShieldCheck,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -641,8 +641,11 @@ export default function MessagesPage() {
                           <span className="fab-truncate text-xs font-semibold">
                             {candidate.displayName}
                           </span>
+                          {/* Derived from `role` by the RPC: a staff mark, not a
+                              paid badge, so it uses the staff glyph the gig and
+                              job queues already use. */}
                           {candidate.verified ? (
-                            <BadgeCheck
+                            <ShieldCheck
                               size={12}
                               className="shrink-0 text-green-700"
                               aria-hidden="true"

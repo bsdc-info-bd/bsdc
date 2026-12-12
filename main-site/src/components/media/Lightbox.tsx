@@ -176,7 +176,7 @@ export function Lightbox({ items, index, label, onChange, onClose }: LightboxPro
             type="button"
             onClick={() => onChange((position - 1 + total) % total)}
             aria-label={t('media.lightbox.previous')}
-            className="fab-tap absolute start-1 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-scrim/50 text-white hover:bg-scrim/75 sm:start-3"
+            className="fab-tap absolute start-1 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-scrim/80 text-white hover:bg-scrim sm:start-3"
           >
             <ChevronLeft size={22} aria-hidden="true" />
           </button>
@@ -222,7 +222,7 @@ export function Lightbox({ items, index, label, onChange, onClose }: LightboxPro
             type="button"
             onClick={() => onChange((position + 1) % total)}
             aria-label={t('media.lightbox.next')}
-            className="fab-tap absolute end-1 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-scrim/50 text-white hover:bg-scrim/75 sm:end-3"
+            className="fab-tap absolute end-1 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-scrim/80 text-white hover:bg-scrim sm:end-3"
           >
             <ChevronRight size={22} aria-hidden="true" />
           </button>
