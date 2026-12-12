@@ -17,7 +17,8 @@
     "verify": "npm run lint && npm run typecheck && npm run test",
     "verification": "node scripts/file-size.mjs && npm run typecheck && npm run lint && npx vitest run apps/site/test/spec-agreement.test.ts apps/site/test/empty-states.test.ts apps/site/test/browse-behaviour.test.ts",
     "launch-check": "node scripts/launch-check.mjs",
-    "registry": "node scripts/feature-registry.mjs > ../docs/undal/13-feature-registry.md"
+    "registry": "node scripts/feature-registry.mjs > ../docs/undal/13-feature-registry.md",
+    "prove:sequence": "node scripts/prove-sequence.mjs --proofs all"
   },
   "engines": {
     "node": ">=20"

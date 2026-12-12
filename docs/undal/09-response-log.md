@@ -123,14 +123,27 @@
   own role and `auth.uid()` setup exactly, runs each proof with a fresh `pg_temp` (dropping the
   temp *objects*, not the schema — PGlite stays bound to it) and lets the tables persist, which is
   what one `psql --single-transaction` per proof actually produces.
-- **Not done, and not claimed:** `0210`, `0211` and both proofs have run only in local PGlite
-  (Postgres 19 wasm) with shims for four contrib extensions; nothing has been executed against the
-  real Supabase database, and CI's `database` job is the first real Postgres they will meet. The six
-  new dispatch routes have never been called — no HTTP request has reached `advance_leg` in any
-  environment, and no Worker has ever been deployed at all. The rider app has no Kotlin compiler
-  here, so the three new files and the two split test files are CI's first reading of them. And the
-  rider app still cannot *accept* a batch: `RiderApi` has no `/batch/` call, so the sheet tab is
-  reachable but stays empty until R54's rider kit or a batch accepted elsewhere gives it one.
+- **What CI has now proven, and what it still has not.** `0210`, `0211` and both batch proofs have
+  run against a real `postgres:16` service container: the `database` job is green at `96e19e7`, so
+  the run sheet's SQL — the ordering rule, the eleven refusals, the ledger, the re-measurement — is
+  proven on a real server and not only under PGlite's shims. The rider source set compiles under
+  kotlinc 2.0.21 (`162f88f`); the test source set needed two more fixes (`7741f77`), which is the
+  honest cost of having no JDK here: `scripts/lint-kotlin.mjs` checks brackets, strings and
+  packages, and a missing receiver on `TestScope.runCurrent()` is not any of those. Still not done
+  and not claimed: nothing has run against the real Supabase database, the six new dispatch routes
+  have never been called — no HTTP request has reached `advance_leg` in any environment, and no
+  Worker has ever been deployed at all. And the rider app still cannot *accept* a batch: `RiderApi`
+  has no `/batch/` call, so the sheet tab is reachable but stays empty until R54's rider kit or a
+  batch accepted elsewhere gives it one.
+- **The tool the sequence bug made necessary:** `undal/scripts/prove-sequence.mjs` runs the
+  migrations and a *sequence* of proofs in one PGlite session, bootstrapped the way the workflow's
+  `database` job bootstraps its service container — three roles, its exact `auth.uid()`, no
+  `storage`, no `auth.jwt()` — with 84 shims standing in for the four contrib extensions PGlite
+  does not have. `--proofs all` reads the registered order straight out of `undal-ci.yml`, so it
+  cannot drift from what CI runs. It is deliberately *not* `main-site/scripts/db-prove/lib.mjs`,
+  whose `makeDb()` installs those extensions rather than approximating them; a bootstrap richer
+  than CI's hides the failures worth seeing. It proves sequencing and counts. PGlite is Postgres 19
+  compiled to wasm, so it cannot prove a hash, and it does not claim to.
 
 ### Response 46 — The operator gets a Worker of its own
 
