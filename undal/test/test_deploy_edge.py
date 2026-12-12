@@ -15,7 +15,23 @@ SPEC.loader.exec_module(edge)
 class DeployEdgeTests(unittest.TestCase):
     def test_targets_include_only_the_requested_deployables(self):
         all_workers, pages = edge.plan()
-        self.assertEqual(len(all_workers), 7)
+        # Named, not counted. A count passes when one Worker is swapped for another, and
+        # R46 is exactly the change that adds one: `admin` took the operator's routes off
+        # `core`. The order is the deploy order `plan()` returns — alphabetical, with the
+        # gateway last so its public targets are live before it forwards to them.
+        self.assertEqual(
+            list(all_workers),
+            [
+                'undal-admin',
+                'undal-core',
+                'undal-dispatch',
+                'undal-hybrid-core',
+                'undal-notifications',
+                'undal-realtime',
+                'undal-tracking',
+                'undal-hybrid',
+            ],
+        )
         self.assertEqual(list(all_workers)[-1], 'undal-hybrid')
         self.assertEqual(pages, [{'dir': 'site', 'name': 'undal-site'}])
         self.assertEqual(edge.plan(target='pages'), ({}, pages))
