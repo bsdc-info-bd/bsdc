@@ -23,7 +23,7 @@
   `scripts/audit-rate-limits.mjs`, `.github/workflows/undal-ci.yml` (one step, two proofs),
   `docs/undal/13-feature-registry.md`, `14-handover.md`, `11-release-runbook.md`, `04-ai-math-statemachines.md`,
   `18-rider-app.md`.
-  **306 routes across 8 Workers**, **132 files / 2634 tests**, **15 gates**, **29 database steps over 25 proof files**.
+  **306 routes across 8 Workers**, **132 files / 2634 tests**, **15 gates**, **30 database steps over 25 proof files**.
 - **The gap was not the one the plan named.** `22-r45-plan.md` §3 lists R47 as batch planning,
   offering, accepting, rejecting and expiring — and all five shipped in R36. Re-derived from the
   tree, what was actually missing was everything *after* accept: `accept_batch` answered with three
