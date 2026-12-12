@@ -124,7 +124,7 @@ class RunSheetViewModel(
         when (val result = api.complete(batchId, seq)) {
             is ApiResult.Ok -> {
                 val response = result.value
-                _state.value = liveAfter(
+                liveAfter(
                     seq = seq,
                     closed = true,
                     nextSeq = response.nextSeq,
@@ -220,7 +220,7 @@ class RunSheetViewModel(
 
     /** Keep the tap and say it is being kept. */
     private fun holdOffline(seq: Int) {
-        _state.value = liveAfter(
+        liveAfter(
             seq = seq,
             closed = false,
             nextSeq = null,
