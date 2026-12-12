@@ -26,9 +26,9 @@ import {
 } from '@undal/shared-types';
 import { z } from 'zod';
 import type { Deps } from '../deps.js';
-import { categoryTreeWithCounts, createCategory, deleteCategory, listAllCategories, updateCategory } from '../services/categories.js';
-import { listMenu } from '../services/catalog.js';
-import { decideKyc, latestSubmission, listSubmissions, submitKyc } from '../services/kyc.js';
+import { categoryTreeWithCounts, createCategory, deleteCategory, listAllCategories, updateCategory } from '@undal/shared-ops/categories';
+import { listMenu } from '@undal/shared-ops/catalog';
+import { decideKyc, latestSubmission, listSubmissions, submitKyc } from '@undal/shared-ops/kyc';
 import {
   archiveMenuItem,
   createMenuItem,
@@ -37,7 +37,7 @@ import {
   updateMenuItem,
   listVariants,
   replaceVariants,
-} from '../services/menu.js';
+} from '@undal/shared-ops/menu';
 import {
   createStore,
   decideStore,
@@ -45,9 +45,9 @@ import {
   getStoreWithCategories,
   listOwnStores,
   updateStore,
-} from '../services/store.js';
-import { mostRecentSaturday, vendorStatement } from '../services/invoices.js';
-import { buildUploadTarget, planUpload } from '../services/upload.js';
+} from '@undal/shared-ops/store';
+import { mostRecentSaturday, vendorStatement } from '@undal/shared-ops/invoices';
+import { buildUploadTarget, planUpload } from '@undal/shared-ops/upload';
 
 /**
  * Parse a JSON body, tolerating an empty one.

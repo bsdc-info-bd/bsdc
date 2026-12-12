@@ -14,7 +14,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SupabaseClient } from '@undal/shared-edge';
-import { fleetAnomalies, fleetZoneSupply, reassignOrder } from '../src/services/command-map.js';
+import { fleetAnomalies, fleetZoneSupply, reassignOrder } from '@undal/shared-ops/command-map';
 
 const db = () =>
   new SupabaseClient({ url: 'https://supabase.test', serviceKey: 'k' }, { mode: 'service', schema: 'undal' });

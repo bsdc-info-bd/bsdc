@@ -14,7 +14,7 @@ import {
   decideRemittance,
   pendingRemittances,
   riderCash,
-} from '../src/services/admin-cash.js';
+} from '@undal/shared-ops/admin-cash';
 
 const db = () =>
   new SupabaseClient(

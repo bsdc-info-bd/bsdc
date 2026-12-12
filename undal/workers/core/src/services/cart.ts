@@ -19,7 +19,7 @@ import { badRequest, businessRule, conflict, notFound, type SupabaseClient } fro
 import { DEFAULT_MIN_ORDER_POISHA } from '@undal/shared-config';
 import { computeOrderEconomics } from '@undal/shared-math';
 import type { Cart, CartItemInput, CartLine } from '@undal/shared-types';
-import { getStoreRow } from './store.js';
+import { getStoreRow } from '@undal/shared-ops/store';
 
 interface CartRow {
   id: string;

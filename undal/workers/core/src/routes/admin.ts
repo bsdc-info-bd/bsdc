@@ -23,22 +23,22 @@ import { badRequest, forbidden, json, param, type RouteContext } from '@undal/sh
 import { z } from 'zod';
 import type { Deps } from '../deps.js';
 import type { Role } from '@undal/shared-types';
-import { getOverview, getTower } from '../services/admin-ops.js';
+import { getOverview, getTower } from '@undal/shared-ops/admin-ops';
 import {
   listFareMatrix,
   previewFareCell,
   resolvedFare,
   saveFareCell,
-} from '../services/fare-matrix.js';
-import { demandForecast, staffingAdvice } from '../services/demand.js';
+} from '@undal/shared-ops/fare-matrix';
+import { demandForecast, staffingAdvice } from '@undal/shared-ops/demand';
 import {
   deleteZone,
   getCommandMap,
   listTemplates,
   saveZone,
   type ZoneTemplate,
-} from '../services/command-map.js';
-import { getOrderDetail, intervene, listAudit, refund } from '../services/admin-actions.js';
+} from '@undal/shared-ops/command-map';
+import { getOrderDetail, intervene, listAudit, refund } from '@undal/shared-ops/admin-actions';
 import {
   bulkDecideKyc,
   decideKycSubmission,
@@ -48,7 +48,7 @@ import {
   pricingSettings,
   savePricingSetting,
   unlistMenuItem,
-} from '../services/admin-ops-desk.js';
+} from '@undal/shared-ops/admin-ops-desk';
 import {
   advanceDispute,
   decideRemittance,
@@ -56,7 +56,7 @@ import {
   pendingRemittances,
   riderCash,
   savePromo,
-} from '../services/admin-cash.js';
+} from '@undal/shared-ops/admin-cash';
 
 /**
  * The capabilities this panel actually enforces.

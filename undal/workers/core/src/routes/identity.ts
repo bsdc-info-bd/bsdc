@@ -25,7 +25,7 @@ import {
   makeDefault,
   removeAddress,
   serviceability,
-} from '../services/address.js';
+} from '@undal/shared-ops/address';
 import {
   ensureProfile,
   hasApprovedKyc,
@@ -36,7 +36,7 @@ import {
   toProfile,
   updateProfile,
   type ProfileRow,
-} from '../services/profile.js';
+} from '@undal/shared-ops/profile';
 import { z } from 'zod';
 
 /** Map Firebase's provider string onto the four Undal records. */

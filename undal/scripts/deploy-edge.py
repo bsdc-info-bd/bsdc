@@ -180,24 +180,70 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+# The smoke checks say who they are. Cloudflare's managed rules and Bot Fight
+# Mode block a default `Python-urllib/<version>` agent on many accounts, and from
+# here that is indistinguishable from a broken deployment: a 403 on every
+# hostname at once, including a Pages URL that has nothing to do with Workers.
+SMOKE_USER_AGENT = 'undal-deploy-smoke/1.0 (+https://github.com/bsdc-info-bd/bsdc)'
+
+# A refusal from Cloudflare's edge and a refusal from a Worker are different
+# failures with different owners, and the job log that would separate them cannot
+# be downloaded from a sandbox (the results-receiver host is unreachable), so the
+# answer has to travel inside the check annotation. `server` and `cf-ray` are on
+# every Cloudflare response, `cf-mitigated` names the WAF or bot rule that blocked
+# the request, `www-authenticate` and `location` mark a Cloudflare Access
+# application sitting in front of the hostname, and the body prefix separates
+# Cloudflare's own error page from a Worker's JSON.
+DIAGNOSTIC_HEADERS = ('server', 'cf-ray', 'cf-mitigated', 'cf-cache-status',
+                      'www-authenticate', 'location', 'content-type')
+
+
+def describe_refusal(error):
+    """One line saying who refused and why, small enough for an annotation."""
+    if not isinstance(error, HTTPError):
+        return f'{type(error).__name__}: {error}'
+    parts = [f'HTTP {error.code}']
+    for name in DIAGNOSTIC_HEADERS:
+        value = error.headers.get(name)
+        if value:
+            parts.append(f'{name}={value}')
+    try:
+        body = error.read(600).decode('utf-8', 'replace')
+    except OSError:
+        body = ''
+    body = ' '.join(body.split())
+    if body:
+        parts.append(f'body="{body[:280]}"')
+    return '; '.join(parts)
+
+
+def annotation_text(message):
+    """Escape what a workflow command would otherwise interpret."""
+    return str(message).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+
+
 def smoke(url, verify, attempts=20):
     # First-time custom-domain DNS and TLS provisioning is asynchronous. Don't turn
     # a redirect, HTML error page, or "ok": false into a passing health check.
     opener = build_opener(NoRedirect())
+    detail = 'no attempt completed'
     for attempt in range(1, attempts + 1):
         try:
-            with opener.open(Request(url, headers={'Cache-Control': 'no-cache'}), timeout=10) as response:
+            request = Request(url, headers={'Cache-Control': 'no-cache',
+                                            'User-Agent': SMOKE_USER_AGENT})
+            with opener.open(request, timeout=10) as response:
                 if response.status != 200:
                     raise ValueError(f'expected HTTP 200, got {response.status}')
                 verify(response)
             print(f'Smoke check passed: {url}', flush=True)
             return
-        except (URLError, TimeoutError, ValueError) as error:
-            print(f'{url} (attempt {attempt}/{attempts}): {error}', flush=True)
+        except (HTTPError, URLError, TimeoutError, ValueError) as error:
+            detail = describe_refusal(error)
+            print(f'{url} (attempt {attempt}/{attempts}): {detail}', flush=True)
             if attempt < attempts:
                 time.sleep(9)
-            else:
-                raise RuntimeError(f'{url} failed its smoke check: {error}') from None
+    raise RuntimeError(
+        f'{url} failed its smoke check after {attempts} attempts: {detail}') from None
 
 
 def check_health(payload, directory, required):
@@ -251,7 +297,7 @@ def deploy_workers(target):
                 smoke(f'https://{route["pattern"]}/health',
                       lambda res: check_health(json.load(res), directory, required))
             except RuntimeError as error:
-                print(f'::error title=Worker health::{error}', flush=True)
+                print(f'::error title=Worker health::{annotation_text(error)}', flush=True)
                 failures.append(directory)
         return failures
 
@@ -334,5 +380,4 @@ if __name__ == '__main__':
     try:
         main()
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
-        message = str(error).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-        raise SystemExit(f'::error title=Undal edge deploy::{message}') from None
+        raise SystemExit(f'::error title=Undal edge deploy::{annotation_text(error)}') from None

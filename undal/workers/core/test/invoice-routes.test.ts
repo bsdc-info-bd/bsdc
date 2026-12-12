@@ -10,7 +10,7 @@ import { createWorker, Router, SupabaseClient, type TokenClaims } from '@undal/s
 import type { Role } from '@undal/shared-types';
 import { depsFrom } from '../src/deps.js';
 import type { Env } from '../src/env.js';
-import { invoiceDocumentPrefix } from '../src/services/invoice-documents.js';
+import { invoiceDocumentPrefix } from '@undal/shared-ops/invoice-documents';
 import { invoiceRoutes } from '../src/routes/invoices.js';
 
 const env: Env = {

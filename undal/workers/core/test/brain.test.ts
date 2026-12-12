@@ -8,7 +8,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SupabaseClient } from '@undal/shared-edge';
-import { loadCategoryMedians, loadSignals } from '../src/services/catalog.js';
+import { loadCategoryMedians, loadSignals } from '@undal/shared-ops/catalog';
 import { etaForStore, explain, isInteractionKind, recordInteraction } from '../src/services/brain.js';
 import { findStoreForRanking, scoreStoreById } from '../src/services/ranking.js';
 

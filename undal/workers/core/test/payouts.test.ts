@@ -20,7 +20,7 @@ import {
   movePayout,
   outstandingBalance,
   raisePayout,
-} from '../src/services/payouts.js';
+} from '@undal/shared-ops/payouts';
 
 const db = () =>
   new SupabaseClient({ url: 'https://supabase.test', serviceKey: 'k' }, { mode: 'service', schema: 'undal' });

@@ -26,12 +26,12 @@ import {
   pricingSettings,
   savePricingSetting,
   unlistMenuItem,
-} from '../src/services/admin-ops-desk.js';
+} from '@undal/shared-ops/admin-ops-desk';
 import {
   advanceDispute,
   listDisputes,
   savePromo,
-} from '../src/services/admin-cash.js';
+} from '@undal/shared-ops/admin-cash';
 
 const db = () =>
   new SupabaseClient(

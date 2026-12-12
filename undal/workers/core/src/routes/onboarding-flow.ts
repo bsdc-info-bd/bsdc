@@ -48,7 +48,7 @@ import {
   saveProfile,
   submitOnboarding,
 } from '../services/onboarding-flow.js';
-import { translate } from '../services/onboarding.js';
+import { translate } from '@undal/shared-ops/onboarding';
 
 const ProfileBody = z.object({
   kind: z.enum([

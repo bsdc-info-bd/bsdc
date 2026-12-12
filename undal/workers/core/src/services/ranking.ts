@@ -14,8 +14,8 @@
  */
 import { SupabaseClient, notFound } from '@undal/shared-edge';
 import { scoreStore, type RankStage } from '@undal/shared-math';
-import { loadCategoryMedians, loadSignals, type StoreSignalsRow } from './catalog.js';
-import { haversineKm } from './catalog.js';
+import { loadCategoryMedians, loadSignals, type StoreSignalsRow } from '@undal/shared-ops/catalog';
+import { haversineKm } from '@undal/shared-ops/catalog';
 
 export interface RankStoreRow {
   id: string;

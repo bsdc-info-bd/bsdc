@@ -21,7 +21,7 @@ import {
   invoiceQueue,
   issueWeek,
   ownerInvoices,
-} from '../services/invoice-documents.js';
+} from '@undal/shared-ops/invoice-documents';
 
 const DocumentInput = z.object({
   pdfUrl: z.string().trim().min(1).max(600),

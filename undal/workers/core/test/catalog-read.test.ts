@@ -8,7 +8,7 @@ import {
   isQuotableDistance,
   listStores,
   representativeDeliveryFeePoisha,
-} from '../src/services/catalog.js';
+} from '@undal/shared-ops/catalog';
 
 /**
  * The catalog read path: category filtering, closed stores, menu grouping.

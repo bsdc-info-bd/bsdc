@@ -30,8 +30,8 @@ import {
   loadInvoice,
   renderPending,
   type PdfCloud,
-} from '../services/invoice-pdf.js';
-import { translate } from '../services/onboarding.js';
+} from '@undal/shared-ops/invoice-pdf';
+import { translate } from '@undal/shared-ops/onboarding';
 
 const CloseBody = z.object({
   kind: z.enum(['rider_friday', 'vendor_saturday']),

@@ -22,7 +22,7 @@
 import { badRequest, conflict, forbidden, json, param, type RouteContext } from '@undal/shared-edge';
 import { z } from 'zod';
 import type { Deps } from '../deps.js';
-import { fleetAnomalies, fleetZoneSupply, reassignOrder } from '../services/command-map.js';
+import { fleetAnomalies, fleetZoneSupply, reassignOrder } from '@undal/shared-ops/command-map';
 
 const ReassignInput = z.object({
   toRider: z.string().trim().min(1).max(100),

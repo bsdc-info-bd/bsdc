@@ -2,8 +2,18 @@
 -- Response 6 — Synced Saved Opportunities, Saved Searches, Marketplace Wishlist & Recently Viewed
 -- Strict owner-only RLS (uid = bsdc.current_uid()). Isolated strictly to BSDC public schema.
 -- Undal schema & migrations 0154-0203 are untouched.
-
-begin;
+--
+-- No transaction control in this file, and do not put any back. The runner
+-- already applies a migration inside a transaction, so a bare `commit;` ends the
+-- *caller's* transaction and every file after this one runs outside it: a later
+-- failure can no longer roll the batch back. That is what
+-- `node undal/scripts/lint-txn.mjs` refuses, and the fifteen grandfathered files
+-- behind it are the ones that shipped before the rule existed. Nothing here needs
+-- autocommit — there is no `create index concurrently`, no `alter type ... add
+-- value` and no `vacuum` — so every statement is ordinary transactional DDL and
+-- the schema a fresh database gets is byte for byte the same without the wrapper.
+-- This file was applied to production with `begin;`/`commit;` around it; dropping
+-- them changes only whether the runner's transaction survives to the end.
 
 -- ---------------------------------------------------------------------------
 -- 1. public.saved_opportunities (Jobs, Gigs, Events, Projects)
@@ -285,5 +295,3 @@ $$;
 
 revoke all on function public.my_saved_opportunities(text, integer) from public, anon;
 grant execute on function public.my_saved_opportunities(text, integer) to authenticated;
-
-commit;

@@ -18,7 +18,7 @@ import {
   ownerInvoices,
   periodFor,
   recentIssueDates,
-} from '../src/services/invoice-documents.js';
+} from '@undal/shared-ops/invoice-documents';
 
 interface Call {
   fn: string;

@@ -24,7 +24,7 @@ const read = (path: string) => readFileSync(path, 'utf8');
 const REFERRALS = read('../supabase/migrations/0193_undal_referral_programme.sql');
 const CLOCK = read('../supabase/migrations/0194_undal_rider_queue_and_prep.sql');
 const CODE = read('../supabase/migrations/0187_undal_customer_surface.sql');
-const PROGRAMME = read('workers/core/src/services/referrals.ts');
+const PROGRAMME = read('packages/shared-ops/src/referrals.ts');
 const KITCHEN = read('workers/core/src/services/kitchen-clock.ts');
 const KOTLIN = read(
   'android/core/src/main/kotlin/bd/info/undal/app/core/ReferralCard.kt',
@@ -354,7 +354,7 @@ describe('onboarding, in SQL and in Kotlin', () => {
   it('asks a rejection for the same eight characters in both places', () => {
     expect(ONBOARDING).toContain("if not p_approve and char_length(v_reason) < 8 then");
     expect(
-      read('workers/core/src/services/onboarding.ts'),
+      read('packages/shared-ops/src/onboarding.ts'),
     ).toContain('reason.length < 8');
   });
 

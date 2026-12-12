@@ -35,14 +35,14 @@ import {
   verifyTotp,
   whoAmI,
   type StaffMember,
-} from '../services/governance.js';
+} from '@undal/shared-ops/governance';
 import {
   getPayout,
   listPayouts,
   movePayout,
   outstandingBalance,
   raisePayout,
-} from '../services/payouts.js';
+} from '@undal/shared-ops/payouts';
 
 const PayoutQuery = z.object({
   status: z.enum(['pending', 'approved', 'paid', 'rejected']).optional(),

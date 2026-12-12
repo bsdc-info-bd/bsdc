@@ -5,7 +5,7 @@ import {
   previewFareCell,
   resolvedFare,
   saveFareCell,
-} from '../src/services/fare-matrix.js';
+} from '@undal/shared-ops/fare-matrix';
 
 /**
  * The operator's side of the fare matrix — Response 36.

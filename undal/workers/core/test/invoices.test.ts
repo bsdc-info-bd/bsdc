@@ -11,7 +11,7 @@ import {
   sumVendorLedger,
   vendorStatement,
   type LedgerRow,
-} from '../src/services/invoices.js';
+} from '@undal/shared-ops/invoices';
 import { SupabaseClient } from '@undal/shared-edge';
 
 const STORE = '55555555-5555-4555-8555-555555555555';
