@@ -13,6 +13,8 @@ import bd.info.undal.app.rider.data.RunSheetRefusal
 import bd.info.undal.app.rider.data.RunSheetViewDto
 import bd.info.undal.app.rider.sheet.RunSheetUiState
 import bd.info.undal.app.rider.sheet.RunSheetViewModel
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 
 /**
  * The run sheet's fixtures, shared by [RunSheetViewModelTest] and [RunSheetPresenterTest].
@@ -35,7 +37,7 @@ internal val batchId = "11111111-1111-4111-8111-111111111111"
  * rider actually drives. They differ on every row here, on purpose.
  */
 internal fun legs(
-    secondDone: Boolean = false,
+    firstTwoDone: Boolean = false,
     thirdCancelled: Boolean = false,
 ): List<RunSheetLegDto> {
     // A cancelled door leaves the `seq` space entirely and keeps `plannedSeq` forever, so the
@@ -57,7 +59,7 @@ internal fun legs(
         arriveBy: Double,
     ): RunSheetLegDto {
         val skipped = thirdCancelled && planned == 3
-        val done = secondDone && planned == 2
+        val done = firstTwoDone && (planned == 1 || planned == 2)
         return RunSheetLegDto(
             seq = if (skipped) null else seqFor(planned),
             plannedSeq = planned,
@@ -105,14 +107,14 @@ internal fun legs(
     return rows.map { it.copy(isNext = it.seq != null && it.seq == next) }
 }
 
-internal fun sheet(secondDone: Boolean = false, thirdCancelled: Boolean = false) =
+internal fun sheet(firstTwoDone: Boolean = false, thirdCancelled: Boolean = false) =
     RunSheetViewDto(
         batchId = batchId,
-        legs = legs(secondDone, thirdCancelled),
-        stopsDone = if (secondDone) 1 else 0,
+        legs = legs(firstTwoDone, thirdCancelled),
+        stopsDone = if (firstTwoDone) 2 else 0,
         stopsTotal = if (thirdCancelled) 3 else 4,
         stopsSkipped = if (thirdCancelled) 1 else 0,
-        nextSeq = legs(secondDone, thirdCancelled).firstOrNull { it.isNext }?.seq,
+        nextSeq = legs(firstTwoDone, thirdCancelled).firstOrNull { it.isNext }?.seq,
         finished = false,
         payoutPoisha = 18_750,
     )
@@ -169,7 +171,15 @@ internal fun refused(status: Int, reason: RunSheetRefusal, message: String) =
 internal fun live(vm: RunSheetViewModel): RunSheetUiState.Live =
     vm.state.value as RunSheetUiState.Live
 
-internal suspend fun load(vm: RunSheetViewModel) {
+/**
+ * Let the first `mine` read land before anything is asserted.
+ *
+ * An extension on `TestScope` and not a plain suspend function: `runCurrent()` is itself an
+ * extension on `TestScope`, so a helper that calls it has to be invoked where the scope is —
+ * which, inside `runTest { }`, is the test body. `OfferViewModelTest` calls `runCurrent()`
+ * directly for the same reason.
+ */
+internal suspend fun TestScope.load(vm: RunSheetViewModel) {
     vm.refresh()
     runCurrent()
 }

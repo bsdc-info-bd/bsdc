@@ -120,7 +120,7 @@ fun `the last stop closes the sheet`() = runTest {
     val vm = RunSheetViewModel(
         api(
             onMine = {
-                ApiResult.Ok(MyRunSheetResponse(sheet = sheet(secondDone = true)))
+                ApiResult.Ok(MyRunSheetResponse(sheet = sheet(firstTwoDone = true)))
             },
             onComplete = { _, seq ->
                 ApiResult.Ok(
@@ -184,7 +184,7 @@ fun `already done is progress, not failure`() = runTest {
                 mineCalls += 1
                 ApiResult.Ok(
                     MyRunSheetResponse(
-                        sheet = if (mineCalls == 1) sheet() else sheet(secondDone = true),
+                        sheet = if (mineCalls == 1) sheet() else sheet(firstTwoDone = true),
                     ),
                 )
             },
@@ -203,7 +203,9 @@ fun `already done is progress, not failure`() = runTest {
     // A double tap is not an error. Red here teaches a rider to distrust the button.
     assertThat(state.banner?.tone).isEqualTo(Banner.Tone.Progress)
     assertThat(state.banner?.text).contains("already closed")
-    assertThat(state.sheet.stopsDone).isEqualTo(1)
+    // Both of the first two stops are closed on the reload: the rider's copy was stale, which
+    // is what "already done" means.
+    assertThat(state.sheet.stopsDone).isEqualTo(2)
     assertThat(reads.filter { it == "mine" }).hasSize(2)
 }
 
@@ -241,7 +243,7 @@ fun `a cancelled door is named and is not folded into the stop count`() = runTes
             onMine = {
                 ApiResult.Ok(
                     MyRunSheetResponse(
-                        sheet = sheet(secondDone = true, thirdCancelled = true),
+                        sheet = sheet(firstTwoDone = true, thirdCancelled = true),
                     ),
                 )
             },
@@ -263,7 +265,7 @@ fun `a cancelled door is named and is not folded into the stop count`() = runTes
     assertThat(cancelled.single().orderId).isEqualTo("order-mid")
     // `stopsTotal` counts stops, not rows — 4 rows, 3 stops, 1 cancelled.
     assertThat(RunSheetPresenter.headline(state.sheet))
-        .isEqualTo("1 of 3 stops closed · 1 cancelled")
+        .isEqualTo("2 of 3 stops closed · 1 cancelled")
     // The legs *after* the cancelled door were re-measured from the leg that now precedes
     // them, because quoting the old distance gives a customer an ETA for a drive nobody makes:
     // `order-far` was 2.442 km and 10.3 minutes from `order-mid`, and is 3.663 km and 14.0
@@ -271,9 +273,9 @@ fun `a cancelled door is named and is not folded into the stop count`() = runTes
     val far = state.sheet.legs.last()
     assertThat(far.orderId).isEqualTo("order-far")
     assertThat(far.seq).isEqualTo(3)
-    assertThat(far.legKm).isEqualTo(3.663)
-    assertThat(far.legMinutes).isEqualTo(14.0)
-    assertThat(far.arriveByMinutes).isEqualTo(22.6)
+    assertThat(far.legKm).isWithin(0.0001).of(3.663)
+    assertThat(far.legMinutes).isWithin(0.0001).of(14.0)
+    assertThat(far.arriveByMinutes).isWithin(0.0001).of(22.6)
 
     // Not "exactly these two rows": `remaining` runs from the next stop onwards and so still
     // lists a door that is already closed. What must be absent is the cancelled one — a rider

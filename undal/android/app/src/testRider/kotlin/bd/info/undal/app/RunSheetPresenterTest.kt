@@ -10,7 +10,6 @@ import bd.info.undal.app.rider.sheet.ProgressPanel
 import bd.info.undal.app.rider.sheet.RunSheetPresenter
 import bd.info.undal.app.rider.sheet.RunSheetViewModel
 import com.google.common.truth.Truth.assertThat
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -85,7 +84,11 @@ fun `the kitchen is never treated as a cancelled door`() = runTest {
     // `0210` refuses to skip a pickup at all (`kind<>'pickup' or state<>'skipped'`), and the
     // phone's presenter has to agree: the bags are at the kitchen whatever happens to a door.
     assertThat(RunSheetPresenter.pickup(live(vm).sheet)?.kind).isEqualTo("pickup")
-    assertThat(RunSheetPresenter.cancelled(live(vm).sheet)).isEmpty()
+    val cancelled = RunSheetPresenter.cancelled(live(vm).sheet)
+    // The cancelled door is on the list — the rider has to be told it went — and the kitchen is
+    // not, because `0210` will not let a pickup be skipped and the bags are where they are.
+    assertThat(cancelled).hasSize(1)
+    assertThat(cancelled.all { !it.isPickup }).isTrue()
 }
 
 @Test
@@ -107,7 +110,7 @@ fun `every refusal name this build switches on is the name the migration raises`
         "RUN_SHEET_ORDER_NOT_DELIVERED",
     )
     val wires = RunSheetRefusal.entries.map { it.wire }.filter { it.isNotEmpty() }
-    assertThat(wires).hasNoDuplicates()
+    assertThat(wires).containsNoDuplicates()
     // Everything the phone names must be a name the database actually raises.
     assertThat(raisedByTheDatabase).containsAtLeastElementsIn(wires)
     // Four of them are deliberately not switchable: NO_BATCH and NOT_YOURS arrive as a 404 or
@@ -155,10 +158,10 @@ fun `the fraction the bar shows never counts a cancelled door as a stop`() = run
     load(vm)
     assertThat(RunSheetPresenter.fraction(live(vm).sheet)).isEqualTo(0f)
 
-    val closed = sheet(secondDone = true, thirdCancelled = true)
-    // 1 done of 3 stops, not 1 of 4 rows.
-    assertThat(RunSheetPresenter.fraction(closed)).isWithin(0.01f).of(0.33f)
-    assertThat(RunSheetPresenter.headline(closed)).contains("1 of 3")
+    val closed = sheet(firstTwoDone = true, thirdCancelled = true)
+    // 2 done of 3 stops, not 2 of 4 rows: the cancelled door keeps its row and leaves the count.
+    assertThat(RunSheetPresenter.fraction(closed)).isWithin(0.01f).of(0.67f)
+    assertThat(RunSheetPresenter.headline(closed)).contains("2 of 3")
     // A sheet with nothing on it is 0 rather than NaN, because a progress bar that divides by
     // zero renders as a full bar on some Compose versions.
     assertThat(RunSheetPresenter.fraction(RunSheetViewDto(batchId = batchId))).isEqualTo(0f)
