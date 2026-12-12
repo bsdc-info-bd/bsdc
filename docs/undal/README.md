@@ -37,6 +37,8 @@ this blueprint, the blueprint wins — file an amendment here first, then code.
 | `19-menu-variants.md` | Sizes and portions: the delta model, the guard rewrite, the replace path | Menu, cart or pricing work |
 | `20-customer-app.md` | A line's whole choice: selections, derived headline, per-line notes, the receipt snapshot, the picker sheet | Cart, order or customer-app work |
 | `21-platform-audit-r45.md` | The tree as measured at R45, what already meets the brief and must not be rebuilt, the gap against the brief's numbers, and the decisions the next plan needs | Before planning any upgrade response |
+| `22-r45-plan.md` | The ten responses R46–R55: the four settled decisions, the volume arithmetic, per-response scope and acceptance gates, the invariants, and what no response can close | Planning or starting any R46+ response |
+| `23-web-stack.md` | Adopting the BSDC platform's React stack for `apps/web` and `apps/admin` with the prerender kept: exact versions, the two new Pages projects, the route-JSON contract, the layout, the gates it adds | Any web-platform work from R51 |
 | `release-notes.md` | The text Play and the release page publish | Cutting a version |
 
 Implementation artifacts that ship with this blueprint (not docs):
