@@ -1,0 +1,55 @@
+{
+  "name": "@undal/shared-ops",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The operations services both `core` and `admin` serve: catalogue and menu reads, KYC, payouts, invoices, the operator desk, fraud queue, governance, analytics, command map, fare matrix, demand, discovery, referrals, onboarding, profile, address and upload signing. Extracted at R46 so the admin Worker can be deployed on its own hostname without importing another Worker's internals.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./address": "./src/address.ts",
+    "./admin-actions": "./src/admin-actions.ts",
+    "./admin-cash": "./src/admin-cash.ts",
+    "./admin-desk-shared": "./src/admin-desk-shared.ts",
+    "./admin-desk-types": "./src/admin-desk-types.ts",
+    "./admin-ops": "./src/admin-ops.ts",
+    "./admin-ops-desk": "./src/admin-ops-desk.ts",
+    "./analytics": "./src/analytics.ts",
+    "./catalog": "./src/catalog.ts",
+    "./categories": "./src/categories.ts",
+    "./command-map": "./src/command-map.ts",
+    "./demand": "./src/demand.ts",
+    "./discovery": "./src/discovery.ts",
+    "./fare-matrix": "./src/fare-matrix.ts",
+    "./fraud": "./src/fraud.ts",
+    "./governance": "./src/governance.ts",
+    "./invoice-documents": "./src/invoice-documents.ts",
+    "./invoice-pdf": "./src/invoice-pdf.ts",
+    "./invoices": "./src/invoices.ts",
+    "./kyc": "./src/kyc.ts",
+    "./menu": "./src/menu.ts",
+    "./menu-variants": "./src/menu-variants.ts",
+    "./onboarding": "./src/onboarding.ts",
+    "./payouts": "./src/payouts.ts",
+    "./profile": "./src/profile.ts",
+    "./referrals": "./src/referrals.ts",
+    "./store": "./src/store.ts",
+    "./upload": "./src/upload.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@undal/shared-config": "*",
+    "@undal/shared-edge": "*",
+    "@undal/shared-math": "*",
+    "@undal/shared-types": "*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241218.0",
+    "@types/node": "^22.10.2",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}

@@ -17,7 +17,7 @@ import type { Role } from '@undal/shared-types';
 import { depsFrom } from '../src/deps.js';
 import type { Env } from '../src/env.js';
 import { governanceRoutes } from '../src/routes/governance.js';
-import { base32Decode, totpAt } from '../src/services/governance.js';
+import { base32Decode, totpAt } from '@undal/shared-ops/governance';
 
 const env: Env = {
   SUPABASE_URL: 'https://test.supabase.co',

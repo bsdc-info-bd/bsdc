@@ -28,7 +28,7 @@ import {
   discover,
   gaps,
   suggest,
-} from '../services/discovery.js';
+} from '@undal/shared-ops/discovery';
 
 const DiscoverQuery = z.object({
   q: z.string().trim().max(120).default(''),

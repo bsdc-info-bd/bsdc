@@ -14,7 +14,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SupabaseClient } from '@undal/shared-edge';
-import { demandForecast, staffingAdvice } from '../src/services/demand.js';
+import { demandForecast, staffingAdvice } from '@undal/shared-ops/demand';
 
 const db = () =>
   new SupabaseClient({ url: 'https://supabase.test', serviceKey: 'k' }, { mode: 'service', schema: 'undal' });

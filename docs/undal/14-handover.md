@@ -18,8 +18,9 @@ Everything below is one sequence, in the order a defect should be found:
 
 ```bash
 cd undal
-npm run lint          # 14 gates: budget, no-mock, tokens, search_path, transactions, docs,
-                      # Kotlin, the Android module graph, the generated channel table, the
+npm run lint          # 15 gates: budget, no-mock, tokens, search_path, transactions, docs,
+                      # Kotlin, the Android module graph, the shared-ops export map and the
+                      # no-Worker-imports-a-Worker rule, the generated channel table, the
                       # earnings parity fixture, narrow layout, licences, rate limits, alerts
 npm run typecheck     # every workspace
 npx vitest run        # the suite

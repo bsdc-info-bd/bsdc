@@ -20,7 +20,7 @@ import {
   overlapNames,
   saveZone,
   validatePolygon,
-} from '../src/services/command-map.js';
+} from '@undal/shared-ops/command-map';
 
 const db = () =>
   new SupabaseClient(

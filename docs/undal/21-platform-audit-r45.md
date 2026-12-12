@@ -109,7 +109,7 @@ Ten responses at that rate is **~38,000 lines**, which buys roughly:
 - 80–120 new Android screens, not 600;
 - 150–250 new routes, not 2,000 admin features;
 - 20–40 migrations, each with a proof;
-- every one of them under the 14 gates, or not at all.
+- every one of them under the lint gates (14 at R45, 15 from R46), or not at all.
 
 There are three ways to answer that, and only two of them are honest:
 
@@ -206,7 +206,8 @@ survives contact with §5 is worth more than one that is detailed now and wrong 
 | 54 | Reliability and proof: the new surface's proofs, the pristine replay, the doze matrix re-counted | 47–53 |
 | 55 | Handover audit: the numbers re-measured, the claims re-marked, `14-handover.md` rewritten against the new tree | all |
 
-Every response ends with the gate green — `npm run lint` (14 gates), typecheck, vitest,
+Every response ends with the gate green — `npm run lint` (14 gates at R45; 15 from R46,
+which added `audit-ops-exports.mjs`), typecheck, vitest,
 `release-check`, `feature-registry --check`, `audit-bundle` — and is committed and pushed,
 per `15-master-plan.md` §5.
 

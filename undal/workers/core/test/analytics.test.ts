@@ -23,7 +23,7 @@ import {
   settle,
   settlementRuns,
   stores,
-} from '../src/services/analytics.js';
+} from '@undal/shared-ops/analytics';
 
 const db = () =>
   new SupabaseClient({ url: 'https://supabase.test', serviceKey: 'k' }, { mode: 'service' });

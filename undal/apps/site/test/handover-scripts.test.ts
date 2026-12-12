@@ -254,10 +254,12 @@ describe('the numbers this documentation set quotes', () => {
       scripts: Record<string, string>;
     };
     const gates = (pkg.scripts.lint ?? '').split('&&').map((part) => part.trim());
-    // Fourteen as of R33. The number is asserted rather than derived on purpose: a gate
-    // quietly dropped from the chain is the failure this test exists for, and a derived
-    // expectation would follow the chain down.
-    expect(gates).toHaveLength(14);
+    // Fourteen as of R33, fifteen as of R46 when `audit-ops-exports.mjs` joined to hold the
+    // `@undal/shared-ops` export map and the "no Worker imports another Worker" rule. The
+    // number is asserted rather than derived on purpose: a gate quietly dropped from the
+    // chain is the failure this test exists for, and a derived expectation would follow the
+    // chain down.
+    expect(gates).toHaveLength(15);
     for (const gate of [
       'lint-txn.mjs',
       'lint-docs.mjs',
@@ -266,6 +268,7 @@ describe('the numbers this documentation set quotes', () => {
       'gen-android-channels.mjs',
       'gen-earnings-parity.mjs',
       'audit-narrow.mjs',
+      'audit-ops-exports.mjs',
     ]) {
       expect(gates.some((part) => part.includes(gate))).toBe(true);
     }

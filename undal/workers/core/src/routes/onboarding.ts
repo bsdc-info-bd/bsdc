@@ -43,7 +43,7 @@ import {
   submitApplication,
   submitRiderApplication,
   translate,
-} from '../services/onboarding.js';
+} from '@undal/shared-ops/onboarding';
 
 function uidOf(context: RouteContext): string {
   const uid = context.auth?.uid;

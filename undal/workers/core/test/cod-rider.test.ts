@@ -18,7 +18,7 @@ import {
   riderDeclarations,
   validateDeclaration,
 } from '../src/services/cod-rider.js';
-import type { RemittanceDraft } from '../src/services/admin-desk-types.js';
+import type { RemittanceDraft } from '@undal/shared-ops/admin-desk-types';
 
 const CLOUD = 'undal';
 const PREFIX = `https://res.cloudinary.com/${CLOUD}/image/upload/undal/cod_proof/`;

@@ -17,8 +17,8 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SupabaseClient } from '@undal/shared-edge';
-import { getOverview, getTower, startOfDay } from '../src/services/admin-ops.js';
-import { intervene, listAudit, refund } from '../src/services/admin-actions.js';
+import { getOverview, getTower, startOfDay } from '@undal/shared-ops/admin-ops';
+import { intervene, listAudit, refund } from '@undal/shared-ops/admin-actions';
 
 const db = () =>
   new SupabaseClient(

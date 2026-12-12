@@ -30,8 +30,8 @@ import {
   settle,
   settlementRuns,
   stores,
-} from '../services/analytics.js';
-import { requireScope, staffMember, type StaffMember } from '../services/governance.js';
+} from '@undal/shared-ops/analytics';
+import { requireScope, staffMember, type StaffMember } from '@undal/shared-ops/governance';
 
 const WindowQuery = z.object({
   from: z.string().datetime({ offset: true }).optional(),

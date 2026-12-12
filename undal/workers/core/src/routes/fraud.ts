@@ -25,7 +25,7 @@
 import { badRequest, forbidden, json, param, type RouteContext } from '@undal/shared-edge';
 import { z } from 'zod';
 import type { Deps } from '../deps.js';
-import { decide, history, queueView, sweep, translate } from '../services/fraud.js';
+import { decide, history, queueView, sweep, translate } from '@undal/shared-ops/fraud';
 
 const DecideBody = z.object({
   /** `true` acts, `false` dismisses. Never a third state: an open finding is open. */

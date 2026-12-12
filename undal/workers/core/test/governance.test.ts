@@ -36,7 +36,7 @@ import {
   touchSession,
   verifyTotp,
   type StaffMember,
-} from '../src/services/governance.js';
+} from '@undal/shared-ops/governance';
 
 const db = () =>
   new SupabaseClient({ url: 'https://supabase.test', serviceKey: 'k' }, { mode: 'service', schema: 'undal' });

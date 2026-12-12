@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { haversineKm, isOpenAt, parseSchedule } from '../src/services/catalog.js';
+import { haversineKm, isOpenAt, parseSchedule } from '@undal/shared-ops/catalog';
 
 const day = (from: string, to: string, open = true) => ({ open, from, to });
 const week = (hours = day('09:00', '22:00')) => ({
@@ -98,7 +98,7 @@ describe('parseSchedule', () => {
 
 describe('dhakaWeekday — the six hours a UTC clock gets wrong', () => {
   it('returns Friday for 01:00 Dhaka, which is still Thursday in UTC', async () => {
-    const { dhakaWeekday } = await import('../src/services/catalog.js');
+    const { dhakaWeekday } = await import('@undal/shared-ops/catalog');
     // 2026-12-04 01:00 Dhaka == 2026-12-03 19:00 UTC (Thursday).
     const instant = new Date('2026-12-03T19:00:00Z');
     expect(instant.getUTCDay()).toBe(4); // Thursday
@@ -106,7 +106,7 @@ describe('dhakaWeekday — the six hours a UTC clock gets wrong', () => {
   });
 
   it('returns Sunday for 23:00 Dhaka on Saturday', async () => {
-    const { dhakaWeekday } = await import('../src/services/catalog.js');
+    const { dhakaWeekday } = await import('@undal/shared-ops/catalog');
     // 2026-12-05 23:00 Dhaka == 2026-12-05 17:00 UTC (Saturday).
     const instant = new Date('2026-12-05T17:00:00Z');
     expect(dhakaWeekday(instant)).toBe('sat');

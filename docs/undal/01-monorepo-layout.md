@@ -60,7 +60,8 @@ bsdc/                                    # existing BSDC monorepo (untouched)
     │   ├── shared-math/                 # fare/ranking/invoice math (tested)
     │   ├── shared-config/               # env, constants, business rules
     │   ├── shared-ui/                   # design tokens, OSM map, empty states
-    │   └── shared-auth/                 # Firebase token helpers, role guards
+    │   ├── shared-edge/                 # the Worker kernel: router, auth, errors, health
+    │   └── shared-ops/                  # operations services shared by `core` and `admin`
     ├── android/                         # Kotlin + Compose (3 flavors)
     │   ├── app/                         # customer + vendor + rider flavors
     │   ├── core/                        # auth, network, push, media, database

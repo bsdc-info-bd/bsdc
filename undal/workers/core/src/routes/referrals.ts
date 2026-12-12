@@ -15,7 +15,7 @@
 import { badRequest, forbidden, json, param, type RouteContext } from '@undal/shared-edge';
 import { z } from 'zod';
 import type { Deps } from '../deps.js';
-import { decide, heldQueue, pending, redeem, status, streak, terms } from '../services/referrals.js';
+import { decide, heldQueue, pending, redeem, status, streak, terms } from '@undal/shared-ops/referrals';
 
 const DecideBody = z.object({
   release: z.boolean(),

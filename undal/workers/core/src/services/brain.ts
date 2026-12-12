@@ -16,7 +16,7 @@
 import { SupabaseClient, badRequest, notFound } from '@undal/shared-edge';
 import { estimateEta, geoStage, quoteFare, type Eta, type Weather } from '@undal/shared-math';
 import type { RankStage } from '@undal/shared-math';
-import { haversineKm } from './catalog.js';
+import { haversineKm } from '@undal/shared-ops/catalog';
 
 /** The eight events the analyzer accepts — the brief's list, exactly. */
 export const INTERACTION_KINDS = [

@@ -13,7 +13,7 @@
  * comes to offer an application the database has no requirements for.
  */
 import { badRequest, conflict, type SupabaseClient } from '@undal/shared-edge';
-import { isKind, type NextStep, type Requirements, type Submitted } from './onboarding.js';
+import { isKind, type NextStep, type Requirements, type Submitted } from '@undal/shared-ops/onboarding';
 
 /* ===========================================================================
  * R45 — the rest of the checklist (`0201`)
