@@ -47,5 +47,45 @@ select pg_temp.expect(not has_function_privilege('authenticated', 'undal.raise_p
   'payout request RPC must remain service-only');
 select set_config('request.jwt.claims', '', true);
 select pg_temp.denied($sql$ select undal.log_read('proof_resource') $sql$, '42501');
+-- Reservation uniqueness is enforced for direct writes too, not only an RPC pre-check.
+insert into undal.undal_ledger (id, owner_uid, kind, amount_poisha)
+values ('92340000-0000-4000-8000-000000000101', 'proof-claim-payee', 'delivery', 100),
+       ('92340000-0000-4000-8000-000000000102', 'proof-claim-payee', 'delivery', 200);
+insert into undal.undal_payouts (id, payee_kind, payee_uid, amount_poisha, ledger_ids, requested_by)
+values ('92340000-0000-4000-8000-000000000111', 'rider', 'proof-claim-payee', 100,
+        array['92340000-0000-4000-8000-000000000101'::uuid], 'proof-gov-finance');
+select pg_temp.expect((select payout_id from undal.undal_payout_ledger_claims
+  where ledger_id = '92340000-0000-4000-8000-000000000101') = '92340000-0000-4000-8000-000000000111',
+  'a pending payout reserves the row');
+select pg_temp.denied($sql$ insert into undal.undal_payouts (payee_kind, payee_uid, amount_poisha, ledger_ids, requested_by)
+  values ('rider', 'proof-claim-payee', 100, array['92340000-0000-4000-8000-000000000101'::uuid], 'other') $sql$, '23505');
+select pg_temp.denied($sql$ insert into undal.undal_payouts (payee_kind, payee_uid, amount_poisha, ledger_ids, requested_by)
+  values ('rider', 'proof-claim-payee', 200, array['92340000-0000-4000-8000-000000000102'::uuid, '92340000-0000-4000-8000-000000000102'::uuid], 'other') $sql$, '23514');
+select pg_temp.denied($sql$ insert into undal.undal_payouts (payee_kind, payee_uid, amount_poisha, ledger_ids, requested_by)
+  values ('rider', 'proof-claim-payee', 200, array[null::uuid], 'other') $sql$, '23514');
+select pg_temp.denied($sql$ insert into undal.undal_payouts (payee_kind, payee_uid, amount_poisha, ledger_ids, requested_by)
+  values ('rider', 'proof-claim-payee', 200, array['92340000-0000-4000-8000-000000000199'::uuid], 'other') $sql$, '23503');
+update undal.undal_payouts set status = 'rejected' where id = '92340000-0000-4000-8000-000000000111';
+select pg_temp.expect(not exists (select 1 from undal.undal_payout_ledger_claims
+  where ledger_id = '92340000-0000-4000-8000-000000000101'), 'rejection releases a row');
+insert into undal.undal_payouts (id, payee_kind, payee_uid, amount_poisha, ledger_ids, requested_by)
+values ('92340000-0000-4000-8000-000000000112', 'rider', 'proof-claim-payee', 100,
+        array['92340000-0000-4000-8000-000000000101'::uuid], 'proof-gov-finance');
+select pg_temp.denied($sql$ update undal.undal_payouts set status = 'pending'
+  where id = '92340000-0000-4000-8000-000000000111' $sql$, '23505');
+select pg_temp.expect((select status from undal.undal_payouts where id = '92340000-0000-4000-8000-000000000111') = 'rejected',
+  'a failed reactivation rolls back');
+update undal.undal_payouts set status = 'approved', approved_by = 'proof-gov-admin', approved_at = now()
+  where id = '92340000-0000-4000-8000-000000000112';
+update undal.undal_payouts set status = 'paid', paid_by = 'proof-gov-finance', paid_at = now()
+  where id = '92340000-0000-4000-8000-000000000112';
+select pg_temp.denied($sql$ delete from undal.undal_payouts where id = '92340000-0000-4000-8000-000000000112' $sql$, '42501');
+select pg_temp.denied($sql$ update undal.undal_payouts set amount_poisha = 1 where id = '92340000-0000-4000-8000-000000000112' $sql$, '42501');
+select pg_temp.expect(not has_table_privilege('service_role', 'undal.undal_payout_ledger_claims', 'insert')
+  and not has_table_privilege('authenticated', 'undal.undal_payout_ledger_claims', 'select'),
+  'only the trigger owner can mutate reservations');
+-- The surrounding transaction is rolled back, including the permanent paid fixture.
+delete from undal.undal_payouts where id = '92340000-0000-4000-8000-000000000111';
+delete from undal.undal_ledger where id = '92340000-0000-4000-8000-000000000102';
 delete from undal.undal_staff where uid in ('proof-gov-finance', 'proof-gov-compliance');
 rollback;

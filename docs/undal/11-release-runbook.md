@@ -238,10 +238,23 @@ not "is it up" but "who was never told".
 The 44 SQL proof files are not all green or registered. In particular, the broader
 `prove-governance.sql` still fails; do not interpret the focused audit proof as payout
 release approval. Service-role calls do not propagate the staff JWT to SQL audit and
-scope readers, and session-bound MFA is absent. Payout settlement lacks proven
-concurrency-safe ledger reservation and actor binding. Keep admin deployment held.
+scope readers, and session-bound MFA is absent. Payouts now reserve each ledger row uniquely, but actor binding and
+net settlement remain unproven. The balance is a gross eligible-row preview, not a
+reconciled amount, and its two reads do not share a snapshot. Keep admin deployment held.
 The launch scripts accept single-host PostgreSQL URLs with a limited set of libpq
 query options; unsupported options fail closed. Split credentials are passed to psql
 in its environment, not argv, but privileged local processes may inspect them.
 Do not run the scratch proofs against production. The separate database workflow is
 not covered by the Worker deployment hold.
+
+### Payout claims migration review (Response 57)
+
+`0214` obtains a write lock on payouts, rejects overlapping active payout ledger rows,
+null/duplicate/empty arrays and missing references, then backfills reservations. A failure
+means finance must reconcile the historical rows; do not suppress it or pick a winner
+automatically. Validate a production-sized copy and plan lock time before any apply.
+Pending, approved and paid payouts reserve their rows; rejected payouts release them.
+The database constraint covers concurrent row reuse, not actor identity, an external bank
+transfer, negative adjustments, ledger edits by privileged roles, or all settlement paths.
+The preview fails closed above 500 source rows or active payouts or on missing exact counts.
+Do not run either payout proof against production: both commit and delete scratch fixtures.

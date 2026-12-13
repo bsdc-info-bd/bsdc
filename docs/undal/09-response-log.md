@@ -11,6 +11,28 @@
 
 ## Responses
 
+### Response 57 — Payout reservation and verification sweep (partial)
+
+- The hosted checks for Response 56 passed, including Undal PostgreSQL and Android;
+  production database and Worker deployments were skipped.
+- `0214` creates a unique ledger reservation for pending, approved and paid payouts.
+  Rejection releases it; paid payouts cannot be altered or deleted. Backfill fails
+  transactionally on overlapping, malformed or missing historical references. The
+  migration requires a write lock and a review of existing data before deployment.
+- New scratch PostgreSQL proofs, registered in CI and run locally, exercise conflicting
+  and clean backfills and two
+  concurrent transactions with a repeatable-read snapshot. Tests prove uniqueness, not
+  bank payment, session-bound MFA, authorized actor binding, or a complete net balance.
+- The payout preview now includes pending claims, checks exact result counts and refuses
+  truncated or unsafe numeric results. It is still a gross eligible-row preview, not a
+  reconciled net amount; its two queries do not share a snapshot. The authoritative
+  reservation rejects concurrent reuse. The separate database workflow is not protected
+  by the Worker hold. Do not deploy admin or enable payouts on this basis.
+- Local verification: PostgreSQL 16 rebuilt with 214 migrations replayed twice,
+  26 registered SQL proofs, the backfill and concurrency proofs, 145 Vitest files /
+  2779 tests, workspace tests, typecheck, lint, build and 14 deploy tests passed.
+  The new commit’s hosted CI remains pending; no production database was changed.
+
 ### Response 56 — PostgreSQL launch repair and governance audit (partial)
 
 - Response 55's scratch PostgreSQL CI failed at the launch proof: a URI in `PGDATABASE`
@@ -19,8 +41,8 @@
   passwords to `psql` in argv. The launch CLI is exercised in the database CI job.
 - PostgreSQL 16 was rebuilt from scratch with CI-style roles and auth, all 213 migrations
   replayed twice, grants checked, and 26 registered SQL proofs passed. Both launch proofs
-  also passed with SCRAM authentication and an encoded password. Post-fix hosted CI is
-  pending; the broader, unregistered governance proof still fails on an error-code mismatch.
+  also passed with SCRAM authentication and an encoded password. Post-fix hosted CI passed; the broader, unregistered governance proof still fails on
+  an error-code mismatch.
 - `0213` repairs the MFA confirmation audit entity, the read-audit role lookup, and removes
   payout request permission from the read-only compliance role. A transactional SQL proof
   and an HTTP route test cover those specific changes. They do not enforce session-bound MFA

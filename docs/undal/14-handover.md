@@ -41,11 +41,11 @@ for f in supabase/checks/prove*.sql; do psql -v ON_ERROR_STOP=1 --single-transac
 node scripts/launch-check.mjs --dsn "$UNDAL_DB_URL"
 ```
 
-### 1.1 The baselines, as of Response 56
+### 1.1 The baselines, as of Response 57
 
 | Gate | Value | Fails when |
 |---|---|---|
-| Test suite | **145 files, 2773 tests** | any test fails |
+| Test suite | **145 files, 2779 tests** | any test fails |
 | Database proofs | **44** files; 26 registered in the sequence | registered proof fails, or a migration does not replay |
 | Source + docs budget | 620 files, **≤700 lines each** | one file crosses 700 |
 | Lint scripts | **15** | see §1 |
@@ -80,9 +80,10 @@ The deploy script and Worker workflow hold releases containing core or admin; th
 stop direct Cloudflare operations, Pages-only or hybrid-only deployments, or the database
 workflow. See `11-release-runbook.md` §4.1. Alert definitions are not an installed monitor.
 The launch signal and CLI proofs now pass against a local scratch PostgreSQL 16;
-the post-fix hosted CI outcome remains pending. No deployment or alert-delivery proof is claimed. See the governance hold in the runbook:
+the post-fix hosted CI passed. No deployment or alert-delivery proof is claimed. See the governance hold in the runbook:
 MFA is not session-bound, service-role audit attribution is unproven, and payout
-reservation and actor binding are not production-safe.
+actor binding and net settlement are not production-safe. A database uniqueness guard
+now reserves payout ledger rows; see the migration review in the runbook.
 
 ---
 

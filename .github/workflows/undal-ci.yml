@@ -220,6 +220,12 @@ jobs:
       - name: Prove the launch CLI connects to PostgreSQL and reports the empty launch stop
         run: UNDAL_SCRATCH_DB_URL="$SUPABASE_DB_URL" node undal/scripts/prove-launch-check.mjs
 
+      - name: Prove payout claims backfill refuses conflicting history
+        run: UNDAL_SCRATCH_DB_URL="$SUPABASE_DB_URL" node undal/scripts/prove-payout-backfill.mjs
+
+      - name: Prove concurrent payouts cannot claim the same ledger row
+        run: UNDAL_SCRATCH_DB_URL="$SUPABASE_DB_URL" node undal/scripts/prove-payout-concurrency.mjs
+
       - name: Prove the client roles hold no more than the policy allows
         # A grant is the half of access control a policy file does not show: `anon`
         # must never write, and no ledger may be updated or deleted by anybody.

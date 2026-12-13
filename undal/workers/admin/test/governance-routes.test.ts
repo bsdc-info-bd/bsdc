@@ -52,7 +52,9 @@ function stub(script: Scripted[]) {
         (entry) => entry.match.test(url) && (entry.method === undefined || entry.method === method),
       );
       if (!found) return new Response('[]', { status: 200 });
-      return new Response(JSON.stringify(found.body), { status: found.status ?? 200 });
+      const size = Array.isArray(found.body) ? found.body.length : 0;
+      return new Response(JSON.stringify(found.body), { status: found.status ?? 200,
+        headers: { 'content-range': `0-${Math.max(0, size - 1)}/${size}` } });
     }),
   );
 }
