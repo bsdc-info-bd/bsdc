@@ -139,7 +139,10 @@ fun `a bicycle is offered two bags, and two bags fit`() = runTest {
 @Test
 fun `the clock ends the offer, once, and it stays ended`() = runTest {
     var now = batchNowMillis
-    val vm = tickingBatchVm(this) { now }
+    // Parenthesised, not a trailing lambda: `clock` is the *second* parameter, and Kotlin binds a
+    // trailing lambda to the last one — which here is `sheets`, so the clock lands in the sheet
+    // argument and `clock` goes unfilled.
+    val vm = tickingBatchVm(this, { now })
     settle(vm)
     assertThat(vm.state.value).isInstanceOf(BatchOfferUiState.Live::class.java)
 
