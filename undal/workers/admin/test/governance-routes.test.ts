@@ -224,6 +224,16 @@ describe('the payout paths', () => {
     expect(response.status).toBe(403);
   });
 
+  it('refuses read-only compliance a payout request before calling the payout RPC', async () => {
+    const app = buildApp({ script: [{ match: /staff_mfa_ticket/, body: ticket('compliance') }] });
+    const response = await app.fetch(call('/admin/payouts', {
+      method: 'POST', body: JSON.stringify({ payeeKind: 'rider', payeeUid: 'rider-1',
+        ledgerIds: ['00000000-0000-4000-8000-000000000001'] }),
+    }));
+    expect(response.status).toBe(403);
+    expect(calls.some((entry) => /raise_payout/.test(entry.url))).toBe(false);
+  });
+
   it('draws no approve button for the person who raised it', async () => {
     const app = buildApp({
       script: [

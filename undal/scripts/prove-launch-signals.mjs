@@ -2,6 +2,7 @@
 /** Scratch-only integration proof of the actual launch query. Fixtures roll back. */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { postgresEnvironment } from './pg-connection.mjs';
 
 const source = readFileSync(new URL('../supabase/checks/launch-signals.sql', import.meta.url), 'utf8');
 function statement(name, ending) {
@@ -71,7 +72,7 @@ if (process.argv.includes('--print-sql')) {
   if (!dsn) throw new Error('Set UNDAL_SCRATCH_DB_URL to a disposable database, never production');
   try {
     execFileSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1'], {
-      input: sql, env: { ...process.env, PGDATABASE: dsn }, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
+      input: sql, env: postgresEnvironment(dsn), encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
     });
     console.log('launch signal SQL proof passed (transaction rolled back)');
   } catch {

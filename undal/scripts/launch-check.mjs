@@ -27,6 +27,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { postgresEnvironment } from './pg-connection.mjs';
 import {
   LAUNCH_THRESHOLDS,
   REQUIRED_LAUNCH_SIGNALS,
@@ -58,7 +59,7 @@ export function runSignals(dsn) {
     'psql',
     ['-X', '-At', '-F|', '--single-transaction', '-v', 'ON_ERROR_STOP=1',
       '-c', 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY', '-f', SIGNALS_SQL],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 45000, env: { ...process.env, PGDATABASE: dsn } },
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 45000, env: postgresEnvironment(dsn) },
   );
 }
 

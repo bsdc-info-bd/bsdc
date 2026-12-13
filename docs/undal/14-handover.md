@@ -41,12 +41,12 @@ for f in supabase/checks/prove*.sql; do psql -v ON_ERROR_STOP=1 --single-transac
 node scripts/launch-check.mjs --dsn "$UNDAL_DB_URL"
 ```
 
-### 1.1 The baselines, as of Response 55
+### 1.1 The baselines, as of Response 56
 
 | Gate | Value | Fails when |
 |---|---|---|
-| Test suite | **145 files, 2769 tests** | any test fails |
-| Database proofs | **43** files; 25 registered in the sequence | registered proof fails, or a migration does not replay |
+| Test suite | **145 files, 2773 tests** | any test fails |
+| Database proofs | **44** files; 26 registered in the sequence | registered proof fails, or a migration does not replay |
 | Source + docs budget | 620 files, **≤700 lines each** | one file crosses 700 |
 | Lint scripts | **15** | see §1 |
 | Route registry | **306 routes, 8 Workers** | the doc and the routers disagree |
@@ -79,8 +79,10 @@ geofence and staffing limitations. Admin MFA remains unenforced on the backend p
 The deploy script and Worker workflow hold releases containing core or admin; they do not
 stop direct Cloudflare operations, Pages-only or hybrid-only deployments, or the database
 workflow. See `11-release-runbook.md` §4.1. Alert definitions are not an installed monitor.
-The revised SQL signal proof was executed on PGlite, not a live database or PostgreSQL 16;
-that CI run remains pending. No deployment or alert-delivery proof is claimed.
+The launch signal and CLI proofs now pass against a local scratch PostgreSQL 16;
+the post-fix hosted CI outcome remains pending. No deployment or alert-delivery proof is claimed. See the governance hold in the runbook:
+MFA is not session-bound, service-role audit attribution is unproven, and payout
+reservation and actor binding are not production-safe.
 
 ---
 

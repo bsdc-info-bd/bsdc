@@ -30,6 +30,7 @@ import {
 } from '../../../packages/shared-config/src/launch.js';
 import { EXIT, missingSignals, report } from '../../../scripts/launch-check.mjs';
 import { alertProblems, parseAlerts } from '../../../scripts/audit-monitoring.mjs';
+import { postgresEnvironment } from '../../../scripts/pg-connection.mjs';
 
 /** The signals a healthy platform returns on a Saturday evening. */
 const HEALTHY: Record<string, number> = {
@@ -199,6 +200,28 @@ describe('the launch report', () => {
   });
 });
 
+describe('PostgreSQL connection environment', () => {
+  it('splits a URL into libpq variables without forwarding the full URL or ambient PG state', () => {
+    const dsn = 'postgresql://alice:p%40ss@db.example:6432/my%2Ddb?sslmode=require&application_name=health';
+    expect(postgresEnvironment(dsn, { PATH: '/bin', PGHOST: 'wrong', PGSERVICE: 'wrong', SUPABASE_DB_URL: dsn }))
+      .toEqual({ PATH: '/bin', PGHOST: 'db.example', PGPORT: '6432', PGDATABASE: 'my-db', PGUSER: 'alice',
+        PGPASSWORD: 'p@ss', PGSSLMODE: 'require', PGAPPNAME: 'health', PGCONNECT_TIMEOUT: '10' });
+  });
+  it('handles IPv6 and a database password containing encoded punctuation', () => {
+    expect(postgresEnvironment('postgres://u:p%3A%2F%40%25@[::1]:5433/postgres', {}))
+      .toMatchObject({ PGHOST: '::1', PGPORT: '5433', PGUSER: 'u', PGPASSWORD: 'p:/@%', PGDATABASE: 'postgres' });
+  });
+  it('rejects ambiguous or unsupported URL options without echoing secrets', () => {
+    for (const dsn of ['postgresql://u:secret@db/x?sslmode=require&sslmode=disable',
+      'postgresql://u:secret@db/x?unknown=value', 'postgresql://u:secret@db/x?keepalives=1',
+      'postgresql://u:secret@db/x?options=a+b',
+      'postgresql://u:secret@one,two/x', 'https://u:secret@db/x', 'postgresql://u:secret@db/']) {
+      try { postgresEnvironment(dsn, {}); throw new Error('unexpected acceptance'); }
+      catch (error) { expect(String(error)).not.toContain('secret'); expect(String(error)).not.toContain('unexpected acceptance'); }
+    }
+  });
+});
+
 describe('launch check subprocess safety', () => {
   it('does not expose the DSN in psql arguments or echo psql errors', () => {
     const dir = mkdtempSync(join(tmpdir(), 'undal-launch-'));
@@ -206,7 +229,7 @@ describe('launch check subprocess safety', () => {
       const psql = join(dir, 'psql');
       const capture = join(dir, 'args');
       const dsn = 'postgresql://test-user:test-password@db.invalid/test';
-      writeFileSync(psql, '#!/bin/sh\nprintf "%s\\n" "$@" > "$CAPTURE"\nprintf "%s\\n" "$PGDATABASE" >> "$CAPTURE.env"\necho "$PGDATABASE" >&2\nexit 1\n');
+      writeFileSync(psql, '#!/bin/sh\nprintf "%s\\n" "$@" > "$CAPTURE"\nprintf "%s|%s|%s|%s\\n" "$PGHOST" "$PGDATABASE" "$PGUSER" "$PGPASSWORD" >> "$CAPTURE.env"\necho "$PGDATABASE" >&2\nexit 1\n');
       chmodSync(psql, 0o700);
       const cli = fileURLToPath(new URL('../../../scripts/launch-check.mjs', import.meta.url));
       const result = spawnSync(process.execPath, [cli, '--json'], {
@@ -216,7 +239,7 @@ describe('launch check subprocess safety', () => {
       expect(result.stderr).not.toContain(dsn);
       expect(result.stdout).not.toContain(dsn);
       expect(readFileSync(capture, 'utf8')).not.toContain(dsn);
-      expect(readFileSync(capture + '.env', 'utf8').trim()).toBe(dsn);
+      expect(readFileSync(capture + '.env', 'utf8').trim()).toBe('db.invalid|test|test-user|test-password');
       expect(readFileSync(capture, 'utf8')).toContain('REPEATABLE READ READ ONLY');
       expect(readFileSync(capture, 'utf8')).toContain('-X');
     } finally { rmSync(dir, { recursive: true, force: true }); }

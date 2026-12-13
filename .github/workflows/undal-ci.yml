@@ -217,6 +217,9 @@ jobs:
       - name: Prove the launch ledger and queue signals on the scratch database
         run: UNDAL_SCRATCH_DB_URL="$SUPABASE_DB_URL" node undal/scripts/prove-launch-signals.mjs
 
+      - name: Prove the launch CLI connects to PostgreSQL and reports the empty launch stop
+        run: UNDAL_SCRATCH_DB_URL="$SUPABASE_DB_URL" node undal/scripts/prove-launch-check.mjs
+
       - name: Prove the client roles hold no more than the policy allows
         # A grant is the half of access control a policy file does not show: `anon`
         # must never write, and no ledger may be updated or deleted by anybody.
@@ -324,6 +327,9 @@ jobs:
         run: |
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-reviews.sql
+
+      - name: Prove staff audit and read-only payout scope
+        run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f undal/supabase/checks/prove-governance-audit.sql
 
       - name: Prove the admin panel (audit is append-only, interventions are narrow)
         # Response 18's four promises, and three of them are refusals: a customer

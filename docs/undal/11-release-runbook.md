@@ -223,7 +223,7 @@ not "is it up" but "who was never told".
 - [ ] App Links verified: `assetlinks.json` lists two fingerprints, and a link on a real
       phone opens the app rather than the browser.
 - [ ] `/help/`, `/terms/`, `/privacy/`, `/licence/` reachable in both languages.
-- [ ] The **43** proofs green on a database built from nothing this morning, and
+- [ ] The **44** proofs reviewed and green on a database built from nothing this morning, and
       `node scripts/launch-check.mjs` says `go` against the live database.
 - [ ] `npm run lint` green — fifteen gates, including `lint-docs`, `lint-txn` and the
       generated-file checks (`gen-android-channels`, `gen-earnings-parity`).
@@ -232,3 +232,16 @@ not "is it up" but "who was never told".
 - [ ] This page printed and in the same drawer as the phone.
 
 `14-handover.md` is the successor's entry point; this page is the procedure it points at.
+
+### Governance hold (Response 56)
+
+The 44 SQL proof files are not all green or registered. In particular, the broader
+`prove-governance.sql` still fails; do not interpret the focused audit proof as payout
+release approval. Service-role calls do not propagate the staff JWT to SQL audit and
+scope readers, and session-bound MFA is absent. Payout settlement lacks proven
+concurrency-safe ledger reservation and actor binding. Keep admin deployment held.
+The launch scripts accept single-host PostgreSQL URLs with a limited set of libpq
+query options; unsupported options fail closed. Split credentials are passed to psql
+in its environment, not argv, but privileged local processes may inspect them.
+Do not run the scratch proofs against production. The separate database workflow is
+not covered by the Worker deployment hold.

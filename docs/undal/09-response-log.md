@@ -11,6 +11,25 @@
 
 ## Responses
 
+### Response 56 — PostgreSQL launch repair and governance audit (partial)
+
+- Response 55's scratch PostgreSQL CI failed at the launch proof: a URI in `PGDATABASE`
+  is interpreted as a database name by libpq. Both scripts now parse supported single-host
+  PostgreSQL URLs into libpq environment fields, reject unknown options and avoid passing
+  passwords to `psql` in argv. The launch CLI is exercised in the database CI job.
+- PostgreSQL 16 was rebuilt from scratch with CI-style roles and auth, all 213 migrations
+  replayed twice, grants checked, and 26 registered SQL proofs passed. Both launch proofs
+  also passed with SCRAM authentication and an encoded password. Post-fix hosted CI is
+  pending; the broader, unregistered governance proof still fails on an error-code mismatch.
+- `0213` repairs the MFA confirmation audit entity, the read-audit role lookup, and removes
+  payout request permission from the read-only compliance role. A transactional SQL proof
+  and an HTTP route test cover those specific changes. They do not enforce session-bound MFA
+  or establish safe payout reservation and actor binding. Service calls still lack the staff
+  JWT context that audit and scope SQL expect. Do not release admin or payouts on this basis.
+- Local tests: 145 Vitest files / 2773 tests, workspace tests, typecheck, lint, build and
+  14 deployment-script tests passed. No production database or live service was tested;
+  pricing quote-integrity, exports, webhooks, reconciliation and the deployment hold remain.
+
 ### Response 55 — Release holds and launch-check hardening (partial)
 
 - The edge deployment script now refuses Worker targets containing core or admin before
@@ -25,7 +44,7 @@
   outbox retries to zero waiting time. A scratch-only proof runs the actual SQL against
   missing, balanced and unbalanced ledger fixtures and future/overdue retries; it rolled
   back under PGlite after replaying 212 migrations with 84 shims. PostgreSQL 16 CI is
-  configured to run that proof but has not yet run for this commit.
+  configured to run that proof but subsequently failed; see Response 56.
 - Local proof: 145 Vitest files / 2769 tests, workspace tests, typecheck, lint, build,
   and 14 Python deployment tests passed. Build lacked Firebase and mobile-link settings.
   Alert YAML does not deploy monitors or page anyone. No live release, real alert delivery,
