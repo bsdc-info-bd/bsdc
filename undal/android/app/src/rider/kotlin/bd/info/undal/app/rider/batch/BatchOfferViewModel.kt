@@ -201,7 +201,7 @@ class BatchOfferViewModel(
      *  - **The clock.** Tapping Accept at 0.2 s remaining is a race the server would win, and a
      *    rider who sees "accepted" and then "expired" believes the app lied. The server remains
      *    the authority — its `409` on a dead offer is handled below — but the local check removes
-     *    the common case.
+     *    the common case. It reads the clock, not the tick on screen; see [stillOpen].
      */
     fun accept() {
         val live = _state.value as? BatchOfferUiState.Live ?: return
@@ -216,7 +216,7 @@ class BatchOfferViewModel(
             )
             return
         }
-        if (!live.tick.actionable) {
+        if (!stillOpen(live.offer)) {
             stopTicker()
             _state.value = BatchOfferUiState.Expired
             return
@@ -291,7 +291,7 @@ class BatchOfferViewModel(
      */
     fun reject(reason: RejectReason) {
         val live = _state.value as? BatchOfferUiState.Live ?: return
-        if (!live.tick.actionable) {
+        if (!stillOpen(live.offer)) {
             stopTicker()
             _state.value = BatchOfferUiState.Expired
             return
@@ -385,6 +385,23 @@ class BatchOfferViewModel(
                 delay(Countdown.nextFrameMillis(tick.secondsRemaining))
             }
         }
+    }
+
+    /**
+     * Whether the offer is still open *now*, read from the clock rather than from the tick on
+     * screen.
+     *
+     * The stored `tick` is only as fresh as the last frame, and the frames are deliberately sparse
+     * — `Countdown.nextFrameMillis` spaces them a second apart, and a quarter second in the last
+     * five, to save a battery. A rider's thumb lands between frames, which is exactly when the
+     * offer is most likely to have died. Trusting the stored tick sends an accept the server
+     * refuses, and the rider reads "too late" after being shown a live button — the app lied to
+     * them, in the one place a lie costs money. Reading the clock costs one subtraction, and it is
+     * the same arithmetic `Countdown.tick` uses to set `actionable`.
+     */
+    private fun stillOpen(offer: BatchOfferDto): Boolean {
+        val expiresAt = offer.expiresAt?.let(::parseIsoMillis) ?: return false
+        return Countdown.remainingSeconds(expiresAt, nowMillis()) > 0
     }
 
     private fun stopTicker() {

@@ -123,6 +123,9 @@ fun `a bicycle is offered two bags, and two bags fit`() = runTest {
             onCurrent = {
                 ApiResult.Ok(batchOffer(vehicle = "bicycle", orderIds = two, payoutPoisha = 12_000))
             },
+            // The accept response is the server's list of assigned orders, not an echo of the
+            // offer, and the fixture's default answers with all three. A bicycle is assigned two.
+            onAccept = { id -> ApiResult.Ok(BatchAcceptResponse(batchId = id, orderIds = two)) },
         ),
     )
     settle(vm)
@@ -138,16 +141,13 @@ fun `a bicycle is offered two bags, and two bags fit`() = runTest {
 
 @Test
 fun `the clock ends the offer, once, and it stays ended`() = runTest {
-    var now = batchNowMillis
-    // Parenthesised, not a trailing lambda: `clock` is the *second* parameter, and Kotlin binds a
-    // trailing lambda to the last one — which here is `sheets`, so the clock lands in the sheet
-    // argument and `clock` goes unfilled.
-    val vm = tickingBatchVm(this, { now })
+    val vm = batchVm(this)
     settle(vm)
     assertThat(vm.state.value).isInstanceOf(BatchOfferUiState.Live::class.java)
 
-    now = batchExpiresMillis + 1_000
-    advanceTimeBy(2_000)
+    // The fixture's offer has forty-five seconds on it, so forty-six ends it — and the ticker ends
+    // with it, on the frame the offer dies rather than once per frame after that.
+    advanceTimeBy(46_000)
     runCurrent()
     assertThat(vm.state.value).isEqualTo(BatchOfferUiState.Expired)
 
@@ -161,7 +161,10 @@ fun `the clock ends the offer, once, and it stays ended`() = runTest {
 fun `an accept after the clock died is not sent`() = runTest {
     var now = batchNowMillis
     val calls = mutableListOf<String>()
-    val vm = tickingBatchVm(this, { now }, batches(calls = calls))
+    // Parenthesised, not a trailing lambda: `clock` is the *last* parameter of `batchVm`, but the
+    // second positional one is `batchApi` — and Kotlin binds a trailing lambda to the last
+    // parameter, which is how a clock ends up in a sheet argument.
+    val vm = batchVm(this, batches(calls = calls), clock = { now })
     settle(vm)
 
     // The clock has died but the ticker has not run yet — which is exactly the frame in which a
@@ -349,7 +352,7 @@ fun `a decline with no signal keeps the offer and says it was not sent`() = runT
 fun `declining an expired batch does not send anything`() = runTest {
     var now = batchExpiresMillis + 5_000
     val calls = mutableListOf<String>()
-    val vm = tickingBatchVm(this, { now }, batches(calls = calls))
+    val vm = batchVm(this, batches(calls = calls), clock = { now })
     settle(vm)
     assertThat(vm.state.value).isEqualTo(BatchOfferUiState.Expired)
 

@@ -100,24 +100,36 @@ internal fun batches(
 }
 
 /**
+ * The clock, read from the test's *scheduler* rather than frozen.
+ *
+ * A frozen clock is a clock the ticker can never satisfy: `Countdown.nextFrameMillis` spaces
+ * frames a second apart, so the ticker loops forever, and `runTest` fails the test for a child
+ * coroutine that never finished. A scheduler clock advances with `advanceTimeBy`, the offer dies
+ * when the test says it dies, and the ticker ends on the frame it dies — which is also the honest
+ * model, since the countdown is driven by the server's expiry and the wall clock, not by frames.
+ *
+ * `TestScope.currentTime` is an extension property that has to be imported to be seen, and a
+ * default parameter cannot see a receiver at all; `testScheduler` is a plain member of both, so
+ * `scope.testScheduler.currentTime` works wherever the scope does. This is `OfferViewModelTest`'s
+ * idiom, copied rather than reinvented.
+ */
+internal fun batchClock(scope: TestScope): () -> Long =
+    ({ batchNowMillis + scope.testScheduler.currentTime })
+
+/**
  * The ViewModel under test.
  *
  * `sheets` defaults to the run sheet fixture's own fake, whose `mine()` answers with the sheet for
  * `batchId` — which is what makes the held-accept tests able to resolve without a second stub.
+ *
+ * `clock` is a parameter and not a constant because two tests need to move it by hand: the one
+ * where the offer dies between frames, and the one where it is already dead when it is read.
  */
 internal fun batchVm(
     scope: TestScope,
     batchApi: BatchApiContract = batches(),
     sheets: RunSheetApiContract = api(),
-    nowMillis: Long = batchNowMillis,
-): BatchOfferViewModel = BatchOfferViewModel(batchApi, sheets, scope, { nowMillis })
-
-/** A ViewModel whose clock the test moves, because an offer that cannot expire cannot be tested. */
-internal fun tickingBatchVm(
-    scope: TestScope,
-    clock: () -> Long,
-    batchApi: BatchApiContract = batches(),
-    sheets: RunSheetApiContract = api(),
+    clock: () -> Long = batchClock(scope),
 ): BatchOfferViewModel = BatchOfferViewModel(batchApi, sheets, scope, clock)
 
 /** Let the first `current` read land, the way [load] does for the run sheet. */
