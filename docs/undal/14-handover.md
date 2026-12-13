@@ -41,11 +41,11 @@ for f in supabase/checks/prove*.sql; do psql -v ON_ERROR_STOP=1 --single-transac
 node scripts/launch-check.mjs --dsn "$UNDAL_DB_URL"
 ```
 
-### 1.1 The baselines, as of Response 54
+### 1.1 The baselines, as of Response 55
 
 | Gate | Value | Fails when |
 |---|---|---|
-| Test suite | **145 files, 2763 tests** | any test fails |
+| Test suite | **145 files, 2769 tests** | any test fails |
 | Database proofs | **43** files; 25 registered in the sequence | registered proof fails, or a migration does not replay |
 | Source + docs budget | 620 files, **≤700 lines each** | one file crosses 700 |
 | Lint scripts | **15** | see §1 |
@@ -71,6 +71,16 @@ inserts. Do not deploy this pricing increment until server-issued quote integrit
 confirmation and atomic order placement have been implemented and verified. The legacy
 forecast is not safe for automated pricing; see `04` §2.6b for its sampling, timezone,
 geofence and staffing limitations. Admin MFA remains unenforced on the backend per session.
+
+---
+
+### 1.3 Release and monitoring hold (Response 55)
+
+The deploy script and Worker workflow hold releases containing core or admin; they do not
+stop direct Cloudflare operations, Pages-only or hybrid-only deployments, or the database
+workflow. See `11-release-runbook.md` §4.1. Alert definitions are not an installed monitor.
+The revised SQL signal proof was executed on PGlite, not a live database or PostgreSQL 16;
+that CI run remains pending. No deployment or alert-delivery proof is claimed.
 
 ---
 

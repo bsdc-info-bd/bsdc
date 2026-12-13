@@ -12,7 +12,10 @@
  *
  * The report is a pure function of the query's stdout, so none of this needs Postgres.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
@@ -161,14 +164,78 @@ describe('the launch report', () => {
     delete trimmed['unbalanced_ledger_orders'];
     const stdout = asOutput(trimmed);
     expect(missingSignals(stdout)).toEqual(['unbalanced_ledger_orders']);
-    expect(report(stdout).verdict).toBe('go'); // the rows it did answer are healthy
+    expect(report(stdout).verdict).toBe('stop'); // a missing row cannot be reported as go
     // …and the caller turns the gap into a stop, which is the whole point of listing them.
     expect(EXIT.stop).toBe(2);
   });
 
+  it('stops if the push denominator is missing or contradicts failures', () => {
+    const missing = { ...HEALTHY };
+    delete missing['pushes_last_hour'];
+    expect(report(asOutput(missing))).toMatchObject({ verdict: 'stop', missing: ['pushes_last_hour'] });
+    expect(report(asOutput({ ...HEALTHY, pushes_last_hour: 1, push_failures_last_hour: 2 })).verdict).toBe('stop');
+  });
+
+  it('stops for blank, negative, fractional or duplicate values, including after a healthy row', () => {
+    for (const row of ['orders_last_hour||detail', 'orders_last_hour|-1|detail',
+      'orders_last_hour|0.5|detail', 'orders_last_hour|5|detail']) {
+      expect(report(`${asOutput(HEALTHY)}\n${row}`).verdict).toBe('stop');
+    }
+    const empty = asOutput(HEALTHY).replace('orders_last_hour|42|detail', 'orders_last_hour||detail');
+    expect(report(empty).verdict).toBe('stop');
+    expect(report(empty).missing).toContain('orders_last_hour');
+  });
+
+  it('treats malformed report rows as stop in JSON as well as exit status', () => {
+    const result = report(`${asOutput(HEALTHY)}\nunknown_signal|0|unknown`);
+    expect(result.verdict).toBe('stop');
+    expect(result.malformed.length).toBeGreaterThan(0);
+  });
+
   it('stops on a value it could not parse', () => {
     const result = report(`${asOutput(HEALTHY)}\nunaccepted_orders|many|detail`);
-    expect(result.malformed).toEqual(['unaccepted_orders (many)']);
+    expect(result.malformed).toEqual(['unaccepted_orders (duplicate)']);
+    expect(result.verdict).toBe('stop');
+  });
+});
+
+describe('launch check subprocess safety', () => {
+  it('does not expose the DSN in psql arguments or echo psql errors', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'undal-launch-'));
+    try {
+      const psql = join(dir, 'psql');
+      const capture = join(dir, 'args');
+      const dsn = 'postgresql://test-user:test-password@db.invalid/test';
+      writeFileSync(psql, '#!/bin/sh\nprintf "%s\\n" "$@" > "$CAPTURE"\nprintf "%s\\n" "$PGDATABASE" >> "$CAPTURE.env"\necho "$PGDATABASE" >&2\nexit 1\n');
+      chmodSync(psql, 0o700);
+      const cli = fileURLToPath(new URL('../../../scripts/launch-check.mjs', import.meta.url));
+      const result = spawnSync(process.execPath, [cli, '--json'], {
+        env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ''}`, CAPTURE: capture, SUPABASE_DB_URL: dsn }, encoding: 'utf8',
+      });
+      expect(result.status).toBe(2);
+      expect(result.stderr).not.toContain(dsn);
+      expect(result.stdout).not.toContain(dsn);
+      expect(readFileSync(capture, 'utf8')).not.toContain(dsn);
+      expect(readFileSync(capture + '.env', 'utf8').trim()).toBe(dsn);
+      expect(readFileSync(capture, 'utf8')).toContain('REPEATABLE READ READ ONLY');
+      expect(readFileSync(capture, 'utf8')).toContain('-X');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('outputs a stop JSON verdict and exit status for missing data', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'undal-launch-'));
+    try {
+      const psql = join(dir, 'psql');
+      writeFileSync(psql, '#!/bin/sh\nprintf "undal_tables|35|tables\\n"\n');
+      chmodSync(psql, 0o700);
+      const cli = fileURLToPath(new URL('../../../scripts/launch-check.mjs', import.meta.url));
+      const result = spawnSync(process.execPath, [cli, '--json'], {
+        env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ''}`, SUPABASE_DB_URL: 'postgresql://example.invalid/test' }, encoding: 'utf8',
+      });
+      expect(result.status).toBe(2);
+      expect(JSON.parse(result.stdout)).toMatchObject({ verdict: 'stop' });
+      expect(JSON.parse(result.stdout).missing).toContain('pushes_last_hour');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });
 
@@ -218,6 +285,14 @@ alerts:
     ]);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain('delivered_without_pickup');
+  });
+
+  it('requires page severity for a pageable signal and refuses duplicate signals', () => {
+    const ticket = ALERTS.replace('signal: unbalanced_ledger_orders\n    severity: page',
+      'signal: unbalanced_ledger_orders\n    severity: ticket');
+    expect(alertProblems(parseAlerts(ticket), JUDGED, PAGEABLE).join(' ')).toContain('must have page severity');
+    const duplicate = ALERTS + `\n  - id: another-ledger\n    signal: unbalanced_ledger_orders\n    severity: page\n    runbook: 10-as-built.md §13\n    action: Stop and investigate the ledger immediately.\n`;
+    expect(alertProblems(parseAlerts(duplicate), JUDGED, PAGEABLE).join(' ')).toContain('duplicate signal');
   });
 
   it('refuses an alert with no action or no runbook section', () => {

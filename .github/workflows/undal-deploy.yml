@@ -59,6 +59,8 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v6
+      - name: Check known Worker release holds
+        run: python3 undal/scripts/deploy-edge.py gate --target "$TARGET"
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION }}

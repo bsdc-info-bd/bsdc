@@ -200,6 +200,11 @@ export const LAUNCH_THRESHOLDS: readonly LaunchThreshold[] = [
   },
 ];
 
+/** Signals used as denominators are required even when not independently judged. */
+export const REQUIRED_LAUNCH_SIGNALS: readonly string[] = [
+  ...LAUNCH_THRESHOLDS.map((entry) => entry.signal), 'pushes_last_hour',
+];
+
 /**
  * The verdict for one signal.
  *
@@ -235,11 +240,21 @@ export function launchVerdict(
 
   for (const threshold of LAUNCH_THRESHOLDS) {
     const value = signals[threshold.signal];
-    // An unanswered signal is reported by `parseSignals`, never guessed at here.
-    if (value === undefined) continue;
-    const verdict = threshold.judge(value, signals);
+    // Missing or invalid evidence never gives a green verdict.
+    if (!Number.isSafeInteger(value) || (value as number) < 0) {
+      stopping.push(threshold.signal);
+      continue;
+    }
+    const verdict = threshold.judge(value as number, signals);
     if (verdict === 'stop') stopping.push(threshold.signal);
     else if (verdict === 'watch') watching.push(threshold.signal);
+  }
+
+  const sends = signals['pushes_last_hour'];
+  const failures = signals['push_failures_last_hour'];
+  if (!Number.isSafeInteger(sends) || (sends as number) < 0 ||
+      (Number.isSafeInteger(failures) && (failures as number) > (sends as number))) {
+    stopping.push('pushes_last_hour');
   }
 
   return {
@@ -266,16 +281,25 @@ export function parseSignals(stdout: string): {
   const detail: Record<string, string> = {};
   const malformed: string[] = [];
 
+  const seen = new Set<string>();
   for (const raw of stdout.split('\n')) {
     const line = raw.trim();
-    if (line === '' || line.includes('NOTICE') || line.startsWith('SET')) continue;
+    if (line === '' || line.startsWith('NOTICE:') || line === 'SET') continue;
     const [signal = '', value = '', ...rest] = line.split('|');
     const name = signal.trim();
-    if (name === '') continue;
-
-    const parsed = Number(value.trim());
-    if (!Number.isFinite(parsed)) {
-      malformed.push(`${name} (${value.trim() || 'no value'})`);
+    if (!REQUIRED_LAUNCH_SIGNALS.includes(name) || rest.length === 0) {
+      malformed.push('unknown or incomplete signal row');
+      continue;
+    }
+    if (seen.has(name)) {
+      malformed.push(`${name} (duplicate)`);
+      continue;
+    }
+    seen.add(name);
+    const text = value.trim();
+    const parsed = Number(text);
+    if (!/^\d+$/.test(text) || !Number.isSafeInteger(parsed) || parsed < 0) {
+      malformed.push(`${name} (${text || 'no value'})`);
       continue;
     }
     signals[name] = parsed;

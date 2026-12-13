@@ -3,6 +3,9 @@
 import importlib.util
 from pathlib import Path
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -76,6 +79,32 @@ class DeployEdgeTests(unittest.TestCase):
                     cloudflare.assert_not_called()
             package.write_text(json.dumps({'undalPagesDeploy': True}))
             self.assertEqual(edge.plan(root, target='pages')[1], [{'dir': 'admin', 'name': 'undal-admin-bsdc'}])
+
+    def test_worker_release_holds_block_before_any_cloudflare_access(self):
+        with patch.object(edge, 'Cloudflare') as cloudflare, patch.object(edge, 'configure_d1') as d1:
+            for target in ('all', 'workers'):
+                with self.subTest(target=target), self.assertRaisesRegex(ValueError, 'Worker release is on hold'):
+                    edge.deploy_workers(target)
+            cloudflare.assert_not_called()
+            d1.assert_not_called()
+
+    def test_release_gate_has_no_environment_bypass_and_allows_unrelated_targets(self):
+        with patch.dict(edge.os.environ, {'UNDAL_RELEASE_OVERRIDE': 'true'}, clear=True):
+            with self.assertRaisesRegex(ValueError, 'quote integrity'):
+                edge.check_worker_release(edge.plan(target='workers')[0])
+            edge.check_worker_release(edge.plan(target='hybrid')[0])
+            edge.check_worker_release(edge.plan(target='pages')[0])
+
+    def test_gate_cli_blocks_worker_target_before_credentials_and_allows_pages(self):
+        script = str(SPEC.origin)
+        env = {**os.environ, 'UNDAL_RELEASE_OVERRIDE': 'true'}
+        blocked = subprocess.run([sys.executable, script, 'gate', '--target', 'workers'],
+                                 env=env, text=True, capture_output=True, check=False)
+        self.assertEqual(blocked.returncode, 1)
+        self.assertIn('Worker release is on hold', blocked.stderr)
+        allowed = subprocess.run([sys.executable, script, 'gate', '--target', 'pages'],
+                                 env=env, text=True, capture_output=True, check=False)
+        self.assertEqual(allowed.returncode, 0)
 
     def test_missing_binding_target_stops_the_plan(self):
         with tempfile.TemporaryDirectory() as work:

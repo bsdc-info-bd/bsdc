@@ -29,6 +29,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   LAUNCH_THRESHOLDS,
+  REQUIRED_LAUNCH_SIGNALS,
   actionFor,
   launchVerdict,
   parseSignals,
@@ -55,8 +56,9 @@ export function runSignals(dsn) {
   if (!existsSync(SIGNALS_SQL)) throw new Error(`${SIGNALS_SQL} is missing`);
   return execFileSync(
     'psql',
-    [dsn, '-At', '-F|', '--single-transaction', '-v', 'ON_ERROR_STOP=1', '-f', SIGNALS_SQL],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    ['-X', '-At', '-F|', '--single-transaction', '-v', 'ON_ERROR_STOP=1',
+      '-c', 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY', '-f', SIGNALS_SQL],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 45000, env: { ...process.env, PGDATABASE: dsn } },
   );
 }
 
@@ -64,7 +66,7 @@ export function runSignals(dsn) {
  * The whole report, from a query's stdout. Pure, so the test does not need Postgres.
  *
  * @param {string} stdout
- * @returns {{ rows: Array<{ signal: string, label: string, value: number, detail: string, verdict: string, action: string }>, verdict: string, stopping: string[], watching: string[], malformed: string[] }}
+ * @returns {{ rows: Array<{ signal: string, label: string, value: number, detail: string, verdict: string, action: string }>, verdict: string, stopping: string[], watching: string[], malformed: string[], missing: string[] }}
  */
 export function report(stdout) {
   const { signals, detail, malformed } = parseSignals(stdout);
@@ -83,7 +85,8 @@ export function report(stdout) {
     };
   });
 
-  return { rows, ...summary, malformed };
+  const missing = REQUIRED_LAUNCH_SIGNALS.filter((signal) => !Object.hasOwn(signals, signal));
+  return { rows, ...summary, verdict: malformed.length ? 'stop' : summary.verdict, malformed, missing };
 }
 
 /**
@@ -97,9 +100,7 @@ export function report(stdout) {
  */
 export function missingSignals(stdout) {
   const { signals } = parseSignals(stdout);
-  return LAUNCH_THRESHOLDS.filter((threshold) => !(threshold.signal in signals)).map(
-    (threshold) => threshold.signal,
-  );
+  return REQUIRED_LAUNCH_SIGNALS.filter((signal) => !Object.hasOwn(signals, signal));
 }
 
 if (process.argv[1]?.endsWith('launch-check.mjs')) {
@@ -129,18 +130,18 @@ if (process.argv[1]?.endsWith('launch-check.mjs')) {
   let stdout;
   try {
     stdout = runSignals(dsn);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`✗ the signal query did not run: ${message}`);
+  } catch {
+    // libpq/psql error text may contain a connection string; never echo it.
+    console.error('✗ the signal query did not run; check database access securely.');
     console.error('  Nothing below this line was checked. This is a stop, not a watch.');
     process.exit(EXIT.stop);
   }
 
   const result = report(stdout);
-  const missing = missingSignals(stdout);
+  const missing = result.missing;
 
   if (process.argv.includes('--json')) {
-    console.log(JSON.stringify({ ...result, missing }, null, 2));
+    console.log(JSON.stringify(result, null, 2));
   } else {
     const mark = (verdict) => (verdict === 'go' ? '✓' : verdict === 'watch' ? '!' : '✗');
     for (const row of result.rows) {
@@ -161,7 +162,7 @@ if (process.argv[1]?.endsWith('launch-check.mjs')) {
   const verdict = fatal ? 'stop' : result.verdict;
 
   if (!process.argv.includes('--json')) {
-    const counts = { stop: result.stopping.length + missing.length + result.malformed.length, watch: result.watching.length };
+    const counts = { stop: new Set([...result.stopping, ...missing]).size + result.malformed.length, watch: result.watching.length };
     console.log(
       `\n${verdict === 'go' ? '✓' : verdict === 'watch' ? '!' : '✗'} ${verdict.toUpperCase()} — ` +
         `${counts.stop} stopping, ${counts.watch} watching, ${result.rows.length} checked`,

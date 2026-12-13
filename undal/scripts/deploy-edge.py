@@ -86,6 +86,22 @@ def plan(root=ROOT, target='all'):
     return workers, pages
 
 
+# These are code-reviewed release holds, not environment switches. Removing one
+# requires the corresponding implementation and independent proof; an Actions
+# variable or a missing secret must not silently turn a known blocker green.
+WORKER_RELEASE_HOLDS = {
+    'undal-core': 'checkout quote integrity and changed-price confirmation are not enforced',
+    'undal-admin': 'staff MFA is not bound to the authorized backend session',
+}
+
+
+def check_worker_release(workers):
+    blocked = [(name, WORKER_RELEASE_HOLDS[name]) for name in workers if name in WORKER_RELEASE_HOLDS]
+    if blocked:
+        reasons = '; '.join(f'{name}: {reason}' for name, reason in blocked)
+        raise ValueError(f'Worker release is on hold: {reasons}; see docs/undal/11-release-runbook.md')
+
+
 class CloudflareError(RuntimeError):
     def __init__(self, method, path, status, errors):
         self.codes = {item.get('code') for item in errors}
@@ -273,6 +289,7 @@ def check_health(payload, directory, required):
 
 def deploy_workers(target):
     workers, _ = plan(target=target)
+    check_worker_release(workers)  # before credentials, D1 writes, bootstrap or upload
     cf = Cloudflare(workers=True)
     with tempfile.TemporaryDirectory(prefix='undal-workers-') as work:
         temp = Path(work)
@@ -368,7 +385,7 @@ def check_html(response):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('plan', 'dry-run', 'workers', 'pages'))
+    parser.add_argument('action', choices=('plan', 'gate', 'dry-run', 'workers', 'pages'))
     parser.add_argument('--target', choices=('all', 'workers', 'pages', 'hybrid'), default='all')
     parser.add_argument('--project', choices=PAGES)
     args = parser.parse_args()
@@ -380,7 +397,10 @@ def main():
         deploy_workers(args.target)
     else:
         workers, pages = plan(target=args.target)
-        if args.action == 'dry-run':
+        if args.action == 'gate':
+            check_worker_release(workers)
+            print('No Worker release holds for the selected target')
+        elif args.action == 'dry-run':
             with tempfile.TemporaryDirectory(prefix='undal-dry-run-') as work:
                 for path, _ in workers.values():
                     subprocess.run([*WRANGLER, 'deploy', '--dry-run', '--outdir',

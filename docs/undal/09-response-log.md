@@ -11,6 +11,27 @@
 
 ## Responses
 
+### Response 55 — Release holds and launch-check hardening (partial)
+
+- The edge deployment script now refuses Worker targets containing core or admin before
+  credentials, Cloudflare calls or D1 writes, and the Worker workflow checks the same
+  source-controlled hold. Pages-only and hybrid-only remain allowed. Direct Wrangler/API
+  operations, other workflows and database migrations are outside this guard.
+- The launch report now stops consistently in JSON and exit status on missing, invalid,
+  duplicate or inconsistent signals, including a missing push denominator. It uses a
+  read-only repeatable-read transaction and passes the connection string to the child in
+  the environment rather than its arguments; child errors are not echoed.
+- Fixed the ledger signal to catch delivered orders with no ledger and clamped future
+  outbox retries to zero waiting time. A scratch-only proof runs the actual SQL against
+  missing, balanced and unbalanced ledger fixtures and future/overdue retries; it rolled
+  back under PGlite after replaying 212 migrations with 84 shims. PostgreSQL 16 CI is
+  configured to run that proof but has not yet run for this commit.
+- Local proof: 145 Vitest files / 2769 tests, workspace tests, typecheck, lint, build,
+  and 14 Python deployment tests passed. Build lacked Firebase and mobile-link settings.
+  Alert YAML does not deploy monitors or page anyone. No live release, real alert delivery,
+  full browser/device audit, or rollback drill was performed. Checkout and backend MFA
+  remain release blockers, not fixes delivered by this increment.
+
 ### Response 54 — Zone pricing and forecast honesty (partial)
 
 - Resolve the store zone before reading its fare-matrix cell, preserve that zone and its

@@ -13,6 +13,7 @@ export interface LaunchReport {
   readonly stopping: string[];
   readonly watching: string[];
   readonly malformed: string[];
+  readonly missing: string[];
 }
 export declare const EXIT: { readonly go: 0; readonly watch: 1; readonly stop: 2 };
 export declare function runSignals(dsn: string): string;
