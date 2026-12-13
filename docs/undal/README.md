@@ -40,6 +40,7 @@ this blueprint, the blueprint wins — file an amendment here first, then code.
 | `22-r45-plan.md` | The ten responses R46–R55: the four settled decisions, the volume arithmetic, per-response scope and acceptance gates, the invariants, and what no response can close | Planning or starting any R46+ response |
 | `23-web-stack.md` | Adopting the BSDC platform's React stack for `apps/web` and `apps/admin` with the prerender kept: exact versions, the two new Pages projects, the route-JSON contract, the layout, the gates it adds | Any web-platform work from R51 |
 | `24-response-log-archive.md` | Responses 3–39 of the build log, moved out of `09` whole and unedited when the log crossed the 700-line budget | Checking what an older response actually shipped |
+| `25-customer-money.md` | R49: the wallet and the reorder on the customer phone, the cross-language parity test that holds them, and the tip route that is served but cannot be called correctly yet | Customer money, wallet, reorder or tip work |
 | `release-notes.md` | The text Play and the release page publish | Cutting a version |
 
 Implementation artifacts that ship with this blueprint (not docs):

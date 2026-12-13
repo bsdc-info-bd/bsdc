@@ -11,6 +11,21 @@
 
 ## Responses
 
+### Response 49 — Customer wallet and reorder
+
+- Added customer wallet and reorder API DTOs, a state/presentation layer, wallet UI and You-tab
+  entry, Kotlin tests, and `undal/test/android-wallet-parity.test.ts` (15 source-parity tests).
+  `25-customer-money.md` documents scope and limits. The current TypeScript baseline is **134 files /
+  2659 tests**; no Worker route or migration was added.
+- Reorder replaces an existing basket at today's prices and does not restore all previous choices
+  or notes. The phone asks for confirmation. An unknown write outcome holds further reorders until
+  explicit acknowledgement; this hold is in-memory only, not durable idempotency.
+- The server calculates a wallet summary over at most 200 newest entries. At the cap the phone
+  warns the total may be incomplete; it does not fix the underlying server-side accounting.
+- Local checks and CI results must be read from the actual run, not inferred from test files.
+  No phone request, UI rendering, real sign-in, or deployed Worker has been verified for this
+  change. Tip, checkout credit, refund progress and other customer features remain outstanding.
+
 ### Response 48 — The rider can take a batch, which is what made the run sheet reachable
 
 - **Files:** `android/…/rider/data/BatchApi.kt` (131 — the DTOs, `BatchVehicle`, and the three
