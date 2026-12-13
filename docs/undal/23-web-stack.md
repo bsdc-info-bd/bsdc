@@ -235,3 +235,32 @@ claim in R51–R54 is marked as a claim in the response log.
 - **No rewrite of `apps/site` in place.** It keeps deploying as `undal-site` while
   `apps/web` is built, so a bad migration is a rollback of one Pages project rather than an
   outage, and the SEO position is never without an owner.
+
+## 7. R51 bounded implementation (not replacement-ready)
+
+`apps/web` is a bilingual React/Vite catalog-browsing preview. The home view reads the
+real public categories and stores; store pages read the real menu. It has loading,
+empty, failure, retry, filtering and pagination states, validates responses with the
+shared schemas, and never supplies invented stores. It cannot sign in, order, pay, or
+track an order. The hero image is an editorial illustration, not a store or menu image.
+The category service itself limits category-matched IDs to 200; the API's maximum
+store offset is 10,000. These limitations are not solved in this UI.
+
+Four static pages (`/`, `/en/`, `/store/`, `/en/store/`) are rendered at build time;
+store shells hydrate before switching to the actual ID. Dynamic store menus remain
+client-fetched, so this is **not** the complete SEO/prerender contract in §3. The
+output uses `noindex`, a disallow-all robots file, and explicit store rewrites. It does
+not establish correct indexed metadata, canonical URLs, dynamic-page status codes,
+SEO parity, or accessible interaction in actual browsers and devices.
+
+The Pages Function allows only the three necessary public GET routes; it drops caller
+credentials, rejects unknown query keys, limits upstream time and body size, and uses
+same-origin `/api/v1`. Wrangler's local `pages functions build` has compiled it with
+an `/api/*` route; that is packaging evidence, **not** evidence of a Pages deployment,
+proxy reachability, or working live catalog. Vite's local dev proxy is separate. The
+usual deployment script invokes Wrangler from the app directory so it can discover
+`functions/`, but the opt-in is disabled both in the deployment plan and on a direct
+script invocation. `apps/site` remains the active fallback. Do not flip the opt-in
+until checkout/auth, browser/accessibility, SEO, deployment and operational gates
+have actually been satisfied. The earlier sections describe the planned target, not
+claims that R51 delivered all of its gates (including jsx-a11y and bundle auditing).

@@ -11,6 +11,23 @@
 
 ## Responses
 
+### Response 51 — Customer web catalog preview
+
+- Added a Bengali/English React browse-and-menu preview backed by the real public catalog,
+  with shared-schema validation, category filtering, pagination, loading/error/empty/retry
+  states and a narrowly scoped same-origin Pages Function. No ordering is implemented.
+- Build-time rendering emits four localized home/store shells; dynamic menu content is
+  fetched after hydration. `noindex` and robots disallow all indexing. Both deployment
+  planning and direct deploy script calls require an explicit opt-in that remains false;
+  `apps/site` remains the fallback. Details and limits: `23-web-stack.md` §7.
+- Local verification is recorded with the delivery; Wrangler locally compiled the function
+  with `/api/*`, but no Pages deployment, live catalog, visual browser/device, accessibility,
+  real authentication or full SEO replacement has been proven. The upstream category
+  filter's 200-ID limit and the maximum offset still constrain the browsing results.
+- A local request through the Vite proxy returned HTTP 500 after the upstream TLS connection
+  failed in this sandbox. The preview therefore cannot demonstrate live catalog data here;
+  it must show its real error/retry state rather than substitute inventory.
+
 ### Response 50 — Vendor board and RPC safety
 
 - The Start cooking button now opens the prep sheet; a failed suggestion cannot reuse another

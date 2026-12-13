@@ -26,10 +26,10 @@ const count = (dir: string, match: RegExp) =>
   readdirSync(root(dir), { recursive: true, encoding: 'utf8' }).filter((name) => match.test(name))
     .length;
 
-/** Every `*.test.ts` under `undal/`, skipping `node_modules` — what vitest collects. */
+/** Every `*.test.ts` and `*.test.tsx` under `undal/`, skipping `node_modules`. */
 function testFiles(): string[] {
   return readdirSync(root('undal'), { recursive: true, encoding: 'utf8' }).filter(
-    (name) => /\.test\.ts$/.test(name) && !name.includes('node_modules'),
+    (name) => /\.test\.tsx?$/.test(name) && !name.includes('node_modules'),
   );
 }
 

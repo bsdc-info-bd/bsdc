@@ -40,6 +40,27 @@ class DeployEdgeTests(unittest.TestCase):
         self.assertEqual(list(workers), ['undal-hybrid'])
         self.assertEqual(pages, [])
 
+    def test_new_web_requires_explicit_deploy_opt_in(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            web = root / 'apps/web/package.json'
+            web.parent.mkdir(parents=True)
+            web.write_text(json.dumps({'name': '@undal/web', 'undalPagesDeploy': False}))
+            with self.assertRaisesRegex(ValueError, 'No deployables'):
+                edge.plan(root, target='pages')
+            web.write_text(json.dumps({'name': '@undal/web', 'undalPagesDeploy': True}))
+            self.assertEqual(edge.plan(root, target='pages')[1], [{'dir': 'web', 'name': 'undal-mn-bsdc'}])
+
+    def test_direct_web_deploy_cannot_bypass_the_opt_in(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(edge, 'ROOT', Path(work)):
+            web = Path(work) / 'apps/web/package.json'
+            web.parent.mkdir(parents=True)
+            web.write_text(json.dumps({'undalPagesDeploy': False}))
+            with patch.object(edge, 'Cloudflare') as cloudflare:
+                with self.assertRaisesRegex(ValueError, 'not enabled'):
+                    edge.deploy_pages('web')
+                cloudflare.assert_not_called()
+
     def test_missing_binding_target_stops_the_plan(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)

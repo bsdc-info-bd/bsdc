@@ -65,8 +65,16 @@ def plan(root=ROOT, target='all'):
                 raise ValueError(f'{name}: {binding["binding"]} targets missing {binding["service"]}')
     # Bootstrap resolves cycles. Keep gateway last to put its public targets live first.
     workers = dict(sorted(workers.items(), key=lambda item: item[0] == 'undal-hybrid'))
-    pages = [{'dir': directory, 'name': name} for directory, name in PAGES.items()
-             if (root / 'apps' / directory / 'package.json').is_file()]
+    pages = []
+    for directory, name in PAGES.items():
+        package = root / 'apps' / directory / 'package.json'
+        if not package.is_file():
+            continue
+        # New customer web is opt-in until its checkout and SEO replacement gates pass.
+        # The existing site and admin retain their established deployment behaviour.
+        if directory == 'web' and json.loads(package.read_text()).get('undalPagesDeploy') is not True:
+            continue
+        pages.append({'dir': directory, 'name': name})
     if target == 'hybrid':
         workers = {name: pair for name, pair in workers.items() if name == 'undal-hybrid'}
     if target in ('workers', 'hybrid'):
@@ -315,6 +323,10 @@ def deploy_workers(target):
 
 def deploy_pages(directory):
     project = PAGES[directory]
+    if directory == 'web':
+        package = ROOT / 'apps' / directory / 'package.json'
+        if not package.is_file() or json.loads(package.read_text()).get('undalPagesDeploy') is not True:
+            raise ValueError(f'{project}: customer web deployment is not enabled')
     dist = ROOT / 'apps' / directory / 'dist'
     if not (dist / 'index.html').is_file():
         raise ValueError(f'{project}: missing {dist / "index.html"}')

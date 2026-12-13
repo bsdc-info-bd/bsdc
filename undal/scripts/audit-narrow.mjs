@@ -126,11 +126,14 @@ export function inspect(css, file = '<inline>') {
 /** Every page module that carries CSS, with its text. */
 function stylesheets() {
   const dir = join(ROOT, 'apps', 'site', 'src');
-  return readdirSync(dir)
+  const site = readdirSync(dir)
     .filter((name) => name.endsWith('.ts'))
     .map((name) => join(dir, name))
     .filter((path) => statSync(path).isFile())
-    .map((path) => ({ file: relative(ROOT, path), css: readFileSync(path, 'utf8') }));
+    .map((path) => ({ file: relative(ROOT, path), css: readFileSync(path, 'utf8'), embedded: true }));
+  const web = join(ROOT, 'apps', 'web', 'src', 'styles.css');
+  try { return [...site, { file: relative(ROOT, web), css: readFileSync(web, 'utf8'), embedded: false }]; }
+  catch (error) { if (error.code === 'ENOENT') return site; throw error; }
 }
 
 export function audit() {
@@ -138,10 +141,10 @@ export function audit() {
   for (const sheet of stylesheets()) {
     // Only the rules inside the template literals: the surrounding TypeScript is not CSS
     // and a `width:` in a comment about a screenshot is not a rule.
-    const css = [...sheet.css.matchAll(/`([^`]*)`/gs)]
+    const css = sheet.embedded ? [...sheet.css.matchAll(/`([^`]*)`/gs)]
       .map((match) => match[1])
       .filter((chunk) => chunk.includes('{') && /[a-z-]+:\s*[^;]+;/.test(chunk))
-      .join('\n');
+      .join('\n') : sheet.css;
     defects.push(...inspect(css, sheet.file));
   }
   return defects;
