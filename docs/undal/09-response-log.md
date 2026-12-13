@@ -17,12 +17,16 @@
   entry, Kotlin tests, and `undal/test/android-wallet-parity.test.ts` (15 source-parity tests).
   `25-customer-money.md` documents scope and limits. The current TypeScript baseline is **134 files /
   2659 tests**; no Worker route or migration was added.
+- Reorder now forwards the caller token to the owner-checking RPC rather than the service-role
+  token. A route test verifies the outgoing header; real Firebase/PostgREST integration is unproven.
 - Reorder replaces an existing basket at today's prices and does not restore all previous choices
   or notes. The phone asks for confirmation. An unknown write outcome holds further reorders until
   explicit acknowledgement; this hold is in-memory only, not durable idempotency.
 - The server calculates a wallet summary over at most 200 newest entries. At the cap the phone
   warns the total may be incomplete; it does not fix the underlying server-side accounting.
-- Local checks and CI results must be read from the actual run, not inferred from test files.
+- Local checks: `npx vitest run` passed 134 files / 2659 tests; workspace `npm test`,
+  typecheck and all 15 lint gates passed. Android CI run `49104538952` completed its unit-test and
+  Android Lint step successfully for `b561e89`; the later Worker-only change has its own CI run.
   No phone request, UI rendering, real sign-in, or deployed Worker has been verified for this
   change. Tip, checkout credit, refund progress and other customer features remain outstanding.
 

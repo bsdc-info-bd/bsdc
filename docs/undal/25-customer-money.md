@@ -29,6 +29,12 @@ checking the basket. This hold is **in memory only**; process death loses it, an
 not proof that the basket was inspected. A durable idempotency/reconciliation contract remains
 needed. Leaving the wallet requests a fresh cart, but this has not been verified on a device.
 
+The Worker previously called that RPC with its service-role client even though the RPC checks
+`current_uid()` against the order owner. The route now forwards the verified caller token through
+`deps.as(token)`; a route test checks the outgoing authorization and RPC payload. This is a mocked
+HTTP boundary test, not evidence that the deployed PostgREST accepts Firebase tokens. Firebase
+third-party JWT verification and the real RPC must be verified in the target environment.
+
 ## Balance limitation
 
 The wallet service currently computes its summary from **at most the newest 200 credit entries**.
