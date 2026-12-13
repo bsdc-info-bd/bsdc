@@ -20,6 +20,7 @@ import { dispatchRoutes } from './routes/dispatch.js';
 import { supportRoutes } from './routes/support.js';
 import { queueRoutes } from './routes/queue.js';
 import { riderMoneyRoutes } from './routes/rider-money.js';
+import { runSheetRoutes } from './routes/run-sheet.js';
 
 const STARTED_AT = Date.now();
 const VERSION = '0.1.0';
@@ -30,6 +31,7 @@ function buildRouter(deps: Deps): Router {
   const courier = courierRoutes(deps);
   const queue = queueRoutes(deps);
   const money = riderMoneyRoutes(deps);
+  const sheet = runSheetRoutes(deps);
   const router = new Router();
 
   router
@@ -65,6 +67,17 @@ function buildRouter(deps: Deps): Router {
     .post('/batch/:id/accept', dispatch.batchAccept, { roles: ['rider'] })
     .post('/batch/:id/reject', dispatch.batchReject, { roles: ['rider'] })
     .post('/offers/sweep', dispatch.sweep, { authenticated: false })
+
+    /* R47 — the sheet a batch becomes once somebody accepts it. `0210` holds the sequence and
+     * the refusals; these routes are the caller and the translation. The rider routes all read
+     * the caller's own uid, and the cancellation route is the platform's: a rider who could
+     * skip their own stops could close a batch without driving it. */
+    .post('/batch/:id/sheet', sheet.open, { roles: ['rider'] })
+    .get('/me/sheet', sheet.mine, { roles: ['rider'] })
+    .post('/batch/:id/sheet/:seq/done', sheet.done, { roles: ['rider'] })
+    .get('/batch/:id/progress', sheet.progress, { roles: ['rider', 'admin'] })
+    .get('/batch/:id/ledger', sheet.ledger, { roles: ['admin'] })
+    .post('/batch/:id/sheet/cancellations', sheet.cancellations, { authenticated: false })
 
     /* R44 — what happens when nobody takes the batch. The two writes are the platform's
      * (secret-guarded in the handler); `offers` and `route` are the rider's own reads. */

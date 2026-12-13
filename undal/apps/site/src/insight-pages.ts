@@ -128,7 +128,7 @@ export function insightPage(locale: Locale): string {
   const config = {
     page: 'insight',
     locale,
-    endpoint: WORKER_ORIGINS.core,
+    endpoint: WORKER_ORIGINS.admin,
     strings: strings(locale),
     /**
      * The window the page opens on.

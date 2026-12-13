@@ -37,11 +37,11 @@ import {
 } from '@undal/shared-config';
 import { computeOrderEconomics, quoteFare, type WeatherCondition } from '@undal/shared-math';
 import type { CheckoutInput, OrderQuote, OrderStatus, PaymentMethod } from '@undal/shared-types';
-import { haversineKm } from './catalog.js';
+import { haversineKm } from '@undal/shared-ops/catalog';
 import { checkoutBlocker, readCartForCheckout, type CheckoutLine } from './cart.js';
 import { sha256 } from './tokens.js';
 import { liveZone, type LiveZone } from './brain-v2.js';
-import { getStoreRow } from './store.js';
+import { getStoreRow } from '@undal/shared-ops/store';
 import { resolveDiscount } from './promo-pricing.js';
 
 /** How long a quote is honoured. Long enough to read, short enough to mean something. */

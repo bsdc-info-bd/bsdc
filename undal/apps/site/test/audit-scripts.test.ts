@@ -19,7 +19,9 @@ import { auditPackages, flatten, judge, normalize } from '../../../scripts/audit
 import {
   UNMETERED,
   budgetProblems,
+  depsFromManifest,
   fold,
+  packageClosure,
   unauthenticatedWrites,
   windowProblem,
   workerOf,
@@ -229,5 +231,70 @@ describe('the rate-limit audit', () => {
       expect(entry.reason.length).toBeGreaterThan(10);
     }
     expect(new Set(UNMETERED.map((entry: { path: string }) => entry.path)).size).toBe(UNMETERED.length);
+  });
+});
+
+/**
+ * R46: the operations handlers moved out of `workers/core` into `@undal/shared-ops`, so the
+ * guard for an unauthenticated write is no longer a sibling of the file that registers it.
+ * The rate-limit audit followed, and "anywhere in the Worker" became "anywhere in the
+ * Worker's dependency closure".
+ *
+ * These cases run against the real tree rather than a fixture directory, for the reason the
+ * suite already gives: a fixture would be a mock in all but name, and a mock of a guard is
+ * the one thing this test must not contain. The negative case is the point of the pair — a
+ * closure that satisfied the rule even when the dependency was not declared would be the
+ * gate waving everything through, which is worse than no gate.
+ */
+describe('the rate-limit audit across a package boundary', () => {
+  const UNDAL = fileURLToPath(new URL('../../../', import.meta.url));
+  const at = (...parts: string[]) => `${UNDAL}${parts.join('/')}`;
+  const SWEEP_PATHS = [
+    '/admin/fraud/sweep',
+    '/admin/invoices/close-week',
+    '/admin/invoices/render-pending',
+  ];
+  const inventory = UNMETERED.filter((entry: { path: string }) => SWEEP_PATHS.includes(entry.path));
+  // The registering file, plus the two package modules where the secret is compared.
+  const files = [
+    at('workers/admin/src/index.ts'),
+    at('packages/shared-ops/src/routes/fraud.ts'),
+    at('packages/shared-ops/src/routes/invoice-pdf.ts'),
+  ];
+
+  it('inventories all three cron routes, so the case below is not vacuous', () => {
+    expect(inventory).toHaveLength(3);
+    for (const entry of inventory) expect(entry.guard).toBe('X-Internal-Secret');
+  });
+
+  it('reads a Worker\'s shared-package dependencies and skips other Workers', () => {
+    const deps = depsFromManifest(at('workers/admin'));
+    expect(deps).toContain(at('packages/shared-ops'));
+    expect(deps).toContain(at('packages/shared-edge'));
+    expect(deps.every((dir: string) => !dir.includes('workers/'))).toBe(true);
+    // A directory with no manifest is not an error, so a fixture path stays usable.
+    expect(depsFromManifest(at('no/such/dir'))).toEqual([]);
+  });
+
+  it('closes the dependency graph transitively and survives a cycle', () => {
+    const closure = packageClosure(at('workers/admin'));
+    expect(closure).toContain(at('packages/shared-ops'));
+    // `shared-ops` depends on `shared-edge`, so the closure is not one level deep.
+    expect(closure).toContain(at('packages/shared-edge'));
+    const cyclic = (dir: string) => (dir === 'a' ? ['b'] : ['a']);
+    expect(packageClosure('a', cyclic).sort()).toEqual(['a', 'b'].filter((x) => x !== 'a'));
+  });
+
+  it('finds the guard in a package the Worker depends on', () => {
+    expect(unauthenticatedWrites(files, inventory)).toEqual([]);
+  });
+
+  it('still fails when the dependency is not declared, so the closure is what satisfies it', () => {
+    const problems = unauthenticatedWrites(files, inventory, () => []);
+    expect(problems).toHaveLength(3);
+    for (const path of SWEEP_PATHS) {
+      expect(problems.some((problem: string) => problem.includes(path))).toBe(true);
+    }
+    expect(problems[0]).toContain('X-Internal-Secret');
   });
 });

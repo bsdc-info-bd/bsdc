@@ -168,7 +168,7 @@ export function adminPage(locale: Locale): string {
   const config = {
     page: 'admin',
     locale,
-    endpoint: WORKER_ORIGINS.core,
+    endpoint: WORKER_ORIGINS.admin,
     strings: strings(locale),
     // The controls this page will offer if the account holds them. The server is
     // still the authority; this list exists so a hidden button is not mistaken

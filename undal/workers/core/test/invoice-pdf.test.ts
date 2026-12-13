@@ -4,7 +4,7 @@ import {
   renderInvoice,
   uploadInvoicePdf,
   type RenderedInvoice,
-} from '../src/services/invoice-pdf.js';
+} from '@undal/shared-ops/invoice-pdf';
 
 /**
  * Statements, rendered and stored — R45, `0202`.

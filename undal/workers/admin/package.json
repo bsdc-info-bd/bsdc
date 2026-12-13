@@ -1,0 +1,30 @@
+{
+  "name": "@undal/worker-admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "admin.api.undal.bsdc.info.bd — the operator's surface: KYC, cash, disputes, promos, the live tower, the command map, pricing, payouts, analytics and the audit log.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --noEmit",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@undal/shared-config": "*",
+    "@undal/shared-edge": "*",
+    "@undal/shared-math": "*",
+    "@undal/shared-ops": "*",
+    "@undal/shared-types": "*",
+    "jose": "^5.9.6",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241218.0",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8",
+    "wrangler": "^3.99.0",
+    "@types/node": "^22.10.2"
+  }
+}

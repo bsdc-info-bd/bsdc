@@ -60,7 +60,8 @@ bsdc/                                    # existing BSDC monorepo (untouched)
     │   ├── shared-math/                 # fare/ranking/invoice math (tested)
     │   ├── shared-config/               # env, constants, business rules
     │   ├── shared-ui/                   # design tokens, OSM map, empty states
-    │   └── shared-auth/                 # Firebase token helpers, role guards
+    │   ├── shared-edge/                 # the Worker kernel: router, auth, errors, health
+    │   └── shared-ops/                  # operations services shared by `core` and `admin`
     ├── android/                         # Kotlin + Compose (3 flavors)
     │   ├── app/                         # customer + vendor + rider flavors
     │   ├── core/                        # auth, network, push, media, database
@@ -197,6 +198,29 @@ Package: `bd.info.undal.app` (customer), `bd.info.undal.vendor`,
 ---
 
 ## 3. Worker + Pages inventory (names, routes, bindings)
+
+**This table is the topology the blueprint specifies, not a list of what is deployed.** As of
+R46, **8 of the 10 Workers exist** and one Pages app does:
+
+| Row | Status at R46 |
+|---|---|
+| 1 `core` | exists — 140 routes, having given 77 to row 8 |
+| 2 `brain` | **does not exist and will not.** The ranker runs inside `core`, in
+  `src/services/brain.ts`, where `GET /stores` builds the list it also describes. A binding to
+  a service named `undal-brain` existed in `core/wrangler.toml` while no such Worker was ever
+  written, so `env.BRAIN` was typed and never read — and `wrangler deploy` refused the Worker
+  outright, because Cloudflare will not accept a service binding whose target does not exist. |
+| 3–7, 10 | exist |
+| 8 `admin` | **exists as of R46**, on the hostname this table already specified, with 78 routes |
+| 9 `advanced-brain` | does not exist; no response has been scheduled for it |
+| `apps/web`, `apps/admin` | directories do not exist yet. `deploy-edge.py` already names both
+  Pages projects and includes one only when `apps/<dir>/package.json` is present, so creating
+  the directory is what publishes it — see `23-web-stack.md` §2. |
+
+`deploy-edge.py` is the authority on what deploys: it globs `workers/*/wrangler.toml`, refuses
+a Worker whose directory has no entry in its `SECRETS` table, and refuses a hostname outside
+`[a-z0-9.-]+\.api\.undal\.bsdc\.info\.bd`. `node scripts/feature-registry.mjs` is the
+authority on what each one serves.
 
 | # | Folder | Worker / Pages name | Custom domain | Bindings |
 |---|---|---|---|---|

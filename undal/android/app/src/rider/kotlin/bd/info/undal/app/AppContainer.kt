@@ -4,6 +4,8 @@ import bd.info.undal.app.net.ApiClient
 import bd.info.undal.app.net.TokenProvider
 import bd.info.undal.app.net.UnauthenticatedTokens
 import bd.info.undal.app.rider.data.RiderApi
+import bd.info.undal.app.rider.data.RunSheetApi
+import bd.info.undal.app.rider.data.RunSheetApiContract
 
 /**
  * The app's four objects, wired once.
@@ -18,15 +20,24 @@ import bd.info.undal.app.rider.data.RiderApi
  * sign-in prompt rather than a mysterious 401. It is *not* a fake token — a placeholder
  * that "works" is the one thing the zero-mock rule genuinely forbids.
  */
+/**
+ * [runSheetApi] shares the dispatch client with [riderApi] rather than building a second one:
+ * an `ApiClient` is an OkHttp client, and a low-end handset feels every one of them. It is typed
+ * as the contract so a test can hand the sheet screen a fake without constructing a client at all.
+ */
 class AppContainer(
     val riderApi: RiderApi,
+    val runSheetApi: RunSheetApiContract,
     val tokens: TokenProvider,
 ) {
     companion object {
         fun fromBuildConfig(tokens: TokenProvider = UnauthenticatedTokens): AppContainer {
             val core = BuildConfig.API_BASE
-            val dispatch = core.replace("core.api.", "dispatch.api.")
+            val dispatchUrl = core.replace("core.api.", "dispatch.api.")
             val tracking = core.replace("core.api.", "tracking.api.")
+            // R47: one dispatch client, two features. The run sheet runs on the same Worker as
+            // the offer card, so it borrows the client instead of adding a third connection pool.
+            val dispatch = ApiClient(dispatchUrl, tokens)
 
             return AppContainer(
                 riderApi = RiderApi(
@@ -35,9 +46,10 @@ class AppContainer(
                     // Building it here keeps the three origins in one place — the day a
                     // Worker moves, this is the file that changes.
                     core = ApiClient(core, tokens),
-                    dispatch = ApiClient(dispatch, tokens),
+                    dispatch = dispatch,
                     tracking = ApiClient(tracking, tokens),
                 ),
+                runSheetApi = RunSheetApi(dispatch),
                 tokens = tokens,
             )
         }

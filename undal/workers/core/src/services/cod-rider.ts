@@ -21,13 +21,13 @@
  */
 import { SupabaseClient, badRequest, forbidden } from '@undal/shared-edge';
 import type { Role } from '@undal/shared-types';
-import { firstRow, num } from './admin-desk-shared.js';
+import { firstRow, num } from '@undal/shared-ops/admin-desk-shared';
 import type {
   RemittanceDeclaration,
   RemittanceDraft,
   RiderCash,
-} from './admin-desk-types.js';
-import { expectedCloudinaryPrefix, type UploadPurpose } from './upload.js';
+} from '@undal/shared-ops/admin-desk-types';
+import { expectedCloudinaryPrefix, type UploadPurpose } from '@undal/shared-ops/upload';
 
 /**
  * bKash transaction ids are alphanumeric **and always contain letters**.

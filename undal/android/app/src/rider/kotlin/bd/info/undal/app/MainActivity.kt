@@ -23,6 +23,8 @@ import bd.info.undal.app.rider.dropoff.DropoffViewModel
 import bd.info.undal.app.rider.offer.OfferScreen
 import bd.info.undal.app.rider.offer.OfferUiState
 import bd.info.undal.app.rider.offer.OfferViewModel
+import bd.info.undal.app.rider.sheet.RunSheetScreen
+import bd.info.undal.app.rider.sheet.RunSheetViewModel
 import bd.info.undal.app.rider.shifts.ShiftsScreen
 import bd.info.undal.app.rider.shifts.ShiftsViewModel
 import bd.info.undal.app.rider.shift.ShiftPhase
@@ -33,15 +35,22 @@ import bd.info.undal.app.ui.theme.UndalRiderTheme
 /**
  * The rider app's shell.
  *
- * Four destinations now: **Shift** (go online), **Book** (the week, R42), **Offer** (the
- * 60-second card) and **Deliver** (the proof of delivery, R42). Each is a tab the rider
- * reaches one-handed; the end-of-delivery screen is deliberately *not* a tab but a state
- * of the Offer tab, because a rider who has accepted an order is on that order until it is
- * delivered and a fifth tab would let them wander off it.
+ * Five destinations: **Shift** (go online), **Book** (the week, R42), **Offer** (the 60-second
+ * card), **Sheet** (the run sheet, R47) and **Deliver** (the proof of delivery, R42). Each is a
+ * tab the rider reaches one-handed.
  *
- * Navigation is a `when` over an enum rather than a navigation library: four destinations
- * still do not justify a graph, and a graph whose back stack nobody wrote is how a rider
- * ends up on the earnings screen mid-delivery.
+ * Two of them are about the same bag and are still not the same screen, which is the one
+ * navigation decision here worth arguing for. **Deliver** stays a state of the Offer tab, because
+ * a rider who has accepted *one order* is on that order until it is delivered and a tab would let
+ * them wander off it. **Sheet** is a tab, because a rider carrying a *batch* is not on one order:
+ * they are on a sequence of three, and between two doors they have to leave the proof screen to
+ * drive. Binding the sheet to the Offer tab the way Deliver is bound would make it disappear at
+ * exactly the moment it is needed — mid-batch, with the offer card long since replaced by an
+ * accepted state naming one order of the three.
+ *
+ * Navigation is a `when` over an enum rather than a navigation library: five destinations still
+ * do not justify a graph, and a graph whose back stack nobody wrote is how a rider ends up on the
+ * earnings screen mid-delivery.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,6 +73,9 @@ private enum class Tab(val label: String, val glyph: String) {
     SHIFT("Shift", "⇄"),
     BOOK("Book", "▦"),
     OFFER("Offer", "৳"),
+    // A list glyph, not a map pin: the sheet is an *order* of stops, and the pin is what the
+    // navigation app the rider already has is for.
+    SHEET("Sheet", "≡"),
     DELIVER("Deliver", "✓"),
 }
 
@@ -74,12 +86,14 @@ private fun RiderApp(container: AppContainer) {
     val shiftVm = remember { ShiftViewModel(container.riderApi, scope) }
     val shiftsVm = remember { ShiftsViewModel(container.riderApi, scope) }
     val dropoffVm = remember { DropoffViewModel(container.riderApi, scope) }
+    val sheetVm = remember { RunSheetViewModel(container.runSheetApi, scope) }
 
     var tab by remember { mutableStateOf(Tab.SHIFT) }
     val shiftState by shiftVm.state.collectAsState()
     val offerState by offerVm.state.collectAsState()
     val shiftsState by shiftsVm.state.collectAsState()
     val dropoffState by dropoffVm.state.collectAsState()
+    val sheetState by sheetVm.state.collectAsState()
 
     // A countdown that outlives its screen is a battery complaint, and a rider who
     // backgrounds the app must not come back to a card that expired silently.
@@ -100,6 +114,10 @@ private fun RiderApp(container: AppContainer) {
                             // capacity that somebody else can take.
                             if (destination == Tab.OFFER) offerVm.refresh()
                             if (destination == Tab.BOOK) shiftsVm.load()
+                            // Re-read on entry, every entry: a door can be cancelled while the
+                            // rider is driving to it, and the sheet they left the tab with is
+                            // then a list of stops one of which no longer exists.
+                            if (destination == Tab.SHEET) sheetVm.refresh()
                         },
                         icon = { Text(destination.glyph) },
                         label = { Text(destination.label) },
@@ -119,6 +137,10 @@ private fun RiderApp(container: AppContainer) {
                     // Going online is what makes an offer possible; reading one now
                     // means the Offer tab is already populated when it is opened.
                     if (wasOffline) offerVm.refresh()
+                    // And a rider who force-closed the app mid-batch comes back to the sheet they
+                    // were driving rather than to an empty tab: `/me/sheet` opens it if accepting
+                    // never did, so this one call is the whole resume path.
+                    if (wasOffline) sheetVm.refresh()
                 },
                 onEndShift = shiftVm::endShift,
                 onDismiss = shiftVm::clearMessage,
@@ -156,6 +178,16 @@ private fun RiderApp(container: AppContainer) {
                     modifier = body,
                 )
             }
+
+            // The sheet is read from the session, so it needs no order id from the Offer tab:
+            // whichever batch this rider is driving is the one the server names. That is also why
+            // the tab works when the batch was accepted on another device.
+            Tab.SHEET -> RunSheetScreen(
+                state = sheetState,
+                onComplete = sheetVm::complete,
+                onRetry = sheetVm::refresh,
+                modifier = body,
+            )
 
             Tab.OFFER -> OfferScreen(
                 state = offerState,

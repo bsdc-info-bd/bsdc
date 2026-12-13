@@ -107,7 +107,7 @@ describe('the KYC field map agrees with the Worker', () => {
     // separate package with a different runtime target, and a test that needs
     // the Worker buildable to check a constant would be a test of the build.
     const source = readFileSync(
-      fileURLToPath(new URL('../../../workers/core/src/services/kyc.ts', import.meta.url)),
+      fileURLToPath(new URL('../../../packages/shared-ops/src/kyc.ts', import.meta.url)),
       'utf8',
     );
 

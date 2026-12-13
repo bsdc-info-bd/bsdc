@@ -118,7 +118,9 @@ describe('the documentation lint', () => {
 describe('the feature registry', () => {
   it('reads every Worker without a database', async () => {
     const data = await registry();
+    // R46: `admin` joined, and the list is the order the registry emits it in.
     expect(data.workers.map((worker) => worker.name)).toEqual([
+      'admin',
       'core',
       'dispatch',
       'hybrid',
@@ -141,11 +143,27 @@ describe('the feature registry', () => {
     expect(health.auth).toBe('optional');
     const categories = core.routes.find((route) => route.path === '/categories')!;
     expect(categories.auth).toBe('optional');
-    const admin = core.routes.find((route) => route.path === '/admin/users')!;
+    // R46: the operator's routes are `admin`'s now, so that is where the assertion lives.
+    const panel = data.workers.find((worker) => worker.name === 'admin')!;
+    const admin = panel.routes.find((route) => route.path === '/admin/users')!;
     expect(admin.auth).toBe('role');
+    // `/admin/rbac` is the deliberate exception: any signed-in account may ask who it is,
+    // because a customer hitting the panel must get an empty capability list rather than a
+    // 403 that looks like a broken login. Pinning it here means widening it is a decision
+    // somebody has to make on purpose.
+    const rbac = panel.routes.find((route) => route.path === '/admin/rbac')!;
+    expect(rbac.auth).toBe('session');
+    // The point of the split, asserted rather than described: `core` serves no operator
+    // path at all. A route creeping back into `core` would put a heavy report in the same
+    // isolate as a customer adding an item to a basket, which is what R46 removed.
+    expect(core.routes.filter((route) => route.path.startsWith('/admin/'))).toEqual([]);
+    expect(panel.routes.filter((route) => !route.path.startsWith('/admin/')).map((r) => r.path))
+      .toEqual(['/health', '/version']);
     // A role-listed route must name a real role, or `roles: [...]` is decorative.
-    for (const route of core.routes) {
-      for (const role of route.roles ?? []) expect(ROLES).toContain(role);
+    for (const worker of data.workers) {
+      for (const route of worker.routes) {
+        for (const role of route.roles ?? []) expect(ROLES).toContain(role);
+      }
     }
   });
 
@@ -216,10 +234,12 @@ describe('the transaction-control lint', () => {
 describe('the numbers this documentation set quotes', () => {
   it('counts what a proof is called and nothing else', () => {
     // A helper that matches every `.sql` would make the proof count look right by luck.
-    // Thirty-one as of R42 (the courier spine: proof of delivery, the PIN, shift slots and
-    // the support thread). The number is asserted rather than bounded because a proof that is
-    // written but never run is exactly the failure this counts.
-    expect(count('undal/supabase/checks', /^prove.*\.sql$/)).toBe(42);
+    // Forty-three as of R47, which added `prove-batch-run-sheet.sql`. The number is asserted
+    // rather than bounded because a proof that is written but never run is exactly the failure
+    // this counts — and R47 found that this count had been counting files, not executions: 19
+    // of them were registered in no workflow, so 18 had never been run by anything, and every
+    // one of those 18 fails when it is. `test/run-sheet-parity.test.ts` names them.
+    expect(count('undal/supabase/checks', /^prove.*\.sql$/)).toBe(43);
     expect(count('undal/supabase/checks', /\.sql$/)).toBeGreaterThanOrEqual(30);
     expect(count('undal/supabase/checks', /^zz-nonexistent/)).toBe(0);
   });
@@ -254,10 +274,12 @@ describe('the numbers this documentation set quotes', () => {
       scripts: Record<string, string>;
     };
     const gates = (pkg.scripts.lint ?? '').split('&&').map((part) => part.trim());
-    // Fourteen as of R33. The number is asserted rather than derived on purpose: a gate
-    // quietly dropped from the chain is the failure this test exists for, and a derived
-    // expectation would follow the chain down.
-    expect(gates).toHaveLength(14);
+    // Fourteen as of R33, fifteen as of R46 when `audit-ops-exports.mjs` joined to hold the
+    // `@undal/shared-ops` export map and the "no Worker imports another Worker" rule. The
+    // number is asserted rather than derived on purpose: a gate quietly dropped from the
+    // chain is the failure this test exists for, and a derived expectation would follow the
+    // chain down.
+    expect(gates).toHaveLength(15);
     for (const gate of [
       'lint-txn.mjs',
       'lint-docs.mjs',
@@ -266,6 +288,7 @@ describe('the numbers this documentation set quotes', () => {
       'gen-android-channels.mjs',
       'gen-earnings-parity.mjs',
       'audit-narrow.mjs',
+      'audit-ops-exports.mjs',
     ]) {
       expect(gates.some((part) => part.includes(gate))).toBe(true);
     }

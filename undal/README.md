@@ -45,7 +45,7 @@ response calls into.
 ```
 undal/
 ├── apps/       # web (undal-mn-bsdc) + admin (undal-admin-bsdc) — Response 3+
-├── workers/    # 10 Workers; tracking/schema.sql (D1) ships now
+├── workers/    # 8 Workers; tracking/schema.sql (D1) ships now
 ├── packages/
 │   └── shared-math/   # 77 tests: money, fare, order, ranking, invoice, lifecycle
 ├── android/    # Kotlin + Compose, 3 flavors — Response 15+

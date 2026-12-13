@@ -453,6 +453,85 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-onboarding-flow.sql
 
+      - name: Prove the batch run sheet (R47)
+        # `0210` turns an accepted batch into a sheet a rider can drive: one kitchen,
+        # then the doors nearest first, each stop completed in order and only once its
+        # order is actually delivered. A cancelled door leaves the sequence and the
+        # legs after it are re-measured, because the stop before them is gone. The
+        # sequence and every minute on it are the same numbers `shared-math`'s
+        # `run-sheet.ts` produces from the same fixture, pinned from the TypeScript
+        # side by `test/run-sheet-parity.test.ts`.
+        #
+        run: |
+          set -o pipefail
+          # The job log is not always retrievable: the blob URL behind it expires, and from a
+          # network with an allow-list it is not retrievable at all — a red step then says
+          # "exit code 3" and nothing else, which is a failure nobody can act on. So psql's
+          # output is captured and its diagnostics are re-emitted as annotations, which the
+          # check-run API does return. This is the Android job's pattern applied to SQL, and
+          # it is why the two proofs are two steps rather than one: with the log gone, the
+          # step name is the only thing that says *which* proof failed.
+          prove() {
+            local file="$1" log status
+            log="/tmp/$(basename "$file" .sql).log"
+            # `|| status=$?` and not a bare command followed by `status=$?`: the step's shell is
+            # `bash -e`, so a failing psql on its own line exits the function before any of the
+            # annotation code below runs. That is what happened the first time this shipped — the
+            # step went red and the only retrievable diagnostic was "exit code 3".
+            status=0
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f "$file" \
+              > "$log" 2>&1 || status=$?
+            if [ "$status" -eq 0 ]; then
+              echo "::notice title=$(basename "$file")::passed ($(wc -l < "$log") line(s) of output)"
+              return 0
+            fi
+            # `%` is escaped because a workflow command parses it; the tail is what matters
+            # because psql prints the error last, and ten annotations per step is the cap.
+            grep -E 'ERROR|FATAL|DETAIL|HINT|CONTEXT|LINE [0-9]|psql:' "$log" \
+              | tail -6 | sed 's/%/%25/g' | while IFS= read -r line; do
+                echo "::error title=$(basename "$file")::$line"
+              done
+            tail -3 "$log" | sed 's/%/%25/g' | while IFS= read -r line; do
+              echo "::error title=$(basename "$file") (last lines)::$line"
+            done
+            return "$status"
+          }
+          prove undal/supabase/checks/prove-batch-run-sheet.sql
+
+      - name: Prove the batch offers a run sheet is built from (R36, registered by R47)
+        # Registered here for the first time. It was written beside `0181` in Response 36 and
+        # executed by nothing, so the two-kitchen guard it asserts had never been asked about:
+        # `offer_batch` read each order's store into `v_store` and then compared that order's
+        # store with `v_store`, which is comparing a value with itself. The guard could not fire
+        # and a batch crossing two counters was accepted like any other. `0211` fixes the
+        # function; this step is what stops it regressing.
+        run: |
+          set -o pipefail
+          prove() {
+            local file="$1" log status
+            log="/tmp/$(basename "$file" .sql).log"
+            # `|| status=$?` and not a bare command followed by `status=$?`: the step's shell is
+            # `bash -e`, so a failing psql on its own line exits the function before any of the
+            # annotation code below runs. That is what happened the first time this shipped — the
+            # step went red and the only retrievable diagnostic was "exit code 3".
+            status=0
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f "$file" \
+              > "$log" 2>&1 || status=$?
+            if [ "$status" -eq 0 ]; then
+              echo "::notice title=$(basename "$file")::passed ($(wc -l < "$log") line(s) of output)"
+              return 0
+            fi
+            grep -E 'ERROR|FATAL|DETAIL|HINT|CONTEXT|LINE [0-9]|psql:' "$log" \
+              | tail -6 | sed 's/%/%25/g' | while IFS= read -r line; do
+                echo "::error title=$(basename "$file")::$line"
+              done
+            tail -3 "$log" | sed 's/%/%25/g' | while IFS= read -r line; do
+              echo "::error title=$(basename "$file") (last lines)::$line"
+            done
+            return "$status"
+          }
+          prove undal/supabase/checks/prove-batch-offers.sql
+
   # ---------------------------------------------------------------------------
   # Code gates: active once Responses 3+ add package manifests.
   # ---------------------------------------------------------------------------

@@ -191,9 +191,64 @@ full") rather than "error".
 and `dropoff` — and the shell gained two tabs (Book, Deliver). The shell is now four tabs plus
 the offer card, which is the last comfortable size for a bottom bar on a 360 dp phone.
 
+## 6b. R47: the run sheet — which stop is next
+
+`rider/sheet/` is three files and one question: a rider carrying three bags used to have three
+orders in a list and no sequence. The sequence, the distances and the arrival times all come from
+`0210`; the phone decides nothing about them, which is the whole design.
+
+### What the screen shows (`RunSheetScreen`)
+
+The order a rider asks the questions in — **which stop am I on**, **how long do I have**, **what is
+after it**, **did my tap count** — and money is *not* the headline the way it is on the offer card,
+because the payout was decided at accept and does not change as stops close.
+
+- **The next stop is a 56dp button that says what closing means**: "Collected from the kitchen" or
+  "Delivered", never "Done". "Done" on a door the customer has not opened is how an order gets
+  marked delivered early.
+- **Cancelled doors are listed, not hidden.** A rider told to carry three bags who is carrying two
+  needs to know which one went, or they stand at a gate waiting for a customer who is not coming.
+  The row is kept in the database for the same reason, with the `planned_seq` it was going to have.
+- **Nothing is coloured alone.** Every banner tone carries a leading word — Done, Refused, Waiting
+  — because a colour-blind rider and a rider in direct sun are the same rider.
+- **Minutes are rounded up.** `5.6` renders as "6 min": the arrive-by number is a promise the
+  platform made to a customer, and the copy has to sit on the generous side of it.
+
+### What the state machine does (`RunSheetViewModel`)
+
+Three refusals are not failures, and rendering one as an error is the bug:
+
+- **"Already done" is progress.** A double tap, or a retry after a timeout that landed. It reloads
+  and says so in green; red here teaches a rider to distrust the button.
+- **"Out of sequence" means the phone's copy is stale**, so it re-reads rather than patching
+  locally. The server's sentence is shown verbatim, because its SQL hint names the stop that *is*
+  next and a paraphrase loses exactly the useful part.
+- **A tap with no signal is kept and shown**, then sent on the next read. Losing it means the rider
+  arrives, taps, sees nothing happen, and drives on with an open stop that a payout is read from.
+  A timeout is held the same way, because the request may have landed.
+
+### The wire contract it depends on
+
+`ApiClient` now lifts `fields[{path:'reason'}]` onto `ApiError.Refused.reason`, defaulted to null so
+every existing construction site still compiles. A screen that switches on a sentence breaks the
+first time somebody improves the sentence; `RunSheetRefusal` switches on the name, and a refusal
+this build has never seen falls through to `Unknown` and renders the server's own words rather than
+a blank banner.
+
+### Wired, and one honest gap
+
+`AppContainer` gained `runSheetApi` (sharing the dispatch client rather than opening a third
+connection pool) and the shell gained a fifth tab. **Sheet** is a tab where **Deliver** is not:
+Deliver stays a state of the Offer tab because a rider with *one* order is on that order until it is
+delivered, while a rider with a *batch* is on a sequence and has to leave the proof screen to drive
+between doors. The gap is that `RiderApi` still has no `/batch/` call, so the rider app cannot
+*accept* a batch — the tab is reachable and correctly empty until R54's rider kit, or a batch
+accepted elsewhere, gives it one. `GET /me/sheet` opens the sheet if accepting never did, so the
+resume path needs nothing but a session.
+
 ## 7. Test counts
 
-**78 files / 1550 tests**, all green; typecheck clean; 14 lint gates. The Kotlin half of R33
+**132 files / 2639 tests**, all green; typecheck clean; 15 lint gates. The Kotlin half of R33
 is `EarningsTest`, `EarningsParityTest`, `MapsHandoffTest`, `EarningsViewModelTest`,
 `PickupRemitTest` — 67 cases across five files, every one of them about a refusal, a
 rounding boundary, or an offline path.

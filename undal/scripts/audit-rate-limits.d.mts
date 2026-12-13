@@ -7,9 +7,12 @@ export interface UnmeteredRoute {
 export declare const UNMETERED: readonly UnmeteredRoute[];
 export declare function fold(source: string): string;
 export declare function workerOf(file: string): string;
+export declare function depsFromManifest(dir: string): string[];
+export declare function packageClosure(start: string, resolveDeps?: (dir: string) => string[]): string[];
 export declare function unauthenticatedWrites(
   files: readonly string[],
   inventory?: readonly UnmeteredRoute[],
+  resolveDeps?: (dir: string) => string[],
 ): string[];
 export declare function budgets(source: string): { read: number | null; write: number | null };
 export declare function budgetProblems(

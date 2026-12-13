@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "core.api.undal.bsdc.info.bd \u2014 catalog, stores, menus, carts, orders, checkout orchestration.",
+  "description": "core.api.undal.bsdc.info.bd — catalog, stores, menus, carts, orders, checkout orchestration.",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -15,6 +15,7 @@
     "@undal/shared-config": "*",
     "@undal/shared-edge": "*",
     "@undal/shared-math": "*",
+    "@undal/shared-ops": "*",
     "@undal/shared-types": "*",
     "jose": "^5.9.6",
     "zod": "^3.24.1"

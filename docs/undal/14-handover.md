@@ -18,8 +18,9 @@ Everything below is one sequence, in the order a defect should be found:
 
 ```bash
 cd undal
-npm run lint          # 14 gates: budget, no-mock, tokens, search_path, transactions, docs,
-                      # Kotlin, the Android module graph, the generated channel table, the
+npm run lint          # 15 gates: budget, no-mock, tokens, search_path, transactions, docs,
+                      # Kotlin, the Android module graph, the shared-ops export map and the
+                      # no-Worker-imports-a-Worker rule, the generated channel table, the
                       # earnings parity fixture, narrow layout, licences, rate limits, alerts
 npm run typecheck     # every workspace
 npx vitest run        # the suite
@@ -44,11 +45,11 @@ node scripts/launch-check.mjs --dsn "$UNDAL_DB_URL"
 
 | Gate | Value | Fails when |
 |---|---|---|
-| Test suite | **128 files, 2524 tests** | any test fails |
-| Database proofs | **42**, on a pristine replay | any proof fails, or a migration does not replay |
-| Source + docs budget | 340 files, **≤700 lines each** | one file crosses 700 |
-| Lint scripts | **12** | see §1 |
-| Route registry | **299 routes, 7 Workers** | the doc and the routers disagree |
+| Test suite | **132 files, 2639 tests** | any test fails |
+| Database proofs | **43**, on a pristine replay | any proof fails, or a migration does not replay |
+| Source + docs budget | 605 files, **≤700 lines each** | one file crosses 700 |
+| Lint scripts | **15** | see §1 |
+| Route registry | **300 routes, 8 Workers** | the doc and the routers disagree |
 
 The number that matters most is the one that is not in this table: **how many of those
 tests would fail if the feature were removed.** §4 is the honest accounting of the ones

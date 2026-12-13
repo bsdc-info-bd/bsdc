@@ -14,7 +14,7 @@ import {
   listCategories,
   listMenu,
   listStores,
-} from '../services/catalog.js';
+} from '@undal/shared-ops/catalog';
 import type { Deps } from '../deps.js';
 
 const StoresQuery = z.object({

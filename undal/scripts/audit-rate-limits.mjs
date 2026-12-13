@@ -79,6 +79,10 @@ export const UNMETERED = [
   // the handler compares it in constant time.
   { path: '/batch/:id/redispatch', guard: 'X-Internal-Secret', reason: 'dispatch passes the same bags to the next rider' },
   { path: '/batch/:id/rewind', guard: 'X-Internal-Secret', reason: 'dispatch gives an untaken batch back to the board' },
+  // R47: core calls this when an order is cancelled while a rider is carrying it, so the door
+  // leaves the sheet and the legs after it are re-measured. A rider must not be able to reach
+  // it: skipping your own stops is how a batch gets closed without being driven.
+  { path: '/batch/:id/sheet/cancellations', guard: 'X-Internal-Secret', reason: 'core removes a cancelled door from a batch the rider is driving' },
   // R44: the sweep pauses a shop over its limit and resumes one whose window lapsed. It is a
   // cron's job; the secret is its identity and the handler compares it in constant time.
   { path: '/capacity/sweep', guard: 'X-Internal-Secret', reason: 'the cron that pauses and resumes a busy shop' },
@@ -124,7 +128,49 @@ export function workerOf(file) {
   return marker === -1 ? dirname(file) : file.slice(0, marker);
 }
 
-export function unauthenticatedWrites(files, inventory = UNMETERED) {
+/**
+ * The `@undal/*` directories a directory depends on, read from its manifest.
+ *
+ * Returns `[]` for a directory with no manifest, so a fixture path in a test is not an
+ * error. A dependency on another *Worker* is skipped rather than followed: no Worker
+ * imports another, and `audit-ops-exports.mjs` is the gate that says so.
+ */
+export function depsFromManifest(dir) {
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  } catch {
+    return [];
+  }
+  const root = dirname(dirname(dir));
+  const out = [];
+  for (const name of Object.keys(manifest.dependencies ?? {})) {
+    if (!name.startsWith('@undal/') || name.startsWith('@undal/worker-')) continue;
+    out.push(join(root, 'packages', name.slice('@undal/'.length)));
+  }
+  return out;
+}
+
+/**
+ * Every directory a guard could be written in, for one Worker.
+ *
+ * Transitive, because `@undal/shared-ops` depends on `@undal/shared-edge` and a guard may
+ * live in either. Cycles are tolerated by the `seen` set rather than assumed away.
+ */
+export function packageClosure(start, resolveDeps = depsFromManifest) {
+  const seen = new Set();
+  const stack = [start];
+  while (stack.length > 0) {
+    const dir = stack.pop();
+    if (seen.has(dir)) continue;
+    seen.add(dir);
+    for (const dep of resolveDeps(dir)) stack.push(dep);
+  }
+  seen.delete(start);
+  return [...seen];
+}
+
+export function unauthenticatedWrites(files, inventory = UNMETERED, resolveDeps = depsFromManifest) {
   const problems = [];
   const found = new Set();
   const known = new Set(inventory.map((entry) => entry.path));
@@ -134,6 +180,26 @@ export function unauthenticatedWrites(files, inventory = UNMETERED) {
   for (const file of files) {
     const worker = workerOf(file);
     byWorker.set(worker, `${byWorker.get(worker) ?? ''}\n${readFileSync(file, 'utf8')}`);
+  }
+
+  /*
+   * R46 extended "anywhere in it" from one directory to a dependency closure.
+   *
+   * The operations handlers used to be siblings of the Worker's `index.ts`, so searching
+   * the Worker's own tree found the `X-Internal-Secret` comparison. They now live in
+   * `@undal/shared-ops`, which the Worker depends on, and a guard that runs is a guard that
+   * counts wherever its source lives. The closure is searched instead of the directory.
+   *
+   * This widens where a guard may be written, not whether one is required: if the string
+   * left `shared-ops` as well, the route fails exactly as it did before. Packages are not
+   * searched for *routes* — only Workers register those — so a package cannot smuggle an
+   * uninventoried write past the check below.
+   */
+  for (const owner of [...byWorker.keys()]) {
+    if (!owner.includes('workers/')) continue;
+    let shared = '';
+    for (const pkg of packageClosure(owner, resolveDeps)) shared += `\n${byWorker.get(pkg) ?? ''}`;
+    if (shared.trim() !== '') byWorker.set(owner, `${byWorker.get(owner)}${shared}`);
   }
 
   for (const file of files) {

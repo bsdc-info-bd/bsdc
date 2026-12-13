@@ -5,20 +5,20 @@ import {
   toProfile,
   type OnboardingContext,
   type ProfileRow,
-} from '../src/services/profile.js';
+} from '@undal/shared-ops/profile';
 
 /** A customer context: `n` addresses, no KYC needed. */
 const ctx = (addressCount: number, kycApproved = false): OnboardingContext => ({
   addressCount,
   kycApproved,
 });
-import { normaliseProvider } from '../src/routes/identity.js';
+import { normaliseProvider } from '@undal/shared-ops/routes/identity';
 import {
   isInsideAnyZone,
   parsePolygon,
   pointInPolygon,
   serviceability,
-} from '../src/services/address.js';
+} from '@undal/shared-ops/address';
 
 const baseRow: ProfileRow = {
   uid: 'uid-1',

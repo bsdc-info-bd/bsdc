@@ -3,7 +3,7 @@ import { createWorker, Router, SupabaseClient, type TokenClaims } from '@undal/s
 import type { Role } from '@undal/shared-types';
 import { depsFrom } from '../src/deps.js';
 import type { Env } from '../src/env.js';
-import { identityRoutes } from '../src/routes/identity.js';
+import { identityRoutes } from '@undal/shared-ops/routes/identity';
 
 /**
  * Route tests against a scripted PostgREST.

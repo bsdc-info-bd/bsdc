@@ -11,17 +11,17 @@ import { createWorker, Router, SupabaseClient, type TokenClaims } from '@undal/s
 import type { Role } from '@undal/shared-types';
 import { depsFrom } from '../src/deps.js';
 import type { Env } from '../src/env.js';
-import { adminRoutes, vendorRoutes } from '../src/routes/vendor.js';
+import { adminRoutes, vendorRoutes } from '@undal/shared-ops/routes/vendor';
 import { substitutionRoutes } from '../src/routes/substitutions.js';
-import { referralRoutes } from '../src/routes/referrals.js';
+import { referralRoutes } from '@undal/shared-ops/routes/referrals';
 import { kitchenClockRoutes } from '../src/routes/kitchen-clock.js';
 import { throughputRoutes } from '../src/routes/throughput.js';
 import { voucherRoutes } from '../src/routes/vouchers.js';
-import { onboardingRoutes } from '../src/routes/onboarding.js';
-import { discoveryRoutes } from '../src/routes/discovery.js';
-import { fraudRoutes } from '../src/routes/fraud.js';
+import { onboardingRoutes } from '@undal/shared-ops/routes/onboarding';
+import { discoveryRoutes } from '@undal/shared-ops/routes/discovery';
+import { fraudRoutes } from '@undal/shared-ops/routes/fraud';
 import { onboardingFlowRoutes } from '../src/routes/onboarding-flow.js';
-import { invoicePdfRoutes } from '../src/routes/invoice-pdf.js';
+import { invoicePdfRoutes } from '@undal/shared-ops/routes/invoice-pdf';
 
 /**
  * Store, menu, category and upload routes against a scripted PostgREST.
