@@ -41,11 +41,11 @@ for f in supabase/checks/prove*.sql; do psql -v ON_ERROR_STOP=1 --single-transac
 node scripts/launch-check.mjs --dsn "$UNDAL_DB_URL"
 ```
 
-### 1.1 The baselines, as of Response 53
+### 1.1 The baselines, as of Response 54
 
 | Gate | Value | Fails when |
 |---|---|---|
-| Test suite | **145 files, 2750 tests** | any test fails |
+| Test suite | **145 files, 2763 tests** | any test fails |
 | Database proofs | **43** files; 25 registered in the sequence | registered proof fails, or a migration does not replay |
 | Source + docs budget | 620 files, **≤700 lines each** | one file crosses 700 |
 | Lint scripts | **15** | see §1 |
@@ -60,6 +60,17 @@ two could drift — **a baseline nobody asserts is a baseline nobody notices.**
 The number that matters most is the one that is not in this table: **how many of those
 tests would fail if the feature were removed.** §4 is the honest accounting of the ones
 where the answer is "not enough".
+
+---
+
+### 1.2 Checkout pricing release blocker (Response 54)
+
+Order placement recomputes the fare but neither verifies the saved quote and its expiry nor
+obtains confirmation of a changed amount. The quote table also permits direct authenticated
+inserts. Do not deploy this pricing increment until server-issued quote integrity, price-change
+confirmation and atomic order placement have been implemented and verified. The legacy
+forecast is not safe for automated pricing; see `04` §2.6b for its sampling, timezone,
+geofence and staffing limitations. Admin MFA remains unenforced on the backend per session.
 
 ---
 

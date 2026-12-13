@@ -24,13 +24,16 @@ export interface DemandSlot {
   /** 0–6 starting Saturday, which is the week this market runs on. */
   readonly dayIndex: number;
   readonly hourOfDay: number;
+  /** Dates in the window with at least one delivered order, not observed zero days. */
+  readonly observedDays: number;
   readonly ordersPerDay: number;
   readonly riderMinutesPerDay: number;
   readonly ridersNeeded: number;
+  /** Legacy SQL counts riders whose shift started in this slot, not concurrent capacity. */
   readonly ridersOnShift: number;
   readonly shortfall: number;
   readonly avgOrderPoisha: number;
-  /** False when the window holds fewer observations than the caller asked to trust. */
+  /** False when the slot has fewer order-bearing dates than requested or required data is missing. */
   readonly enoughData: boolean;
 }
 
@@ -40,12 +43,14 @@ export interface DemandForecast {
   readonly slots: readonly DemandSlot[];
   /** The worst slots, most short first — the tile above the grid. */
   readonly worst: readonly DemandSlot[];
+  /** Weekly sum of slot means divided by seven; missing and zero-order dates are not sampled. */
   readonly totalOrdersPerDay: number;
   readonly slotsWithoutHistory: number;
 }
 
 interface DemandRow {
   dow: number | string;
+  observed_days?: number | string | null;
   hour_of_day: number | string;
   orders_per_day: number | string | null;
   rider_minutes_per_day: number | string | null;
@@ -58,6 +63,9 @@ interface DemandRow {
 
 /** Saturday-first, because the weekend this platform staffs for is Friday–Saturday. */
 const DAY_ORDER = [6, 0, 1, 2, 3, 4, 5] as const;
+
+const validNumber = (value: number | string | null | undefined): boolean =>
+  value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
 
 const num = (value: number | string | null | undefined): number => {
   if (value === null || value === undefined) return 0;
@@ -79,29 +87,36 @@ export async function demandForecast(
   const days = Math.min(Math.max(Math.trunc(input.days ?? 28), 7), 180);
   const minDays = Math.min(Math.max(Math.trunc(input.minDays ?? 3), 1), 14);
 
-  const rows = await db.rpc<DemandRow[]>('demand_vs_staffing', {
-    p_zone: input.zoneId ?? null,
-    p_days: days,
-  });
+  const [rows, staffing] = await Promise.all([
+    db.rpc<DemandRow[]>('demand_forecast', { p_zone: input.zoneId ?? null, p_days: days, p_min_days: minDays }),
+    db.rpc<DemandRow[]>('demand_vs_staffing', { p_zone: input.zoneId ?? null, p_days: days }),
+  ]);
+  if (!Array.isArray(rows) || !Array.isArray(staffing)) throw new Error('invalid demand forecast response');
+  const staffingBySlot = new Map(staffing.map((row) => [`${row.dow}:${row.hour_of_day}`, row]));
 
   const bySlot = new Map<number, DemandSlot>();
   for (const row of Array.isArray(rows) ? rows : []) {
-    const dow = Math.trunc(num(row.dow));
-    const hour = Math.trunc(num(row.hour_of_day));
-    if (dow < 0 || dow > 6 || hour < 0 || hour > 23) continue;
+    const dow = Number(row.dow);
+    const hour = Number(row.hour_of_day);
+    if (!validNumber(row.dow) || !validNumber(row.hour_of_day) || !Number.isInteger(dow) || !Number.isInteger(hour) || dow > 6 || hour > 23) continue;
+    const comparison = staffingBySlot.get(`${dow}:${hour}`);
+    const observedDays = num(row.observed_days);
     bySlot.set(dow * 24 + hour, {
       dow,
       dayIndex: DAY_ORDER.indexOf(dow as (typeof DAY_ORDER)[number]),
       hourOfDay: hour,
+      observedDays,
       ordersPerDay: num(row.orders_per_day),
       riderMinutesPerDay: num(row.rider_minutes_per_day),
       ridersNeeded: num(row.riders_needed),
-      ridersOnShift: num(row.riders_on_shift),
-      shortfall: num(row.shortfall),
+      ridersOnShift: num(comparison?.riders_on_shift),
+      shortfall: num(comparison?.shortfall),
       avgOrderPoisha: num(row.avg_order_poisha),
-      // The SQL decides `enough_data`; the service does not second-guess it, but it does
-      // apply the caller's trust threshold, which the SQL's default may be lower than.
-      enoughData: Boolean(row.enough_data) && num(row.orders_per_day) > 0 && days >= minDays,
+      // A null or malformed count cannot satisfy a caller's threshold. A missing
+      // staffing comparison is also unknown, not a real zero-rider observation.
+      enoughData: row.enough_data === true && Number.isInteger(observedDays) && observedDays >= minDays &&
+        [row.orders_per_day, row.rider_minutes_per_day, row.riders_needed, row.avg_order_poisha,
+          comparison?.riders_on_shift, comparison?.shortfall].every(validNumber),
     });
   }
 
@@ -114,6 +129,7 @@ export async function demandForecast(
           dow,
           dayIndex: DAY_ORDER.indexOf(dow),
           hourOfDay: hour,
+          observedDays: 0,
           ordersPerDay: 0,
           riderMinutesPerDay: 0,
           ridersNeeded: 0,
@@ -138,7 +154,7 @@ export async function demandForecast(
     worst,
     // Summed per day, not summed over the week: the tile says "how many orders a day", and
     // the sum of 168 hourly means is a week's worth of orders, which is a different number.
-    totalOrdersPerDay: Math.round(slots.reduce((sum, slot) => sum + slot.ordersPerDay, 0)),
+    totalOrdersPerDay: Math.round(slots.reduce((sum, slot) => sum + slot.ordersPerDay, 0) / 7 * 100) / 100,
     slotsWithoutHistory: slots.filter((slot) => !slot.enoughData).length,
   };
 }
@@ -154,11 +170,13 @@ export function staffingAdvice(forecast: DemandForecast): string {
   const worst = forecast.worst[0];
   if (!worst) {
     return forecast.slotsWithoutHistory === forecast.slots.length
-      ? 'no history yet: the forecast needs a fortnight of delivered orders before it means anything'
-      : 'every slot in the window had enough riders on shift';
+      ? 'no usable history yet: the forecast needs more observed delivery days'
+      : forecast.slotsWithoutHistory > 0
+        ? 'no measured shortfall in the available slots; other slots have insufficient data'
+        : 'no measured shortfall in the available shift-start comparison';
   }
   const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][worst.dow];
   const hour = `${String(worst.hourOfDay).padStart(2, '0')}:00`;
   const riders = worst.ridersNeeded.toFixed(1).replace(/\.0$/, '');
-  return `${day} ${hour} needs about ${riders} rider(s) and had ${worst.ridersOnShift.toFixed(1).replace(/\.0$/, '')}`;
+  return `${day} ${hour} needs about ${riders} rider(s); average shift starts in this slot: ${worst.ridersOnShift.toFixed(1).replace(/\.0$/, '')}`;
 }

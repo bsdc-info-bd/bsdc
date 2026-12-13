@@ -11,6 +11,27 @@
 
 ## Responses
 
+### Response 54 — Zone pricing and forecast honesty (partial)
+
+- Resolve the store zone before reading its fare-matrix cell, preserve that zone and its
+  supply during a weather outage, flag missing evidence, and accept configured zero values.
+  Fare math rejects invalid caps, weather rates and traffic amounts. Tests use mocked RPCs;
+  no production billing or live database integration has been proven.
+- The existing forecast desk now merges the legacy demand and staffing aggregates, applies
+  the observed-day threshold, exposes formerly missing demand fields and divides weekly
+  slot totals by seven. It does not claim an uncovered week is fully staffed. The legacy
+  data still excludes zero-order days, uses session timezone and today's geofences, and
+  counts shift starts rather than concurrent riders; it must not drive automated pricing.
+- Critical discovery: order placement does not bind or compare the saved quote, despite
+  old comments saying it did. A customer can receive a different price at placement without
+  reconfirmation. Quotes permit direct authenticated inserts, so merely trusting a quote ID
+  is unsafe. Quote integrity, expiry, atomic placement and customer confirmation are release
+  blockers, as are the admin MFA and zone-redraw/settlement issues. See `04` §2.6b.
+- Local verification: 145 Vitest files / 2763 tests, workspace tests, typecheck, lint and
+  workspace build passed. Build warns Firebase and mobile-link settings are absent. No
+  versioned weather-based model, forecast-driven surge, database proof or deployment was
+  added; this does not complete R49's acceptance criteria.
+
 ### Response 53 — Ranking correctness and evaluation foundation
 
 - Fixed category slugs passed to UUID-only signal/median RPCs; failed resolution now

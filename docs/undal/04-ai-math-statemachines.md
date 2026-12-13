@@ -229,6 +229,37 @@ reading is stored as the storm it observed, never rewritten to `clear`.
 The ETA now reads the same sky as the fare, which closes the item carried forward
 from Response 9: prep inflated for rain while the delivery fee was priced clear.
 
+### 2.6b Response 54 — current forecast and pricing limitations
+
+Checkout now resolves the store's live zone **before** fetching `fare_rules(zone, vehicle)`,
+so a zone-specific matrix cell can be used instead of always reading the default. A weather
+RPC failure no longer discards an otherwise successful zone/supply read; its clear-sky
+fallback is flagged degraded. Matrix zero values for base fare and weather premiums remain
+zero. The fare math rejects invalid caps, weather rates and traffic amounts. These are
+unit and mocked-HTTP integration checks; no real PostgREST request or production fare was
+verified. A zone read failure still falls back to the default cell and quiet counts.
+
+The operator service reads both legacy `demand_forecast` and `demand_vs_staffing` so it can
+surface the former's rider minutes, order value and count of **dates with deliveries**,
+apply the requested threshold, and mark missing comparisons as unknown. Its weekly sum is
+divided by seven for a daily figure. This is **not** a reliable forecast of demand: `0182`
+excludes cancelled orders and dates with no delivered orders, uses session timezone, assigns
+history using today's geofence and store coordinates, and counts shift **starts**, not riders
+present throughout an hour. The two RPCs are separate snapshots. Some UI labels still say
+"on shift" despite that limitation. No weather-conditioned, versioned model, measured
+accuracy, or forecast-driven fare has been implemented. Do not use these numbers as an
+automated pricing or staffing decision. `0182` also grants authenticated users direct
+execution of aggregate forecast functions with a caller-controlled scan window; database-side
+authorization and bounds need review before release.
+
+**Checkout release blocker:** placement re-prices but does not accept or compare a saved
+quote ID, enforce its expiry, or request renewed confirmation if the price changed. The
+quote table also permits direct authenticated inserts; a future quote-binding design must
+protect the integrity of server-issued evidence and use an atomic placement transaction.
+Fix and verify this, geofence-history/settlement handling, and the server-side MFA gap
+before deploying the pricing change. No invoice immutability proof or zone-redraw settlement
+flow was added here.
+
 ### 2.6 Retention nudges (behavioral, ad-free)
 
 `POST /nudge/plan` returns ≤3 nudges: `rate_your_order` (if delivered <7 d,

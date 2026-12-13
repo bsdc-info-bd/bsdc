@@ -11,9 +11,9 @@
  *   * `POST /orders` returns **201** on a new order and **200** on a retry with
  *     the same `clientToken`. The distinction is real — a retry created nothing —
  *     and it lets a client tell "we placed it" from "we already had it".
- *   * `POST /checkout/quote` returns the stored quote's id, so the confirm screen
- *     can send it back and the placement can compare. The comparison is what
- *     turns a silent price change into a message.
+ *   * `POST /checkout/quote` returns the stored quote's id, but placement does not
+ *     currently accept or compare it. A changed price can reach an order without
+ *     renewed confirmation; release must wait for that contract and its proof.
  */
 import {
   badRequest,
