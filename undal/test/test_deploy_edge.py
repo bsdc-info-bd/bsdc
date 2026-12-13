@@ -61,6 +61,22 @@ class DeployEdgeTests(unittest.TestCase):
                     edge.deploy_pages('web')
                 cloudflare.assert_not_called()
 
+    def test_admin_requires_opt_in_in_plan_and_direct_deploy(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(edge, 'ROOT', Path(work)):
+            root = Path(work)
+            package = root / 'apps/admin/package.json'
+            package.parent.mkdir(parents=True)
+            for flag in (False, 'true', None):
+                package.write_text(json.dumps({'undalPagesDeploy': flag}))
+                with self.assertRaisesRegex(ValueError, 'No deployables'):
+                    edge.plan(root, target='pages')
+                with patch.object(edge, 'Cloudflare') as cloudflare:
+                    with self.assertRaisesRegex(ValueError, 'not enabled'):
+                        edge.deploy_pages('admin')
+                    cloudflare.assert_not_called()
+            package.write_text(json.dumps({'undalPagesDeploy': True}))
+            self.assertEqual(edge.plan(root, target='pages')[1], [{'dir': 'admin', 'name': 'undal-admin-bsdc'}])
+
     def test_missing_binding_target_stops_the_plan(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)

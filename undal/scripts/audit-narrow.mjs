@@ -131,9 +131,12 @@ function stylesheets() {
     .map((name) => join(dir, name))
     .filter((path) => statSync(path).isFile())
     .map((path) => ({ file: relative(ROOT, path), css: readFileSync(path, 'utf8'), embedded: true }));
-  const web = join(ROOT, 'apps', 'web', 'src', 'styles.css');
-  try { return [...site, { file: relative(ROOT, web), css: readFileSync(web, 'utf8'), embedded: false }]; }
-  catch (error) { if (error.code === 'ENOENT') return site; throw error; }
+  for (const app of ['web', 'admin']) {
+    const path = join(ROOT, 'apps', app, 'src', 'styles.css');
+    try { site.push({ file: relative(ROOT, path), css: readFileSync(path, 'utf8'), embedded: false }); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+  return site;
 }
 
 export function audit() {

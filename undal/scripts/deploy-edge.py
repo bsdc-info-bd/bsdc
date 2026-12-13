@@ -70,9 +70,9 @@ def plan(root=ROOT, target='all'):
         package = root / 'apps' / directory / 'package.json'
         if not package.is_file():
             continue
-        # New customer web is opt-in until its checkout and SEO replacement gates pass.
-        # The existing site and admin retain their established deployment behaviour.
-        if directory == 'web' and json.loads(package.read_text()).get('undalPagesDeploy') is not True:
+        # Replacement apps are opt-in until their respective production gates pass.
+        # The existing site retains its established deployment behaviour.
+        if directory in ('web', 'admin') and json.loads(package.read_text()).get('undalPagesDeploy') is not True:
             continue
         pages.append({'dir': directory, 'name': name})
     if target == 'hybrid':
@@ -323,10 +323,10 @@ def deploy_workers(target):
 
 def deploy_pages(directory):
     project = PAGES[directory]
-    if directory == 'web':
+    if directory in ('web', 'admin'):
         package = ROOT / 'apps' / directory / 'package.json'
         if not package.is_file() or json.loads(package.read_text()).get('undalPagesDeploy') is not True:
-            raise ValueError(f'{project}: customer web deployment is not enabled')
+            raise ValueError(f'{project}: replacement deployment is not enabled')
     dist = ROOT / 'apps' / directory / 'dist'
     if not (dist / 'index.html').is_file():
         raise ValueError(f'{project}: missing {dist / "index.html"}')

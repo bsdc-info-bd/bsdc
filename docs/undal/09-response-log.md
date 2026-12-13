@@ -11,6 +11,24 @@
 
 ## Responses
 
+### Response 52 — Gated operator read preview
+
+- Added `apps/admin`, a React overview and 200-order tower using existing admin APIs, with
+  manual refresh, validated responses, bounded error/empty states, and in-memory sessions.
+  Browser sign-in verifies a TOTP through the existing Worker before showing the dashboard;
+  the private proxy forwards only those reads and the authentication verification POST.
+  Customer, rider and address fields are stripped from the tower at the proxy boundary.
+- The plan and direct deploy command both refuse the new admin package unless it explicitly
+  opts in; it does not. The existing site remains the active fallback. See `23-web-stack.md`
+  §8 for the critical server-side MFA gap, expired-session/reset caveat and other limits.
+- Prior commit `98731c8` completed its PR checks successfully, including Undal CI, database,
+  Android and general CI. That does not prove a live Undal deployment or this new increment.
+- Local proof: 142 Vitest files / 2723 tests, workspace tests, typecheck, lint, the admin
+  build, and 11 deployment-script tests passed. Wrangler compiled the proxy locally; Vite
+  refused unknown routes, unauthenticated reads, operational writes and cross-origin MFA.
+  No live auth, browser/device audit or production request has been proven. No operational
+  write controls were added. The local preview has no Firebase API key and blocks entry.
+
 ### Response 51 — Customer web catalog preview
 
 - Added a Bengali/English React browse-and-menu preview backed by the real public catalog,

@@ -68,12 +68,12 @@ Testing and linting, same versions: `vitest` 4.1.12, `jsdom`, `@testing-library/
 | Directory | Pages project | Purpose | Status today |
 |---|---|---|---|
 | `undal/apps/site` | `undal-site` | The existing hand-rolled prerender | **Stays and keeps deploying** until `apps/web` proves itself. It is the fallback and the SEO baseline to beat. |
-| `undal/apps/web` | `undal-mn-bsdc` | The customer-facing site on the BSDC stack | Does not exist. `deploy-edge.py` L20 already names it and L66 skips it for want of a `package.json`. |
-| `undal/apps/admin` | `undal-admin-bsdc` | The operator's panel | Does not exist. Same wiring, same skip. |
+| `undal/apps/web` | `undal-mn-bsdc` | The customer-facing site | Catalog preview exists; deployment opt-in remains false. |
+| `undal/apps/admin` | `undal-admin-bsdc` | The operator's panel | Read-only preview exists; deployment opt-in remains false. |
 
-No change to `deploy-edge.py` is needed to publish either app — creating the directory with
-a `package.json` is what turns it on. That is deliberate: the deploy plan was written
-expecting them.
+Creating a package alone no longer publishes either replacement: `deploy-edge.py` requires
+explicit `undalPagesDeploy: true` both in its plan and for direct deploy calls. The existing
+site remains on its established path. Neither replacement is enabled.
 
 `apps/admin` talks to the `undal-admin` worker from R46 at
 `admin.api.undal.bsdc.info.bd`. `apps/web` talks to `core` at
@@ -264,3 +264,43 @@ script invocation. `apps/site` remains the active fallback. Do not flip the opt-
 until checkout/auth, browser/accessibility, SEO, deployment and operational gates
 have actually been satisfied. The earlier sections describe the planned target, not
 claims that R51 delivered all of its gates (including jsx-a11y and bundle auditing).
+
+## 8. R52 operator preview and MFA boundary
+
+`apps/admin` is a narrowly scoped English-language operator preview: overview,
+exception queue and a maximum-200-order tower. It performs manual snapshot refreshes,
+not live updates, and has no operator writes. Zod validates responses and distinguishes
+zero, loading, failure and empty results. The proxy removes customer, rider and address
+fields from tower responses before sending them to the browser. Firebase sign-in requires
+`VITE_FIREBASE_API_KEY` at build time (a public project identifier, **not** a service-role
+key); it is intentionally not configured in the local preview. Tokens live in memory, are
+not persisted or refreshed, and are discarded at expiry or sign-out. Sign-out does not
+revoke the token at Firebase. Any example values are confined to automated tests.
+
+After password sign-in the UI checks both `/admin/rbac` and `/admin/me`, requires an
+admin profile and wildcard staff scope, then asks the existing `/admin/mfa/verify`
+endpoint to verify a fresh six-digit code before requesting dashboard data. The proxy
+permits only four exact authenticated GETs and that one same-origin, size-limited POST;
+all other writes are rejected. The verification POST can record an MFA confirmation and
+an audit entry, so “read-only” refers to operational actions, not literally zero writes.
+The Vite dev middleware uses the same proxy as the Pages Function. No cookies or arbitrary
+headers are forwarded; responses are uncached and redirects are refused. Wrangler locally
+compiled the Pages Function with `/api/*`; the deploy script calls Wrangler from the app
+folder, but no deployed proxy is proven.
+
+**Security blocker:** `staff_mfa_ticket`'s `mfa_confirmed` reports a historical enrollment
+flag, not a session-bound challenge. The existing admin overview/tower routes authorize by
+profile role and do not require proof that MFA was completed for the current token. The UI's
+challenge is therefore *not* a security boundary: a caller can bypass this UI and call the
+Worker directly. Token-bound server-side MFA enforcement, replay/rate-limit analysis, and
+verified staff-session expiry/reset behavior are required before any deployment opt-in.
+The current `/admin/me` can reject an expired staff session even after a new Firebase login;
+no reliable reset flow is implemented here. This increment does not change those backend
+rules, provision TOTP, support Firebase's own MFA challenge, or prove a real sign-in.
+
+`undalPagesDeploy` stays false for both new apps. The current `apps/site` is the fallback;
+its existing operator panel has not been replaced. No real Firebase credential, upstream
+admin request, device/browser accessibility review, live deployment, or incident workflow
+was verified. Authentication errors in the running local preview are expected until the
+public key and reachable services are configured. Claims about accessibility, security or
+production readiness must not be inferred from unit tests or from the visual shell.
