@@ -144,16 +144,13 @@ private fun VendorApp(container: AppContainer) {
                 signedInAs = if (storeId == null) "Not signed in" else "Signed in · vendor account",
                 onRefresh = boardVm::refresh,
                 onAccept = boardVm::accept,
-                onStart = { orderId, _ ->
+                onReady = boardVm::markReady,
+                onAcknowledgeUncertain = boardVm::acknowledgeUncertain,
+                onOpenPrep = { orderId ->
                     val row = (boardState as? BoardState.Loaded)?.orders?.firstOrNull { it.id == orderId }
                     prepOrderId = orderId
                     prepOrderNumber = row?.order?.orderNumber ?: ""
                     prepVm.clearMessage()
-                    prepVm.load(orderId)
-                },
-                onReady = boardVm::markReady,
-                onOpenPrep = { orderId ->
-                    prepOrderId = orderId
                     prepVm.load(orderId)
                 },
                 modifier = body,
@@ -195,7 +192,9 @@ private fun VendorApp(container: AppContainer) {
             orderNumber = prepOrderNumber,
             onStep = prepVm::step,
             onReset = prepVm::acceptSuggestion,
+            onRetry = { prepVm.load(openOrder) },
             onConfirm = {
+                if (!prepState.available || prepState.loading || prepState.stepping) return@PrepSheet
                 boardVm.start(openOrder, prepState.minutes)
                 prepOrderId = null
             },

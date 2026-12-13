@@ -41,11 +41,11 @@ for f in supabase/checks/prove*.sql; do psql -v ON_ERROR_STOP=1 --single-transac
 node scripts/launch-check.mjs --dsn "$UNDAL_DB_URL"
 ```
 
-### 1.1 The baselines, as of Response 49
+### 1.1 The baselines, as of Response 50
 
 | Gate | Value | Fails when |
 |---|---|---|
-| Test suite | **134 files, 2659 tests** | any test fails |
+| Test suite | **134 files, 2663 tests** | any test fails |
 | Database proofs | **43** files; 25 registered in the sequence | registered proof fails, or a migration does not replay |
 | Source + docs budget | 620 files, **≤700 lines each** | one file crosses 700 |
 | Lint scripts | **15** | see §1 |

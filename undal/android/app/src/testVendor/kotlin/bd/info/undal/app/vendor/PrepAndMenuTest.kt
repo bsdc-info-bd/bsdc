@@ -100,16 +100,19 @@ class PrepAndMenuTest {
     }
 
     @Test
-    fun `a failed suggestion read leaves the stepper usable`() = runTest {
+    fun `a failed suggestion read cannot use a stale promise`() = runTest {
         val api = FakeVendorApi(prepOf = { ApiResult.Err(ApiError.Offline("offline")) })
         val model = PrepViewModel(api, this)
         model.load("order-1")
         runCurrent()
 
-        // A cook who cannot reach the platform still knows their own kitchen.
         assertThat(model.state.value.loading).isFalse()
-        assertThat(model.state.value.minutes).isEqualTo(20)
+        assertThat(model.state.value.available).isFalse()
+        assertThat(model.state.value.canDecrease).isFalse()
+        assertThat(model.state.value.canIncrease).isFalse()
         assertThat(model.state.value.message).contains("Could not load")
+        model.step(1)
+        assertThat(api.stepCalls).isEmpty()
     }
 
     @Test

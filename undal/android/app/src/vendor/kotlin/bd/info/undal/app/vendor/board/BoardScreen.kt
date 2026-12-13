@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,8 +58,8 @@ fun BoardScreen(
     signedInAs: String,
     onRefresh: () -> Unit,
     onAccept: (String) -> Unit,
-    onStart: (String, Int) -> Unit,
     onReady: (String) -> Unit,
+    onAcknowledgeUncertain: (String) -> Unit,
     onOpenPrep: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -84,6 +84,7 @@ fun BoardScreen(
                         onAccept = { onAccept(row.id) },
                         onStart = { onOpenPrep(row.id) },
                         onReady = { onReady(row.id) },
+                        onAcknowledgeUncertain = { onAcknowledgeUncertain(row.id) },
                     )
                 }
             }
@@ -179,11 +180,19 @@ private fun OrderCard(
     onAccept: () -> Unit,
     onStart: () -> Unit,
     onReady: () -> Unit,
+    onAcknowledgeUncertain: () -> Unit,
 ) {
     val order = row.order
-    // A menu-driven prep sheet opens over the card, so the cook sees the order while
-    // choosing a time. `remember` is keyed on the order id so it cannot leak between rows.
-    var pickingPrep by remember(row.id) { mutableStateOf(false) }
+    var confirming by remember(row.id) { mutableStateOf(false) }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("Allow another attempt?") },
+            text = { Text("The last request may still complete. Check the latest order status before trying again.") },
+            confirmButton = { TextButton(onClick = { confirming = false; onAcknowledgeUncertain() }) { Text("Allow retry") } },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Keep waiting") } },
+        )
+    }
 
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -220,8 +229,7 @@ private fun OrderCard(
 
             when {
                 row.expired -> Text(
-                    "The accept window closed. This order is cancelled — the customer " +
-                        "sees VENDOR_DEVICE_UNREACHABLE, not a kitchen that refused.",
+                    "The accept window appears closed. Refresh for the latest order status.",
                     style = MaterialTheme.typography.bodySmall,
                     color = VendorPalette.danger,
                 )
@@ -248,39 +256,35 @@ private fun OrderCard(
                 when {
                     row.needsAccept -> Button(
                         onClick = onAccept,
-                        enabled = !row.busy,
+                        enabled = !row.busy && !row.uncertain,
                         colors = ButtonDefaults.buttonColors(containerColor = VendorPalette.role),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(if (row.busy) "Accepting…" else "Accept order")
                     }
                     row.needsStart -> Button(
-                        onClick = { pickingPrep = true },
-                        enabled = !row.busy,
+                        onClick = onStart,
+                        enabled = !row.busy && !row.uncertain,
                         colors = ButtonDefaults.buttonColors(containerColor = VendorPalette.role),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(if (pickingPrep) "Choose a time" else "Start cooking")
+                        Text("Start cooking")
                     }
                     row.needsReady -> Button(
                         onClick = onReady,
-                        enabled = !row.busy,
+                        enabled = !row.busy && !row.uncertain,
                         colors = ButtonDefaults.buttonColors(containerColor = VendorPalette.ok),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(if (row.busy) "Marking…" else "Food is ready")
                     }
-                    // `row.order.isLive`, not `row.isLive`: the property is on the DTO.
-                    row.order.isLive -> OutlinedButton(
-                        onClick = onStart,
-                        enabled = !row.busy,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("View the order")
-                    }
+
                 }
             }
 
+            if (row.uncertain) {
+                TextButton(onClick = { confirming = true }) { Text("I checked the order") }
+            }
             if (row.note != null) {
                 Spacer(Modifier.height(8.dp))
                 Text(row.note, style = MaterialTheme.typography.bodySmall, color = VendorPalette.inkSoft)
@@ -333,7 +337,7 @@ private fun EmptyBoard(onRefresh: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         // Bilingual, and it names the thing a vendor suspects when the screen is quiet.
         Text(
-            "এখন কোনো অর্ডার নেই। আপনি অনলাইন আছেন — অর্ডার এলে এই স্ক্রিনে শব্দ হবে।",
+            "এখন কোনো অর্ডার দেখা যাচ্ছে না। নতুন অর্ডারের জন্য আবার চেক করুন।",
             style = MaterialTheme.typography.bodyMedium,
             color = VendorPalette.inkSoft,
         )

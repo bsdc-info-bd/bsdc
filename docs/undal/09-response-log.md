@@ -11,6 +11,24 @@
 
 ## Responses
 
+### Response 50 — Vendor board and RPC safety
+
+- The Start cooking button now opens the prep sheet; a failed suggestion cannot reuse another
+  order's old promise. Stale suggestion responses are ignored. The board rejects duplicate
+  writes, measures the accept deadline using monotonic elapsed time, and holds uncertain outcomes
+  pending refresh and explicit acknowledgement rather than reporting a failure as certain.
+- Migration `0212_undal_vendor_rpc_guards.sql` enforces ownership on direct prep-change calls,
+  disallows direct prep extensions, and limits vendor transitions to confirm/start/ready. The
+  Worker uses its service client for checked reads and forwards the verified caller token for
+  these identity-checking RPC writes. The registered vendor-ops proof exercises the denials and
+  successful correction under the authenticated role; route tests check authorization headers.
+- Local PGlite replay: 212 migrations, 84 shims, all 25 registered proofs passed in sequence.
+  PGlite does not replace the PostgreSQL 16 CI job. No device, production Firebase/PostgREST
+  token path, or deployed Worker has been verified. Uncertain-write holds are in memory, not
+  durable idempotency; the displayed board is not a substitute for a device/field test.
+- Vendor menu editing, full kitchen console and refunds have not been completed by this increment.
+  Customer tipping, wallet accounting beyond 200 entries, and production deployment remain open.
+
 ### Response 49 — Customer wallet and reorder
 
 - Added customer wallet and reorder API DTOs, a state/presentation layer, wallet UI and You-tab
