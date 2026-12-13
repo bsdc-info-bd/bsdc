@@ -11,6 +11,29 @@
 
 ## Responses
 
+### Response 53 — Ranking correctness and evaluation foundation
+
+- Fixed category slugs passed to UUID-only signal/median RPCs; failed resolution now
+  reports degraded ranking rather than substituting a whole-catalogue signal query.
+  The client interaction RPC now receives the verified caller token. This is proven at
+  the mocked PostgREST boundary, not against a live Firebase/PostgREST integration.
+- The catalogue and explanation share signal assembly and the same Dhaka schedule logic,
+  including overnight windows; malformed hours fail closed. Explanation can take category
+  and coordinates, returns ten weighted stage rows, suppresses a fabricated nearby reason
+  when location is absent, and reports recomputed/page-local and evidence status. It is not
+  a stored impression or proof of an actual position. Numeric stages reject non-finite input.
+- Added an offline NDCG/MRR/hit-rate evaluation library and a SHA-256-bound baseline CLI.
+  Synthetic test fixtures exercise the mechanics and a failing regression; no real labelled
+  data or approved baseline was supplied, so **no ranking-quality result or production
+  regression threshold has been established**. Details and exclusions: `04` §1.5.
+- Local verification: 145 Vitest files / 2750 tests, workspace tests, typecheck, lint,
+  workspace build and 11 deployment-script tests passed. Build warnings include absent
+  Firebase settings and mobile-link configuration. No live deployment is proven.
+- R52's admin backend MFA session-enforcement gap and the two disabled web deployments
+  remain unchanged. Catalogue pagination is still selected by rating before page-local
+  ranking; its result is not a global ranking. Authenticated direct interaction-table
+  inserts bypass RPC validation; database hardening and a proof remain outstanding.
+
 ### Response 52 — Gated operator read preview
 
 - Added `apps/admin`, a React overview and 200-order tower using existing admin APIs, with

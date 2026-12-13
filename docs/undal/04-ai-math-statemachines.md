@@ -24,7 +24,7 @@
 | 9 | Freshness | Menu freshness + promo recency | `1` if menu updated <7 d, decays 0.1/day to 0.3 floor |
 | 10 | Reliability history | Cancellation + dispute rate | `1 − (cancels + disputes) / max(1, totalOrders)` |
 
-### 1.2 Weights (sum = 1.0; admin-tunable via `undal_pricing_rules`)
+### 1.2 Weights (sum = 1.0; hard-coded in the current Worker ranker)
 
 ```
 geo 0.25 · quality 0.15 · prep_reliability 0.15 · prep_speed 0.10
@@ -33,8 +33,9 @@ freshness 0.02 · reliability 0.03
 ```
 
 `score = 100 × Σ(weight_i × stage_i)`. Ties → higher `quality`, then lower
-`distKm`. Stores with `status != approved` or closed are **excluded** before
-scoring (never ranked). Empty result → `[]` (empty state, never fake stores).
+`distKm`, then opaque store ID. Non-approved stores are excluded; closed stores
+opening within 30 minutes are scored, while other closed cards are shown last and
+unscored. Empty result → `[]` (empty state, never fake stores).
 
 ### 1.3 Interaction analyzer (feeds stage 7)
 
@@ -49,6 +50,56 @@ No PII leaves `brain.api`; only the score is returned.
 (`sizeFactor = 1 + 0.1 × (items − 3)` if items > 3; `weatherFactor = 1.15`
 rain, `1.3` storm, else `1.0`). `travelMinutes = OSRM duration (rider→vendor→customer)`.
 `totalMinutes = prepMinutes + travelMinutes`. `confidence = 0.5 + 0.5 × (1 − trafficVariance)`.
+
+---
+
+### 1.5 As built in Response 53 — evidence, limits and offline evaluation
+
+The catalogue resolves a category slug to its UUID before calling the UUID-only
+`brain_store_signals` and `brain_category_stats` functions. When resolution fails, it
+keeps the category membership result but marks ranking signals unavailable; it does not
+silently use the entire catalogue's personal signals. Signed-in interactions are forwarded
+with the caller token because `record_interaction` derives its UID from that token. This
+is a mocked-HTTP contract test, **not** proof of a real Firebase-to-PostgREST trust setup.
+The interaction table currently also grants authenticated users direct insertion under
+own-UID RLS, bypassing RPC-only checks and allowing client-selected timestamps. Restricting
+that path with a forward migration and database proof remains a security prerequisite.
+
+The list and explanation share `buildStoreSignals` and Dhaka schedule calculation,
+including overnight windows. Malformed hours are closed. An explanation accepts both
+coordinates together and an optional category, returning all ten stage values, weights
+and weighted points, with the score, signal status and a stated location/personalisation
+basis. Without location it reports `distanceKm: null` and does not claim the store is
+nearby; the rank calculation still uses its existing 1 km default. Missing signals are
+marked partial/unavailable rather than described as proof of no history. Explanations
+are fresh computations, not saved impressions; signals and time may change after a list
+was loaded. They do not prove the store's actual position. Responses are not shared-cached.
+
+**Ordering remains page-local.** Postgres selects a rating-ordered page (now with a stable
+ID tie-break), then the Worker scores that page. It does not rank all approved stores
+before pagination. Category membership remains capped at 200 IDs, the signals RPC can be
+truncated upstream, and missing medians fall back. Closed cards remain visible after the
+ranked candidates with a zero `rankScore`; that zero means unscored, not poor quality.
+The new status can detect missing signal rows, not every missing field or median. No
+persisted per-impression stage ledger, consent/retention policy, global candidate ordering,
+or private history feature beyond the existing store affinity has been implemented.
+
+The optional offline command is `npm run evaluate:ranking -- <dataset.json> <baseline.json>`
+from `undal/`. The version-1 dataset is `{version: 1, k, cases: [{candidates: [{signals,
+relevance}]}]}`; `signals` is the complete `StoreSignals` snapshot at impression time and
+relevance is an integer 0–3. Every case must have an eligible positive outcome; duplicate
+IDs, missing stages, unknown fields, invalid scores and empty datasets fail. Store IDs must
+be pseudonymised and no customer identifiers or raw behavioural records should be included.
+The command computes NDCG@k, MRR@k and hit rate@k and emits aggregate numbers only.
+
+The baseline has exactly `version`, `datasetSha256`, `k`, `minCases`, `minNdcg`, `minMrr`
+and `minHitRate`. It must be independently reviewed and bound to the exact dataset bytes;
+a mismatch or any threshold regression fails the command. The library and CLI are tested
+in CI with synthetic fixtures, including a failing threshold. **There is no recorded
+outcome dataset or approved quality baseline in this repository**, so no actual quality
+metric or release gate can yet be claimed. A trustworthy study also needs representative
+logged exposures, a non-leaking train/evaluation split, consent/retention controls and
+attention to position bias; these offline metrics alone cannot establish causal impact.
 
 ---
 
