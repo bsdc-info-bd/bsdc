@@ -47,7 +47,9 @@ is not implemented in this increment.
 
 `undal/test/android-wallet-parity.test.ts` compares the Kotlin wire names and fixture data with
 TypeScript shared math and checks route and field-name shapes. It is a source-level parity check,
-not a Kotlin compiler, an HTTP integration test, or a proof of UI rendering. The Kotlin presenter
+not a Kotlin compiler, an HTTP integration test, or a proof of UI rendering. Undal CI runs the
+root-level `test/*.test.ts` files explicitly; `npm test` alone only runs workspace tests. The
+root-only run passed 7 files / 224 tests locally. The Kotlin presenter
 and view-model tests require Android CI. See `09-response-log.md` R49 for the current execution
 results; no claim about a CI run should be inferred from the presence of a test file.
 

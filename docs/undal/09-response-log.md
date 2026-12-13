@@ -16,7 +16,8 @@
 - Added customer wallet and reorder API DTOs, a state/presentation layer, wallet UI and You-tab
   entry, Kotlin tests, and `undal/test/android-wallet-parity.test.ts` (15 source-parity tests).
   `25-customer-money.md` documents scope and limits. The current TypeScript baseline is **134 files /
-  2659 tests**; no Worker route or migration was added.
+  2659 tests**; no Worker route or migration was added. Undal CI now explicitly runs the seven
+  root-level parity/integration files, which workspace `npm test` did not include.
 - Reorder now forwards the caller token to the owner-checking RPC rather than the service-role
   token. A route test verifies the outgoing header; real Firebase/PostgREST integration is unproven.
 - Reorder replaces an existing basket at today's prices and does not restore all previous choices

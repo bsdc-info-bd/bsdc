@@ -594,6 +594,12 @@ jobs:
         working-directory: undal
         run: npm run test --if-present
 
+      - name: Cross-workspace and Android parity tests
+        # Root-level test/ is outside npm workspaces and is not included in `npm test`.
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal
+        run: npx vitest run test/*.test.ts
+
       - name: Prerender the public site
         # The site is static output, so a broken page builder is a broken deploy.
         # Building it here means the failure lands on the push, not on the CDN.
