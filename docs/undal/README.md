@@ -39,6 +39,7 @@ this blueprint, the blueprint wins — file an amendment here first, then code.
 | `21-platform-audit-r45.md` | The tree as measured at R45, what already meets the brief and must not be rebuilt, the gap against the brief's numbers, and the decisions the next plan needs | Before planning any upgrade response |
 | `22-r45-plan.md` | The ten responses R46–R55: the four settled decisions, the volume arithmetic, per-response scope and acceptance gates, the invariants, and what no response can close | Planning or starting any R46+ response |
 | `23-web-stack.md` | Adopting the BSDC platform's React stack for `apps/web` and `apps/admin` with the prerender kept: exact versions, the two new Pages projects, the route-JSON contract, the layout, the gates it adds | Any web-platform work from R51 |
+| `24-response-log-archive.md` | Responses 3–39 of the build log, moved out of `09` whole and unedited when the log crossed the 700-line budget | Checking what an older response actually shipped |
 | `release-notes.md` | The text Play and the release page publish | Cutting a version |
 
 Implementation artifacts that ship with this blueprint (not docs):
@@ -168,8 +169,9 @@ Full math, worked examples, and state machines: `04-ai-math-statemachines.md`.
 ## 7. Commit / CI-CD Status
 
 The per-response record — commit hash, Undal CI run id, files delivered, and the
-deviations worth remembering — lives in **`09-response-log.md`** (Responses 3–30), and
-the per-Worker implementation notes for Responses 10–13 in **`10-as-built.md`**.
+deviations worth remembering — lives in **`09-response-log.md`** (Responses 40 onward) and
+**`24-response-log-archive.md`** (Responses 3–39), and the per-Worker implementation notes
+for Responses 10–13 in **`10-as-built.md`**.
 Responses 1 and 2 are recorded below.
 
 ### Response 2 — `10550cb` on `arena/df599c3e-bsdc`

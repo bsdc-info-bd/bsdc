@@ -20,6 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import bd.info.undal.app.rider.dropoff.DropoffScreen
 import bd.info.undal.app.rider.dropoff.DropoffViewModel
+import bd.info.undal.app.rider.batch.BatchOfferScreen
+import bd.info.undal.app.rider.batch.BatchOfferUiState
+import bd.info.undal.app.rider.batch.BatchOfferViewModel
 import bd.info.undal.app.rider.offer.OfferScreen
 import bd.info.undal.app.rider.offer.OfferUiState
 import bd.info.undal.app.rider.offer.OfferViewModel
@@ -87,6 +90,12 @@ private fun RiderApp(container: AppContainer) {
     val shiftsVm = remember { ShiftsViewModel(container.riderApi, scope) }
     val dropoffVm = remember { DropoffViewModel(container.riderApi, scope) }
     val sheetVm = remember { RunSheetViewModel(container.runSheetApi, scope) }
+    // R48: the batch card and the run sheet are two halves of one decision, so the batch
+    // ViewModel holds the sheet's contract too — an accept whose response was lost is resolved
+    // by reading the sheet, not by retrying an accept that may already have landed.
+    val batchVm = remember {
+        BatchOfferViewModel(container.batchApi, container.runSheetApi, scope)
+    }
 
     var tab by remember { mutableStateOf(Tab.SHIFT) }
     val shiftState by shiftVm.state.collectAsState()
@@ -94,11 +103,15 @@ private fun RiderApp(container: AppContainer) {
     val shiftsState by shiftsVm.state.collectAsState()
     val dropoffState by dropoffVm.state.collectAsState()
     val sheetState by sheetVm.state.collectAsState()
+    val batchState by batchVm.state.collectAsState()
 
     // A countdown that outlives its screen is a battery complaint, and a rider who
     // backgrounds the app must not come back to a card that expired silently.
     DisposableEffect(Unit) {
-        onDispose { offerVm.onCleared() }
+        onDispose {
+            offerVm.onCleared()
+            batchVm.onCleared()
+        }
     }
 
     Scaffold(
@@ -112,7 +125,14 @@ private fun RiderApp(container: AppContainer) {
                             // Re-read rather than replay a cached card: an offer is only
                             // true for sixty seconds, and a bookable slot is a fact with a
                             // capacity that somebody else can take.
-                            if (destination == Tab.OFFER) offerVm.refresh()
+                            if (destination == Tab.OFFER) {
+                                offerVm.refresh()
+                                // Both are read, because a rider who has been driving cannot tell
+                                // from the tab which kind of offer the platform is holding: a
+                                // batch that expired while they were at a door is a fact they
+                                // need, and so is the single order that replaced it.
+                                batchVm.refresh()
+                            }
                             if (destination == Tab.BOOK) shiftsVm.load()
                             // Re-read on entry, every entry: a door can be cancelled while the
                             // rider is driving to it, and the sheet they left the tab with is
@@ -136,7 +156,10 @@ private fun RiderApp(container: AppContainer) {
                     shiftVm.toggle()
                     // Going online is what makes an offer possible; reading one now
                     // means the Offer tab is already populated when it is opened.
-                    if (wasOffline) offerVm.refresh()
+                    if (wasOffline) {
+                        offerVm.refresh()
+                        batchVm.refresh()
+                    }
                     // And a rider who force-closed the app mid-batch comes back to the sheet they
                     // were driving rather than to an empty tab: `/me/sheet` opens it if accepting
                     // never did, so this one call is the whole resume path.
@@ -189,15 +212,46 @@ private fun RiderApp(container: AppContainer) {
                 modifier = body,
             )
 
-            Tab.OFFER -> OfferScreen(
-                state = offerState,
-                onAccept = offerVm::accept,
-                onOpenReject = offerVm::openRejectSheet,
-                onDismissReject = offerVm::dismissRejectSheet,
-                onReject = offerVm::reject,
-                onRetry = offerVm::refresh,
-                modifier = body,
-            )
+            // One tab, two kinds of offer, and never both at once: a batch fills the bag, so a
+            // rider who has one has no capacity for a single order. The batch card owns the tab
+            // whenever there is a batch story to tell — live, held, accepted, expired, refused —
+            // and the single-order card is what a rider sees for the rest of the shift.
+            Tab.OFFER -> if (
+                batchState is BatchOfferUiState.Live ||
+                batchState is BatchOfferUiState.Held ||
+                batchState is BatchOfferUiState.Accepted ||
+                batchState is BatchOfferUiState.Expired ||
+                batchState is BatchOfferUiState.Refused ||
+                batchState is BatchOfferUiState.Unreachable
+            ) {
+                BatchOfferScreen(
+                    state = batchState,
+                    onAccept = batchVm::accept,
+                    onOpenReasons = batchVm::openRejectSheet,
+                    onReason = batchVm::reject,
+                    onDismissReasons = batchVm::dismissRejectSheet,
+                    onRefresh = batchVm::refresh,
+                    // The batch id is not needed to open the sheet — `/me/sheet` asks the server
+                    // which batch this rider is driving, so the sheet works when the batch was
+                    // accepted on another device. It is passed anyway because the screen that
+                    // accepted the batch is the one place that knows it just did.
+                    onOpenSheet = { _ ->
+                        tab = Tab.SHEET
+                        sheetVm.refresh()
+                    },
+                    modifier = body,
+                )
+            } else {
+                OfferScreen(
+                    state = offerState,
+                    onAccept = offerVm::accept,
+                    onOpenReject = offerVm::openRejectSheet,
+                    onDismissReject = offerVm::dismissRejectSheet,
+                    onReject = offerVm::reject,
+                    onRetry = offerVm::refresh,
+                    modifier = body,
+                )
+            }
         }
     }
 }
