@@ -28,7 +28,7 @@ Make the Android codebase more testable, observable, and scalable without a big-
 
 - `android-app/core/model/src/main/kotlin/bd/info/bsdc/app/core/model/BsdcError.kt` — typed errors, results, UI states, and sanitized domain exception.
 - `android-app/core/common/src/main/kotlin/bd/info/bsdc/app/core/common/BsdcErrorMapper.kt`, `BsdcObservability.kt`, and `BdSharedRules.kt` — status mapping, privacy allowlists, structured/crash boundaries, and shared Bangladesh input/money rules.
-- `android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/PostMarkdownParse.kt` and `PostMarkdownRenderer.kt` — shared Markdown grammar and composables that remove feature-to-feature edges.
+- `android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/PostMarkdownParse.kt`, `PostSyntaxHighlighter.kt`, and `PostMarkdownRenderer.kt` — shared Markdown grammar, syntax highlighting, and composables that remove feature-to-feature edges.
 - `android-app/core/network/src/main/kotlin/bd/info/bsdc/app/core/network/SupabaseRestClient.kt` and `BsdcHttpClientFactory.kt` — typed HTTP status and removal of raw URL logging.
 - `android-app/feature/news/src/main/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsContract.kt` — fakeable repository/use-case contract and zero-token report formatter.
 - `android-app/feature/news/src/main/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsViewModel.kt` — constructor-injected `ViewModel` and `StateFlow` state owner.
@@ -65,12 +65,12 @@ Make the Android codebase more testable, observable, and scalable without a big-
 
 - `core:model`: `BsdcUiStateTest` for typed offline/unauthorized/restricted/error states.
 - `core:common`: `BsdcErrorMapperTest` for HTTP, offline, cancellation, and message-free mapping; `BsdcObservabilityTest` for allowlisting, token/JWT/email/URL rejection, and crash boundary sanitation; `BdSharedRulesTest` for shared mobile/NID/transaction validation and Bengali taka formatting.
-- `core:designsystem`: `PostMarkdownParseTest` remains with the moved parser and covers the reusable Markdown grammar, including GFM tables.
+- `core:designsystem`: `PostMarkdownParseTest` covers the reusable Markdown grammar and GFM tables; `PostSyntaxHighlighterTest` covers language parity, aliases, token styling, and the large-snippet limit.
 - `feature:news`: `SystemDiagnosticsContractTest` for fake repository injection, safe report redaction, and cancellation; `SystemDiagnosticsViewModelTest` for success/retry/failure state transitions; `BsdcErrorCopyTest` for Bengali/English safe copy.
 - `app`: `DeepLinkNavigationPolicyTest` for the guest-safe `/system-check` destination.
 - Node: `verify-module-dependencies.test.mjs`, `verify-large-file-split-plan.test.mjs`, and `verify-response-02-tlr.test.mjs`.
-- Android CI now runs the Response 02 Node validators before SDK provisioning and includes `:core:designsystem:testDebugUnitTest` in the debug module suite plus `:core:designsystem:testReleaseUnitTest` in the signed-release suite. The workflow runs `:app:lintDebug` on its build job and `:app:lintRelease` for signed releases; no branch run is available yet.
-- In this sandbox Java, Gradle, Android SDK, and the executable wrapper are unavailable, so Android unit tests, lint, instrumentation, and emulator/device checks have not run.
+- Android CI runs the Response 02 Node validators before SDK provisioning and includes `:core:designsystem:testDebugUnitTest` in the debug module suite plus `:core:designsystem:testReleaseUnitTest` in the signed-release suite. Run 49605281943 passed those static gates and manifest/strong-skipping checks, then failed at `:core:designsystem:compileDebugKotlin` because `PostSyntaxHighlighter` had not moved into the shared module with the parser/renderer. That source move and direct unit tests are now in the worktree; fresh CI validation is pending. The API 35 instrumentation step was skipped after compilation failed, and neither unit tests nor lint completed.
+- In this sandbox Java, Gradle, Android SDK, and the executable wrapper are unavailable, so local Android unit tests, lint, instrumentation, and emulator/device checks could not run.
 
 ## Large-file split policy
 

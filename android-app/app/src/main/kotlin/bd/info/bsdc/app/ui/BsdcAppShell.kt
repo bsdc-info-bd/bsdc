@@ -72,6 +72,7 @@ import bd.info.bsdc.app.core.common.AppLinkUriRouter
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
 import bd.info.bsdc.app.core.common.VerifiedBadgeRule
 import bd.info.bsdc.app.core.designsystem.BsdcBrandWordmark
+import bd.info.bsdc.app.core.designsystem.bsdcShouldUseNavigationRail
 import bd.info.bsdc.app.core.designsystem.BsdcFloatingNavCapsule
 import bd.info.bsdc.app.core.designsystem.BsdcMotionSpecs
 import bd.info.bsdc.app.core.designsystem.BsdcNavCapsuleItem
@@ -172,7 +173,7 @@ fun BsdcAppShell(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val useRail = LocalConfiguration.current.screenWidthDp >= 600
+    val useRail = bsdcShouldUseNavigationRail(LocalConfiguration.current.screenWidthDp)
     val navController = rememberNavController()
     var navHostReady by remember { mutableStateOf(false) }
     val reducedMotion = BsdcThemeTokens.reducedMotion

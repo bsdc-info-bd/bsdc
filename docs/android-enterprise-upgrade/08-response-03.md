@@ -48,13 +48,23 @@ Unify every screen under one token-driven Material 3 system with BN/EN, accessib
 - BN/EN string completeness checks
 - Screenshot/golden tests if adopted
 
+## Current branch progress — in progress
+
+- Added contrast-specific text/fill tokens for blue, danger, and warning in light/dark/high-contrast themes, aligned with the existing web semantic palette. Authored Material role WCAG AA/AAA contrast contract tests.
+- Raised the shared icon-pill control and Markdown code-copy/line-number actions to accessible 48dp targets. The line-number toggle has an explicit accessible label, and copy feedback is Bengali/English.
+- The theme now observes system animator-scale changes while composed; added a pure reduced-motion policy test.
+- Centralized compact/medium/expanded width classes and the 600dp navigation-rail policy with boundary tests.
+- Moved the Markdown syntax highlighter into `core:designsystem` with direct behavior tests and corrected Web↔Android test references. The latest Android run failed before tests due this missing source move; the fix is awaiting a new CI run.
+- Added `14-response-03-tlr.json` and a Node validator/negative tests. Local TLR suite passed **5/5** and the CLI maps 3 in-progress feature rows and 2 lifecycle scenarios while keeping all 3 release gates open.
+- Remaining: audit all app touch targets and TalkBack labels; exercise all five tabs across loading/empty/error/offline/unauthorized states; verify reduced motion and the rail on emulator/tablet/physical devices; collect screenshots, Gradle tests, and lint. These gaps keep all formal acceptance criteria open.
+
 ## Acceptance criteria
 
-- [ ] No hardcoded colors/spacing in new code
-- [ ] 48dp targets and TalkBack labels
-- [ ] Reduced motion respected
-- [ ] All five tabs pass state matrix
-- [ ] Tablet rail layout works
+- [ ] **R03-AC-01:** New/revised UI uses semantic theme tokens, and relevant text/fill pairs meet WCAG AA in light/dark and AAA in high contrast.
+- [ ] **R03-AC-02:** Interactive actions have 48dp touch targets and accurate TalkBack labels.
+- [ ] **R03-AC-03:** System reduced-motion changes take effect while the app is active and motion remains disabled where required.
+- [ ] **R03-AC-04:** All five tabs pass the loading/empty/error/offline/unauthorized state matrix.
+- [ ] **R03-AC-05:** Tablet rail and adaptive content layout work in the emulator and device matrix.
 
 ## Rollback
 

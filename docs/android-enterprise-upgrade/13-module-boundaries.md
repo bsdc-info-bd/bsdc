@@ -21,7 +21,7 @@
 - `:core:push` emits destinations/events and cannot depend on feature UI.
 - `:app` is the only composition root allowed to know every feature module.
 
-The previous `:feature:badge -> :feature:market` edge existed only to reuse Bangladesh phone/NID/transaction rules and taka formatting. Those pure primitives now live in `:core:common` (`BdInputRules`, `BdMoneyFormatter`), with `MkLogic` retaining delegating wrappers for marketplace callers. The previous `:feature:compose -> :feature:feed` edge existed only to share Markdown parsing/rendering; the parser, parser tests, and reusable Compose blocks now live in `:core:designsystem`. Both feature-to-feature edges are removed rather than grandfathered into an allowlist.
+The previous `:feature:badge -> :feature:market` edge existed only to reuse Bangladesh phone/NID/transaction rules and taka formatting. Those pure primitives now live in `:core:common` (`BdInputRules`, `BdMoneyFormatter`), with `MkLogic` retaining delegating wrappers for marketplace callers. The previous `:feature:compose -> :feature:feed` edge existed only to share Markdown parsing/rendering; the parser, syntax highlighter, parser/highlighter tests, and reusable Compose blocks now live in `:core:designsystem`. Both feature-to-feature edges are removed rather than grandfathered into an allowlist.
 
 The validator checks project dependencies and the Compose boundaries above; it is not a full Gradle/Kotlin dependency lockfile or an Android binary API check. Android CI runs these source-level checks before SDK provisioning, but compilation and test execution still require a successful CI run.
 

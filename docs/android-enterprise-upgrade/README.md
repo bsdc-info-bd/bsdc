@@ -1,6 +1,8 @@
 # BSDC Android Enterprise Upgrade — Plan and Execution Package
 
-> **Status:** Responses 01 and 02 remain in progress; Android build/device, signed-release, and live assetlinks gates remain pending.
+> **Status:** Responses 01–03 are in progress; Android CI currently has a compile failure on the last pushed commit, with the diagnosed fix awaiting a new run. Device, signed-release, live assetlinks, and the remaining Responses 03–10 acceptance gates remain open.
+>
+> **Pull request:** [#47](https://github.com/bsdc-info-bd/bsdc/pull/47) is a draft; it must not be merged until the full upgrade is implemented and every required check is green.
 >
 > **Branch:** `arena/abfb3cee-bsdc`
 >
@@ -25,6 +27,7 @@
 | `10-execution-backlog.json` | Machine-readable backlog with dependencies and acceptance IDs. |
 | `11-response-01-tlr.json` | Response 01 TLR trace linking active screen, route, RPC, and feature IDs to source/tests/acceptance and release status. |
 | `12-response-02-tlr.json` | Response 02 TLR trace for screen/feature criteria, lifecycle cases, architecture checks, and open release gates. |
+| `14-response-03-tlr.json` | Response 03 TLR for the active accessibility/adaptive feature slices, policy tests, lifecycle scenarios, and still-open CI/device gates. |
 | `12-large-file-split-plan.csv` | Tracked migration tasks for every current Android production source over 1,000 lines. |
 | `13-module-boundaries.md` | Enforced Gradle dependency direction, shared-core extractions, and DI migration notes. |
 
@@ -51,7 +54,7 @@
 - **Lifecycle:** auth gate, process death, rotation, offline/online, account switch, and background/foreground transitions are designed states, not accidents.
 - **Release:** no response is “done” until unit tests, lint, manifest checks, App Links verification, and the relevant device matrix pass.
 
-For Response 01, run `node android-app/scripts/verify-tlr-traceability.mjs` and `node --test android-app/scripts/verify-tlr-traceability.test.mjs`. For Response 02, run `node --test android-app/scripts/verify-module-dependencies.test.mjs android-app/scripts/verify-large-file-split-plan.test.mjs android-app/scripts/verify-response-02-tlr.test.mjs` and the three corresponding validator CLIs. Android CI runs the static Node gates before provisioning Gradle/SDK, then runs Android unit tests, lint, and `:app:connectedDebugAndroidTest` on an API 35 emulator. These automated checks do not substitute for force-stop/process-death, signed App Link verification, diagnostics clipboard UI, or representative physical-device evidence.
+For Response 01, run `node android-app/scripts/verify-tlr-traceability.mjs` and `node --test android-app/scripts/verify-tlr-traceability.test.mjs`. For Response 02, run the module-boundary, split-plan, and Response 02 TLR test suites and their validator CLIs. For Response 03, run `node --test android-app/scripts/verify-response-03-tlr.test.mjs` and `node android-app/scripts/verify-response-03-tlr.mjs`. Android CI runs these static Node gates before provisioning Gradle/SDK, then runs Android unit tests, lint, and `:app:connectedDebugAndroidTest` on an API 35 emulator. These automated checks do not substitute for force-stop/process-death, signed App Link verification, diagnostics clipboard UI, the five-tab state matrix, or representative physical-device/tablet evidence.
 
 ## Important note on “15k lines per response”
 

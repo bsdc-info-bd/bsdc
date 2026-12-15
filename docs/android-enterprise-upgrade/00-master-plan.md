@@ -21,7 +21,7 @@ The source-size/module figures below record the starting audit for branch `arena
 | Android source | 271 Kotlin/Java files, 89,796 lines. |
 | Largest Android files | `MessengerScreens.kt` 2,289 lines; `MemberProfileScreen.kt` 1,977; `DiscoverRepository.kt` 1,932; `DiscoverHubScreen.kt` 1,779; `BsdcAppShell.kt` 1,608; `FeedScreen.kt` 1,569; `PostDetailScreen.kt` 1,518. |
 | Routes | 39 `BsdcRoute` destinations plus internal `ResolvedDeepLink` (Response 02 adds `SystemDiagnostics`). |
-| Unit/instrumented tests | 81 Kotlin/Java test files under `src/test`; 1 instrumentation test file under `src/androidTest` for cold-link recreation and warm intent delivery. |
+| Unit/instrumented tests | 84 Kotlin/Java test files under `src/test`; 1 instrumentation test file under `src/androidTest` for cold-link recreation and warm intent delivery. |
 | Web packages | 17 `package.json` projects including `main-site`, 12 corporate/staff consoles, `vf-site`, `push-worker`, `corporate-kit`, and isolated `undal`. |
 | Backend | 211 Supabase migrations; Firebase `bsdc-bd` for member app, `bsdc-second` for corporate/staff; ImgBB-only media; Cloudflare Pages Functions; one standalone push Worker. |
 | Feature catalog | 534 unique `AND-*` IDs in `docs/native-android-feature-catalog.md`. |
@@ -47,7 +47,7 @@ Full diagnosis: `03-app-links-crash-diagnosis.md`.
 
 The code-level P0 fix is implemented: links are retained as nonce-bearing one-shot pending events, saved/restored by `MainActivity`, held behind a NavHost readiness signal and auth policy, and consumed only after routing. Public guest destinations are explicit; protected commerce/opportunity/staff actions wait for an authenticated `READY` session. The manifest isolates each verified host, claimed BSDC origins reject non-default ports, `/messages/<id>` retains its conversation ID, legacy VF report links normalize into the native verification hub, `/projects/new` opens the gated project composer, admin paths converge on the RBAC-gated staff route, and release verification checks bounded responses from all five deployed `assetlinks.json` origins. Unknown routes safely land on guest Home; the dedicated Not Found screen is not part of Response 01.
 
-**Still required before Response 01 can be marked done:** run Gradle unit tests and lint, run cold-link/device tests on emulator and physical device, and confirm live assetlinks include the signed/Play signing fingerprints. This sandbox has no Java, system Gradle, Android SDK, or checked-in Gradle wrapper; deployment configuration is external to this checkout.
+**Still required before Response 01 can be marked done:** run Gradle unit tests and lint, run cold-link/device tests on emulator and physical device, and confirm live assetlinks include the signed/Play signing fingerprints. Android Actions run 49605281943 passed its static validators and manifest checks but failed during `:core:designsystem:compileDebugKotlin` before unit tests/lint; the missing shared `PostSyntaxHighlighter` move is fixed in the current worktree and awaits a fresh run. This sandbox has no Java, system Gradle, Android SDK, or checked-in Gradle wrapper; deployment configuration is external to this checkout.
 
 ## 4. Ten-response sequence
 

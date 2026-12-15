@@ -69,6 +69,12 @@ jobs:
           node scripts/verify-large-file-split-plan.mjs
           node scripts/verify-response-02-tlr.mjs
 
+      - name: Enforce Response 03 accessibility and adaptive-layout TLR
+        working-directory: android-app
+        run: |
+          node --test scripts/verify-response-03-tlr.test.mjs
+          node scripts/verify-response-03-tlr.mjs
+
       - name: Provision Android SDK (API 35)
         env:
           CMDLINE_TOOLS_URL: https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
@@ -265,7 +271,7 @@ jobs:
             # Name the cases from the JUnit XML instead, so that one push explains itself.
             failing=$(python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
-          
+
           found = []
           for path in glob.glob("**/build/test-results/**/*.xml", recursive=True):
               try:

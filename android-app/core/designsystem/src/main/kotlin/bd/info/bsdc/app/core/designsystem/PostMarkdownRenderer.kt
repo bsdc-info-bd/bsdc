@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -16,8 +17,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.style.TextAlign
@@ -40,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import bd.info.bsdc.app.core.model.AppLanguage
 
 @Composable
 fun PostMarkdownRenderer(
@@ -267,8 +271,22 @@ fun BsdcCodeSnippetBlock(
     modifier: Modifier = Modifier,
 ) {
     val clipboard = LocalClipboardManager.current
+    val isBangla = BsdcThemeTokens.language == AppLanguage.BN
     var copied by remember { mutableStateOf(false) }
     var showLineNumbers by remember { mutableStateOf(false) }
+    val copyActionLabel = if (isBangla) "কোড কপি করুন" else "Copy code"
+    val copyStateLabel = when {
+        isBangla && copied -> "কপি হয়েছে"
+        isBangla -> "কপি"
+        copied -> "Copied"
+        else -> "Copy"
+    }
+    val lineNumberDescription = when {
+        isBangla && showLineNumbers -> "লাইন নম্বর লুকান"
+        isBangla -> "লাইন নম্বর দেখান"
+        showLineNumbers -> "Hide line numbers"
+        else -> "Show line numbers"
+    }
     val highlighted = remember(code, language) {
         PostSyntaxHighlighter.highlight(code, language)
     }
@@ -303,19 +321,25 @@ fun BsdcCodeSnippetBlock(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = "#",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = if (showLineNumbers) BsdcPalette.LightGreen300 else Color(0xFFCBD5E1),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { showLineNumbers = !showLineNumbers }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                )
+                IconToggleButton(
+                    checked = showLineNumbers,
+                    onCheckedChange = { showLineNumbers = it },
+                    modifier = Modifier.size(BsdcMinimumTouchTargetSize),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FormatListNumbered,
+                        contentDescription = lineNumberDescription,
+                        tint = if (showLineNumbers) BsdcPalette.LightGreen300 else Color(0xFFCBD5E1),
+                    )
+                }
                 Row(
                     modifier = Modifier
+                        .heightIn(min = BsdcMinimumTouchTargetSize)
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable {
+                        .clickable(
+                            onClickLabel = copyActionLabel,
+                            role = androidx.compose.ui.semantics.Role.Button,
+                        ) {
                             clipboard.setText(AnnotatedString(code))
                             copied = true
                         }
@@ -325,12 +349,12 @@ fun BsdcCodeSnippetBlock(
                 ) {
                     Icon(
                         imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                        contentDescription = "Copy code",
+                        contentDescription = null,
                         tint = if (copied) BsdcPalette.LightGreen300 else Color(0xFFCBD5E1),
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = if (copied) "Copied" else "Copy",
+                        text = copyStateLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (copied) BsdcPalette.LightGreen300 else Color(0xFFCBD5E1),
                     )
