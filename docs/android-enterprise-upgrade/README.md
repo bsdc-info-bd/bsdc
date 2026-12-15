@@ -1,6 +1,6 @@
 # BSDC Android Enterprise Upgrade — Plan and Execution Package
 
-> **Status:** Responses 01–03 are in progress. Android run `49608462469` on head `96073c1` passed all static/TLR, manifest, and configuration gates, then failed Gradle compilation in `BsdcTheme.kt` (`awaitDispose` import and delegated `State<Float>`); both source issues are fixed locally and a fresh run is pending. Device, signed-release, live assetlinks, and Responses 04–10 acceptance gates remain open.
+> **Status:** Responses 01–03 are in progress. Android run `49609958299` on head `a144a04` passed static/TLR, manifest, and configuration gates, then failed on an app-shell callback type mismatch and an invalid JUnit test-method return type; local fixes are pending a fresh run. Device, signed-release, live assetlinks, and Responses 04–10 acceptance gates remain open.
 >
 > **Pull request:** [#47](https://github.com/bsdc-info-bd/bsdc/pull/47) is a draft; it must not be merged until the full upgrade is implemented and every required check is green.
 >

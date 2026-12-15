@@ -35,6 +35,7 @@ class SystemDiagnosticsContractTest {
     fun `use case preserves cancellation`() = runBlocking {
         val repository = FakeSystemDiagnosticsRepository { throw CancellationException("cancel") }
         LoadSystemDiagnosticsUseCase(repository)()
+        Unit
     }
 
     @Test

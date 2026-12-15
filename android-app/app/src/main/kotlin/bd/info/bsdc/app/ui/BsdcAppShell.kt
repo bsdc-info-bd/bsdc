@@ -313,11 +313,13 @@ fun BsdcAppShell(
         }
     }
 
+    suspend fun revokeAllSessionsAndClearAccountData(): Boolean {
+        container.pushRegistrationManager.unregisterOnSignOut(authState.session?.uid)
+        return container.authRepository.revokeAllSessions { wipeLocalAccountData() }
+    }
+
     fun revokeSessionsAndClearAccountData() {
-        scope.launch {
-            container.pushRegistrationManager.unregisterOnSignOut(authState.session?.uid)
-            container.authRepository.revokeAllSessions { wipeLocalAccountData() }
-        }
+        scope.launch { revokeAllSessionsAndClearAccountData() }
     }
 
     // Enforce live account/network suspension gate only after the authenticated NavHost exists.
@@ -1401,7 +1403,7 @@ fun BsdcAppShell(
                             if (res.isSuccess) container.authRepository.refreshSessionAndProfile()
                         }
                     },
-                    onRevokeAllSessions = { revokeSessionsAndClearAccountData() },
+                    onRevokeAllSessions = { revokeAllSessionsAndClearAccountData() },
                     onDeleteAccount = { container.authRepository.deleteMyAccount() },
                     onOpenDiagnostics = { openRoute(BsdcRoute.Settings) },
                     onOpenModeration = { openRoute(BsdcRoute.UserModeration()) },
