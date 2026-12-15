@@ -1,6 +1,6 @@
 # BSDC Android Enterprise Upgrade — Plan and Execution Package
 
-> **Status:** Responses 01–03 are in progress. Android run `49610829684` on head `d8531aa` passed static/TLR, manifest, configuration, compilation, and earlier module-test steps, then failed two app contract tests: baseline-profile entries still named the old highlighter package, and the account-switch contract expected the previous session-revocation helper shape. Both are corrected locally; a fresh run is pending. Device, signed-release, live assetlinks, and Responses 04–10 acceptance gates remain open.
+> **Status:** Responses 01–03 are in progress. Android runs `49611681230` (push) and `49611699647` (PR) on head `dcb2ae8` passed static/TLR, SDK/setup, manifest, configuration, compilation, module unit tests, Android Lint, and debug/unsigned-release builds. Both failed before instrumentation because the API 35 emulator timed out while booting. The workflow now uses the CI-optimized Google ATD image with 4 cores, 4 GiB RAM, and a 900-second boot timeout; validation is pending. Physical-device, signed-release, live assetlinks, and Responses 04–10 acceptance gates remain open.
 >
 > **Pull request:** [#47](https://github.com/bsdc-info-bd/bsdc/pull/47) is a draft; it must not be merged until the full upgrade is implemented and every required check is green.
 >

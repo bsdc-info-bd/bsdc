@@ -300,9 +300,14 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
-          target: google_apis
+          # Use the CI-optimized Google test image; the standard Google APIs image timed out
+          # on both branch and PR runners before instrumentation could start.
+          target: google_atd
           arch: x86_64
           profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          emulator-boot-timeout: 900
           disable-animations: true
           script: gradle --no-daemon --console=plain :app:connectedDebugAndroidTest
 
