@@ -112,7 +112,7 @@ public final class AppLinkUriRouter {
                 path = appendQueryAndFragment(
                     "/verify",
                     renameQueryParameter(uri.getRawQuery(), "id", "report"),
-                    uri.getRawFragment(),
+                    uri.getRawFragment()
                 );
             }
             return routeNativePath(path);

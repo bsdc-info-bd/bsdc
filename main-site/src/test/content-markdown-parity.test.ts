@@ -94,7 +94,7 @@ describe('Response 5 — Unified Markdown & Android parity', () => {
   it('confirms Android PostMarkdownParse.kt supports H1-H6, pipe tables, and horizontal rules', () => {
     const parsePath = resolve(
       process.cwd(),
-      '../android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/PostMarkdownParse.kt',
+      '../android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/PostMarkdownParse.kt',
     );
     const parseSrc = readFileSync(parsePath, 'utf8');
     expect(parseSrc).toContain('enum class TableAlignment');
