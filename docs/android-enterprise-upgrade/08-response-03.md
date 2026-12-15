@@ -54,7 +54,7 @@ Unify every screen under one token-driven Material 3 system with BN/EN, accessib
 - Raised the shared icon-pill control and Markdown code-copy/line-number actions to accessible 48dp targets. The line-number toggle has an explicit accessible label, and copy feedback is Bengali/English.
 - The theme now observes system animator-scale changes while composed; added a pure reduced-motion policy test.
 - Centralized compact/medium/expanded width classes and the 600dp navigation-rail policy with boundary tests.
-- Moved the Markdown syntax highlighter into `core:designsystem` with direct behavior tests and corrected Web↔Android test references. The latest Android run failed before tests due this missing source move; the fix is awaiting a new CI run.
+- Moved the Markdown syntax highlighter into `core:designsystem` with direct behavior tests and corrected Web↔Android test references. Android run `49608462469` on head `96073c1` passed the Response 03 Node TLR gate and all earlier static checks, then failed compiling `BsdcTheme.kt` on an unavailable `awaitDispose` import and delegated `State<Float>`; the local import/delegation fix is awaiting a fresh CI run. Android unit tests and lint have not yet run.
 - Added `14-response-03-tlr.json` and a Node validator/negative tests. Local TLR suite passed **5/5** and the CLI maps 3 in-progress feature rows and 2 lifecycle scenarios while keeping all 3 release gates open.
 - Remaining: audit all app touch targets and TalkBack labels; exercise all five tabs across loading/empty/error/offline/unauthorized states; verify reduced motion and the rail on emulator/tablet/physical devices; collect screenshots, Gradle tests, and lint. These gaps keep all formal acceptance criteria open.
 

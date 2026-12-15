@@ -13,7 +13,6 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.awaitDispose
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
@@ -28,7 +27,7 @@ val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.BN }
 @Composable
 fun rememberPrefersReducedMotion(): Boolean {
     val context = LocalContext.current.applicationContext
-    val animationScale by produceState(
+    val animationScale = produceState(
         initialValue = readAnimationScale(context),
         key1 = context,
     ) {
@@ -46,7 +45,7 @@ fun rememberPrefersReducedMotion(): Boolean {
         value = readAnimationScale(context)
         awaitDispose { resolver.unregisterContentObserver(observer) }
     }
-    return systemUsesReducedMotion(animationScale)
+    return systemUsesReducedMotion(animationScale.value)
 }
 
 internal fun systemUsesReducedMotion(animationScale: Float): Boolean = animationScale <= 0f
