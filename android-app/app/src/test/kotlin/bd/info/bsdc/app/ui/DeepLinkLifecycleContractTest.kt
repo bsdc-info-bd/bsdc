@@ -74,11 +74,13 @@ class DeepLinkLifecycleContractTest {
         assertTrue(unregisterPushAt >= 0 && unregisterPushAt < signOutAt)
         assertTrue(shell.contains("onSwitchAccount = { signOutAndClearAccountData() }"))
         assertTrue(shell.contains("onSignOut = { signOutAndClearAccountData() }"))
-        val revokeAll = shell.substringAfter("fun revokeSessionsAndClearAccountData() {")
-            .substringBefore("\n    }\n\n    // Enforce live account/network")
+        val revokeAll = shell.substringAfter("suspend fun revokeAllSessionsAndClearAccountData(): Boolean {")
+            .substringBefore("\n    }")
         val revokePushAt = revokeAll.indexOf("unregisterOnSignOut")
         val revokeSessionsAt = revokeAll.indexOf("revokeAllSessions { wipeLocalAccountData() }")
         assertTrue(revokePushAt >= 0 && revokePushAt < revokeSessionsAt)
+        assertTrue(shell.contains("scope.launch { revokeAllSessionsAndClearAccountData() }"))
+        assertTrue(shell.contains("onRevokeAllSessions = { revokeAllSessionsAndClearAccountData() }"))
         assertTrue(shell.contains("onRevokeAllSessions = { revokeSessionsAndClearAccountData() }"))
         val authScreens = read(androidRoot().resolve(
             "feature/onboarding/src/main/kotlin/bd/info/bsdc/app/feature/onboarding/AuthScreens.kt",

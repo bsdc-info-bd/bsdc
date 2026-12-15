@@ -1,6 +1,6 @@
 # BSDC Android Enterprise Upgrade — Plan and Execution Package
 
-> **Status:** Responses 01–03 are in progress. Android run `49609958299` on head `a144a04` passed static/TLR, manifest, and configuration gates, then failed on an app-shell callback type mismatch and an invalid JUnit test-method return type; local fixes are pending a fresh run. Device, signed-release, live assetlinks, and Responses 04–10 acceptance gates remain open.
+> **Status:** Responses 01–03 are in progress. Android run `49610829684` on head `d8531aa` passed static/TLR, manifest, configuration, compilation, and earlier module-test steps, then failed two app contract tests: baseline-profile entries still named the old highlighter package, and the account-switch contract expected the previous session-revocation helper shape. Both are corrected locally; a fresh run is pending. Device, signed-release, live assetlinks, and Responses 04–10 acceptance gates remain open.
 >
 > **Pull request:** [#47](https://github.com/bsdc-info-bd/bsdc/pull/47) is a draft; it must not be merged until the full upgrade is implemented and every required check is green.
 >
