@@ -170,7 +170,8 @@ fun HandleCard(
                                 onFetchNextChange().onSuccess { nextChangeAt = it }
                             }
                             .onFailure { err ->
-                                feedback = BsdcErrorMapper.from(err).toLocalizedCopy(language) to BsdcTone.BAD
+                                val appLanguage = if (bn) AppLanguage.BN else AppLanguage.EN
+                                feedback = BsdcErrorMapper.from(err).toLocalizedCopy(appLanguage) to BsdcTone.BAD
                             }
                         saving = false
                     }
