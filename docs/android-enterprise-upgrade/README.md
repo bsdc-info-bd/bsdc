@@ -1,6 +1,6 @@
 # BSDC Android Enterprise Upgrade — Plan and Execution Package
 
-> **Status:** Responses 01–03 are in progress. Android runs `49611681230` (push) and `49611699647` (PR) on head `dcb2ae8` passed static/TLR, SDK/setup, manifest, configuration, compilation, module unit tests, Android Lint, and debug/unsigned-release builds. Both failed before instrumentation because the API 35 emulator timed out while booting. The workflow now uses the CI-optimized Google ATD image with 4 cores, 4 GiB RAM, and a 900-second boot timeout; validation is pending. Physical-device, signed-release, live assetlinks, and Responses 04–10 acceptance gates remain open.
+> **Status:** Responses 01–03 are in progress. Android runs `49617590065` (push) and `49617604170` (PR) on head `022c98f` passed static/TLR, SDK/setup, manifest, configuration, compilation, module unit tests, Android Lint, and debug/unsigned-release builds, but both timed out before instrumentation despite the Google ATD image, extra emulator resources, and 900-second timeout. The workflow had not explicitly enabled KVM access; it now applies the emulator action's documented KVM permissions before launch, retaining the ATD/resource settings. CI validation is pending. Physical-device, signed-release, live assetlinks, and Responses 04–10 acceptance gates remain open.
 >
 > **Pull request:** [#47](https://github.com/bsdc-info-bd/bsdc/pull/47) is a draft; it must not be merged until the full upgrade is implemented and every required check is green.
 >
