@@ -116,9 +116,8 @@ class BsdcPlatformApi(
         return json.decodeFromString(text)
     }
 
-    suspend fun fetchMyRole(): BsdcRole? {
-        val raw = runCatching { supabase.rpcText("my_role", requireAuth = true) }.getOrNull()
-            ?: return null
+    suspend fun fetchMyRole(): BsdcRole? = runCatching {
+        val raw = supabase.rpcText("my_role", requireAuth = true)
         val trimmed = raw.trim()
         val roleString = when {
             trimmed.startsWith("[") -> {
@@ -129,8 +128,8 @@ class BsdcPlatformApi(
             }
             else -> null
         }
-        return roleString?.let { BsdcRole.fromWire(it) }
-    }
+        roleString?.let { BsdcRole.fromWire(it) }
+    }.getOrNull()
 
     suspend fun fetchProfile(uid: String): MemberProfile? {
         val raw = supabase.getJsonText(

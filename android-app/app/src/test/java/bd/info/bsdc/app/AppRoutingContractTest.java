@@ -15,20 +15,25 @@ public class AppRoutingContractTest {
     public void verifyPackageIdAndOriginConstants() {
         assertEquals("bd.info.bsdc.app", BsdcHosts.PACKAGE_ID);
         assertTrue(BsdcHosts.NATIVE_HOSTS.contains("www.bsdc.info.bd"));
+        assertTrue(BsdcHosts.NATIVE_HOSTS.contains("bsdc.info.bd"));
         assertTrue(BsdcHosts.NATIVE_HOSTS.contains("vf.bsdc.info.bd"));
         assertTrue(BsdcHosts.NATIVE_HOSTS.contains("vf.main.bsdc.info.bd"));
         assertTrue(BsdcHosts.NEWS_HOSTS.contains("news.bsdc.info.bd"));
     }
 
     @Test
-    public void adminRoutesNeverOpenInMobileShell() {
-        assertTrue(
+    public void adminAndCanonicalModerationRoutesRemainProtectedBeforeRbacGate() {
+        assertEquals(
+            new LinkDestination.AdminWebOnly("/admin"),
             AppLinkUriRouter.resolveLink("https://www.bsdc.info.bd/admin")
-                instanceof LinkDestination.AdminWebOnly
         );
-        assertTrue(
+        assertEquals(
+            new LinkDestination.AdminWebOnly("/admin/moderation"),
             AppLinkUriRouter.resolveLink("bsdc://admin/moderation")
-                instanceof LinkDestination.AdminWebOnly
+        );
+        assertEquals(
+            new LinkDestination.NativeRoute("/moderation"),
+            AppLinkUriRouter.resolveLink("https://www.bsdc.info.bd/moderation")
         );
     }
 

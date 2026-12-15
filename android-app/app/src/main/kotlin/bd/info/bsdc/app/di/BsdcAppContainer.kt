@@ -2,7 +2,14 @@ package bd.info.bsdc.app.di
 
 import android.content.Context
 import bd.info.bsdc.app.BuildConfig
+import bd.info.bsdc.app.diagnostics.AndroidSystemDiagnosticsRepository
+import bd.info.bsdc.app.observability.AndroidBsdcLogSink
 import bd.info.bsdc.app.core.auth.AuthRepository
+import bd.info.bsdc.app.core.common.BsdcCrashReporter
+import bd.info.bsdc.app.core.common.BsdcLogger
+import bd.info.bsdc.app.core.common.DisabledBsdcCrashReporter
+import bd.info.bsdc.app.core.common.SafeBsdcCrashReporter
+import bd.info.bsdc.app.core.common.SafeBsdcLogger
 import bd.info.bsdc.app.core.auth.DataAccessBootstrapManager
 import bd.info.bsdc.app.core.database.BsdcDatabase
 import bd.info.bsdc.app.core.media.BsdcMediaRepository
@@ -19,6 +26,7 @@ import bd.info.bsdc.app.feature.discover.DiscoverRepository
 import bd.info.bsdc.app.feature.feed.FeedRepository
 import bd.info.bsdc.app.feature.market.AdsRepository
 import bd.info.bsdc.app.feature.market.MkRepository
+import bd.info.bsdc.app.feature.news.SystemDiagnosticsRepository
 import bd.info.bsdc.app.feature.messenger.MessengerRepository
 import bd.info.bsdc.app.feature.messenger.SupabaseRealtimeTransport
 import bd.info.bsdc.app.feature.notifications.NotificationsRepository
@@ -43,6 +51,19 @@ class BsdcAppContainer(appContext: Context) {
         pushWorkerUrl = BuildConfig.PUSH_WORKER_ORIGIN,
         firebaseWebClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID,
     )
+
+    /** Manual composition root remains active; feature-facing contracts are constructor-injected. */
+    val logger: BsdcLogger by lazy { SafeBsdcLogger(AndroidBsdcLogSink()) }
+    val crashReporter: BsdcCrashReporter by lazy { SafeBsdcCrashReporter(DisabledBsdcCrashReporter) }
+
+    val systemDiagnosticsRepository: SystemDiagnosticsRepository by lazy {
+        AndroidSystemDiagnosticsRepository(
+            context = appContext,
+            backendConfig = backendConfig,
+            database = database,
+            syncPreferences = syncPrefsStore,
+        )
+    }
 
     val okHttpClient: OkHttpClient by lazy {
         BsdcHttpClientFactory.createOkHttpClient(enableDebugLogs = BuildConfig.DEBUG)

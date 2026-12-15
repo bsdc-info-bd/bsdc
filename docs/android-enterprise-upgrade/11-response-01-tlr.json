@@ -1,0 +1,480 @@
+{
+  "schema_version": 1,
+  "backlog_item": "RESP-01",
+  "scope_note": "Maps every Response 01 screen row, every currently in-progress Response 01 AND-* row, and every route/RPC/lifecycle requirement in this response. Features still marked planned in the parity matrix remain planned; they are not represented as delivered. Release/device gates remain open until external evidence is attached.",
+  "release_complete": false,
+  "acceptance_ids": [
+    "R01-AC-01",
+    "R01-AC-02",
+    "R01-AC-03",
+    "R01-AC-04",
+    "R01-AC-05",
+    "R01-AC-06",
+    "R01-AC-07",
+    "R01-AC-08",
+    "R01-AC-09"
+  ],
+  "traceability": [
+    {
+      "kind": "screen",
+      "ids": ["SCR-001"],
+      "source_refs": [
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/MainActivity.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt"
+      ],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "signed out guests can consume only explicitly public routes"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkLifecycleContractTest.kt", "case": "shell consumes only a queued link after host and auth gates are ready"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkLifecycleContractTest.kt", "case": "activity persists a pending destination and acknowledges only its nonce"}
+      ],
+      "acceptance_ids": ["R01-AC-01", "R01-AC-03", "R01-AC-04", "R01-AC-06"],
+      "evidence_status": "implemented_tests_added_android_execution_pending"
+    },
+    {
+      "kind": "screen",
+      "ids": ["SCR-002"],
+      "source_refs": [
+        "android-app/core/common/src/main/java/bd/info/bsdc/app/core/common/AppLinkUriRouter.java",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt"
+      ],
+      "test_refs": [
+        {"path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java", "case": "resolvesNativeCommunityAndVerificationHostsWithoutWebView"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "signed out guests can consume only explicitly public routes"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "member permalinks preserve at handles bare handles and reject nested segments"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-03", "R01-AC-05"],
+      "evidence_status": "implemented_tests_added_android_execution_pending"
+    },
+    {
+      "kind": "screen",
+      "ids": ["SCR-011"],
+      "source_refs": [
+        "android-app/core/common/src/main/java/bd/info/bsdc/app/core/common/AppLinkUriRouter.java",
+        "android-app/feature/news/src/main/java/bd/info/bsdc/app/feature/news/NewsWebSecurityEngine.java",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt"
+      ],
+      "test_refs": [
+        {"path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java", "case": "routesNewsSubdomainStrictlyToIsolatedNewsReader"},
+        {"path": "android-app/feature/news/src/test/java/bd/info/bsdc/app/feature/news/NewsWebSecurityEngineTest.java", "case": "classifyNavigation_permitsOnlyHttpsNewsOriginInsideWebView"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "known public directory search and content links retain their intended destinations"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-03", "R01-AC-05"],
+      "evidence_status": "implemented_tests_added_android_execution_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0018"],
+      "source_refs": ["scripts/audit.mjs", "android-app/app/src/main/AndroidManifest.xml"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/java/bd/info/bsdc/app/AppRoutingContractTest.java", "case": "verifyPackageIdAndOriginConstants"},
+        {"path": "android-app/scripts/verify-release-apk.test.mjs", "case": "release verifier covers every separately auto-verified manifest host"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-09"],
+      "evidence_status": "local_manifest_check_passed_gradle_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0020"],
+      "source_refs": [".github/workflows/android.yml", "android-app/scripts/verify-release-apk.mjs"],
+      "test_refs": [
+        {"path": "android-app/scripts/verify-release-apk.test.mjs", "case": "extracts and normalizes SHA-1 and SHA-256 from apksigner output"},
+        {"path": "android-app/scripts/verify-release-apk.test.mjs", "case": "fails closed when any App Links host omits the release certificate"}
+      ],
+      "acceptance_ids": ["R01-AC-08"],
+      "evidence_status": "workflow_configured_release_build_not_run"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0021"],
+      "source_refs": [
+        "main-site/functions/.well-known/assetlinks.json.ts",
+        "vf-site/functions/.well-known/assetlinks.json.ts",
+        "android-app/scripts/verify-release-apk.mjs"
+      ],
+      "test_refs": [
+        {"path": "android-app/scripts/verify-release-apk.test.mjs", "case": "accepts the package, relation, and release fingerprint statement"},
+        {"path": "android-app/scripts/verify-release-apk.test.mjs", "case": "verifies all App Links origins without following redirects"}
+      ],
+      "acceptance_ids": ["R01-AC-08"],
+      "evidence_status": "mocked_fingerprint_tests_pass_live_deployment_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0029"],
+      "source_refs": ["android-app/core/common/src/main/java/bd/info/bsdc/app/core/common/AppLinkUriRouter.java"],
+      "test_refs": [
+        {"path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java", "case": "routesUntrustedOriginsToExternalBrowserAndBlocksUnsafeSchemes"},
+        {"path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java", "case": "aHostilePushIdIsRefusedRatherThanConcatenated"}
+      ],
+      "acceptance_ids": ["R01-AC-05"],
+      "evidence_status": "tests_added_android_execution_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0030", "AND-0031", "AND-0032", "AND-0033"],
+      "source_refs": ["android-app/app/src/main/AndroidManifest.xml", "android-app/scripts/verify-release-apk.mjs"],
+      "test_refs": [
+        {"path": "android-app/scripts/verify-release-apk.test.mjs", "case": "release verifier covers every separately auto-verified manifest host"},
+        {"path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java", "case": "resolvesNativeCommunityAndVerificationHostsWithoutWebView"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-08"],
+      "evidence_status": "manifest_and_mock_tests_pass_device_verification_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0034"],
+      "source_refs": ["android-app/app/src/main/AndroidManifest.xml", "android-app/core/common/src/main/java/bd/info/bsdc/app/core/common/AppLinkUriRouter.java"],
+      "test_refs": [
+        {"path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java", "case": "handlesCustomBsdcSchemeAndPushPayloads"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-05"],
+      "evidence_status": "tests_added_android_execution_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0035"],
+      "source_refs": ["android-app/app/src/main/AndroidManifest.xml", "android-app/app/src/main/kotlin/bd/info/bsdc/app/MainActivity.kt", "android-app/core/common/src/main/java/bd/info/bsdc/app/core/common/AppLinkUriRouter.java"],
+      "test_refs": [
+        {"path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java", "case": "aPushUrlIsHeldToTheSameRulesAsATappedLink"},
+        {"path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java", "case": "aHostilePushIdIsRefusedRatherThanConcatenated"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkLifecycleContractTest.kt", "case": "activity persists a pending destination and acknowledges only its nonce"}
+      ],
+      "acceptance_ids": ["R01-AC-05", "R01-AC-06"],
+      "evidence_status": "tests_added_android_execution_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0036"],
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "signed out guests can consume only explicitly public routes"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-03"],
+      "evidence_status": "root_home_route_covered_optional_filter_semantics_not_proven"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0040"],
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt", "android-app/feature/messenger/src/main/kotlin/bd/info/bsdc/app/feature/messenger/MessengerScreens.kt"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "conversation paths retain one safe conversation id"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-04", "R01-AC-05"],
+      "evidence_status": "tests_added_android_execution_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0042"],
+      "source_refs": ["android-app/core/common/src/main/java/bd/info/bsdc/app/core/common/AppLinkUriRouter.java", "android-app/feature/verify/src/main/kotlin/bd/info/bsdc/app/feature/verify/VerifyScreen.kt"],
+      "test_refs": [
+        {"path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java", "case": "resolvesNativeCommunityAndVerificationHostsWithoutWebView"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "verification report links reach the guest-safe verification hub"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-03"],
+      "evidence_status": "route_tests_added_android_execution_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0043"],
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt", "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicy.kt"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "market browsing is public but account commerce areas require auth"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "public opportunity detail is guest safe but write and review actions are protected"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "unknown nested opportunity and channel paths fall back instead of opening partial details"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-03", "R01-AC-04", "R01-AC-05"],
+      "evidence_status": "route_tests_added_android_execution_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0044"],
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt", "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt", "android-app/feature/staff/src/main/kotlin/bd/info/bsdc/app/feature/staff/StaffRepository.kt"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "admin aliases use the staff route while user moderation remains separate"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkLifecycleContractTest.kt", "case": "staff routes load live authority and gate panels by permission"},
+        {"path": "android-app/core/network/src/test/kotlin/bd/info/bsdc/app/core/network/BsdcPlatformApiContractTest.kt", "case": "fetchMyRoleUsesAnAuthenticatedRpcAndParsesTheStaffRoleRow"},
+        {"path": "android-app/feature/staff/src/test/kotlin/bd/info/bsdc/app/feature/staff/StaffAuthorityContractTest.kt", "case": "permissions use the authenticated my_permissions RPC"},
+        {"path": "android-app/feature/staff/src/test/kotlin/bd/info/bsdc/app/feature/staff/StaffAuthorityContractTest.kt", "case": "missing auth fails closed before sending the permissions request"}
+      ],
+      "acceptance_ids": ["R01-AC-04", "R01-AC-07"],
+      "evidence_status": "authenticated_rpcs_tested_locally_only_by_added_tests"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0045", "AND-0047"],
+      "source_refs": ["android-app/feature/news/src/main/java/bd/info/bsdc/app/feature/news/NewsWebSecurityEngine.java", "android-app/core/common/src/main/java/bd/info/bsdc/app/core/common/AppLinkUriRouter.java"],
+      "test_refs": [
+        {"path": "android-app/feature/news/src/test/java/bd/info/bsdc/app/feature/news/NewsWebSecurityEngineTest.java", "case": "classifyNavigation_permitsOnlyHttpsNewsOriginInsideWebView"},
+        {"path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java", "case": "routesNewsSubdomainStrictlyToIsolatedNewsReader"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-05"],
+      "evidence_status": "tests_added_android_execution_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0054", "AND-0055"],
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/ExternalLinkHandler.kt"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ExternalLinkHandlerTest.kt", "case": "explicit HTTPS links are retained for browser launch"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ExternalLinkHandlerTest.kt", "case": "credentials control characters backslashes and oversized inputs are rejected"}
+      ],
+      "acceptance_ids": ["R01-AC-05"],
+      "evidence_status": "validation_tests_added_provider_device_check_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0056"],
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/MainActivity.kt", "android-app/core/model/src/main/kotlin/bd/info/bsdc/app/core/model/LinkDestinationCodec.kt"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkLifecycleContractTest.kt", "case": "activity persists a pending destination and acknowledges only its nonce"},
+        {"path": "android-app/core/model/src/test/kotlin/bd/info/bsdc/app/core/model/LinkDestinationCodecTest.kt", "case": "every destination kind survives saved state encoding"},
+        {"path": "android-app/core/model/src/test/kotlin/bd/info/bsdc/app/core/model/LinkDestinationCodecTest.kt", "case": "unknown or incomplete saved state is discarded"}
+      ],
+      "acceptance_ids": ["R01-AC-01", "R01-AC-06"],
+      "evidence_status": "structural_and_codec_tests_added_process_death_device_test_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0057"],
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "unknown nested paths fall back to public home instead of Explore search"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "unknown paths that resemble known route prefixes do not shadow real routes"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-05"],
+      "evidence_status": "safe_home_fallback_covered_not_found_screen_deferred"
+    },
+    {
+      "kind": "feature",
+      "ids": ["AND-0058"],
+      "source_refs": ["android-app/core/common/src/main/java/bd/info/bsdc/app/core/common/AppLinkUriRouter.java", "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt"],
+      "test_refs": [
+        {"path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java", "case": "routesUntrustedOriginsToExternalBrowserAndBlocksUnsafeSchemes"},
+        {"path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java", "case": "aHostilePushIdIsRefusedRatherThanConcatenated"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "conversation paths retain one safe conversation id"}
+      ],
+      "acceptance_ids": ["R01-AC-05"],
+      "evidence_status": "hostile_input_tests_added_android_execution_pending"
+    },
+    {
+      "kind": "route",
+      "ids": ["R01-ROUTE-HTTPS", "R01-ROUTE-CUSTOM-SCHEME"],
+      "source_refs": ["android-app/app/src/main/AndroidManifest.xml", "android-app/core/common/src/main/java/bd/info/bsdc/app/core/common/AppLinkUriRouter.java"],
+      "test_refs": [
+        {"path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java", "case": "resolvesNativeCommunityAndVerificationHostsWithoutWebView"},
+        {"path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java", "case": "handlesCustomBsdcSchemeAndPushPayloads"},
+        {"path": "android-app/scripts/verify-release-apk.test.mjs", "case": "release verifier covers every separately auto-verified manifest host"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-08"],
+      "evidence_status": "manifest_static_pass_android_and_device_tests_pending"
+    },
+    {
+      "kind": "route",
+      "ids": ["R01-ROUTE-POST", "R01-ROUTE-PROFILE"],
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "member permalinks preserve at handles bare handles and reject nested segments"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "signed out guests can consume only explicitly public routes"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-03", "R01-AC-05"],
+      "evidence_status": "tests_added_android_execution_pending"
+    },
+    {
+      "kind": "route",
+      "ids": ["R01-ROUTE-MESSAGE", "R01-ROUTE-PUSH"],
+      "source_refs": ["android-app/core/common/src/main/java/bd/info/bsdc/app/core/common/AppLinkUriRouter.java", "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt"],
+      "test_refs": [
+        {"path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java", "case": "aHostilePushIdIsRefusedRatherThanConcatenated"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "conversation paths retain one safe conversation id"}
+      ],
+      "acceptance_ids": ["R01-AC-04", "R01-AC-05"],
+      "evidence_status": "tests_added_android_execution_pending"
+    },
+    {
+      "kind": "route",
+      "ids": ["R01-ROUTE-VERIFY", "R01-ROUTE-MARKET", "R01-ROUTE-OPPORTUNITY"],
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt", "android-app/core/common/src/main/java/bd/info/bsdc/app/core/common/AppLinkUriRouter.java"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "verification report links reach the guest-safe verification hub"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "market browsing is public but account commerce areas require auth"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "public opportunity detail is guest safe but write and review actions are protected"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-03", "R01-AC-04"],
+      "evidence_status": "route_tests_added_android_execution_pending"
+    },
+    {
+      "kind": "route",
+      "ids": ["R01-ROUTE-STAFF", "R01-ROUTE-NEWS", "R01-ROUTE-FALLBACK"],
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt", "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt", "android-app/feature/news/src/main/java/bd/info/bsdc/app/feature/news/NewsWebSecurityEngine.java"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "admin aliases use the staff route while user moderation remains separate"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkLifecycleContractTest.kt", "case": "staff routes load live authority and gate panels by permission"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "known public directory search and content links retain their intended destinations"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "unknown paths that resemble known route prefixes do not shadow real routes"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-05", "R01-AC-07"],
+      "evidence_status": "tests_added_android_execution_pending"
+    },
+    {
+      "kind": "rpc",
+      "ids": ["RPC-R01-MY-ROLE"],
+      "source_refs": ["android-app/core/network/src/main/kotlin/bd/info/bsdc/app/core/network/BsdcPlatformApi.kt", "supabase/migrations/0055_the_first_owner_has_nobody_to_ask.sql"],
+      "test_refs": [
+        {"path": "android-app/core/network/src/test/kotlin/bd/info/bsdc/app/core/network/BsdcPlatformApiContractTest.kt", "case": "fetchMyRoleUsesAnAuthenticatedRpcAndParsesTheStaffRoleRow"},
+        {"path": "android-app/core/network/src/test/kotlin/bd/info/bsdc/app/core/network/BsdcPlatformApiContractTest.kt", "case": "fetchMyRoleFailsClosedOnMalformedRpcResponses"}
+      ],
+      "acceptance_ids": ["R01-AC-07"],
+      "evidence_status": "mocked_rpc_contract_tests_added_not_executed"
+    },
+    {
+      "kind": "rpc",
+      "ids": ["RPC-R01-MY-PERMISSIONS"],
+      "source_refs": ["android-app/feature/staff/src/main/kotlin/bd/info/bsdc/app/feature/staff/StaffRepository.kt", "supabase/migrations/0114_my_permissions_agrees_with_has_permission.sql"],
+      "test_refs": [
+        {"path": "android-app/feature/staff/src/test/kotlin/bd/info/bsdc/app/feature/staff/StaffAuthorityContractTest.kt", "case": "permissions use the authenticated my_permissions RPC"},
+        {"path": "android-app/feature/staff/src/test/kotlin/bd/info/bsdc/app/feature/staff/StaffAuthorityContractTest.kt", "case": "missing auth fails closed before sending the permissions request"}
+      ],
+      "acceptance_ids": ["R01-AC-07"],
+      "evidence_status": "mocked_rpc_contract_tests_added_not_executed"
+    },
+    {
+      "kind": "tlr",
+      "ids": ["R01-TLR-COVERAGE"],
+      "source_refs": ["docs/android-enterprise-upgrade/README.md", "docs/android-enterprise-upgrade/11-response-01-tlr.json", "android-app/scripts/verify-tlr-traceability.mjs", "android-app/scripts/verify-tlr-traceability.test.mjs"],
+      "test_refs": [
+        {"path": "android-app/scripts/verify-tlr-traceability.test.mjs", "case": "covers every active Response 01 feature and screen row"}
+      ],
+      "acceptance_ids": ["R01-AC-09"],
+      "evidence_status": "node_traceability_gate_passed_locally_android_execution_pending"
+    }
+  ],
+  "lifecycle": [
+    {
+      "id": "R01-LIFE-AUTH",
+      "scenario": "INITIALIZING, signed-out guest, email verification, onboarding, profile recovery, and READY gates cannot consume a link prematurely.",
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicy.kt", "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "NavHost readiness is required even when auth is ready"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "auth verification onboarding and recovery gates are never bypassed"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkLifecycleContractTest.kt", "case": "shell consumes only a queued link after host and auth gates are ready"}
+      ],
+      "acceptance_ids": ["R01-AC-01", "R01-AC-03", "R01-AC-04"],
+      "status": "tests_added_android_execution_pending"
+    },
+    {
+      "id": "R01-LIFE-SAVED-STATE",
+      "scenario": "Destination kind/value and pending nonce are saved/restored; incomplete state is discarded; stale acknowledgement cannot clear a newer pending nonce.",
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/MainActivity.kt", "android-app/core/model/src/main/kotlin/bd/info/bsdc/app/core/model/LinkDestinationCodec.kt"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkLifecycleContractTest.kt", "case": "activity persists a pending destination and acknowledges only its nonce"},
+        {"path": "android-app/core/model/src/test/kotlin/bd/info/bsdc/app/core/model/LinkDestinationCodecTest.kt", "case": "every destination kind survives saved state encoding"},
+        {"path": "android-app/core/model/src/test/kotlin/bd/info/bsdc/app/core/model/LinkDestinationCodecTest.kt", "case": "unknown or incomplete saved state is discarded"},
+        {"path": "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/DeepLinkActivityLifecycleInstrumentedTest.kt", "case": "trustedColdLinkSurvivesActivityRecreation"}
+      ],
+      "acceptance_ids": ["R01-AC-01", "R01-AC-06"],
+      "status": "saved-state-unit-and-recreation-instrumented-tests-added_process-death-and-device-matrix-pending"
+    },
+    {
+      "id": "R01-LIFE-WARM-INTENT",
+      "scenario": "A singleTop Activity handles a new link delivered while already alive without replacing or losing the current Activity instance.",
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/MainActivity.kt"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkLifecycleContractTest.kt", "case": "activity persists a pending destination and acknowledges only its nonce"},
+        {"path": "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/DeepLinkActivityLifecycleInstrumentedTest.kt", "case": "warmSingleTopLinkReachesTheExistingActivityAndUpdatesItsIntent"}
+      ],
+      "acceptance_ids": ["R01-AC-01", "R01-AC-06"],
+      "status": "source-and-emulator-tests-added_ci-result-and-device-matrix-pending"
+    },
+    {
+      "id": "R01-LIFE-ACCOUNT-SWITCH",
+      "scenario": "A Firebase UID change immediately clears the previous session/profile before hydration; auth-gate account-switch and revoke-all-sessions actions revoke push and wipe user-scoped local data before sign-out. Cached-data isolation still requires device validation.",
+      "source_refs": ["android-app/core/auth/src/main/kotlin/bd/info/bsdc/app/core/auth/AuthRepository.kt", "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt", "android-app/feature/onboarding/src/main/kotlin/bd/info/bsdc/app/feature/onboarding/AuthScreens.kt", "android-app/feature/onboarding/src/main/kotlin/bd/info/bsdc/app/feature/onboarding/OnboardingWizardScreen.kt"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkLifecycleContractTest.kt", "case": "switching identities clears the previous session before profile hydration"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkLifecycleContractTest.kt", "case": "gate sign-outs revoke push and wipe account data before changing accounts"}
+      ],
+      "acceptance_ids": ["R01-AC-04", "R01-AC-06"],
+      "status": "source_contracts_added_account_switch_device_matrix_pending"
+    },
+    {
+      "id": "R01-LIFE-SIGNOUT-ACCOUNT-DATA",
+      "scenario": "Profile-recovery guest continuation unregisters push before atomic sign-out and local account-data wipe.",
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkLifecycleContractTest.kt", "case": "shell consumes only a queued link after host and auth gates are ready"},
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkLifecycleContractTest.kt", "case": "gate sign-outs revoke push and wipe account data before changing accounts"}
+      ],
+      "acceptance_ids": ["R01-AC-03", "R01-AC-04"],
+      "status": "structural_ordering_test_added_account_switch_device_matrix_pending"
+    },
+    {
+      "id": "R01-LIFE-BACKGROUND-FOREGROUND",
+      "scenario": "When a signed-in READY Activity returns from the background, notification badges refresh and push-registration reconciliation is enqueued; foreground/device behavior still requires runtime validation.",
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt", "docs/android-enterprise-upgrade/09-qa-release-gates.md"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkLifecycleContractTest.kt", "case": "resuming from background refreshes badges and push registration for ready accounts"}
+      ],
+      "acceptance_ids": ["R01-AC-01", "R01-AC-06"],
+      "status": "source_contract_added_background_foreground_device_validation_pending"
+    },
+    {
+      "id": "R01-LIFE-OFFLINE-ONLINE",
+      "scenario": "Link classification and route selection are network-independent; each destination's cached/error behavior remains owned by its feature screen and must be exercised in the relevant device matrix.",
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicy.kt", "docs/android-enterprise-upgrade/09-qa-release-gates.md"],
+      "test_refs": [
+        {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt", "case": "signed out guests can consume only explicitly public routes"}
+      ],
+      "acceptance_ids": ["R01-AC-01", "R01-AC-02"],
+      "status": "navigation_network_independence_covered_screen_offline_matrix_pending"
+    }
+  ],
+  "release_gates": [
+    {
+      "id": "R01-REL-LOCAL-STATIC",
+      "gate": "Release verifier tests, manifest host isolation, workflow YAML, backlog JSON, inventory row counts, and whitespace validation.",
+      "status": "passed_local",
+      "evidence": "Node release verifier 9/9 and TLR validator 8/8 passed locally; current TLR maps all 3 screens, 22 active features, 12 routes, 2 RBAC RPCs, and 7 lifecycle scenarios. Five HTTPS autoVerify filters are isolated; Android workflow YAML, backlog JSON, and TLR JSON parse; inventories remain 39/534; git diff --check is clean. Android execution remains pending.",
+      "source_refs": ["android-app/scripts/verify-release-apk.test.mjs", "android-app/scripts/verify-tlr-traceability.mjs", "android-app/scripts/verify-tlr-traceability.test.mjs", ".github/workflows/android.yml", "android-app/app/src/main/AndroidManifest.xml", "docs/android-enterprise-upgrade/06-screen-inventory.csv", "docs/android-enterprise-upgrade/07-feature-parity-matrix.csv"],
+      "test_refs": [
+        {"path": "android-app/scripts/verify-release-apk.test.mjs", "case": "verifies all App Links origins without following redirects"},
+        {"path": "android-app/scripts/verify-release-apk.test.mjs", "case": "release verifier covers every separately auto-verified manifest host"},
+        {"path": "android-app/scripts/verify-tlr-traceability.test.mjs", "case": "covers every active Response 01 feature and screen row"},
+        {"path": "android-app/scripts/verify-tlr-traceability.test.mjs", "case": "rejects a done backlog item while any release gate is still open"}
+      ],
+      "acceptance_ids": ["R01-AC-02", "R01-AC-08", "R01-AC-09"]
+    },
+    {
+      "id": "R01-REL-ANDROID-UNIT-LINT",
+      "gate": "Run all touched Android debug/release unit tests and app lint through the Android workflow.",
+      "status": "blocked_environment",
+      "evidence": "No Java, Gradle executable, Android SDK, or local Gradle wrapper is available; no GitHub Actions run exists for the active branch.",
+      "source_refs": [".github/workflows/android.yml"],
+      "test_refs": [],
+      "acceptance_ids": ["R01-AC-01", "R01-AC-07", "R01-AC-09"]
+    },
+    {
+      "id": "R01-REL-DEVICE-MATRIX",
+      "gate": "Cold/warm/process-death App Link checks on emulator and representative physical Android devices.",
+      "status": "pending_device",
+      "evidence": "API 35 emulator CI is now configured to run cold-link Activity recreation and warm singleTop intent instrumentation tests; no Actions run exists yet. This does not replace process-death, adb App Link verification, or representative physical-device results.",
+      "source_refs": ["docs/android-enterprise-upgrade/09-qa-release-gates.md", ".github/workflows/android.yml", "android-app/app/build.gradle.kts", "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/DeepLinkActivityLifecycleInstrumentedTest.kt"],
+      "test_refs": [
+        {"path": "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/DeepLinkActivityLifecycleInstrumentedTest.kt", "case": "trustedColdLinkSurvivesActivityRecreation"},
+        {"path": "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/DeepLinkActivityLifecycleInstrumentedTest.kt", "case": "warmSingleTopLinkReachesTheExistingActivityAndUpdatesItsIntent"}
+      ],
+      "acceptance_ids": ["R01-AC-01", "R01-AC-06", "R01-AC-08"]
+    },
+    {
+      "id": "R01-REL-SIGNED-ASSETLINKS",
+      "gate": "Verify the signed/Play signing certificate against all deployed assetlinks endpoints and on-device App Link state.",
+      "status": "pending_release",
+      "evidence": "Mock fetch tests do not prove live Pages configuration; no signed APK or production signing secret is available in this sandbox.",
+      "source_refs": ["android-app/scripts/verify-release-apk.mjs", "main-site/functions/.well-known/assetlinks.json.ts", "vf-site/functions/.well-known/assetlinks.json.ts"],
+      "test_refs": [
+        {"path": "android-app/scripts/verify-release-apk.test.mjs", "case": "fails closed when any App Links host omits the release certificate"}
+      ],
+      "acceptance_ids": ["R01-AC-08"]
+    }
+  ]
+}

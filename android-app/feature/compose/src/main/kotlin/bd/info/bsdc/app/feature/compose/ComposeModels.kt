@@ -29,6 +29,8 @@ enum class CreateHubMode(val labelEn: String, val labelBn: String) {
          * alone means the event form, exactly as the web's default.
          */
         fun fromRoute(path: String?): CreateHubMode {
+            val routePath = path?.substringBefore('?')?.substringBefore('#')?.trimEnd('/')
+            if (routePath.equals("/projects/new", ignoreCase = true)) return PROJECT
             val query = path?.substringAfter('?', "")?.substringBefore('#') ?: return EVENT
             val kind = query.split('&')
                 .firstNotNullOfOrNull { part ->

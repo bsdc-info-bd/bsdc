@@ -88,8 +88,8 @@ import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.BsdcGalleryImage
 import bd.info.bsdc.app.core.model.MediaPurpose
 import bd.info.bsdc.app.core.model.PostKind
-import bd.info.bsdc.app.feature.feed.BsdcCodeSnippetBlock
-import bd.info.bsdc.app.feature.feed.PostMarkdownRenderer
+import bd.info.bsdc.app.core.designsystem.BsdcCodeSnippetBlock
+import bd.info.bsdc.app.core.designsystem.PostMarkdownRenderer
 import coil3.ImageLoader
 
 import kotlinx.coroutines.delay

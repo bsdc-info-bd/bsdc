@@ -44,15 +44,18 @@ public final class NewsWebSecurityEngine {
         if (!"https".equals(scheme)) {
             return NavigationDecision.REJECT;
         }
-        if (uri.getRawUserInfo() != null && !uri.getRawUserInfo().isEmpty()) {
+        if (uri.getRawUserInfo() != null) {
             return NavigationDecision.REJECT;
         }
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
         if (host.isEmpty()) return NavigationDecision.REJECT;
         if (BsdcHosts.NEWS_HOSTS.contains(host)) {
-            return NavigationDecision.ALLOW_IN_NEWS_WEBVIEW;
+            return hasDefaultHttpsPort(uri)
+                ? NavigationDecision.ALLOW_IN_NEWS_WEBVIEW
+                : NavigationDecision.REJECT;
         }
         if (BsdcHosts.NATIVE_HOSTS.contains(host)) {
+            if (!hasDefaultHttpsPort(uri)) return NavigationDecision.REJECT;
             String path = uri.getRawPath() == null ? "" : uri.getRawPath().toLowerCase(Locale.ROOT);
             if (path.equals("/admin") || path.startsWith("/admin/")) {
                 return NavigationDecision.REJECT;
@@ -60,6 +63,11 @@ public final class NewsWebSecurityEngine {
             return NavigationDecision.ROUTE_NATIVE_APP;
         }
         return NavigationDecision.OPEN_EXTERNAL_BROWSER;
+    }
+
+    private static boolean hasDefaultHttpsPort(URI uri) {
+        int port = uri.getPort();
+        return port == -1 || port == 443;
     }
 
     public static int clampTextZoom(int zoomPercent) {

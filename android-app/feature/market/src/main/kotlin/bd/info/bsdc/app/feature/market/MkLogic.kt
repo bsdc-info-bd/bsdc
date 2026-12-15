@@ -1,5 +1,8 @@
 package bd.info.bsdc.app.feature.market
 
+import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.common.BdInputRules
+import bd.info.bsdc.app.core.common.BdMoneyFormatter
 import java.util.Locale
 
 /**
@@ -20,36 +23,13 @@ object MkLogic {
     const val SYLHET_LAT = 24.8949
     const val SYLHET_LNG = 91.8687
 
-    private val BD_MOBILE = Regex("^01[3-9][0-9]{8}$")
-
-    /** Taka label, e.g. 15000 poisha becomes ৳150. Lakh grouping and Bangla digits when [bn] is true. */
-    fun formatTaka(poisha: Long, bn: Boolean): String {
-        val negative = poisha < 0
-        val absolute = kotlin.math.abs(poisha)
-        val taka = absolute / 100
-        val paisa = absolute % 100
-        val body = buildString {
-            append(groupLakh(taka.toString()))
-            if (paisa != 0L) {
-                append('.')
-                append(paisa.toString().padStart(2, '0'))
-            }
-        }
-        val digits = if (bn) toBanglaDigits(body) else body
-        return "${if (negative) "-" else ""}৳$digits"
-    }
+    /** Taka label, e.g. 15000 poisha becomes ৳150, shared with the badge feature. */
+    fun formatTaka(poisha: Long, bn: Boolean): String = BdMoneyFormatter.formatTaka(poisha, bn)
 
     /** Strips spaces, dashes and the +880 / 880 country prefix from a mobile number. */
-    fun normaliseBdMobile(input: String): String {
-        val digits = input.filterNot { it == ' ' || it == '-' }
-        return when {
-            digits.startsWith("+880") -> "0" + digits.substring(4)
-            digits.startsWith("880") && digits.length == 13 -> "0" + digits.substring(3)
-            else -> digits
-        }
-    }
+    fun normaliseBdMobile(input: String): String = BdInputRules.normaliseBdMobile(input)
 
-    fun isBdMobile(input: String): Boolean = BD_MOBILE.matches(normaliseBdMobile(input))
+    fun isBdMobile(input: String): Boolean = BdInputRules.isBdMobile(input)
 
     fun isInsideBangladesh(lat: Double, lng: Double): Boolean =
         lat in BD_LAT_MIN..BD_LAT_MAX && lng in BD_LNG_MIN..BD_LNG_MAX
@@ -320,10 +300,10 @@ object MkLogic {
     )
 
     /** NID is 10, 13 or 17 digits, matching the database check. */
-    fun isNid(input: String): Boolean = NID_PATTERN.matches(input.trim())
+    fun isNid(input: String): Boolean = BdInputRules.isNid(input)
 
     /** Transaction IDs are 4 to 40 characters. */
-    fun isTxnId(input: String): Boolean = input.trim().length in 4..40
+    fun isTxnId(input: String): Boolean = BdInputRules.isTxnId(input)
 
     /**
      * Parses a taka amount typed by a vendor ("150", "12.5", "১২০.৫০") into poisha.
@@ -340,7 +320,6 @@ object MkLogic {
         return if (total > 0) total else null
     }
 
-    private val NID_PATTERN = Regex("""[0-9]{10}|[0-9]{13}|[0-9]{17}""")
     private val TAKA_PATTERN = Regex("""(\d{1,7})(?:\.(\d{1,2}))?""")
 
     // ---------------------------------------------------------------------
@@ -482,26 +461,7 @@ object MkLogic {
         return if (bn) bnLabels[type] ?: type else en[type] ?: type
     }
 
-    /** Lakh grouping for a plain digit string, e.g. 1000000 becomes 10,00,000. */
-    internal fun groupLakh(digits: String): String {
-        if (digits.length <= 3) return digits
-        val head = digits.substring(0, digits.length - 3)
-        val tail = digits.substring(digits.length - 3)
-        val groups = mutableListOf<String>()
-        var rest = head
-        while (rest.length > 2) {
-            groups.add(0, rest.substring(rest.length - 2))
-            rest = rest.substring(0, rest.length - 2)
-        }
-        if (rest.isNotEmpty()) groups.add(0, rest)
-        return groups.joinToString(",") + "," + tail
-    }
-
-    internal fun toBanglaDigits(text: String): String = buildString(text.length) {
-        for (c in text) {
-            if (c in '0'..'9') append('০' + (c - '0')) else append(c)
-        }
-    }
+    internal fun toBanglaDigits(text: String): String = BanglaDigitFormatter.toBanglaDigits(text)
 
 
     /**

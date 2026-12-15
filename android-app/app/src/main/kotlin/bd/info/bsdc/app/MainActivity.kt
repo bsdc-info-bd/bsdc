@@ -17,7 +17,9 @@ import bd.info.bsdc.app.core.common.AppLinkUriRouter
 import bd.info.bsdc.app.core.designsystem.BsdcTheme
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.LinkDestination
+import bd.info.bsdc.app.core.model.LinkDestinationCodec
 import bd.info.bsdc.app.core.model.MotionPreference
+import bd.info.bsdc.app.core.model.PendingDeepLink
 import bd.info.bsdc.app.core.model.ThemeMode
 import bd.info.bsdc.app.core.network.AppUiPreferences
 import bd.info.bsdc.app.ui.BsdcAppShell
@@ -26,6 +28,7 @@ class MainActivity : AppCompatActivity() {
 
     private var activeDestination by mutableStateOf<LinkDestination>(LinkDestination.NativeRoute("/"))
     private var destinationNonce by mutableLongStateOf(0L)
+    private var pendingDeepLink by mutableStateOf<PendingDeepLink?>(null)
     private var appLanguage by mutableStateOf(AppLanguage.BN)
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
     private var motionPreference by mutableStateOf(MotionPreference.FULL_3D)
@@ -44,7 +47,9 @@ class MainActivity : AppCompatActivity() {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(desiredTags))
         }
 
-        resolveIncomingIntent(intent)
+        if (savedInstanceState == null || !restoreLinkState(savedInstanceState)) {
+            resolveIncomingIntent(intent)
+        }
 
         val container = (application as BsdcApplication).container
 
@@ -57,7 +62,7 @@ class MainActivity : AppCompatActivity() {
                 BsdcAppShell(
                     container = container,
                     incomingDestination = activeDestination,
-                    destinationNonce = destinationNonce,
+                    pendingDeepLink = pendingDeepLink,
                     language = appLanguage,
                     themeMode = themeMode,
                     motionPreference = motionPreference,
@@ -76,10 +81,8 @@ class MainActivity : AppCompatActivity() {
                         AppUiPreferences.setMotionPreference(this, next)
                         motionPreference = next
                     },
-                    onRouteEvaluated = { destination ->
-                        activeDestination = destination
-                        destinationNonce += 1L
-                    },
+                    onRouteEvaluated = ::enqueueDestination,
+                    onPendingDeepLinkConsumed = ::consumePendingDeepLink,
                 )
             }
         }
@@ -120,25 +123,75 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        saveDestination(outState, activeDestination)
+        outState.putLong(STATE_DESTINATION_NONCE, destinationNonce)
+        pendingDeepLink?.let { pending ->
+            outState.putLong(STATE_PENDING_NONCE, pending.nonce)
+        }
+    }
+
     private fun resolveIncomingIntent(incoming: Intent?) {
         if (incoming == null) return
         val dataUri = incoming.dataString
         if (!dataUri.isNullOrBlank()) {
-            activeDestination = AppLinkUriRouter.resolveLink(dataUri)
-            destinationNonce += 1L
+            enqueueDestination(AppLinkUriRouter.resolveLink(dataUri))
             return
         }
 
-        val extras = incoming.extras ?: return
+        // Exported Activities can be launched with hostile or incorrectly typed Bundle
+        // values. Never let a malformed parcelable or a String cast take down link dispatch.
+        val extras = runCatching { incoming.extras }.getOrNull() ?: return
         val payload = buildMap {
             for (key in listOf("url", "path", "link", "kind", "id")) {
-                val value = extras.getString(key)
+                val value = runCatching { extras.get(key) as? String }.getOrNull()
                 if (!value.isNullOrBlank()) put(key, value)
             }
         }
         if (payload.isNotEmpty()) {
-            activeDestination = AppLinkUriRouter.pushDestination(payload)
-            destinationNonce += 1L
+            enqueueDestination(AppLinkUriRouter.pushDestination(payload))
         }
+    }
+
+    private fun enqueueDestination(destination: LinkDestination) {
+        activeDestination = destination
+        destinationNonce += 1L
+        pendingDeepLink = PendingDeepLink(destination = destination, nonce = destinationNonce)
+    }
+
+    private fun consumePendingDeepLink(nonce: Long) {
+        if (pendingDeepLink?.nonce == nonce) pendingDeepLink = null
+    }
+
+    private fun restoreLinkState(state: Bundle): Boolean {
+        val restoredDestination = restoreDestination(state) ?: return false
+        activeDestination = restoredDestination
+        destinationNonce = state.getLong(STATE_DESTINATION_NONCE, 0L).coerceAtLeast(0L)
+        pendingDeepLink = if (state.containsKey(STATE_PENDING_NONCE)) {
+            val nonce = state.getLong(STATE_PENDING_NONCE, destinationNonce)
+            PendingDeepLink(destination = restoredDestination, nonce = nonce)
+        } else {
+            null
+        }
+        return true
+    }
+
+    private fun saveDestination(state: Bundle, destination: LinkDestination) {
+        val encoded = LinkDestinationCodec.encode(destination)
+        state.putString(STATE_DESTINATION_KIND, encoded.kind)
+        state.putString(STATE_DESTINATION_VALUE, encoded.value)
+    }
+
+    private fun restoreDestination(state: Bundle): LinkDestination? = LinkDestinationCodec.decode(
+        kind = state.getString(STATE_DESTINATION_KIND),
+        value = state.getString(STATE_DESTINATION_VALUE),
+    )
+
+    private companion object {
+        const val STATE_DESTINATION_KIND = "bsdc.deep-link.destination.kind"
+        const val STATE_DESTINATION_VALUE = "bsdc.deep-link.destination.value"
+        const val STATE_DESTINATION_NONCE = "bsdc.deep-link.destination.nonce"
+        const val STATE_PENDING_NONCE = "bsdc.deep-link.pending.nonce"
     }
 }

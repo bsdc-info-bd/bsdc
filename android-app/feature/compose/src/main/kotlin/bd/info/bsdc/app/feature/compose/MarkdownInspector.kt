@@ -4,13 +4,10 @@ package bd.info.bsdc.app.feature.compose
  * What the composer's Markdown is made of, and what the app's reader will not render.
  *
  * The editor is only half a promise: a member can write anything, but the post is *read* through
- * [bd.info.bsdc.app.feature.feed.parseMarkdownBlocks], whose grammar is deliberately small — three
- * heading levels, bullets, numbered items, task boxes, a quote, a fence, paragraphs. An editor that
- * silently accepts `####` or a pipe table has written a cheque the reader cannot cash: the post looks
- * right in the composer and arrives as a wall of plain text.
- *
- * Numbered items and task boxes are not on that list any more. They were, which is why this file once
- * warned about them; the reader learned both rules, so the warning went.
+ * the shared `:core:designsystem` parser. It supports H1–H6,
+ * bullets, numbered items, task boxes, quotes, pipe tables, horizontal rules, fenced code and
+ * paragraphs. The inspector flags syntax the reader still treats specially or literally so the
+ * preview can explain what will happen before the member publishes.
  *
  * So the inspector reads the body against the reader's own rules and says, before publishing, what
  * will render as-is and what will show as plain text. It is pure and total: no document is refused,
@@ -28,11 +25,8 @@ enum class MarkdownNoteKind {
     /** `**` in odd numbers — one half of a bold run, which the reader prints literally. */
     UNBALANCED_BOLD,
 
-    /** `####` and deeper: the reader styles three levels and treats the rest as a paragraph. */
+    /** Seven or more `#` markers: the shared reader styles H1–H6 and treats deeper levels as text. */
     HEADING_TOO_DEEP,
-
-    /** A pipe table, which the reader has no block for. */
-    TABLE,
 
     /** A heading marker with nothing after it. */
     EMPTY_HEADING,

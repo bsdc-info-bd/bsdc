@@ -100,6 +100,7 @@ fun OnboardingWizardScreen(
     permissionCoordinator: PermissionCoordinator,
     language: AppLanguage,
     onLanguageSelected: (AppLanguage) -> Unit,
+    onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val bn = language == AppLanguage.BN
@@ -284,7 +285,7 @@ fun OnboardingWizardScreen(
                                 )
                             }
                         }
-                        TextButton(onClick = { scope.launch { authRepository.atomicSignOut() } }) {
+                        TextButton(onClick = onSignOut) {
                             Text(if (bn) "সাইন আউট" else "Sign out")
                         }
                     }

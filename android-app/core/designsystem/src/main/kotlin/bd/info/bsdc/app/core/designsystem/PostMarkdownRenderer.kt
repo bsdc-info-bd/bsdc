@@ -1,4 +1,4 @@
-package bd.info.bsdc.app.feature.feed
+package bd.info.bsdc.app.core.designsystem
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,10 +40,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import bd.info.bsdc.app.core.designsystem.BsdcCodeTextStyle
-import bd.info.bsdc.app.core.designsystem.BsdcPalette
-import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
-
 
 @Composable
 fun PostMarkdownRenderer(

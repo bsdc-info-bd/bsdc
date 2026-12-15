@@ -44,12 +44,6 @@ dependencies {
     // The review queue shows the NID photographs a member uploaded, through the
     // same ImgBB-backed image component the rest of the app uses.
     implementation(project(":core:media"))
-    // One implementation of a taka, a Bangladeshi mobile number and an NID, not
-    // a second one that can drift from the first: MkLogic already holds the
-    // rules migration 0208 enforces, and t51 exists precisely because three
-    // copies of one poisha is how a platform ends up disagreeing with itself.
-    // feature:compose depends on feature:feed the same way.
-    api(project(":feature:market"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

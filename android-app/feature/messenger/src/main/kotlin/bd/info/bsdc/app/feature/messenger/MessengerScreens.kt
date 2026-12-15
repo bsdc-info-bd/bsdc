@@ -161,6 +161,7 @@ fun MessengerRootScreen(
     imageLoader: ImageLoader,
     language: AppLanguage,
     initialConversationId: String? = null,
+    onConsumeInitialConversation: () -> Unit = {},
     initialPeerHandleOrUid: String? = null,
     onConsumeInitialPeer: () -> Unit = {},
     onSignInRequired: () -> Unit,
@@ -175,6 +176,7 @@ fun MessengerRootScreen(
     LaunchedEffect(initialConversationId) {
         if (!initialConversationId.isNullOrBlank()) {
             selectedConversationId = initialConversationId
+            onConsumeInitialConversation()
         }
     }
 

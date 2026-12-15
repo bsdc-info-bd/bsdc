@@ -14,12 +14,23 @@ public class AppLinkUriRouterTest {
     public void resolvesNativeCommunityAndVerificationHostsWithoutWebView() {
         LinkDestination post = AppLinkUriRouter.resolveLink("https://www.bsdc.info.bd/p/kotlin-compose/");
         assertEquals(new LinkDestination.NativeRoute("/p/kotlin-compose"), post);
+        assertEquals(
+            new LinkDestination.NativeRoute("/p/kotlin-compose"),
+            AppLinkUriRouter.resolveLink("https://www.bsdc.info.bd:443/p/kotlin-compose/")
+        );
+        assertEquals(
+            new LinkDestination.NativeRoute("/sylhetDev"),
+            AppLinkUriRouter.resolveLink("https://www.bsdc.info.bd/sylhetDev")
+        );
 
         LinkDestination vf = AppLinkUriRouter.resolveLink("https://vf.main.bsdc.info.bd/?code=BSDC-CT-4A7C21B9-6");
         assertEquals(new LinkDestination.NativeRoute("/verify?code=BSDC-CT-4A7C21B9-6"), vf);
 
-        LinkDestination vfShort = AppLinkUriRouter.resolveLink("https://vf.bsdc.info.bd/report?id=123");
-        assertEquals(new LinkDestination.NativeRoute("/report?id=123"), vfShort);
+        String reportId = "550e8400-e29b-41d4-a716-446655440000";
+        LinkDestination vfShort = AppLinkUriRouter.resolveLink(
+            "https://vf.bsdc.info.bd/report?id=" + reportId + "&source=qr"
+        );
+        assertEquals(new LinkDestination.NativeRoute("/verify?report=" + reportId + "&source=qr"), vfShort);
     }
 
     @Test
@@ -29,10 +40,16 @@ public class AppLinkUriRouterTest {
             new LinkDestination.NewsReader("https://news.bsdc.info.bd/2026/release"),
             news
         );
+        assertTrue(AppLinkUriRouter.resolveLink("https://news.bsdc.info.bd:8443/phish")
+            instanceof LinkDestination.Ignored);
+        assertEquals(
+            new LinkDestination.NewsReader("https://news.bsdc.info.bd:443/article"),
+            AppLinkUriRouter.resolveLink("https://news.bsdc.info.bd:443/article")
+        );
     }
 
     @Test
-    public void isolatesAdminRoutesAsWebOnly() {
+    public void classifiesAdminRoutesAsStaffOnlyBeforeNavigation() {
         LinkDestination admin = AppLinkUriRouter.resolveLink("https://www.bsdc.info.bd/admin/people");
         assertEquals(new LinkDestination.AdminWebOnly("/admin/people"), admin);
     }
@@ -47,6 +64,10 @@ public class AppLinkUriRouterTest {
         assertTrue(AppLinkUriRouter.resolveLink("//evil.example.com") instanceof LinkDestination.Ignored);
         assertTrue(AppLinkUriRouter.resolveLink("/\\evil.example.com") instanceof LinkDestination.Ignored);
         assertTrue(AppLinkUriRouter.resolveLink("https://user:pass@www.bsdc.info.bd/") instanceof LinkDestination.Ignored);
+        assertTrue(AppLinkUriRouter.resolveLink("https://@www.bsdc.info.bd/p/hi")
+            instanceof LinkDestination.Ignored);
+        assertTrue(AppLinkUriRouter.resolveLink("https://www.bsdc.info.bd:8443/p/hello")
+            instanceof LinkDestination.Ignored);
     }
 
     @Test
@@ -55,6 +76,7 @@ public class AppLinkUriRouterTest {
             new LinkDestination.NativeRoute("/p/why-rust"),
             AppLinkUriRouter.resolveLink("bsdc://post/why-rust")
         );
+        assertTrue(AppLinkUriRouter.resolveLink("bsdc://@admin/people") instanceof LinkDestination.Ignored);
         assertEquals(
             new LinkDestination.NativeRoute("/messages/conv-42"),
             AppLinkUriRouter.pushDestination(Map.of("kind", "message", "id", "conv-42"))
@@ -118,10 +140,10 @@ public class AppLinkUriRouterTest {
      * parsed, so the id is the only thing standing between a notification and the
      * route table. Anyone who can deliver a payload controls it.
      *
-     * The id guard is a deny-list of separators rather than an allow-list of
+     * The id guard is a deny-list of path/query delimiters rather than an allow-list of
      * characters, because real ids contain hyphens and Bangla letters. These cases are
-     * the ones a hostile payload would try: traversal, an absolute URL parked in the
-     * id, and casing tricks against the admin check.
+     * the ones a hostile payload would try: traversal, query/fragment injection, an
+     * absolute URL parked in the id, and casing tricks against the admin check.
      */
     @Test
     public void aHostilePushIdIsRefusedRatherThanConcatenated() {
@@ -132,7 +154,16 @@ public class AppLinkUriRouterTest {
             "conv/../settings",
             "conv\\..\\admin",
             "conv id with a space",
+            "\u00a0conv-42",
+            " conv-42",
+            "conv-42 ",
+            "conv-42\n",
             "bsdc://admin",
+            "post?kind=admin",
+            "post#fragment",
+            "%2fadmin",
+            "%2e%2e/admin",
+            ".",
             "newline\n/ admin",
         }) {
             assertTrue(
@@ -156,6 +187,10 @@ public class AppLinkUriRouterTest {
         assertEquals(
             new LinkDestination.NativeRoute("/p/kotlin-compose"),
             AppLinkUriRouter.pushDestination(Map.of("kind", "post", "id", "kotlin-compose"))
+        );
+        assertEquals(
+            new LinkDestination.NativeRoute("/p/বাংলা-পোস্ট"),
+            AppLinkUriRouter.pushDestination(Map.of("kind", "post", "id", "বাংলা-পোস্ট"))
         );
         // A certificate code is hyphenated and must survive the guard unchanged.
         assertEquals(

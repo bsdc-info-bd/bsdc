@@ -1,4 +1,4 @@
-package bd.info.bsdc.app.feature.feed
+package bd.info.bsdc.app.core.designsystem
 
 /**
  * Unified BSDC Markdown block grammar (100% parity with Web `markdown.ts`).

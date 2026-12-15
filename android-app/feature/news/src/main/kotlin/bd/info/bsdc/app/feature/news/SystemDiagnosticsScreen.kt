@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.common.BsdcErrorMapper
 import bd.info.bsdc.app.core.designsystem.BsdcAuroraSurface
 import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcButton
@@ -77,6 +78,7 @@ fun SystemDiagnosticsAndSettingsScreen(
     onOpenNotifications: () -> Unit,
     onOpenMarketplace: () -> Unit,
     onOpenNewsReader: () -> Unit,
+    onOpenSystemDiagnostics: () -> Unit,
     onTestRoute: (String) -> Unit,
     onOpenExternal: (String) -> Unit,
     onBack: () -> Unit,
@@ -419,12 +421,22 @@ fun SystemDiagnosticsAndSettingsScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         BsdcButton(
-                            label = if (bn) "রাউট খুলুন" else "Evaluate Route",
+                            label = if (bn) "রাউট পরীক্ষা" else "Evaluate Route",
                             onClick = { onTestRoute(testUrl) },
                         )
                         OutlinedButton(onClick = { onOpenExternal("${BsdcHosts.SITE_ORIGIN}/guidelines") }) {
                             Text(if (bn) "নীতিমালা" else "Guidelines")
                         }
+                    }
+                    OutlinedButton(onClick = onOpenSystemDiagnostics) {
+                        Text(if (bn) "সিস্টেম রিপোর্ট খুলুন" else "Open system report")
+                    }
+                    val routeLabel = when (incomingDestination) {
+                        is LinkDestination.NativeRoute -> if (bn) "নেটিভ রাউট" else "Native route"
+                        is LinkDestination.NewsReader -> if (bn) "নিউজ লিংক" else "News link"
+                        is LinkDestination.AdminWebOnly -> if (bn) "স্টাফ রাউট" else "Staff route"
+                        is LinkDestination.ExternalBrowser -> if (bn) "বাহ্যিক লিংক" else "External link"
+                        is LinkDestination.Ignored -> if (bn) "ব্লক করা লিংক" else "Blocked link"
                     }
                     val tone = when (incomingDestination) {
                         is LinkDestination.NativeRoute -> BsdcTone.OK
@@ -433,8 +445,8 @@ fun SystemDiagnosticsAndSettingsScreen(
                         is LinkDestination.ExternalBrowser -> BsdcTone.WARN
                     }
                     BsdcStatusBanner(
-                        title = incomingDestination::class.simpleName ?: "Route",
-                        body = incomingDestination.toString(),
+                        title = routeLabel,
+                        body = if (bn) "লিংকের ঠিকানা গোপন রাখা হয়েছে।" else "The submitted URL is intentionally hidden.",
                         tone = tone,
                     )
                 }
@@ -476,24 +488,13 @@ fun SystemDiagnosticsAndSettingsScreen(
                                 deleteDialogOpen = false
                                 deleteAnswer = ""
                                 deleteMessage = result.exceptionOrNull()?.let { err ->
-                                    val text = err.message.orEmpty()
-                                    when {
-                                        text.contains("delete-pending") -> if (bn) {
-                                            "আপনার অ্যাকাউন্টের তথ্য মুছে গেছে। এই সেশনে সাইন-ইন সরানো যায়নি — " +
-                                                "আবার সাইন ইন করে আবার চেষ্টা করলে বাকিটাও শেষ হবে।"
-                                        } else {
-                                            "Your account data has been deleted. Your sign-in could not be removed " +
-                                                "in this session — sign in again and repeat this to finish."
-                                        }
-                                        text.contains("owner", ignoreCase = true) || text.contains("42501") -> if (bn) {
-                                            "ওনার অ্যাকাউন্ট এখান থেকে মোছা যায় না। প্রথমে মালিকানা হস্তান্তর করুন।"
-                                        } else {
-                                            "The owner account cannot be deleted here. Transfer ownership first."
-                                        }
+                                    when (BsdcErrorMapper.from(err)) {
+                                        BsdcError.AccountDeletionPending -> BsdcError.AccountDeletionPending.toLocalizedCopy(language)
+                                        BsdcError.AccountDeletionBlocked -> BsdcError.AccountDeletionBlocked.toLocalizedCopy(language)
                                         else -> if (bn) {
-                                            "অ্যাকাউন্ট মোছা যায়নি। কিছুই বদলায়নি। আবার চেষ্টা করুন।"
+                                            "অ্যাকাউন্ট মোছা যায়নি। আবার চেষ্টা করুন।"
                                         } else {
-                                            "The account could not be deleted. Nothing was changed. Please try again."
+                                            "The account could not be deleted. Please try again."
                                         }
                                     }
                                 }
