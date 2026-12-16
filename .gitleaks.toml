@@ -52,6 +52,9 @@ paths = [
   '''main-site/functions/_fcm\.ts$''',
   '''push-worker/src/fcm\.ts$''',
   '''push-worker/src/fcm\.test\.ts$''',
+  # The historical fcm-core test generated an ephemeral RSA key at test runtime and
+  # wrapped it in PEM markers; no private-key body was stored in the repository.
+  '''push-worker/src/fcm-core\.test\.ts$''',
   '''docs/deploying\.md$''',
   '''main-site/src/lib/push/support\.test\.ts$''',
   '''main-site/scripts/db-prove/t([3-9][0-9]|[1-9][0-9]{2,})\.mjs$''',
