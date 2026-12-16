@@ -14,6 +14,8 @@ export interface PrerenderRoute {
   readonly type: string;
   /** Paragraphs from the page's own copy, shown before the script runs. */
   readonly opening?: readonly string[] | undefined;
+  /** A first-screen callout that is part of the route's actual visual order. */
+  readonly callout?: { readonly title: string; readonly body: string } | undefined;
   /** The hero block the page opens with, when it is not a plain heading. */
   readonly hero?:
     | {
@@ -30,6 +32,21 @@ export interface PrerenderRoute {
     | undefined;
 }
 
+export interface PrerenderAssetRoute {
+  readonly component: string;
+}
+
+export interface PrerenderAssetChunk {
+  readonly file?: string | undefined;
+  readonly css?: readonly (string | undefined)[] | undefined;
+  readonly imports?: readonly string[] | undefined;
+}
+
+export function modulePreloadHrefs(
+  route: PrerenderAssetRoute,
+  manifest: Readonly<Record<string, PrerenderAssetChunk | undefined>>,
+  seen?: Set<string>,
+): string[];
 export function escapeHtml(value: string): string;
 export function escapeXml(value: string): string;
 export function absoluteUrl(path: string, origin?: string): string;

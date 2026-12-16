@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.room.withTransaction
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -18,11 +20,9 @@ import androidx.room.withTransaction
         SavedSearchEntity::class,
         SavedOpportunityEntity::class,
     ],
-    // 4 adds `cached_posts.authorVerifiedUntil`. Every table here is a cache or
-    // an outbox, and the builder already falls back to a destructive migration,
-    // so the bump costs a re-fetch on upgrade rather than a hand-written
-    // migration for a column nobody can lose data in.
-    version = 4,
+    // 5 adds a nullable metadata payload to pending drafts. The migration preserves
+    // existing drafts while older rows decode with safe composer defaults.
+    version = 5,
     exportSchema = false,
 )
 abstract class BsdcDatabase : RoomDatabase() {
@@ -54,6 +54,14 @@ abstract class BsdcDatabase : RoomDatabase() {
     }
 
     companion object {
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "ALTER TABLE `pending_drafts` ADD COLUMN `draftOptionsJson` TEXT",
+                )
+            }
+        }
+
         @Volatile
         private var instance: BsdcDatabase? = null
 
@@ -64,6 +72,7 @@ abstract class BsdcDatabase : RoomDatabase() {
                     BsdcDatabase::class.java,
                     "bsdc_offline.db",
                 )
+                    .addMigrations(MIGRATION_4_5)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { instance = it }

@@ -1,0 +1,212 @@
+{
+  "schema_version": 1,
+  "backlog_item": "RESP-03",
+  "scope_note": "Incremental design-system and accessibility work is in progress. The trace records implemented slices only; it does not assert all-screen adoption or device release evidence.",
+  "release_complete": false,
+  "acceptance_ids": [
+    "R03-AC-01",
+    "R03-AC-02",
+    "R03-AC-03",
+    "R03-AC-04",
+    "R03-AC-05"
+  ],
+  "traceability": [
+    {
+      "kind": "tlr",
+      "ids": [
+        "R03-COLOR-CONTRAST"
+      ],
+      "source_refs": [
+        "android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/BsdcColorPalette.kt",
+        "main-site/src/styles/base.css"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/BsdcDesignAccessibilityContractTest.kt",
+          "case": "light and dark Material text roles meet WCAG AA contrast"
+        },
+        {
+          "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/BsdcDesignAccessibilityContractTest.kt",
+          "case": "high contrast Material text roles meet WCAG AAA contrast"
+        },
+        {
+          "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/BsdcDesignAccessibilityContractTest.kt",
+          "case": "semantic brand status text meets AA on its paired surface"
+        },
+        {
+          "path": "main-site/src/test/android-design-token-parity.test.ts",
+          "case": "keeps accessible semantic colors aligned across light, dark, and high-contrast themes"
+        }
+      ],
+      "acceptance_ids": [
+        "R03-AC-01"
+      ],
+      "evidence_status": "implemented_test_authored_android_execution_pending"
+    },
+    {
+      "kind": "tlr",
+      "ids": [
+        "R03-TOUCH-TARGETS"
+      ],
+      "source_refs": [
+        "android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/BsdcComponents.kt",
+        "android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/PostMarkdownRenderer.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/BsdcDesignAccessibilityContractTest.kt",
+          "case": "shared minimum interactive target is at least 48 dp"
+        },
+        {
+          "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/BsdcDesignAccessibilityContractTest.kt",
+          "case": "icon controls use touch tokens labels and observe the OS motion setting"
+        }
+      ],
+      "acceptance_ids": [
+        "R03-AC-02"
+      ],
+      "evidence_status": "shared_component_targets_added_full_app_audit_open"
+    },
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0026",
+        "AND-0088"
+      ],
+      "source_refs": [
+        "android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/BsdcAdaptiveLayout.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/BsdcAdaptiveLayoutTest.kt",
+          "case": "classifies compact medium and expanded widths at the breakpoints"
+        },
+        {
+          "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/BsdcAdaptiveLayoutTest.kt",
+          "case": "uses the bottom bar only for compact widths"
+        }
+      ],
+      "acceptance_ids": [
+        "R03-AC-05"
+      ],
+      "evidence_status": "breakpoint_contract_authored_device_layout_evidence_open"
+    },
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0105"
+      ],
+      "source_refs": [
+        "android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/BsdcTheme.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/BsdcDesignAccessibilityContractTest.kt",
+          "case": "system animation scale zero enables reduced motion"
+        },
+        {
+          "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/BsdcDesignAccessibilityContractTest.kt",
+          "case": "icon controls use touch tokens labels and observe the OS motion setting"
+        }
+      ],
+      "acceptance_ids": [
+        "R03-AC-03"
+      ],
+      "evidence_status": "system_setting_observer_added_full_animation_audit_open"
+    }
+  ],
+  "lifecycle": [
+    {
+      "id": "R03-LIFE-MOTION-SETTING",
+      "scenario": "The app is composed when the system animator duration scale changes; the observer refreshes the theme reduced-motion state and unregisters when the theme leaves composition.",
+      "status": "source_contract_and_policy_test_authored_android_execution_pending",
+      "source_refs": [
+        "android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/BsdcTheme.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/BsdcDesignAccessibilityContractTest.kt",
+          "case": "system animation scale zero enables reduced motion"
+        },
+        {
+          "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/BsdcDesignAccessibilityContractTest.kt",
+          "case": "icon controls use touch tokens labels and observe the OS motion setting"
+        }
+      ],
+      "acceptance_ids": [
+        "R03-AC-03"
+      ]
+    },
+    {
+      "id": "R03-LIFE-WIDTH-CHANGE",
+      "scenario": "Rotation, fold/unfold, and window resizing update LocalConfiguration and move the root shell between compact bottom navigation and medium/expanded rail layouts.",
+      "status": "unit_breakpoints_authored_emulator_and_tablet_validation_pending",
+      "source_refs": [
+        "android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/BsdcAdaptiveLayout.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/BsdcAdaptiveLayoutTest.kt",
+          "case": "classifies compact medium and expanded widths at the breakpoints"
+        }
+      ],
+      "acceptance_ids": [
+        "R03-AC-05"
+      ]
+    }
+  ],
+  "release_gates": [
+    {
+      "id": "R03-GATE-ANDROID-CI",
+      "gate": "Android design-system unit tests, lint, and app compilation pass on the current PR head.",
+      "status": "pending_ci",
+      "evidence": "The previous Android run failed during compilation before unit tests/lint. The shared highlighter move and accessibility/adaptive changes require a fresh CI run.",
+      "source_refs": [
+        ".github/workflows/android.yml"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/scripts/verify-response-03-tlr.test.mjs",
+          "case": "maps active Response 03 features to existing source, test, and acceptance references"
+        }
+      ],
+      "acceptance_ids": [
+        "R03-AC-01",
+        "R03-AC-02",
+        "R03-AC-03"
+      ]
+    },
+    {
+      "id": "R03-GATE-STATE-MATRIX",
+      "gate": "All five root tabs demonstrate loading, empty, error, offline, and unauthorized/restricted states with correct back behavior.",
+      "status": "pending_device",
+      "evidence": "The all-tab state matrix and Compose UI/device evidence have not been completed.",
+      "source_refs": [
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt",
+        "docs/android-enterprise-upgrade/09-qa-release-gates.md"
+      ],
+      "test_refs": [],
+      "acceptance_ids": [
+        "R03-AC-04"
+      ]
+    },
+    {
+      "id": "R03-GATE-ACCESSIBILITY-DEVICE",
+      "gate": "Verify TalkBack, touch target reachability, font scaling, reduced-motion behavior, and tablet rail/layout on representative emulator and physical devices.",
+      "status": "pending_device",
+      "evidence": "No Android UI/device or physical tablet evidence is available yet.",
+      "source_refs": [
+        "docs/android-enterprise-upgrade/09-qa-release-gates.md",
+        "android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/BsdcComponents.kt"
+      ],
+      "test_refs": [],
+      "acceptance_ids": [
+        "R03-AC-02",
+        "R03-AC-03",
+        "R03-AC-05"
+      ]
+    }
+  ]
+}

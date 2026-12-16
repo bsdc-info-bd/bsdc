@@ -308,10 +308,13 @@ and prints the signing certificate's SHA-256 fingerprint into the run summary.
 
 App links only open inside the app once Android has verified them. Take the
 fingerprint from the run summary and set it as `ANDROID_CERT_FINGERPRINT` on
-the `bsdc` Pages project. `/.well-known/assetlinks.json` is generated from
-that variable; until it is set the endpoint serves an empty statement list —
-the honest answer, meaning the site vouches for no app — and every link keeps
-opening in the browser.
+both the `bsdc` and `bsdc-vf` Pages projects. `/.well-known/assetlinks.json`
+is generated from that variable; until it is set the endpoints serve an empty
+statement list — the honest answer, meaning the sites vouch for no app. The
+signed-release verifier checks all five manifest origins and stops the release
+if any host is empty, redirects, or omits the release certificate. If Play App
+Signing uses a certificate different from the upload/release key, add both
+SHA-256 fingerprints to each applicable Pages project.
 
 ---
 
@@ -384,7 +387,7 @@ again, which is the point.
 | `PUSH_FLUSH_SECRET`        | the flush function, and whatever schedules it      | The bearer token that makes `/api/push/flush` a delivery run rather than a public endpoint. The database checks the same string. | 43 characters of base64url, from `npm run push:keys`. Also stored with the `INSERT` the script prints, into `bsdc.push_settings`.                                                                                        | yes        |
 | `PUSH_VAPID_SUBJECT`       | the flush function                                 | Contact address a push service can complain to.                                              | `mailto:rrc@bsdc.info.bd`. Optional; defaults to `mailto:admin@bsdc.info.bd`.                                                                                                                                            | no         |
 | `ANDROID_APP_ID`           | `/.well-known/assetlinks.json`                     | Android application id the site vouches for.                                                 | `bd.info.bsdc.app`                                                                                                                                                                                                      | no         |
-| `ANDROID_CERT_FINGERPRINT` | `/.well-known/assetlinks.json`                     | SHA-256 fingerprint of the signing certificate.                                              | Uppercase hex pairs separated by colons: `AB:CD:EF:…` (32 pairs). Copy it out of the Android release run summary.                                                                                                       | no         |
+| `ANDROID_CERT_FINGERPRINT` | `/.well-known/assetlinks.json`                     | SHA-256 fingerprint(s) trusted by the Android App Links statement. Set on both `bsdc` and `bsdc-vf` Pages projects. | One or more uppercase SHA-256 fingerprints separated by spaces or commas: `AB:CD:EF:…` (32 pairs each). Include Play App Signing and upload/release certificates when they differ. Copy them from the release run summary/Play Console. | no         |
 
 `CF_PAGES_BRANCH` and `CF_PAGES_COMMIT_SHA` are injected by Cloudflare; the
 status endpoint reads them to report what is deployed. Do not set them.
@@ -492,8 +495,9 @@ reviewable in the pull request.
 5. **Domains.** Point each domain at its Pages project, as listed in the
    table in the root `README.md`.
 6. **Android.** Tag `android-v1.0.0`, take the fingerprint from the run
-   summary, set `ANDROID_CERT_FINGERPRINT` on the `bsdc` project, redeploy
-   it, and upload the AAB to Play Console.
+   summary, set `ANDROID_CERT_FINGERPRINT` on both `bsdc` and `bsdc-vf` Pages
+   projects, redeploy both, and upload the AAB to Play Console. The signed
+   release verifier checks every manifest origin before it reports success.
 
 ---
 
@@ -916,10 +920,14 @@ console build: check that the console was deployed after `0068`.
 ### App links still open in the browser
 
 `ANDROID_CERT_FINGERPRINT` is unset or does not match the certificate that
-signed the installed build. Fetch `https://www.bsdc.info.bd/.well-known/assetlinks.json`
-and compare it with the fingerprint printed in the Android run summary. An
-empty `[]` means the variable is unset. Android caches verification results;
-reinstall the app after fixing it.
+signed the installed build. The Android release verifier fetches
+`/.well-known/assetlinks.json` directly from all five auto-verified origins:
+`www.bsdc.info.bd`, `bsdc.info.bd`, `vf.main.bsdc.info.bd`, `vf.bsdc.info.bd`,
+and `news.bsdc.info.bd`; every response must name `bd.info.bsdc.app` and the
+release SHA-256 fingerprint (no redirects). The `bsdc` Pages project serves the
+main/apex/news origins and the `bsdc-vf` project serves both VF origins. An
+empty `[]` means a project variable is unset or invalid. Android caches
+verification results; reinstall or re-verify the app after fixing it.
 
 ### The Android release job refuses to build
 

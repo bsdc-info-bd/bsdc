@@ -12,6 +12,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -103,6 +104,37 @@ class BsdcPlatformApiContractTest {
         val rpcReq = server.takeRequest()
         assertEquals("/rest/v1/rpc/claim_username", rpcReq.path)
         assertTrue(rpcReq.body.readUtf8().contains("tasnim_bd"))
+    }
+
+    @Test
+    fun fetchMyRoleUsesAnAuthenticatedRpcAndParsesTheStaffRoleRow() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """[{"role":"admin","staff":true,"bootstrap":false}]""",
+            ),
+        )
+        val baseUrl = server.url("/").toString().trimEnd('/')
+        val config = BsdcBackendConfig(baseUrl, "anon-key", siteUrl = baseUrl)
+        val http = BsdcHttpClientFactory.createKtorClient()
+        val api = BsdcPlatformApi(config, http, SupabaseRestClient(config, http) { "staff-jwt" })
+
+        assertEquals(BsdcRole.ADMIN, api.fetchMyRole())
+
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/rest/v1/rpc/my_role", request.path)
+        assertEquals("Bearer staff-jwt", request.getHeader("Authorization"))
+    }
+
+    @Test
+    fun fetchMyRoleFailsClosedOnMalformedRpcResponses() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("[{not-json"))
+        val baseUrl = server.url("/").toString().trimEnd('/')
+        val config = BsdcBackendConfig(baseUrl, "anon-key", siteUrl = baseUrl)
+        val http = BsdcHttpClientFactory.createKtorClient()
+        val api = BsdcPlatformApi(config, http, SupabaseRestClient(config, http) { "member-jwt" })
+
+        assertNull(api.fetchMyRole())
     }
 
     @Test

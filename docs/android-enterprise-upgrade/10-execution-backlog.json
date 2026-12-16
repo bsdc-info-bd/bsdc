@@ -1,0 +1,200 @@
+{
+  "version": 1,
+  "branch": "arena/abfb3cee-bsdc",
+  "responses": [
+    {
+      "id": "RESP-01",
+      "title": "P0 App Links + Navigation Stability",
+      "priority": "P0",
+      "status": "in_progress",
+      "depends_on": [],
+      "acceptance": "See 08-response-01.md",
+      "evidence": [
+        "Node signed-release verifier suite: 9/9 passed, including SHA-1/SHA-256 parsing, redirect/error rejection, and bounded streaming-body handling",
+        "Manifest XML validation: all five auto-verified HTTPS hosts are isolated in single-host intent filters",
+        "Android workflow YAML, backlog/TLR JSON, diff whitespace, and 39/534-row CSV inventories validated locally",
+        "Historical Android runs 49605281943, 49608462469, 49609958299, 49610829684, 49611681230, 49611699647, 49617590065, and 49617604170 exposed sequential compile/test or emulator-startup issues; the baseline profile and lifecycle source contract are corrected. On head 4c450c0, push run 49721419777 and PR run 49721425841 passed Response 01–04 validators, SDK setup, manifest invariants, strong-skipping checks, debug configuration, compilation, module unit tests, Android Lint, and debug/unsigned-release builds; KVM setup completed, but the API 35 emulator instrumentation action failed and produced no uploaded test reports. Hosted log retrieval returned EOF, so the precise failure is unknown. The workflow now changes to android-app before invoking Gradle in the emulator action and requests stack traces; a fresh run is pending. Instrumentation, process-death/device tests, signed-release, and live assetlinks gates remain open.",
+        "Repository-wide scripts/audit.mjs: Android D-06/K-04/K-06/K-07 checks pass; overall 150 passed, 4 failed, 4 recorded. Failures are B-03b search_path, C-33 main-site NidUploadField upload recording, E-11 homepage canonical build output, and E-12 absent build output; outside this Response 01 source set and still require separate triage before whole-repo production readiness",
+        "Response 01 TLR validator and its 8 Node tests pass locally: 3 screens, 22 active AND-* features, 12 route IDs, 2 RBAC RPCs, and 7 lifecycle scenarios are mapped; release_complete remains false with 4 gates not fully verified (one passed locally, three pending external evidence)",
+        "Added unit/contract coverage for saved-state codec, NavHost/auth/guest policy, per-link prompt dismissal without consuming protected destinations, route boundaries, cart/checkout/order auth gates, /shop/:slug landing parity, /verified/analytics, /moderation staff alias vs /u/moderation user history, bare /handle and /@handle, /u/{uid} plus max-length handle/@UID lookup, /search,/news,/notices, project-create/report routing, external URL, push-ID, and deep-route segment validation (safe UTF-8 decoding plus encoded-delimiter, dot-segment, and Unicode-space rejection), and lifecycle ordering; Android unit tests passed in CI run 49611681230, while emulator lifecycle and device evidence remain pending",
+        "Exported-intent extras now ignore malformed or incorrectly typed values instead of crashing dispatch",
+        "Profile-recovery guest continuation, auth-gate account-switch, and revoke-all-sessions paths share FCM revocation before atomic sign-out and user-scoped local-data clearing",
+        "Firebase UID changes clear the prior session/profile and hold the INITIALIZING gate while the next profile hydrates; source-contract coverage added, device/account-switch validation pending",
+        "Foreground resume refreshes notification badges and enqueues push-registration reconciliation for READY accounts; source-contract coverage added, device validation pending",
+        "Unknown-path review: unsupported multi-segment paths safely land on guest Home; unclaimed single-segment paths preserve the public member-handle route; dedicated NotFoundScreen remains planned",
+        "Local Gradle unit tests and lint cannot run because Java, system Gradle, Android SDK, and wrapper scripts are unavailable in the sandbox; Android CI run 49611681230 passed module unit tests and lint",
+        "API 35 emulator CI runs 49721419777 (push) and 49721425841 (PR) on 4c450c0 passed the Gradle test/lint/build step and KVM setup, then failed in the emulator instrumentation action; no instrumented-result files were uploaded. Hosted log retrieval returned EOF, so the precise failure is unknown. The workflow now changes to android-app before the emulator action invokes Gradle and requests stack traces; validation is pending. Cold/warm link instrumentation, adb verification, process-death, auth/account-switch, background/foreground, and physical-device matrix remain pending",
+        "Live signed-release assetlinks verification pending: requires release signing and deployed Cloudflare configuration on both Pages projects"
+      ]
+    },
+    {
+      "id": "RESP-02",
+      "title": "Enterprise Foundation",
+      "priority": "P0",
+      "status": "in_progress",
+      "depends_on": [
+        "RESP-01"
+      ],
+      "acceptance": "See 08-response-02.md",
+      "evidence": [
+        "Added core:model BsdcError, BsdcResult, and BsdcUiState plus core:common HTTP/offline/cancellation mapping; exception text is not retained in typed states.",
+        "Added a fakeable SystemDiagnosticsRepository, LoadSystemDiagnosticsUseCase, ViewModel/StateFlow state owner, explicit ViewModel factory, and localized SystemCheckScreen route for /system-check.",
+        "Added Android local-only diagnostics for build/device metadata, app-link verification summary, backend/Firebase configuration state, Room/image-cache usage, outbox count, and last-sync availability; push tokens are never read and remote probes say not checked.",
+        "Diagnostics report formatter and redaction tests are authored, including suspicious build metadata; Android CI run 49617590065 passed the module unit-test and lint step, while emulator-driven instrumentation and visual/device evidence remain pending.",
+        "Added typed safe logging/crash-report interfaces and allowlisted sanitizer; raw HTTP BASIC URL logging and logging-interceptor dependency removed. Crash SDK is intentionally disabled pending privacy review.",
+        "Updated account deletion and handle-change migrated paths to render typed BN/EN safe copy; global legacy Throwable.message audit remains an open gate.",
+        "Removed both existing peer-feature Gradle edges: badge/market common Bangladesh rules now live in core:common, and reusable Markdown parser, syntax highlighter, and renderer now live together in core:designsystem; MkLogic keeps delegating compatibility wrappers.",
+        "Added executable module dependency graph checker with peer/core-to-UI negative fixtures and a dynamic large-file validator; all 15 current >1,000-line production files have tracked split tasks.",
+        "Response 02 Node suites passed 12/12 locally; all three CLIs pass (22 modules, zero peer/core-to-UI edges; 15/15 split tasks; TLR 1 screen, 6 features, 1 route, 3 lifecycle scenarios, 8 criteria).",
+        "Android Actions runs 49721419777 (push) and 49721425841 (PR) on head 4c450c0 passed Response 02/03 Node suites, module/split/TLR validators, SDK provisioning, manifest invariants, strong-skipping checks, debug configuration, compilation, module unit tests, Android Lint, and debug/unsigned-release builds; KVM setup completed. Both failed in the API 35 emulator instrumentation action; hosted log retrieval returned EOF and no test-result artifact was found, so the exact failure is unknown. The workflow now changes to android-app before invoking Gradle in the emulator action and requests stack traces; a fresh validation run is pending. Physical/device UI/clipboard evidence and signed-release gates remain open.",
+        "Added SCR-039 and mapped AND-0001, AND-0022, AND-0025, AND-0028, AND-0465, AND-0471 to Response 02; feature inventory remains 534 rows.",
+        "Response 02 TLR maps 1 screen, 6 active feature rows, 1 route, 3 lifecycle scenarios, 8 acceptance criteria and 6 release gates; release_complete remains false.",
+        "Response 01 Node suites passed 17/17 locally and Android CI run 49617590065 passed module unit tests/lint/builds; Response 01 remains in progress because API 35 emulator boot timed out, and force-stop/process-death, physical-device, signed-release, and live App Links/assetlinks evidence remain outstanding.",
+        "No Java/Gradle/Android SDK or executable wrapper is available in this sandbox, so Android checks cannot be reproduced locally. CI run 49617590065 passed module unit tests and Android Lint; emulator instrumentation failed before tests on emulator boot timeout, and physical-device validation remains open."
+      ]
+    },
+    {
+      "id": "RESP-03",
+      "title": "Design System & UX Polish",
+      "priority": "P1",
+      "status": "in_progress",
+      "depends_on": [
+        "RESP-02"
+      ],
+      "acceptance": "See 08-response-03.md",
+      "evidence": [
+        "Response 03 now has 14-response-03-tlr.json plus a CI-enforced Node validator; local validator suite passed 5/5 and maps 3 active feature rows, 2 lifecycle scenarios, and 3 explicitly open CI/device gates.",
+        "Moved PostSyntaxHighlighter into core:designsystem with direct language/alias/token-limit tests; the web parity test now resolves the shared parser and highlighter from the shared module. Android runs 49721419777 (push) and 49721425841 (PR) on head 4c450c0 passed Response 03 Node/TLR, compilation, module unit tests, Android Lint, and debug/unsigned-release builds; KVM setup completed, but emulator lifecycle instrumentation failed. Hosted logs returned EOF, so the exact failure is unknown. The emulator script now changes to android-app and requests Gradle stack traces; fresh validation is pending. Device/tablet and visual evidence remain unverified.",
+        "Added WCAG AA contrast-pair tests for light/dark Material roles and AA/AAA tests for semantic extended tokens; separated accessible blue/danger/warning text tokens from bright fills using the existing web semantic palette values.",
+        "Raised the shared icon-pill and Markdown code actions to 48dp targets; the line-number control is a labelled IconToggleButton and code-copy feedback is BN/EN.",
+        "Reduced-motion preference now observes the system animator scale while the theme is composed; compact/medium/expanded width classification and 600dp rail switching have unit contracts.",
+        "All-five-tab loading/empty/error/offline/unauthorized matrix, broader app-wide touch-target/accessibility audit, physical-device/tablet and screenshot evidence remain open. Android CI run 49617590065 passed module unit tests and lint, but API 35 emulator boot timed out before instrumentation; no R03 acceptance criterion is claimed complete yet."
+      ]
+    },
+    {
+      "id": "RESP-04",
+      "title": "Feed, Post Detail & Composer",
+      "priority": "P1",
+      "status": "in_progress",
+      "depends_on": [
+        "RESP-03"
+      ],
+      "acceptance": "See 08-response-04.md and 15-response-04-tlr.json",
+      "evidence": [
+        "Room feed cache/offline contract, repeated strict new-post count polling, atomic poll-vote upsert migration, Room v4-to-v5 composer-options migration, durable app-private staged image retry, and focused unit/contract/instrumented tests are authored.",
+        "On head 4c450c0, Response 04 Node validators, Android module unit tests, lint, compilation, and debug/unsigned-release builds passed in push run 49721419777 and PR run 49721425841; KVM setup completed, but the API 35 emulator instrumentation action failed with no result artifact. The migration instrumentation remains unverified; a fresh run after the emulator script now changes to android-app and requests Gradle stack traces is required.",
+        "Migration 0212 is not confirmed deployed; actual v4 database migration, forced process-death recovery, airplane-mode cache/count behavior, live upload retry, physical-device/tablet, and screenshot/accessibility evidence remain open.",
+        "Response 04 TLR maps 9 active AND-* features, 3 lifecycle scenarios, 5 release gates; release_complete=false."
+      ]
+    },
+    {
+      "id": "RESP-05",
+      "title": "Messenger & Realtime",
+      "priority": "P1",
+      "status": "planned",
+      "depends_on": [
+        "RESP-04"
+      ],
+      "acceptance": "See 08-response-05.md",
+      "evidence": [
+        "unit tests",
+        "lint",
+        "device matrix",
+        "updated CSV/JSON status"
+      ]
+    },
+    {
+      "id": "RESP-06",
+      "title": "Discover, Search & Opportunities",
+      "priority": "P1",
+      "status": "planned",
+      "depends_on": [
+        "RESP-05"
+      ],
+      "acceptance": "See 08-response-06.md",
+      "evidence": [
+        "unit tests",
+        "lint",
+        "device matrix",
+        "updated CSV/JSON status"
+      ]
+    },
+    {
+      "id": "RESP-07",
+      "title": "Verify, News, Notifications & Push",
+      "priority": "P1",
+      "status": "planned",
+      "depends_on": [
+        "RESP-06"
+      ],
+      "acceptance": "See 08-response-07.md",
+      "evidence": [
+        "unit tests",
+        "lint",
+        "device matrix",
+        "updated CSV/JSON status"
+      ]
+    },
+    {
+      "id": "RESP-08",
+      "title": "Marketplace, Vendor & Ads",
+      "priority": "P1",
+      "status": "planned",
+      "depends_on": [
+        "RESP-07"
+      ],
+      "acceptance": "See 08-response-08.md",
+      "evidence": [
+        "unit tests",
+        "lint",
+        "device matrix",
+        "updated CSV/JSON status"
+      ]
+    },
+    {
+      "id": "RESP-09",
+      "title": "Settings, Staff, Badge & Account",
+      "priority": "P1",
+      "status": "planned",
+      "depends_on": [
+        "RESP-08"
+      ],
+      "acceptance": "See 08-response-09.md",
+      "evidence": [
+        "unit tests",
+        "lint",
+        "device matrix",
+        "updated CSV/JSON status"
+      ]
+    },
+    {
+      "id": "RESP-10",
+      "title": "Release Hardening & Store Launch",
+      "priority": "P0",
+      "status": "planned",
+      "depends_on": [
+        "RESP-09"
+      ],
+      "acceptance": "See 08-response-10.md",
+      "evidence": [
+        "unit tests",
+        "lint",
+        "device matrix",
+        "updated CSV/JSON status"
+      ]
+    },
+    {
+      "id": "PARITY-ALL",
+      "title": "534 AND-* features tracked in 07-feature-parity-matrix.csv",
+      "priority": "P1",
+      "status": "planned",
+      "depends_on": [
+        "RESP-01"
+      ],
+      "acceptance": "Each AND-* item implemented, tested, BN/EN, offline/error states where applicable",
+      "evidence": [
+        "parity matrix status updated"
+      ]
+    }
+  ]
+}

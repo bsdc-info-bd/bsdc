@@ -568,16 +568,20 @@ class FeedRepository(
         database.postDao().findById(clean)?.let { BsdcDatabaseMappers.toDomain(it) }
     }
 
-    suspend fun fetchNewPostCount(sinceIso: String): Int = withContext(Dispatchers.IO) {
-        if (sinceIso.isBlank()) return@withContext 0
-        runCatching {
-            val raw = supabase.rpcText(
+    suspend fun fetchNewPostCount(sinceIso: String): Int? = withContext(Dispatchers.IO) {
+        if (sinceIso.isBlank()) return@withContext null
+        val raw = try {
+            supabase.rpcText(
                 "feed_new_count",
                 buildJsonObject { put("p_since", sinceIso) },
                 requireAuth = false,
             )
-            raw.trim().toIntOrNull() ?: 0
-        }.getOrDefault(0)
+        } catch (err: CancellationException) {
+            throw err
+        } catch (_: Exception) {
+            return@withContext null
+        }
+        FeedNewPostCount.parse(raw)
     }
 
     suspend fun fetchInteractionState(postIds: List<String>): Map<String, PostInteractionState> {

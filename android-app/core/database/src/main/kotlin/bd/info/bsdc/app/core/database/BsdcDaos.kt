@@ -77,6 +77,9 @@ interface OutboxMessageDao {
     @Query("SELECT * FROM pending_outbox_messages WHERE status IN ('PENDING', 'FAILED') AND retryCount < 6 ORDER BY createdAtEpochMs ASC")
     suspend fun listFlushable(): List<PendingOutboxMessageEntity>
 
+    @Query("SELECT COUNT(*) FROM pending_outbox_messages WHERE status IN ('PENDING', 'FAILED') AND retryCount < 6")
+    suspend fun countFlushable(): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(message: PendingOutboxMessageEntity)
 

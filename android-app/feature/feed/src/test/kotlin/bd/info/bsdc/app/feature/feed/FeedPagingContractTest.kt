@@ -109,6 +109,23 @@ class FeedPagingContractTest {
     }
 
     @Test
+    fun aRemoteFailureReturnsRoomRowsAndMarksTheBundleAsOffline() {
+        assertTrue(
+            "the offline path must read the requested tab's Room timeline",
+            repository.contains("database.postDao().listFeed(cacheKey, 45)"),
+        )
+        assertTrue(
+            "empty per-tab cache may fall back to the cached latest feed",
+            repository.contains(".ifEmpty { database.postDao().listFeed(\"latest\", 45) }"),
+        )
+        assertTrue(repository.contains("isFromOfflineCache = true"))
+        assertTrue(screen.contains("status.fromCache = bundle.isFromOfflineCache"))
+        assertTrue(screen.contains("if (!bundle.isFromOfflineCache) status.newPostCount = 0"))
+        assertTrue(screen.contains("newPostCountTab != tab"))
+        assertTrue(screen.contains("paging.reachedEnd = !bundle.isFromOfflineCache &&"))
+    }
+
+    @Test
     fun everyPageReportsItsOwnCursorToTheScreen() {
         assertTrue(models.contains("val nextCursor: String? = null"))
         assertEquals(1, occurrences(repository, "nextCursor = page.nextCursor"))
@@ -128,6 +145,16 @@ class FeedPagingContractTest {
             occurrences(repository, "nextCursor = FeedPagination.nextCursor("),
         )
         assertTrue(repository.contains("pageSize = FeedPagination.KIND_PAGE_SIZE,"))
+    }
+
+    @Test
+    fun theNewPostsPillRefreshesRepeatedlyAndDoesNotTreatAnRpcFailureAsZero() {
+        assertTrue(repository.contains("suspend fun fetchNewPostCount(sinceIso: String): Int?"))
+        assertTrue(repository.contains("catch (err: CancellationException)"))
+        assertTrue(repository.contains("FeedNewPostCount.parse(raw)"))
+        assertTrue(screen.contains("LaunchedEffect(selectedTab, posts.firstOrNull()?.publishedAt)"))
+        assertTrue(screen.contains("while (true) {\n            delay(25_000L)"))
+        assertTrue(screen.contains("repository.fetchNewPostCount(newest)?.let"))
     }
 
     @Test

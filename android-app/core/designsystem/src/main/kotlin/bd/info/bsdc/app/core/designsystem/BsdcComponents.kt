@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -62,6 +63,9 @@ enum class BsdcTone {
     BAD,
     INFO,
 }
+
+/** Minimum interactive control dimension required for comfortable touch and motor access. */
+val BsdcMinimumTouchTargetSize = 48.dp
 
 fun bsdcInitialsOf(displayName: String, fallback: String = "B"): String {
     val parts = displayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
@@ -101,7 +105,7 @@ fun BsdcButton(
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val scaleMod = modifier
-        .heightIn(min = 48.dp)
+.heightIn(min = BsdcMinimumTouchTargetSize)
         .pressBounceScale(interactionSource, pressedScale = 0.958f)
 
     val handleClick = {
@@ -999,7 +1003,7 @@ fun BsdcConfirmDialog(
                     enabled = !busy,
                     colors = ButtonDefaults.buttonColors(containerColor = danger),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    modifier = Modifier.heightIn(min = BsdcMinimumTouchTargetSize),
                 ) {
                     if (busy) {
                         CircularProgressIndicator(
@@ -1148,7 +1152,7 @@ fun BsdcIconPillButton(
 
     Row(
         modifier = modifier
-            .heightIn(min = 38.dp)
+            .sizeIn(minWidth = BsdcMinimumTouchTargetSize, minHeight = BsdcMinimumTouchTargetSize)
             .pressBounceScale(interactionSource, pressedScale = 0.90f)
             .clip(RoundedCornerShape(999.dp))
             .background(bg)

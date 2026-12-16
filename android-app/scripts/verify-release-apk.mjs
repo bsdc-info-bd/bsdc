@@ -20,6 +20,16 @@ function normalizeColonFingerprint(rawHex, expectedPairs) {
   return clean.match(/.{2}/g).join(':');
 }
 
+export const APP_LINK_ORIGINS = [
+  'https://www.bsdc.info.bd',
+  'https://bsdc.info.bd',
+  'https://vf.main.bsdc.info.bd',
+  'https://vf.bsdc.info.bd',
+  'https://news.bsdc.info.bd',
+];
+const APP_LINK_RELATION = 'delegate_permission/common.handle_all_urls';
+const APP_ID = 'bd.info.bsdc.app';
+
 export function extractFingerprints(apksignerText, keytoolText = '') {
   let sha256 = '';
   let sha1 = '';
@@ -40,6 +50,100 @@ export function extractFingerprints(apksignerText, keytoolText = '') {
   }
 
   return { sha1, sha256 };
+}
+
+export function hasExpectedAssetLinksStatement(document, fingerprint, packageName = APP_ID) {
+  if (!Array.isArray(document)) return false;
+  const expectedFingerprint = fingerprint.toUpperCase();
+  return document.some((statement) =>
+    Array.isArray(statement?.relation) &&
+    statement.relation.includes(APP_LINK_RELATION) &&
+    statement?.target?.namespace === 'android_app' &&
+    statement?.target?.package_name === packageName &&
+    Array.isArray(statement?.target?.sha256_cert_fingerprints) &&
+    statement.target.sha256_cert_fingerprints.some((entry) =>
+      typeof entry === 'string' && entry.trim().toUpperCase() === expectedFingerprint,
+    ),
+  );
+}
+
+async function readResponseTextBounded(response, maxBytes) {
+  const declaredLength = Number(response.headers?.get?.('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    throw new Error(`response declared ${declaredLength} bytes; limit is ${maxBytes}`);
+  }
+
+  if (response.body?.getReader) {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel();
+          throw new Error(`response exceeded the ${maxBytes}-byte safety limit`);
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  }
+
+  const text = await response.text();
+  if (new TextEncoder().encode(text).byteLength > maxBytes) {
+    throw new Error(`response exceeded the ${maxBytes}-byte safety limit`);
+  }
+  return text;
+}
+
+export async function verifyDeployedAssetLinks(fingerprint, fetchImpl = fetch) {
+  for (const origin of APP_LINK_ORIGINS) {
+    const url = `${origin}/.well-known/assetlinks.json`;
+    let response;
+    try {
+      response = await fetchImpl(url, {
+        headers: { accept: 'application/json' },
+        redirect: 'error',
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`Could not fetch App Links association for ${origin}: ${detail}`);
+    }
+    if (!response.ok) {
+      throw new Error(`App Links association for ${origin} returned HTTP ${response.status}`);
+    }
+    let text;
+    try {
+      text = await readResponseTextBounded(response, 64 * 1024);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`Could not read App Links association for ${origin}: ${detail}`);
+    }
+    let document;
+    try {
+      document = JSON.parse(text);
+    } catch {
+      throw new Error(`App Links association for ${origin} is not valid JSON`);
+    }
+    if (!hasExpectedAssetLinksStatement(document, fingerprint)) {
+      throw new Error(
+        `App Links association for ${origin} does not contain package ${APP_ID} and release SHA-256 ${fingerprint}`,
+      );
+    }
+    process.stdout.write(`App Links association verified: ${origin}\n`);
+  }
 }
 
 function findReleaseApk() {
@@ -123,7 +227,7 @@ function inspectFirebaseJson() {
   return { projectId, hasAndroidOAuth, hasWebOAuth };
 }
 
-function main() {
+async function main() {
   const { hasGoogleWebClientId } = inspectBuildConfig();
   const firebaseInfo = inspectFirebaseJson();
   const apk = findReleaseApk();
@@ -154,8 +258,28 @@ function main() {
   }
 
   process.stdout.write(`\nSHA-1:   ${sha1}\nSHA-256: ${sha256}\n`);
-
   const summaryPath = process.env['GITHUB_STEP_SUMMARY'];
+  try {
+    await verifyDeployedAssetLinks(sha256);
+  } catch (error) {
+    if (summaryPath) {
+      const detail = error instanceof Error ? error.message : String(error);
+      writeFileSync(
+        summaryPath,
+        [
+          '## App Links Verification Failed',
+          '',
+          `- Release SHA-256: \`${sha256}\``,
+          `- Failure: ${detail}`,
+          '- Configure the same signing fingerprint on every App Links host, redeploy, and retry.',
+          '',
+        ].join('\n'),
+        { flag: 'a' },
+      );
+    }
+    throw error;
+  }
+
   if (summaryPath) {
     const summary = [
       '## Native Release Signed (`bd.info.bsdc.app`)',
@@ -177,7 +301,9 @@ function main() {
       }, Web OAuth client (\`client_type: 3\`): ${
         firebaseInfo.hasWebOAuth ? 'present' : 'missing (enable Google Sign-In in Firebase and re-download `google-services.json`)'
       }`,
-      '- **App Links check URLs**: `https://www.bsdc.info.bd/.well-known/assetlinks.json` and `https://vf.bsdc.info.bd/.well-known/assetlinks.json`',
+      '- **App Links association**: all five manifest hosts returned the expected package and this signed APK fingerprint; include the Play App Signing fingerprint too if it differs from the upload/release key.',
+      '  Android App Links endpoints verified:',
+      ...APP_LINK_ORIGINS.map((origin) => `  - \`${origin}/.well-known/assetlinks.json\``),
       '',
     ].join('\n');
     writeFileSync(summaryPath, summary, { flag: 'a' });
@@ -186,10 +312,8 @@ function main() {
 
 const isEntrypoint = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isEntrypoint) {
-  try {
-    main();
-  } catch (err) {
+  main().catch((err) => {
     process.stderr.write(`::error::${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);
-  }
+  });
 }

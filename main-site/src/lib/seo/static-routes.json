@@ -166,11 +166,11 @@
           "code": "const squares = [1, 2, 3, 4].map((n) => n * n);\nconsole.log('squares', squares);"
         }
       },
-      "type": "website",
-      "opening": [
-        "Write a snippet, run it, keep it. Nothing leaves your browser when you run.",
-        "Code runs inside a sandboxed frame with scripts only: no network credentials, no storage, no access to your session."
-      ]
+      "callout": {
+        "title": "Everything runs in your browser",
+        "body": "Code runs inside a sandboxed frame with scripts only: no network credentials, no storage, no access to your session."
+      },
+      "type": "website"
     },
     {
       "path": "/verify",

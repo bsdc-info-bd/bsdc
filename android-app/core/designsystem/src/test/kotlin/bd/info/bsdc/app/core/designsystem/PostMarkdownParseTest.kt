@@ -1,4 +1,4 @@
-package bd.info.bsdc.app.feature.feed
+package bd.info.bsdc.app.core.designsystem
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,7 +21,7 @@ class PostMarkdownParseTest {
     }
 
     @Test
-    fun theThreeHeadingLevelsTheAppStyles() {
+    fun headingsOneThroughSixAreSupportedAndSevenStaysText() {
         assertEquals(
             listOf(
                 MarkdownBlock.Heading(1, "One"),

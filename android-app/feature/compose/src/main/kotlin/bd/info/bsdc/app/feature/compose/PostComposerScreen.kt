@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import bd.info.bsdc.app.core.designsystem.BsdcBackButton
@@ -88,10 +89,11 @@ import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.BsdcGalleryImage
 import bd.info.bsdc.app.core.model.MediaPurpose
 import bd.info.bsdc.app.core.model.PostKind
-import bd.info.bsdc.app.feature.feed.BsdcCodeSnippetBlock
-import bd.info.bsdc.app.feature.feed.PostMarkdownRenderer
+import bd.info.bsdc.app.core.designsystem.BsdcCodeSnippetBlock
+import bd.info.bsdc.app.core.designsystem.PostMarkdownRenderer
 import coil3.ImageLoader
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -136,6 +138,8 @@ fun PostComposerScreen(
     modifier: Modifier = Modifier,
 ) {
     val tokens = BsdcThemeTokens.colors
+    val context = LocalContext.current
+    val uploadStaging = remember(context) { ComposerUploadStaging(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val bn = language == AppLanguage.BN
@@ -208,21 +212,35 @@ fun PostComposerScreen(
             .onFailure { channelsUnavailable = true }
     }
 
-    // Room offline draft auto-save every time user stops typing for 1.5s
-    LaunchedEffect(
-        draft.title,
-        draft.body,
-        draft.code,
-        draft.tags,
-        draft.pollOptions,
-        draft.kind,
-        draft.media,
-    ) {
-        if (draft.title.isBlank() && draft.body.isBlank() && draft.code.isBlank() && draft.media.isEmpty()) {
-            return@LaunchedEffect
-        }
+    // Room offline draft auto-save every time any meaningful editor value settles for 1.5s.
+    LaunchedEffect(draft) {
+        val isPristine = draft.title.isBlank() &&
+            draft.body.isBlank() &&
+            draft.code.isBlank() &&
+            draft.tags.isEmpty() &&
+            draft.pollOptions.all(String::isBlank) &&
+            draft.kind == PostKind.POST &&
+            draft.visibility == "public" &&
+            draft.channelId == null &&
+            !draft.channelTouched &&
+            draft.coverUrl.isBlank() &&
+            draft.media.isEmpty() &&
+            !draft.isSensitive &&
+            draft.allowComments &&
+            draft.remotePostId == null
+        if (isPristine) return@LaunchedEffect
         delay(1_500L)
-        composeRepository.saveLocalDraft(draft)
+        try {
+            composeRepository.saveLocalDraft(draft)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            errorMsg = if (bn) {
+                "অফলাইন খসড়া সংরক্ষণ করা যায়নি; আবার চেষ্টা করুন।"
+            } else {
+                "Could not save the offline draft. Try again."
+            }
+        }
     }
 
     fun uploadAttachment(localKey: String, uri: android.net.Uri) {
@@ -240,7 +258,7 @@ fun PostComposerScreen(
                     },
                 )
             }.onSuccess { result ->
-                draft = draft.copy(
+                val completedDraft = draft.copy(
                     media = draft.media.map {
                         if (it.localKey == localKey) {
                             it.copy(
@@ -256,19 +274,38 @@ fun PostComposerScreen(
                         }
                     },
                 )
+                draft = completedDraft
+                runCatching { composeRepository.saveLocalDraft(completedDraft) }
+                    .onSuccess { uploadStaging.deleteAttachment(uri) }
+                    .onFailure { err ->
+                        if (err is CancellationException) throw err
+                        errorMsg = if (bn) {
+                            "আপলোড সম্পন্ন হলেও খসড়া সংরক্ষণ করা যায়নি।"
+                        } else {
+                            "Upload finished, but the local draft could not be saved."
+                        }
+                    }
             }.onFailure { err ->
-                draft = draft.copy(
+                if (err is CancellationException) throw err
+                val failedDraft = draft.copy(
                     media = draft.media.map {
                         if (it.localKey == localKey) {
                             it.copy(
                                 stage = AttachmentUploadStage.FAILED,
-                                error = err.message ?: "Upload failed",
+                                error = if (bn) "আপলোড ব্যর্থ হয়েছে। আবার চেষ্টা করুন।" else "Upload failed. Tap retry.",
                             )
                         } else {
                             it
                         }
                     },
                 )
+                draft = failedDraft
+                if (failedDraft.media.any { it.localKey == localKey }) {
+                    runCatching { composeRepository.saveLocalDraft(failedDraft) }
+                        .onFailure { if (it is CancellationException) throw it }
+                } else {
+                    uploadStaging.deleteAttachment(uri)
+                }
             }
         }
     }
@@ -309,14 +346,62 @@ fun PostComposerScreen(
         contract = ActivityResultContracts.PickMultipleVisualMedia(MAX_POST_IMAGES),
     ) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        val remainingSlots = (MAX_POST_IMAGES - draft.media.size).coerceAtLeast(0)
-        val picked = uris.take(remainingSlots)
-        val pending = picked.map { uri ->
-            ComposerMediaAttachment(localUri = uri, stage = AttachmentUploadStage.UPLOADING)
-        }
-        draft = draft.copy(media = draft.media + pending)
-        pending.forEach { att ->
-            att.localUri?.let { uri -> uploadAttachment(att.localKey, uri) }
+        val ownerDraftId = draft.localDraftId
+        scope.launch {
+            val selected = uris.take((MAX_POST_IMAGES - draft.media.size).coerceAtLeast(0))
+            val staged = mutableListOf<ComposerMediaAttachment>()
+            selected.forEach { sourceUri ->
+                val pending = ComposerMediaAttachment(stage = AttachmentUploadStage.UPLOADING)
+                runCatching {
+                    uploadStaging.persist(sourceUri, ownerDraftId, pending.localKey)
+                }.onSuccess { durableUri ->
+                    staged += pending.copy(localUri = durableUri)
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
+                    errorMsg = if (bn) {
+                        "ছবিটি খসড়ায় সংরক্ষণ করা যায়নি।"
+                    } else {
+                        "Could not preserve the selected image for retry."
+                    }
+                }
+            }
+            if (draft.localDraftId != ownerDraftId) {
+                staged.forEach { uploadStaging.deleteAttachment(it.localUri) }
+                return@launch
+            }
+            val attachments = staged.take((MAX_POST_IMAGES - draft.media.size).coerceAtLeast(0))
+            staged.drop(attachments.size).forEach { uploadStaging.deleteAttachment(it.localUri) }
+            if (attachments.isEmpty()) return@launch
+
+            val preparedDraft = draft.copy(media = draft.media + attachments)
+            draft = preparedDraft
+            try {
+                // Commit the durable file URIs before any network upload starts. If the process dies
+                // now or during upload, Room can restore a retryable FAILED attachment.
+                composeRepository.saveLocalDraft(preparedDraft)
+            } catch (err: Exception) {
+                if (err is CancellationException) throw err
+                val message = if (bn) {
+                    "খসড়া সংরক্ষণ করা যায়নি; আবার চেষ্টা করুন।"
+                } else {
+                    "Could not save the draft before upload; please retry."
+                }
+                val failedDraft = preparedDraft.copy(
+                    media = preparedDraft.media.map { item ->
+                        if (attachments.any { it.localKey == item.localKey }) {
+                            item.copy(stage = AttachmentUploadStage.FAILED, error = message)
+                        } else {
+                            item
+                        }
+                    },
+                )
+                draft = failedDraft
+                errorMsg = message
+                return@launch
+            }
+            attachments.forEach { item ->
+                item.localUri?.let { uri -> uploadAttachment(item.localKey, uri) }
+            }
         }
     }
 
@@ -831,8 +916,8 @@ fun PostComposerScreen(
                                             Text(
                                                 text = when (item.stage) {
                                                     AttachmentUploadStage.UPLOADING -> "${item.progressPct}%"
-                                                    AttachmentUploadStage.FAILED -> "Failed"
-                                                    AttachmentUploadStage.READY -> "Ready"
+                                                    AttachmentUploadStage.FAILED -> if (bn) "ব্যর্থ" else "Failed"
+                                                    AttachmentUploadStage.READY -> if (bn) "প্রস্তুত" else "Ready"
                                                 },
                                                 style = MaterialTheme.typography.labelLarge,
                                             )
@@ -840,9 +925,14 @@ fun PostComposerScreen(
                                     }
                                     IconButton(
                                         onClick = {
-                                            draft = draft.copy(
+                                            val updatedDraft = draft.copy(
                                                 media = draft.media.filterNot { it.localKey == item.localKey },
                                             )
+                                            draft = updatedDraft
+                                            scope.launch {
+                                                runCatching { composeRepository.saveLocalDraft(updatedDraft) }
+                                                    .onSuccess { uploadStaging.deleteAttachment(item.localUri) }
+                                            }
                                         },
                                         modifier = Modifier.align(Alignment.TopEnd),
                                     ) {
@@ -861,7 +951,7 @@ fun PostComposerScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         Text(
-                                            text = item.error ?: "Failed",
+                                            text = item.error ?: if (bn) "আপলোড ব্যর্থ হয়েছে।" else "Upload failed.",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = tokens.danger,
                                             maxLines = 1,
@@ -871,7 +961,7 @@ fun PostComposerScreen(
                                         item.localUri?.let { uri ->
                                             IconButton(
                                                 onClick = {
-                                                    draft = draft.copy(
+                                                    val retryDraft = draft.copy(
                                                         media = draft.media.map {
                                                             if (it.localKey == item.localKey) {
                                                                 it.copy(stage = AttachmentUploadStage.UPLOADING, progressPct = 0, error = null)
@@ -880,10 +970,42 @@ fun PostComposerScreen(
                                                             }
                                                         },
                                                     )
-                                                    uploadAttachment(item.localKey, uri)
+                                                    draft = retryDraft
+                                                    scope.launch {
+                                                        runCatching { composeRepository.saveLocalDraft(retryDraft) }
+                                                            .onSuccess { uploadAttachment(item.localKey, uri) }
+                                                            .onFailure { error ->
+                                                                if (error is CancellationException) throw error
+                                                                val failedDraft = draft.copy(
+                                                                    media = draft.media.map {
+                                                                        if (it.localKey == item.localKey) {
+                                                                            it.copy(
+                                                                                stage = AttachmentUploadStage.FAILED,
+                                                                                error = if (bn) {
+                                                                                    "আপলোড আবার শুরু করা যায়নি; আবার চেষ্টা করুন।"
+                                                                                } else {
+                                                                                    "Could not start the retry. Tap retry again."
+                                                                                },
+                                                                            )
+                                                                        } else {
+                                                                            it
+                                                                        }
+                                                                    },
+                                                                )
+                                                                draft = failedDraft
+                                                                errorMsg = if (bn) {
+                                                                    "খসড়া সংরক্ষণ করা যায়নি; আবার চেষ্টা করুন।"
+                                                                } else {
+                                                                    "Could not save the draft before retrying."
+                                                                }
+                                                            }
+                                                    }
                                                 },
                                             ) {
-                                                Icon(Icons.Rounded.Refresh, contentDescription = "Retry upload")
+                                                Icon(
+                                                    Icons.Rounded.Refresh,
+                                                    contentDescription = if (bn) "আপলোড আবার চেষ্টা করুন" else "Retry upload",
+                                                )
                                             }
                                         }
                                     }
@@ -1017,6 +1139,7 @@ fun PostComposerScreen(
                                 runCatching {
                                     composeRepository.savePost(draft, publish = false)
                                 }.onSuccess {
+                                    uploadStaging.deleteDraft(draft.localDraftId)
                                     statusMsg = if (bn) "খসড়া সংরক্ষিত হয়েছে।" else "Draft saved to your profile."
                                 }.onFailure { err ->
                                     errorMsg = composeErrorMessage(err, bn, "Failed to save draft.")
@@ -1051,7 +1174,9 @@ fun PostComposerScreen(
                                 runCatching {
                                     composeRepository.savePost(draft, publish = true)
                                 }.onSuccess { res ->
+                                    uploadStaging.deleteDraft(draft.localDraftId)
                                     draft = PostComposerDraft(language = language)
+                                    bodyField = TextFieldValue("")
                                     onPublished(res)
                                 }.onFailure { err ->
                                     errorMsg = composeErrorMessage(err, bn, "Could not publish post.")
@@ -1166,7 +1291,11 @@ fun PostComposerScreen(
                 savedLocalDrafts.forEach { entity ->
                     BsdcCard(
                         modifier = Modifier.clickable {
-                            draft = composeRepository.restoreFromEntity(entity)
+                            val restoredDraft = composeRepository.restoreFromEntity(entity)
+                            draft = restoredDraft
+                            bodyField = TextFieldValue(restoredDraft.body)
+                            errorMsg = null
+                            statusMsg = null
                             showSavedDraftsSheet = false
                         },
                     ) {
@@ -1190,7 +1319,10 @@ fun PostComposerScreen(
                             }
                             IconButton(
                                 onClick = {
-                                    scope.launch { composeRepository.deleteLocalDraft(entity.localId) }
+                                    scope.launch {
+                                        composeRepository.deleteLocalDraft(entity.localId)
+                                        uploadStaging.deleteDraft(entity.localId)
+                                    }
                                 },
                             ) {
                                 Icon(Icons.Rounded.Close, contentDescription = "Delete draft")

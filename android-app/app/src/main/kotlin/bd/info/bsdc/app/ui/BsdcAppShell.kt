@@ -1,11 +1,11 @@
 package bd.info.bsdc.app.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.browser.customtabs.CustomTabColorSchemeParams
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +40,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,7 +51,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -59,21 +59,23 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import bd.info.bsdc.app.BuildConfig
+import bd.info.bsdc.app.ExternalLinkHandler
 import bd.info.bsdc.app.R
 import bd.info.bsdc.app.core.auth.AuthGateState
 import bd.info.bsdc.app.core.common.AppLinkUriRouter
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
 import bd.info.bsdc.app.core.common.VerifiedBadgeRule
 import bd.info.bsdc.app.core.designsystem.BsdcBrandWordmark
+import bd.info.bsdc.app.core.designsystem.bsdcShouldUseNavigationRail
 import bd.info.bsdc.app.core.designsystem.BsdcFloatingNavCapsule
 import bd.info.bsdc.app.core.designsystem.BsdcMotionSpecs
 import bd.info.bsdc.app.core.designsystem.BsdcNavCapsuleItem
-import bd.info.bsdc.app.core.designsystem.BsdcPalette
 import bd.info.bsdc.app.core.designsystem.BsdcSmartAlertIsland
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.media.BsdcAvatar
@@ -84,6 +86,7 @@ import bd.info.bsdc.app.core.model.FeedPost
 import bd.info.bsdc.app.core.model.LinkDestination
 import bd.info.bsdc.app.core.model.MotionPreference
 import bd.info.bsdc.app.core.model.NotificationPrefs
+import bd.info.bsdc.app.core.model.PendingDeepLink
 import bd.info.bsdc.app.core.model.ThemeMode
 import bd.info.bsdc.app.core.permissions.PermissionPreferencesStore
 import bd.info.bsdc.app.core.permissions.PermissionReadinessModalSheet
@@ -96,6 +99,7 @@ import bd.info.bsdc.app.core.push.PushRegistrationSyncWorker
 import bd.info.bsdc.app.core.sync.OfflineSyncSettings
 import bd.info.bsdc.app.core.sync.SyncScheduler
 import bd.info.bsdc.app.di.BsdcAppContainer
+import bd.info.bsdc.app.feature.compose.ComposerUploadStaging
 import bd.info.bsdc.app.feature.compose.CreateHubMode
 import bd.info.bsdc.app.feature.compose.CreateHubScreen
 import bd.info.bsdc.app.feature.discover.DiscoverHubScreen
@@ -118,8 +122,12 @@ import bd.info.bsdc.app.feature.market.MkSavedStore
 import bd.info.bsdc.app.feature.messenger.LiveChannelStatus
 import bd.info.bsdc.app.feature.messenger.MessengerRootScreen
 import bd.info.bsdc.app.feature.messenger.SupabaseRealtimeTransport
+import bd.info.bsdc.app.feature.news.LoadSystemDiagnosticsUseCase
 import bd.info.bsdc.app.feature.news.NewsReaderScreen
+import bd.info.bsdc.app.feature.news.SystemCheckScreen
 import bd.info.bsdc.app.feature.news.SystemDiagnosticsAndSettingsScreen
+import bd.info.bsdc.app.feature.news.SystemDiagnosticsViewModel
+import bd.info.bsdc.app.feature.news.SystemDiagnosticsViewModelFactory
 import bd.info.bsdc.app.feature.notifications.NotificationsScreen
 import bd.info.bsdc.app.feature.onboarding.BsdcAuthScreen
 import bd.info.bsdc.app.feature.onboarding.OnboardingWizardScreen
@@ -154,7 +162,7 @@ private const val BACK_DEBOUNCE_MS = 180L
 fun BsdcAppShell(
     container: BsdcAppContainer,
     incomingDestination: LinkDestination,
-    destinationNonce: Long = 0L,
+    pendingDeepLink: PendingDeepLink? = null,
     language: AppLanguage,
     themeMode: ThemeMode,
     motionPreference: MotionPreference = MotionPreference.FULL_3D,
@@ -162,11 +170,13 @@ fun BsdcAppShell(
     onChangeTheme: (ThemeMode) -> Unit,
     onChangeMotion: (MotionPreference) -> Unit = {},
     onRouteEvaluated: (LinkDestination) -> Unit,
+    onPendingDeepLinkConsumed: (Long) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val useRail = LocalConfiguration.current.screenWidthDp >= 600
+    val useRail = bsdcShouldUseNavigationRail(LocalConfiguration.current.screenWidthDp)
     val navController = rememberNavController()
+    var navHostReady by remember { mutableStateOf(false) }
     val reducedMotion = BsdcThemeTokens.reducedMotion
 
     val authState by container.authRepository.state.collectAsStateWithLifecycle()
@@ -178,6 +188,7 @@ fun BsdcAppShell(
     // Root tab + modal sheet state (all 14 full-screen routes live in `navController`).
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     var guestBrowsing by rememberSaveable { mutableStateOf(false) }
+    var dismissedProtectedLinkNonce by rememberSaveable { mutableStateOf<Long?>(null) }
     var showAuthModal by rememberSaveable { mutableStateOf(false) }
     var showPermissionSheet by rememberSaveable { mutableStateOf(false) }
     var showCommandPalette by rememberSaveable { mutableStateOf(false) }
@@ -186,6 +197,7 @@ fun BsdcAppShell(
 
     var discoverSection by rememberSaveable { mutableStateOf(DiscoverSection.SEARCH) }
     var pendingMessengerTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingMessengerConversationId by rememberSaveable { mutableStateOf<String?>(null) }
     /** Transient pre-loaded post to avoid skeleton flash when opening PostDetail. */
     var cachedDetailPost by remember { mutableStateOf<FeedPost?>(null) }
     /**
@@ -198,7 +210,6 @@ fun BsdcAppShell(
     var unreadNotifications by remember { mutableIntStateOf(0) }
     var unreadMessages by remember { mutableIntStateOf(0) }
     var notificationsLiveNonce by remember { mutableIntStateOf(0) }
-    var lastHandledNonce by rememberSaveable { mutableStateOf(-1L) }
 
     var lastBackAtMs by remember { mutableStateOf(0L) }
 
@@ -288,18 +299,40 @@ fun BsdcAppShell(
 
     suspend fun wipeLocalAccountData() {
         container.database.wipeUserScopedTables()
+        ComposerUploadStaging(context.applicationContext).deleteAll()
         // Wish list, recently viewed, and active order tracker state are per-device
         // and must not outlive the account on a shared phone.
         MkSavedStore.get(context).clear()
         MkOrderTracker.clear(context)
     }
 
-    // Enforce live account/network suspension gate on Android using `my_security_access` RPC.
-    LaunchedEffect(authState.session?.uid) {
-        val uid = authState.session?.uid ?: return@LaunchedEffect
-        if (uid.isBlank()) return@LaunchedEffect
+    fun signOutAndClearAccountData(onComplete: () -> Unit = {}) {
+        scope.launch {
+            // Unregister under the current credential before atomically signing out and wiping local data.
+            container.pushRegistrationManager.unregisterOnSignOut(authState.session?.uid)
+            container.authRepository.atomicSignOut { wipeLocalAccountData() }
+            onComplete()
+        }
+    }
+
+    suspend fun revokeAllSessionsAndClearAccountData(): Boolean {
+        container.pushRegistrationManager.unregisterOnSignOut(authState.session?.uid)
+        return container.authRepository.revokeAllSessions { wipeLocalAccountData() }
+    }
+
+    fun revokeSessionsAndClearAccountData() {
+        scope.launch { revokeAllSessionsAndClearAccountData() }
+    }
+
+    // Enforce live account/network suspension gate only after the authenticated NavHost exists.
+    LaunchedEffect(authState.gate, authState.session?.uid, navHostReady) {
+        val uid = authState.session?.uid
+            ?.takeIf { it.isNotBlank() && authState.gate == AuthGateState.READY && navHostReady }
+            ?: return@LaunchedEffect
         container.platformApi.fetchMySecurityAccess().onSuccess { status ->
-            if (!status.allowed) {
+            if (!status.allowed && authState.gate == AuthGateState.READY &&
+                authState.session?.uid == uid && navHostReady
+            ) {
                 openRoute(
                     BsdcRoute.AccessRestricted(
                         reason = status.reason.orEmpty(),
@@ -317,43 +350,89 @@ fun BsdcAppShell(
         }
     }
 
-    // Route incoming deep links, push taps, and internal path hops onto the NavHost stack.
-    LaunchedEffect(incomingDestination, destinationNonce) {
-        if (destinationNonce == 0L && lastHandledNonce == 0L) return@LaunchedEffect
-        val isInitialHome = destinationNonce == 0L &&
-            incomingDestination is LinkDestination.NativeRoute &&
-            incomingDestination.path == "/"
-        lastHandledNonce = destinationNonce
-        if (isInitialHome) return@LaunchedEffect
+    // A public destination may explicitly switch a signed-out visitor into guest browsing.
+    // Protected destinations stay queued until the auth flow reaches READY.
+    LaunchedEffect(pendingDeepLink, authState.gate, guestBrowsing, dismissedProtectedLinkNonce) {
+        val pending = pendingDeepLink ?: return@LaunchedEffect
+        when {
+            DeepLinkNavigationPolicy.shouldStartGuestBrowsing(
+                authGate = authState.gate,
+                destination = pending.destination,
+                guestBrowsing = guestBrowsing,
+            ) -> guestBrowsing = true
+            DeepLinkNavigationPolicy.shouldPromptForSignIn(
+                authGate = authState.gate,
+                destination = pending.destination,
+                guestBrowsing = guestBrowsing,
+                wasDismissedForCurrentLink = dismissedProtectedLinkNonce == pending.nonce,
+            ) -> showAuthModal = true
+        }
+    }
 
-        when (incomingDestination) {
+    // Do not touch NavController until a destination in its NavHost has composed. The
+    // pending model survives gate screens and is consumed only after a successful route
+    // decision, so cold links wait through auth, onboarding, and process recreation.
+    LaunchedEffect(pendingDeepLink, authState.gate, navHostReady, guestBrowsing, showAuthModal) {
+        val pending = pendingDeepLink ?: return@LaunchedEffect
+        val destination = pending.destination
+
+        // Untrusted browser links from exported intents are never auto-opened. The user
+        // can open external HTTPS links from an explicit in-app action via ExternalLinkHandler.
+        if (destination is LinkDestination.ExternalBrowser || destination is LinkDestination.Ignored) {
+            onPendingDeepLinkConsumed(pending.nonce)
+            return@LaunchedEffect
+        }
+        if (showAuthModal || !DeepLinkNavigationPolicy.canConsume(
+                authGate = authState.gate,
+                navHostReady = navHostReady,
+                guestBrowsing = guestBrowsing,
+                destination = destination,
+            )
+        ) {
+            return@LaunchedEffect
+        }
+
+        when (destination) {
             is LinkDestination.NativeRoute -> {
-                val resolved = resolveNativePath(incomingDestination.path)
-                if (resolved.allowGuest) guestBrowsing = true
+                val resolved = resolveNativePath(destination.path)
                 if (resolved.discoverSection != null) discoverSection = resolved.discoverSection
                 if (resolved.tab != null) selectedTab = resolved.tab
-                navController.popBackStack<BsdcRoute.TabRoot>(inclusive = false)
+                pendingMessengerConversationId = resolved.messengerConversationId
+                if (!navController.popBackStack<BsdcRoute.TabRoot>(inclusive = false)) {
+                    navController.navigate(BsdcRoute.TabRoot) {
+                        popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
                 resolved.stack.forEach { route ->
                     if (route is BsdcRoute.PostDetail) cachedDetailPost = null
                     navController.navigate(route) { launchSingleTop = true }
                 }
             }
             is LinkDestination.NewsReader -> {
-                guestBrowsing = true
-                navController.popBackStack<BsdcRoute.TabRoot>(inclusive = false)
-                openRoute(BsdcRoute.NewsReader(incomingDestination.url))
+                if (!navController.popBackStack<BsdcRoute.TabRoot>(inclusive = false)) {
+                    navController.navigate(BsdcRoute.TabRoot) {
+                        popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+                openRoute(BsdcRoute.NewsReader(destination.url))
             }
             is LinkDestination.AdminWebOnly -> {
-                // Opens the strictly RBAC-gated native Staff Console (renders localized
-                // 403 Access Denied for any non-staff, demoted, or suspended account).
-                navController.popBackStack<BsdcRoute.TabRoot>(inclusive = false)
-                openRoute(BsdcRoute.StaffConsole("overview"))
+                // The router's admin classification and native path resolution converge
+                // on one staff route; StaffConsole performs live server-side RBAC checks.
+                if (!navController.popBackStack<BsdcRoute.TabRoot>(inclusive = false)) {
+                    navController.navigate(BsdcRoute.TabRoot) {
+                        popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+                openRoute(resolveAdminRoute(destination.path))
             }
-            // SEC-10: Never auto-proxy arbitrary third-party URLs from external exported
-            // intents into a BSDC-branded Chrome Custom Tab phishing surface.
-            is LinkDestination.ExternalBrowser -> Unit
-            else -> Unit
+            is LinkDestination.ExternalBrowser,
+            is LinkDestination.Ignored -> Unit // consumed above
         }
+        onPendingDeepLinkConsumed(pending.nonce)
     }
 
     // Resolve live server-verified `my_role()` so the Staff Console drawer entry is
@@ -452,21 +531,25 @@ fun BsdcAppShell(
     // Gate screens rendered before entering the NavHost shell.
     when {
         authState.gate == AuthGateState.INITIALIZING -> {
+            SideEffect { navHostReady = false }
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
             return
         }
         authState.gate == AuthGateState.NEEDS_EMAIL_VERIFICATION -> {
+            SideEffect { navHostReady = false }
             VerifyEmailGateScreen(
                 email = authState.session?.email.orEmpty(),
                 authState = authState,
                 authRepository = container.authRepository,
                 language = language,
+                onSwitchAccount = { signOutAndClearAccountData() },
             )
             return
         }
         authState.gate == AuthGateState.NEEDS_ONBOARDING -> {
+            SideEffect { navHostReady = false }
             OnboardingWizardScreen(
                 authState = authState,
                 authRepository = container.authRepository,
@@ -474,21 +557,31 @@ fun BsdcAppShell(
                 permissionCoordinator = permissionCoordinator,
                 language = language,
                 onLanguageSelected = onChangeLanguage,
+                onSignOut = { signOutAndClearAccountData() },
             )
             return
         }
         authState.gate == AuthGateState.PROFILE_LOAD_FAILED -> {
+            SideEffect { navHostReady = false }
             ProfileSyncRecoveryScreen(
                 authState = authState,
                 authRepository = container.authRepository,
                 language = language,
-                onContinueAsGuest = { guestBrowsing = true },
+                onContinueAsGuest = {
+                    signOutAndClearAccountData {
+                        dismissedProtectedLinkNonce = pendingDeepLink?.nonce
+                        guestBrowsing = true
+                    }
+                },
+                onSwitchAccount = { signOutAndClearAccountData() },
             )
             return
         }
         (authState.gate == AuthGateState.SIGNED_OUT && !guestBrowsing) || showAuthModal -> {
+            SideEffect { navHostReady = false }
             BackHandler(enabled = showAuthModal) {
                 showAuthModal = false
+                dismissedProtectedLinkNonce = pendingDeepLink?.nonce
             }
             BsdcAuthScreen(
                 authState = authState,
@@ -496,12 +589,17 @@ fun BsdcAppShell(
                 language = language,
                 onContinueAsGuest = {
                     showAuthModal = false
+                    dismissedProtectedLinkNonce = pendingDeepLink?.nonce
                     guestBrowsing = true
                 },
             )
             return
         }
     }
+
+    // Compose SideEffects run after this complete tree is applied, so this becomes true only
+    // after NavHost has installed its graph. Gate branches above explicitly set it back to false.
+    SideEffect { navHostReady = true }
 
     // Direct NavHost (no unused global SharedTransitionLayout lookahead pass on every frame).
     NavHost(
@@ -718,7 +816,7 @@ fun BsdcAppShell(
                                         onOpenProfile = { target ->
                                             openRoute(BsdcRoute.MemberProfile(target))
                                         },
-                                        onOpenExternal = { url -> openInCustomTab(context, url) },
+                                        onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                                         onEditPost = { postId ->
                                             openRoute(BsdcRoute.EditPost(postId))
                                         },
@@ -729,7 +827,10 @@ fun BsdcAppShell(
                                     MainTab.VERIFY -> {
                                         val verifyRoute = (incomingDestination as? LinkDestination.NativeRoute)
                                             ?.path
-                                            ?.takeIf { it.startsWith("/verify") }
+                                            ?.takeIf { path ->
+                                                val routePath = path.substringBefore('?').substringBefore('#').trimEnd('/')
+                                                routePath == "/notices" || routePath == "/verify" || routePath.startsWith("/verify/")
+                                            }
                                         VerifyHubScreen(
                                             repository = container.verifyRepository,
                                             viewerUid = authState.session?.uid,
@@ -747,7 +848,8 @@ fun BsdcAppShell(
                                         imageLoader = container.imageLoader,
                                         language = language,
                                         initialMode = if (incomingDestination is LinkDestination.NativeRoute &&
-                                            incomingDestination.path.startsWith("/create")
+                                            (incomingDestination.path.startsWith("/create") ||
+                                                incomingDestination.path.substringBefore('?').substringBefore('#').trimEnd('/') == "/projects/new")
                                         ) {
                                             CreateHubMode.fromRoute(incomingDestination.path)
                                         } else {
@@ -772,12 +874,6 @@ fun BsdcAppShell(
                                         },
                                     )
                                     MainTab.MESSAGES -> {
-                                        val deepConversationId = (incomingDestination as? LinkDestination.NativeRoute)
-                                            ?.path
-                                            ?.takeIf { it.startsWith("/messages/") }
-                                            ?.removePrefix("/messages/")
-                                            ?.trim('/')
-                                            ?.takeIf { it.isNotBlank() }
                                         MessengerRootScreen(
                                             viewerUid = authState.session?.uid,
                                             repository = container.messengerRepository,
@@ -785,7 +881,8 @@ fun BsdcAppShell(
                                             mediaRepository = container.mediaRepository,
                                             imageLoader = container.imageLoader,
                                             language = language,
-                                            initialConversationId = deepConversationId,
+                                            initialConversationId = pendingMessengerConversationId,
+                                            onConsumeInitialConversation = { pendingMessengerConversationId = null },
                                             initialPeerHandleOrUid = pendingMessengerTarget,
                                             onConsumeInitialPeer = { pendingMessengerTarget = null },
                                             onSignInRequired = { showAuthModal = true },
@@ -824,7 +921,7 @@ fun BsdcAppShell(
                                         onOpenVerifyCode = { code ->
                                             onRouteEvaluated(LinkDestination.NativeRoute("/verify?code=$code"))
                                         },
-                                        onOpenExternal = { url -> openInCustomTab(context, url) },
+                                        onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                                         onOpenMarketplace = {
                                             openRoute(BsdcRoute.Marketplace(MarketSection.SHOP.name))
                                         },
@@ -858,7 +955,7 @@ fun BsdcAppShell(
                         safeNavigateBack()
                     },
                     onOpenProfile = { target -> openRoute(BsdcRoute.MemberProfile(target)) },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     onEditPost = { postId -> openRoute(BsdcRoute.EditPost(postId)) },
                 )
             }
@@ -917,7 +1014,7 @@ fun BsdcAppShell(
                     onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
                     onOpenProfile = { username -> openRoute(BsdcRoute.MemberProfile(username)) },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     canWriteInChannels = authState.session?.uid != null,
                     canOpenChannels = true,
                     mediaRepository = container.mediaRepository,
@@ -941,7 +1038,7 @@ fun BsdcAppShell(
                     language = language,
                     onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     mediaRepository = container.mediaRepository,
                 )
             }
@@ -957,7 +1054,7 @@ fun BsdcAppShell(
                     language = language,
                     onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     mediaRepository = container.mediaRepository,
                 )
             }
@@ -988,7 +1085,7 @@ fun BsdcAppShell(
                     language = language,
                     onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     mediaRepository = container.mediaRepository,
                 )
             }
@@ -1007,7 +1104,7 @@ fun BsdcAppShell(
                         pendingMessengerTarget = route.usernameOrUid
                         returnToTab(MainTab.MESSAGES)
                     },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     mediaRepository = container.mediaRepository,
                     onOpenPost = ::openPostDetail,
                     onOpenProfile = { target -> openRoute(BsdcRoute.MemberProfile(target)) },
@@ -1027,7 +1124,7 @@ fun BsdcAppShell(
                     onRouteNativeUrl = { nativeUrl ->
                         onRouteEvaluated(AppLinkUriRouter.resolveLink(nativeUrl))
                     },
-                    onOpenExternal = { extUrl -> openInCustomTab(context, extUrl) },
+                    onOpenExternal = { extUrl -> ExternalLinkHandler.open(context, extUrl) },
                 )
             }
 
@@ -1041,7 +1138,7 @@ fun BsdcAppShell(
                     language = language,
                     onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     onOpenGoogleMaps = { url -> openInMaps(context, url) },
                     onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
                     initialSection = parseMarketSection(route.sectionName),
@@ -1055,7 +1152,7 @@ fun BsdcAppShell(
                     signedIn = authState.session != null,
                     onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                 )
             }
 
@@ -1088,10 +1185,11 @@ fun BsdcAppShell(
                     onOpenNewsReader = {
                         openRoute(BsdcRoute.NewsReader(BsdcHosts.NEWS_ORIGIN))
                     },
+                    onOpenSystemDiagnostics = { openRoute(BsdcRoute.SystemDiagnostics) },
                     onTestRoute = { url ->
                         onRouteEvaluated(AppLinkUriRouter.resolveLink(url))
                     },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     onBack = { safeNavigateBack() },
                     privacyPrefs = authState.profile?.privacy,
                     onUpdatePrivacy = authState.session?.uid?.let { uid ->
@@ -1109,6 +1207,32 @@ fun BsdcAppShell(
                     },
                     motionPreference = motionPreference,
                     onChangeMotion = onChangeMotion,
+                )
+            }
+
+            composable<BsdcRoute.SystemDiagnostics> {
+                val diagnosticsFactory = remember(
+                    container.systemDiagnosticsRepository,
+                    container.logger,
+                    container.crashReporter,
+                ) {
+                    SystemDiagnosticsViewModelFactory(
+                        loadDiagnostics = LoadSystemDiagnosticsUseCase(container.systemDiagnosticsRepository),
+                        logger = container.logger,
+                        crashReporter = container.crashReporter,
+                    )
+                }
+                val diagnosticsViewModel: SystemDiagnosticsViewModel = viewModel(factory = diagnosticsFactory)
+                val diagnosticsState by diagnosticsViewModel.uiState.collectAsStateWithLifecycle()
+                SystemCheckScreen(
+                    state = diagnosticsState,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onRefresh = diagnosticsViewModel::refresh,
+                    onCopyReport = { report ->
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("BSDC system diagnostics", report))
+                    },
                 )
             }
 
@@ -1216,7 +1340,7 @@ fun BsdcAppShell(
                     language = language,
                     onBack = { safeNavigateBack() },
                     onOpenProfile = { handle -> openRoute(BsdcRoute.MemberProfile(handle)) },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     onMessageUser = { _ -> returnToTab(MainTab.MESSAGES) },
                 )
             }
@@ -1244,7 +1368,7 @@ fun BsdcAppShell(
                     language = language,
                     onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     mediaRepository = container.mediaRepository,
                     openEditorInitially = true,
                 )
@@ -1281,7 +1405,7 @@ fun BsdcAppShell(
                             if (res.isSuccess) container.authRepository.refreshSessionAndProfile()
                         }
                     },
-                    onRevokeAllSessions = { container.authRepository.revokeAllSessions() },
+                    onRevokeAllSessions = { revokeAllSessionsAndClearAccountData() },
                     onDeleteAccount = { container.authRepository.deleteMyAccount() },
                     onOpenDiagnostics = { openRoute(BsdcRoute.Settings) },
                     onOpenModeration = { openRoute(BsdcRoute.UserModeration()) },
@@ -1301,7 +1425,7 @@ fun BsdcAppShell(
                     initialReportId = route.reportId,
                     onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                 )
             }
 
@@ -1312,13 +1436,9 @@ fun BsdcAppShell(
                     legalNotice = route.legalNotice,
                     language = language,
                     onSignOut = {
-                        scope.launch {
-                            container.pushRegistrationManager.unregisterOnSignOut(authState.session?.uid)
-                            container.authRepository.atomicSignOut { wipeLocalAccountData() }
-                            safeNavigateBack()
-                        }
+                        signOutAndClearAccountData { safeNavigateBack() }
                     },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                 )
             }
 
@@ -1328,7 +1448,7 @@ fun BsdcAppShell(
                     slug = route.slug,
                     language = language,
                     onBack = { safeNavigateBack() },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                 )
             }
 
@@ -1342,7 +1462,7 @@ fun BsdcAppShell(
                     language = language,
                     onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     onOpenGoogleMaps = { url -> openInMaps(context, url) },
                     onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
                     initialSection = MarketSection.SHOP,
@@ -1360,7 +1480,7 @@ fun BsdcAppShell(
                     language = language,
                     onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     onOpenGoogleMaps = { url -> openInMaps(context, url) },
                     onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
                     initialSection = MarketSection.SHOP,
@@ -1378,7 +1498,7 @@ fun BsdcAppShell(
                     language = language,
                     onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     onOpenGoogleMaps = { url -> openInMaps(context, url) },
                     onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
                     initialSection = MarketSection.SHOP,
@@ -1396,7 +1516,7 @@ fun BsdcAppShell(
                     language = language,
                     onBack = { safeNavigateBack() },
                     onSignInRequired = { showAuthModal = true },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     onOpenGoogleMaps = { url -> openInMaps(context, url) },
                     onOpenAds = { openRoute(BsdcRoute.AdsDashboard) },
                     initialSection = MarketSection.CART,
@@ -1416,7 +1536,7 @@ fun BsdcAppShell(
                     language = language,
                     initialPanel = bd.info.bsdc.app.feature.staff.StaffPanelId.fromSlug(route.panel),
                     onBack = { safeNavigateBack() },
-                    onOpenExternal = { url -> openInCustomTab(context, url) },
+                    onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                 )
             }
 
@@ -1432,7 +1552,7 @@ fun BsdcAppShell(
                     // written, indexed and translated, so it opens in a Custom
                     // Tab rather than the feature shipping without answers.
                     onOpenHelp = {
-                        openInCustomTab(context, "${container.backendConfig.siteUrl}/verified/help")
+                        ExternalLinkHandler.open(context, "${container.backendConfig.siteUrl}/verified/help")
                     },
                     onSignInRequired = { showAuthModal = true },
                 )
@@ -1546,18 +1666,8 @@ fun BsdcAppShell(
             onChangeLanguage = onChangeLanguage,
             onChangeTheme = onChangeTheme,
             onChangeMotion = onChangeMotion,
-            onSignOut = {
-                scope.launch {
-                    container.pushRegistrationManager.unregisterOnSignOut(authState.session?.uid)
-                    container.authRepository.atomicSignOut { wipeLocalAccountData() }
-                }
-            },
-            onRevokeAllSessions = {
-                scope.launch {
-                    container.pushRegistrationManager.unregisterOnSignOut(authState.session?.uid)
-                    container.authRepository.revokeAllSessions { wipeLocalAccountData() }
-                }
-            },
+            onSignOut = { signOutAndClearAccountData() },
+            onRevokeAllSessions = { revokeSessionsAndClearAccountData() },
             staffRoleLabel = liveStaffRole?.wireValue?.uppercase(),
             onOpenStaffConsole = if (liveStaffRole != null) {
                 { openRoute(BsdcRoute.StaffConsole("overview")) }
@@ -1584,25 +1694,6 @@ private fun openInMaps(context: Context, url: String) {
             Intent(Intent.ACTION_VIEW, parsed).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }.onFailure {
-        openInCustomTab(context, url)
-    }
-}
-
-private fun openInCustomTab(context: Context, url: String) {
-    val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return
-    if (parsed.scheme != "https") return
-    val params = CustomTabColorSchemeParams.Builder()
-        .setToolbarColor(BsdcPalette.LightGreen800.toArgb())
-        .build()
-    runCatching {
-        CustomTabsIntent.Builder()
-            .setDefaultColorSchemeParams(params)
-            .setShowTitle(true)
-            .build()
-            .launchUrl(context, parsed)
-    }.onFailure {
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, parsed))
-        }
+        ExternalLinkHandler.open(context, url)
     }
 }

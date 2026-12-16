@@ -19,7 +19,7 @@ describe('Response 5 — Unified Markdown & Android parity', () => {
     expect(MARKDOWN_HIGHLIGHT_LANGUAGES).toHaveLength(15);
     const ktPath = resolve(
       process.cwd(),
-      '../android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/PostSyntaxHighlighter.kt',
+      '../android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/PostSyntaxHighlighter.kt',
     );
     const ktSrc = readFileSync(ktPath, 'utf8');
     for (const lang of MARKDOWN_HIGHLIGHT_LANGUAGES) {
@@ -94,7 +94,7 @@ describe('Response 5 — Unified Markdown & Android parity', () => {
   it('confirms Android PostMarkdownParse.kt supports H1-H6, pipe tables, and horizontal rules', () => {
     const parsePath = resolve(
       process.cwd(),
-      '../android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/PostMarkdownParse.kt',
+      '../android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/PostMarkdownParse.kt',
     );
     const parseSrc = readFileSync(parsePath, 'utf8');
     expect(parseSrc).toContain('enum class TableAlignment');

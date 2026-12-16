@@ -7,7 +7,6 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import java.util.concurrent.TimeUnit
 
 object BsdcHttpClientFactory {
@@ -20,6 +19,11 @@ object BsdcHttpClientFactory {
         coerceInputValues = true
     }
 
+    /**
+     * Raw URL logging is intentionally disabled: endpoint query strings can contain identifiers.
+     * Safe operational events use the structured BsdcLogger boundary instead.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun createOkHttpClient(enableDebugLogs: Boolean = false): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -33,15 +37,6 @@ object BsdcHttpClientFactory {
                     .build()
                 chain.proceed(request)
             }
-
-        if (enableDebugLogs) {
-            val logging = HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.BASIC
-                redactHeader("Authorization")
-                redactHeader("apikey")
-            }
-            builder.addInterceptor(logging)
-        }
 
         return builder.build()
     }
