@@ -329,10 +329,25 @@ jobs:
           emulator-boot-timeout: 900
           disable-animations: true
           # The emulator action's script runs from GITHUB_WORKSPACE, not the
-          # working-directory used by adjacent `run:` steps.
+          # working-directory used by adjacent `run:` steps. Keep a log in the
+          # uploaded test-results artifact so Gradle failures stay diagnosable
+          # even when the Actions log download is unavailable.
           script: |
             cd android-app
-            gradle --no-daemon --console=plain --stacktrace :app:connectedDebugAndroidTest
+            mkdir -p app/build/reports/androidTests/connected
+            log=app/build/reports/androidTests/connected/gradle-instrumented.log
+            if gradle --no-daemon --console=plain --stacktrace :app:connectedDebugAndroidTest > "$log" 2>&1; then
+              cat "$log"
+            else
+              status=$?
+              tail -n 200 "$log"
+              summary=$(grep -E '(^e: |error:|FAILURE:|Execution failed for task|Could not resolve|Could not find|No matching variant)' "$log" | tail -n 12 | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g' || true)
+              if [ -z "$summary" ]; then
+                summary="Gradle exited with status $status; see the attached instrumented-test log"
+              fi
+              echo "::error title=API 35 instrumentation::${summary}"
+              exit "$status"
+            fi
 
       - name: Upload Android instrumented test results
         if: always()

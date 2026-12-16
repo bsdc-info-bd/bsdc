@@ -1,8 +1,7 @@
-import { Code2, Maximize2, Minimize2, Play, RotateCcw, Save, Trash2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Code2, Maximize2, Minimize2, Play, RotateCcw } from 'lucide-react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
 import { Seo } from '@/components/seo/Seo';
 import {
   Alert,
@@ -13,11 +12,8 @@ import {
   TextField,
   TextareaField,
 } from '@/design-system';
-import { usePlayground } from '@/hooks/use-opportunities';
-import { type SketchLanguage } from '@/lib/opportunities/opportunity-types';
-import { formatRelativeTime } from '@/lib/format';
+import type { Sketch, SketchLanguage } from '@/lib/opportunities/opportunity-types';
 import { ROUTES, SITE } from '@/lib/site';
-import { dataErrorKey } from '@/lib/supabase/errors';
 import { selectIsSignedIn, useAuthStore } from '@/store/auth-store';
 
 const LANGUAGES: SketchLanguage[] = ['javascript', 'typescript', 'html', 'css', 'sql'];
@@ -32,6 +28,10 @@ console.log('squares', squares);`,
 };
 
 const STARTER = STARTERS.javascript;
+const PlaygroundSaveButton = lazy(() => import('@/components/playground/PlaygroundSaveButton'));
+const PlaygroundSavedSketches = lazy(
+  () => import('@/components/playground/PlaygroundSavedSketches'),
+);
 
 /**
  * The playground. Code runs inside an iframe sandboxed to allow-scripts only:
@@ -40,9 +40,7 @@ const STARTER = STARTERS.javascript;
  */
 export default function PlaygroundPage() {
   const { t, i18n } = useTranslation();
-  const language = i18n.language === 'en' ? 'en' : 'bn';
   const isSignedIn = useAuthStore(selectIsSignedIn);
-  const playground = usePlayground();
 
   const navigate = useNavigate();
   const isBn = i18n.language === 'bn';
@@ -85,21 +83,6 @@ export default function PlaygroundPage() {
       // Storage may be unavailable in private windows; navigation still opens snippet mode.
     }
     void navigate(`${ROUTES.compose}?${params.toString()}`);
-  }
-
-  async function save() {
-    try {
-      const saved = await playground.save({
-        ...(sketchId === undefined ? {} : { id: sketchId }),
-        title: title.trim().length > 0 ? title.trim() : t('playground.untitled'),
-        language: sketchLanguage,
-        code,
-      });
-      setSketchId(saved.id);
-      toast.success(t('playground.saved'));
-    } catch (error) {
-      toast.error(t(dataErrorKey(error)));
-    }
   }
 
   return (
@@ -203,16 +186,15 @@ export default function PlaygroundPage() {
                 {isBn ? 'স্নিপেট পোস্ট' : 'Post as Snippet'}
               </Button>
               {isSignedIn ? (
-                <Button
-                  variant="secondary"
-                  disabled={playground.isSaving}
-                  onClick={() => {
-                    void save();
-                  }}
-                >
-                  <Save size={16} />
-                  {t('playground.save')}
-                </Button>
+                <Suspense fallback={null}>
+                  <PlaygroundSaveButton
+                    id={sketchId}
+                    title={title}
+                    language={sketchLanguage}
+                    code={code}
+                    onSaved={(id) => setSketchId(id)}
+                  />
+                </Suspense>
               ) : (
                 <p className="self-center text-xs text-muted">{t('playground.signInToSave')}</p>
               )}
@@ -269,50 +251,18 @@ export default function PlaygroundPage() {
           </Card>
         </div>
 
-        {isSignedIn && playground.sketches.length > 0 ? (
-          <section className="mt-6" aria-labelledby="my-sketches">
-            <h2 id="my-sketches" className="text-lg font-semibold">
-              {t('playground.mySketches')}
-            </h2>
-            <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              {playground.sketches.map((sketch) => (
-                <Card
-                  as="li"
-                  key={sketch.id}
-                  padded={false}
-                  className="flex items-center gap-2 p-3"
-                >
-                  <button
-                    type="button"
-                    className="min-w-0 flex-1 text-start"
-                    onClick={() => {
-                      setSketchId(sketch.id);
-                      setTitle(sketch.title);
-                      setSketchLanguage(sketch.language);
-                      setCode(sketch.code);
-                      setRunning(null);
-                    }}
-                  >
-                    <span className="fab-truncate block text-sm font-semibold">{sketch.title}</span>
-                    <span className="block text-2xs text-muted">
-                      {t(`playground.languages.${sketch.language}`)} ·{' '}
-                      {formatRelativeTime(new Date(sketch.updatedAt), language)}
-                    </span>
-                  </button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      void playground.remove(sketch.id);
-                    }}
-                  >
-                    <Trash2 size={14} />
-                    <span className="fab-sr-only">{t('common.delete')}</span>
-                  </Button>
-                </Card>
-              ))}
-            </ul>
-          </section>
+        {isSignedIn ? (
+          <Suspense fallback={null}>
+            <PlaygroundSavedSketches
+              onSelect={(sketch: Sketch) => {
+                setSketchId(sketch.id);
+                setTitle(sketch.title);
+                setSketchLanguage(sketch.language);
+                setCode(sketch.code);
+                setRunning(null);
+              }}
+            />
+          </Suspense>
         ) : null}
       </div>
     </>
