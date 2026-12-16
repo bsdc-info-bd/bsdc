@@ -2,7 +2,8 @@
 // Turns the deployment credential into server-only Pages bindings. Never print
 // the JSON, parse errors, or key material; write outside the checkout with 0600.
 import { createPrivateKey, generateKeyPairSync } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
 function validatedCredential(raw, expectedProject, project, secretName) {
@@ -133,6 +134,13 @@ export function pushWorkerBindings(source = process.env) {
   const flushSecret = firstNonEmpty(source.PUSH_FLUSH_SECRET);
   if (flushSecret.length >= 32) out.PUSH_FLUSH_SECRET = flushSecret;
 
+  // Shared bearer for the notification mesh (hub <-> transports <-> digest <->
+  // mail <-> msg <-> load shards). Optional: when absent every Worker falls back
+  // to PUSH_FLUSH_SECRET, which all eight receive, so the mesh is authenticated
+  // without a second GitHub secret.
+  const internalSecret = firstNonEmpty(source.PUSH_INTERNAL_SECRET);
+  if (internalSecret.length >= 32) out.PUSH_INTERNAL_SECRET = internalSecret;
+
   const pushPublicKey = firstNonEmpty(
     source.PUSH_VAPID_PUBLIC_KEY,
     source.VITE_PUSH_VAPID_PUBLIC_KEY,
@@ -169,6 +177,70 @@ export function pushWorkerBindings(source = process.env) {
   }
   return out;
 }
+
+/**
+ * Splits the hub's prepared bindings into the eight Workers of the notification
+ * mesh.
+ *
+ * The hub is `bsdc-push`; its siblings are `bsdc-push-web` (RFC 8291 Web
+ * Push), `bsdc-push-fcm` (FCM HTTP v1), `bsdc-push-digest` (member digests),
+ * `bsdc-push-mail` (digest wording), `bsdc-push-msg` (the messenger pipeline)
+ * and the two consistent-hash load shards `bsdc-push-load-1` /
+ * `bsdc-push-load-2`. Each gets only the secrets it needs:
+ *
+ *   hub      everything, exactly as the single Worker had
+ *   web      the database and VAPID material
+ *   fcm      the database and Firebase service-account material
+ *   digest   the database, the mesh bearer, and the transport material for the
+ *            single-Worker fallback (no bindings configured)
+ *   mail     the mesh bearer only — it reads no database and sends no push
+ *   msg      the database and BOTH transports: a message goes out immediately
+ *            on Web Push and on FCM, never digested
+ *   load-1   the database and both transports: it runs the non-messenger
+ *   load-2   instant pass for its half of the uid space (`hash(uid) % 2`)
+ *
+ * `PUSH_INTERNAL_SECRET` and `PUSH_FLUSH_SECRET` both travel to every Worker:
+ * whichever one a sibling signs with, the receiver accepts.
+ */
+export function splitPushMeshBindings(hubBindings) {
+  const source = hubBindings ?? {};
+  const pick = (keys) => {
+    const out = {};
+    for (const key of keys) {
+      if (typeof source[key] === 'string' && source[key].trim() !== '') {
+        out[key] = source[key];
+      }
+    }
+    return out;
+  };
+  const database = ['SUPABASE_URL', 'SUPABASE_ANON_KEY'];
+  const meshBearer = ['PUSH_INTERNAL_SECRET', 'PUSH_FLUSH_SECRET'];
+  const vapid = ['PUSH_VAPID_PUBLIC_KEY', 'PUSH_VAPID_PRIVATE_KEY', 'PUSH_VAPID_SUBJECT'];
+  const firebase = ['FB_PROJECT_ID', 'FB_CLIENT_EMAIL', 'FB_PRIVATE_KEY'];
+  const bothTransports = [...vapid, ...firebase];
+  return {
+    hub: pick([...database, ...meshBearer, ...vapid, ...firebase]),
+    web: pick([...database, ...meshBearer, ...vapid]),
+    fcm: pick([...database, ...meshBearer, ...firebase]),
+    digest: pick([...database, ...meshBearer, ...vapid, ...firebase]),
+    mail: pick([...meshBearer]),
+    msg: pick([...database, ...meshBearer, ...bothTransports]),
+    'load-1': pick([...database, ...meshBearer, ...bothTransports]),
+    'load-2': pick([...database, ...meshBearer, ...bothTransports]),
+  };
+}
+
+/** The Worker names, in deployment order: targets first, the hub last. */
+export const PUSH_MESH_DEPLOY_ORDER = [
+  ['mail', 'bsdc-push-mail'],
+  ['web', 'bsdc-push-web'],
+  ['fcm', 'bsdc-push-fcm'],
+  ['digest', 'bsdc-push-digest'],
+  ['msg', 'bsdc-push-msg'],
+  ['load-1', 'bsdc-push-load-1'],
+  ['load-2', 'bsdc-push-load-2'],
+  ['hub', 'bsdc-push'],
+];
 
 if (process.argv.includes('--self-test')) {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -282,7 +354,75 @@ if (process.argv.includes('--self-test')) {
       FB_PRIVATE_KEY: fixture.private_key,
     },
   );
-  console.log('20 Firebase and runtime binding checks passed. No credentials printed.');
+  const internalSecret = 'i'.repeat(48);
+  const withMesh = pushWorkerBindings({
+    SUPABASE_URL: 'https://example.supabase.co',
+    SUPABASE_ANON_KEY: 'anon-key',
+    PUSH_FLUSH_SECRET: 'f'.repeat(48),
+    PUSH_INTERNAL_SECRET: internalSecret,
+    PUSH_VAPID_PUBLIC_KEY: 'v'.repeat(90),
+    PUSH_VAPID_PRIVATE_KEY: 'k'.repeat(180),
+    PUSH_VAPID_SUBJECT: 'admin@bsdc.info.bd',
+    FIREBASE_SERVICE_ACCOUNT_BSDC_BD: valid,
+  });
+  assert.equal(withMesh.PUSH_INTERNAL_SECRET, internalSecret);
+  const split = splitPushMeshBindings(withMesh);
+  assert.deepEqual(Object.keys(split.mail).sort(), ['PUSH_FLUSH_SECRET', 'PUSH_INTERNAL_SECRET']);
+  assert.ok(!('SUPABASE_URL' in split.mail) && !('FB_PRIVATE_KEY' in split.mail));
+  assert.deepEqual(Object.keys(split.web).sort(), [
+    'PUSH_FLUSH_SECRET',
+    'PUSH_INTERNAL_SECRET',
+    'PUSH_VAPID_PRIVATE_KEY',
+    'PUSH_VAPID_PUBLIC_KEY',
+    'PUSH_VAPID_SUBJECT',
+    'SUPABASE_ANON_KEY',
+    'SUPABASE_URL',
+  ]);
+  assert.ok(!('FB_PRIVATE_KEY' in split.web));
+  assert.ok('FB_PRIVATE_KEY' in split.fcm && !('PUSH_VAPID_PRIVATE_KEY' in split.fcm));
+  assert.ok('FB_PRIVATE_KEY' in split.digest && 'PUSH_VAPID_PRIVATE_KEY' in split.digest);
+  assert.deepEqual(split.hub, withMesh);
+  assert.deepEqual(Object.keys(splitPushMeshBindings({}).mail), []);
+  assert.deepEqual(
+    PUSH_MESH_DEPLOY_ORDER.map(([role]) => role),
+    ['mail', 'web', 'fcm', 'digest', 'msg', 'load-1', 'load-2', 'hub'],
+  );
+  // The messenger pipeline and both load shards carry both transports and the
+  // database, and no third sibling does.
+  for (const role of ['msg', 'load-1', 'load-2']) {
+    const scope = split[role];
+    assert.ok('SUPABASE_URL' in scope && 'SUPABASE_ANON_KEY' in scope, `${role} database`);
+    assert.ok('PUSH_VAPID_PRIVATE_KEY' in scope, `${role} vapid`);
+    assert.ok('FB_PRIVATE_KEY' in scope, `${role} firebase`);
+    assert.ok('PUSH_INTERNAL_SECRET' in scope && 'PUSH_FLUSH_SECRET' in scope, `${role} bearer`);
+    assert.ok(!('FB_CLIENT_EMAIL' in split.mail));
+  }
+  assert.deepEqual(split.msg, split['load-1']);
+  assert.deepEqual(split['load-2'], split['load-1']);
+  console.log('40 Firebase, runtime and mesh binding checks passed. No credentials printed.');
+} else if (process.argv.includes('--push-mesh-split')) {
+  try {
+    const index = process.argv.indexOf('--push-mesh-split');
+    const hubPath = process.argv[index + 1];
+    const outDir = process.argv[index + 2];
+    if (!hubPath || !outDir) {
+      throw new Error('Usage: --push-mesh-split <hub-bindings.json> <output-dir>');
+    }
+    const hub = JSON.parse(readFileSync(hubPath, 'utf8'));
+    const split = splitPushMeshBindings(hub);
+    mkdirSync(outDir, { recursive: true, mode: 0o700 });
+    let written = 0;
+    for (const [role, workerName] of PUSH_MESH_DEPLOY_ORDER) {
+      const file = join(outDir, `${workerName}-bindings.json`);
+      writeFileSync(file, JSON.stringify(split[role] ?? {}), { mode: 0o600, flag: 'w' });
+      chmodSync(file, 0o600);
+      written += 1;
+    }
+    console.log(`Prepared ${written} mesh Worker binding files from the hub bindings.`);
+  } catch (error) {
+    console.error(`::error::${error.message}`);
+    process.exitCode = 1;
+  }
 } else if (process.argv.includes('--push-worker')) {
   try {
     const output = process.argv.slice(2).find((arg) => !arg.startsWith('--'));

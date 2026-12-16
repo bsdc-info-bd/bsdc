@@ -1,0 +1,26 @@
+# bsdc-push-web — the Web Push transport of the notification mesh.
+#
+# Delivers RFC 8291-encrypted Web Push payloads to browser subscriptions and
+# nothing else. Called by the hub (`bsdc-push`) over the PUSH_WEB service
+# binding, and by `bsdc-push-digest` for a member's scheduled digest. No cron:
+# the hub owns the clock.
+name = "bsdc-push-web"
+main = "../../src/index.ts"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[observability]
+enabled = true
+
+[vars]
+MESH_ROLE = "web"
+DIGEST_GATE = "instant"
+SITE_URL = "https://www.bsdc.info.bd"
+VERBOSE = "0"
+
+# One delivery data point per pass (role, gate, source, counters), written
+# through `ctx.waitUntil` so it never delays a send. Optional in code.
+[[analytics_engine_datasets]]
+binding = "PUSH_ANALYTICS"
+dataset = "bsdc_push_delivery"

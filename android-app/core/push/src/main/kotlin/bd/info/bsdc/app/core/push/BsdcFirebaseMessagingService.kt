@@ -24,6 +24,13 @@ import kotlinx.coroutines.launch
  * channels with MessagingStyle grouping, RemoteInput inline lock-screen replies,
  * monochrome status bar iconography, public lockscreen visibility, and live
  * in-process PushEventBus broadcasting even across Doze / backgrounded states.
+ *
+ * The mesh sends a flat data-only envelope on every platform: the nine schema
+ * keys (`type`, `worker_source`, `title`, `body`, `deep_link`, `channel_id`,
+ * `collapse_key`, `timestamp`, `metadata_json`) plus the legacy aliases this
+ * class already read (`url`, `kind`, `tag`, `topic`, …). The notification has
+ * no `notification` block and no `android.notification`, so this service is
+ * what draws it; there is no system-drawn duplicate.
  */
 class BsdcFirebaseMessagingService : FirebaseMessagingService() {
 
@@ -55,22 +62,34 @@ class BsdcFirebaseMessagingService : FirebaseMessagingService() {
         val data = message.data
         if (data.isEmpty() && message.notification == null) return
 
-        val title = data["title"]?.takeIf { it.isNotBlank() }
+        // The flat payload's `title`/`body` are always present (as "" when a row
+        // has none); a legacy `notification` block is still accepted for an old
+        // sender, then the fallbacks.
+        val title = PushNotificationRouter.titleOf(data).takeIf { it.isNotBlank() }
             ?: message.notification?.title?.takeIf { it.isNotBlank() }
             ?: "BSDC"
-        val body = data["body"]?.takeIf { it.isNotBlank() }
+        val body = PushNotificationRouter.bodyOf(data).takeIf { it.isNotBlank() }
             ?: message.notification?.body?.takeIf { it.isNotBlank() }
             ?: ""
         val relativePath = PushNotificationRouter.sanitizeRelativePath(data)
-        val kind = data["kind"] ?: ""
-        val explicitChannel = data["channel_id"]
+        val kind = PushNotificationRouter.kindOf(data)
+        val explicitChannel = data[PushNotificationRouter.KEY_CHANNEL_ID]
         val channelId = PushNotificationRouter.resolveChannelId(kind, relativePath, explicitChannel)
-        val tag = data["tag"] ?: "bsdc-alert"
+        // The collapse key is the flat schema's `collapse_key` (the sanitized
+        // conversation/post topic), then the legacy tag.
+        val tag = PushNotificationRouter.collapseKeyOf(data)
         val conversationId = PushNotificationRouter.extractConversationId(
             relativePath,
-            data[PushNotificationRouter.EXTRA_CONVERSATION_ID],
+            data[PushNotificationRouter.EXTRA_CONVERSATION_ID]
+                ?: PushNotificationRouter.metadataField(data, PushNotificationRouter.EXTRA_CONVERSATION_ID),
         )
-        val notificationIdPayload = data["notification_id"]?.takeIf { it.isNotBlank() }
+        val notificationIdPayload = (
+            data[PushNotificationRouter.EXTRA_NOTIFICATION_ID]
+                ?: PushNotificationRouter.metadataField(
+                    data,
+                    PushNotificationRouter.EXTRA_NOTIFICATION_ID,
+                )
+            ).takeIf { it.isNotBlank() }
 
         PushEventBus.emit(
             PushArrivalEvent(

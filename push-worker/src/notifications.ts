@@ -33,7 +33,21 @@ export type NotificationKind =
   | 'certificate'
   | 'mention_group'
   | 'group_invite'
-  | 'feedback';
+  | 'feedback'
+  // Messenger pipeline (msg-worker): calls, group chats, in-thread reactions
+  // and read receipts never wait for a digest.
+  | 'call'
+  | 'call_missed'
+  | 'group_message'
+  | 'reaction_message'
+  | 'read_receipt'
+  // Digest windows: Morning Sunshine, Good Night and the assistant-style digests.
+  | 'morning_sunshine'
+  | 'good_night'
+  | 'suggestion'
+  | 'marketplace_digest'
+  | 'ad_digest'
+  | 'location_digest';
 
 export interface PushWords {
   title: string;
@@ -46,6 +60,8 @@ export interface PushWords {
   kind?: NotificationKind;
   /** Conversation ID when this notification belongs to a Messenger thread. */
   conversationId?: string;
+  /** True when these words are a scheduled digest rather than one live event. */
+  digest?: boolean;
 }
 
 export interface NotificationSource {
@@ -139,6 +155,17 @@ const NAMES: Record<NotificationKind, { bn: string; en: string }> = {
   mention_group: { bn: 'গ্রুপে উল্লেখ', en: 'Group mention' },
   group_invite: { bn: 'গ্রুপ আমন্ত্রণ', en: 'Group invitation' },
   feedback: { bn: 'মতামত', en: 'Feedback' },
+  call: { bn: 'ইনকামিং কল', en: 'Incoming call' },
+  call_missed: { bn: 'মিসড কল', en: 'Missed call' },
+  group_message: { bn: 'গ্রুপ বার্তা', en: 'Group message' },
+  reaction_message: { bn: 'বার্তায় প্রতিক্রিয়া', en: 'Message reaction' },
+  read_receipt: { bn: 'বার্তা পঠিত', en: 'Message read' },
+  morning_sunshine: { bn: 'শুভ সকাল', en: 'Morning Sunshine' },
+  good_night: { bn: 'শুভ রাত্রি', en: 'Good Night' },
+  suggestion: { bn: 'আপনার জন্য প্রস্তাব', en: 'Suggestion for you' },
+  marketplace_digest: { bn: 'মার্কেটপ্লেস সারসংক্ষেপ', en: 'Marketplace digest' },
+  ad_digest: { bn: 'স্পনসরড সারসংক্ষেপ', en: 'Sponsored digest' },
+  location_digest: { bn: 'আশেপাশের সারসংক্ষেপ', en: 'Near you digest' },
 };
 
 /** The words for one notification, in one language. */
@@ -248,6 +275,39 @@ export function wordsFor(source: NotificationSource): PushWords {
             ? 'New feedback or report update'
             : 'নতুন মতামত বা রিপোর্ট আপডেট';
       break;
+    case 'call':
+      body = en ? `${name} is calling you` : `${name} আপনাকে কল করছেন`;
+      break;
+    case 'call_missed':
+      body = en ? `Missed call from ${name}` : `${name} থেকে মিসড কল`;
+      break;
+    case 'group_message':
+      body =
+        preview.length > 0
+          ? preview
+          : en
+            ? 'New message in a group you follow'
+            : 'আপনার গ্রুপে নতুন বার্তা';
+      break;
+    case 'reaction_message':
+      body = said({ bn: 'আপনার বার্তায় প্রতিক্রিয়া জানিয়েছেন', en: 'reacted to your message' });
+      break;
+    case 'read_receipt':
+      body =
+        preview.length > 0
+          ? preview
+          : en
+            ? `${name} read your message`
+            : `${name} আপনার বার্তা পড়েছেন`;
+      break;
+    case 'morning_sunshine':
+    case 'good_night':
+    case 'suggestion':
+    case 'marketplace_digest':
+    case 'ad_digest':
+    case 'location_digest':
+      body = preview.length > 0 ? preview : label;
+      break;
     default:
       body = preview.length > 0 ? preview : label;
       break;
@@ -352,5 +412,53 @@ export function summarise(
     url: '/notifications',
     tag: 'bsdc-summary',
     topic: 'bsdc-summary',
+  };
+}
+
+export type DigestCadence = 'hourly' | 'daily' | 'weekly';
+
+export interface DigestCount {
+  kind: NotificationKind;
+  count: number;
+}
+
+const DIGEST_LABELS: Record<DigestCadence, { bn: string; en: string }> = {
+  hourly: { bn: 'গত এক ঘণ্টার সারসংক্ষেপ', en: 'Your last hour' },
+  daily: { bn: 'আজকের সারসংক্ষেপ', en: 'Your daily summary' },
+  weekly: { bn: 'এই সপ্তাহের সারসংক্ষেপ', en: 'Your weekly summary' },
+};
+
+/**
+ * The words for a scheduled digest.
+ *
+ * One banner, one line naming the busiest kind, one count: a member who chose a
+ * digest asked for fewer notifications, not a longer one. Tapping it opens the
+ * inbox, where every row is waiting.
+ */
+export function buildDigestWords(
+  counts: readonly DigestCount[],
+  cadence: DigestCadence,
+  language: 'bn' | 'en',
+): PushWords {
+  const total = counts.reduce((sum, item) => sum + item.count, 0);
+  const label = DIGEST_LABELS[cadence][language];
+  const busiest = [...counts].sort((a, b) => b.count - a.count)[0];
+  const busiestName = busiest === undefined ? undefined : NAMES[busiest.kind];
+  const kindLabel = busiestName === undefined ? '' : busiestName[language];
+  const body =
+    language === 'en'
+      ? total === 1
+        ? `1 new notification${kindLabel ? ` · ${kindLabel}` : ''}`
+        : `${total} new notifications${kindLabel ? ` · ${kindLabel}` : ''}`
+      : total === 1
+        ? `১টি নতুন বিজ্ঞপ্তি${kindLabel ? ` · ${kindLabel}` : ''}`
+        : `${toBanglaDigits(total)}টি নতুন বিজ্ঞপ্তি${kindLabel ? ` · ${kindLabel}` : ''}`;
+  return {
+    title: `${label} · BSDC`,
+    body,
+    url: '/notifications',
+    tag: `bsdc-digest-${cadence}`,
+    topic: `bsdc-digest-${cadence}`,
+    digest: true,
   };
 }

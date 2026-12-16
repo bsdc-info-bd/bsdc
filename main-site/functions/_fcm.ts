@@ -43,6 +43,8 @@ export interface FcmFallbackResult {
   sent: number;
   dead: number;
   invalid: number;
+  /** FCM answered 401/403: credentials, not the device; rows stay pending. */
+  unauthorized: number;
   failed: number;
   marked: number;
 }
@@ -247,6 +249,150 @@ function isNewOrderAlarmRow(kind: string, url: string): boolean {
   return kind === 'order' && /[?&]alarm=new(?:&|$)/.test(url);
 }
 
+/** Collapse keys and Web Push topics may only hold URL-safe characters, <= 32. */
+function sanitizeCollapseKey(raw: string): string {
+  return raw.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
+}
+
+/**
+ * Ephemeral pushes expire immediately (`ttl: 0s`): a call ring or a typing
+ * indicator is worthless two minutes later. Mirrors `push-worker/src/fcm-core.ts`.
+ */
+function isEphemeralPush(words: { kind: string; url: string; tag: string }): boolean {
+  const kind = words.kind.toLowerCase();
+  if (kind === 'call' || kind === 'call_ring' || kind === 'typing') return true;
+  if (/[?&](call|ring)=/.test(words.url)) return true;
+  if (/^\/call(\/|\?|$)|\/calls?\//.test(words.url)) return true;
+  return words.tag.toLowerCase().startsWith('bsdc-call-');
+}
+
+/** Which Worker generated a payload: messenger, digest, or the router. */
+function workerSourceFor(words: { kind: string; url: string }): string {
+  if (words.kind === 'message' || words.url.startsWith('/messages')) return 'msg-worker';
+  return 'push-worker';
+}
+
+/**
+ * The flat `<string, string>` data map every mesh push carries.
+ *
+ * Mirrors `buildFlatPushData` in `push-worker/src/fcm-core.ts`: the nine schema
+ * keys are always present (`type`, `worker_source`, `title`, `body`,
+ * `deep_link`, `channel_id`, `collapse_key`, `timestamp`, `metadata_json`), and
+ * the legacy aliases installed clients read (`url`, `path`, `tag`, `topic`,
+ * `icon`, `kind`, `sent_at`) ride beside them.
+ */
+export function buildFlatPushData(
+  words: ReturnType<typeof buildWordsForGroup> & { platform?: string },
+  options: { notificationId?: string; now?: number } = {},
+): Record<string, string> {
+  const now = options.now ?? Date.now();
+  const timestamp = String(now);
+  const kind = words.kind || 'general';
+  const rawTopic = words.topic.length > 0 ? words.topic : words.tag;
+  const collapseKey = sanitizeCollapseKey(rawTopic);
+  const metadata: Record<string, string> = { kind, tag: words.tag, topic: words.topic };
+  if (options.notificationId) metadata['notification_id'] = options.notificationId;
+  if (words.actorName) metadata['actor_name'] = words.actorName;
+  if (words.conversationId) metadata['conversation_id'] = words.conversationId;
+  if (words.postId) metadata['post_id'] = words.postId;
+  let metadataJson = '{}';
+  try {
+    metadataJson = JSON.stringify(metadata);
+  } catch {
+    metadataJson = '{}';
+  }
+  if (metadataJson.length > 1_200) metadataJson = metadataJson.slice(0, 1_200);
+
+  const data: Record<string, string> = {
+    type: kind,
+    worker_source: workerSourceFor(words),
+    title: words.title,
+    body: words.body,
+    deep_link: words.url,
+    channel_id: words.channelId,
+    collapse_key: collapseKey,
+    timestamp,
+    metadata_json: metadataJson,
+    // Legacy aliases kept for installed Android and Web clients.
+    url: words.url,
+    path: words.url,
+    tag: words.tag,
+    topic: words.topic,
+    icon: '/icons/icon-192.png',
+    kind,
+    sent_at: timestamp,
+    notification_id: options.notificationId ?? words.notificationId,
+  };
+  if (words.actorName) data['actor_name'] = words.actorName;
+  if (words.conversationId) data['conversation_id'] = words.conversationId;
+  if (words.postId) data['post_id'] = words.postId;
+  if (words.platform === 'android' && words.isOrderAlarm) data['alarm'] = 'order_loop';
+  return data;
+}
+
+/**
+ * The FCM HTTP v1 message object for one device: flat data-only on every
+ * platform. There is no `notification`, `android.notification`,
+ * `webpush.notification` or `apns.alert` anywhere — each platform block only
+ * carries delivery hints and the SDK draws the notification from `data`.
+ */
+export function buildFcmMessage(
+  platform: 'web' | 'android' | 'ios',
+  token: string,
+  words: ReturnType<typeof buildWordsForGroup>,
+  siteBase: string,
+): { message: Record<string, unknown>; data: Record<string, string> } {
+  const data = buildFlatPushData({ ...words, platform });
+  const ephemeral = isEphemeralPush(words);
+  const collapseKey = data['collapse_key'] ?? '';
+  const link = `${siteBase}${words.url}`;
+  let message: Record<string, unknown>;
+  if (platform === 'android') {
+    message = {
+      token,
+      data,
+      android: {
+        priority: 'HIGH',
+        ttl: ephemeral ? '0s' : '86400s',
+        direct_boot_ok: true,
+        ...(collapseKey.length > 0 ? { collapse_key: collapseKey } : {}),
+      },
+    };
+  } else if (platform === 'web') {
+    message = {
+      token,
+      data,
+      webpush: {
+        headers: {
+          Urgency: 'high',
+          TTL: ephemeral ? '0' : '86400',
+          ...(collapseKey.length > 0 ? { Topic: collapseKey } : {}),
+        },
+        fcm_options: { link },
+      },
+    };
+  } else {
+    message = {
+      token,
+      data,
+      apns: {
+        headers: {
+          'apns-priority': '10',
+          'apns-push-type': 'background',
+          ...(ephemeral ? { 'apns-expiration': '0' } : {}),
+        },
+        payload: {
+          aps: {
+            'content-available': 1,
+            ...(ephemeral ? {} : { 'mutable-content': 1 }),
+          },
+        },
+      },
+    };
+  }
+  return { message, data };
+}
+
 export function buildWordsForGroup(rows: readonly FcmPendingRow[]) {
   const newest = rows[rows.length - 1]!;
   const en = newest.language === 'en';
@@ -284,15 +430,51 @@ export function buildWordsForGroup(rows: readonly FcmPendingRow[]) {
   };
 }
 
-function classifyStatus(status: number, bodyText: string): 'sent' | 'dead' | 'invalid' | 'failed' {
+type FcmOutcome = 'sent' | 'dead' | 'invalid' | 'unauthorized' | 'retry' | 'failed';
+
+function classifyStatus(status: number, bodyText: string): FcmOutcome {
   if (status >= 200 && status < 300) return 'sent';
   if (status === 404 || status === 410) return 'dead';
+  if (status === 401 || status === 403) return 'unauthorized';
+  if (status === 429 || status >= 500) return 'retry';
   if (status === 400) {
     const upper = bodyText.toUpperCase();
     if (upper.includes('UNREGISTERED')) return 'dead';
     if (upper.includes('INVALID_ARGUMENT') && upper.includes('REGISTRATION')) return 'invalid';
   }
   return 'failed';
+}
+
+/** Exponential backoff with jitter, honoring a Retry-After header in seconds. */
+function backoffDelayMs(
+  attempt: number,
+  options: {
+    baseDelayMs?: number;
+    maxDelayMs?: number;
+    jitter?: number;
+    retryAfterSeconds?: number;
+  } = {},
+): number {
+  const base = options.baseDelayMs ?? 250;
+  const cap = options.maxDelayMs ?? 4_000;
+  const jitter = options.jitter ?? 0.5;
+  if (options.retryAfterSeconds !== undefined && options.retryAfterSeconds >= 0) {
+    return Math.min(cap, Math.round(options.retryAfterSeconds * 1_000));
+  }
+  const raw = Math.min(cap, base * 2 ** Math.max(0, attempt - 1));
+  const floor = raw * (1 - jitter);
+  return Math.max(0, Math.round(floor + Math.random() * (raw - floor)));
+}
+
+function retryAfterSecondsOf(header: string | null): number | undefined {
+  if (header === null) return undefined;
+  const trimmed = header.trim();
+  if (trimmed.length === 0) return undefined;
+  const seconds = Number(trimmed);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds;
+  const at = Date.parse(trimmed);
+  if (Number.isFinite(at)) return Math.max(0, Math.ceil((at - Date.now()) / 1000));
+  return undefined;
 }
 
 /** Fallback FCM delivery executed by Pages Functions when Worker is unavailable. */
@@ -310,6 +492,7 @@ export async function fcmFallbackDispatch(
       sent: 0,
       dead: 0,
       invalid: 0,
+      unauthorized: 0,
       failed: 0,
       marked: 0,
     };
@@ -329,6 +512,7 @@ export async function fcmFallbackDispatch(
       sent: 0,
       dead: 0,
       invalid: 0,
+      unauthorized: 0,
       failed: 0,
       marked: 0,
     };
@@ -345,6 +529,7 @@ export async function fcmFallbackDispatch(
       sent: 0,
       dead: 0,
       invalid: 0,
+      unauthorized: 0,
       failed: rows.length,
       marked: 0,
     };
@@ -367,6 +552,7 @@ export async function fcmFallbackDispatch(
   const invalid = new Set<string>();
   let sent = 0;
   let failed = 0;
+  let unauthorized = 0;
   let hasPartialFailure = false;
 
   for (const [token, deviceRows] of byToken.entries()) {
@@ -432,95 +618,66 @@ export async function fcmFallbackDispatch(
 
     for (const group of groups) {
       const w = group.words;
-      const data: Record<string, string> = {
-        url: w.url,
-        path: w.url,
-        tag: w.tag,
-        topic: w.topic,
-        title: w.title,
-        body: w.body,
-        icon: '/icons/icon-192.png',
-        kind: w.kind,
-        channel_id: w.channelId,
-        sent_at: String(Date.now()),
-        notification_id: w.notificationId,
-      };
-      if (w.actorName) data.actor_name = w.actorName;
-      if (w.conversationId) data.conversation_id = w.conversationId;
-      if (w.postId) data.post_id = w.postId;
-      if (first.platform === 'android' && w.isOrderAlarm) {
-        data.alarm = 'order_loop';
+      // Flat data-only message on every platform (mirrors the mesh SDK).
+      const { message } = buildFcmMessage(first.platform, token, w, siteBase);
+      const bodyText = JSON.stringify({ message });
+
+      // Send one message, retrying 429/5xx with exponential backoff and jitter
+      // (same policy as push-worker/src/fcm-core.ts). 401/403 is authorization,
+      // not the device: the row stays pending for the next run.
+      let outcome: FcmOutcome = 'failed';
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        let waitMs: number | undefined;
+        try {
+          const res = await fetchWithTimeout(
+            endpoint,
+            {
+              method: 'POST',
+              redirect: 'manual',
+              headers: {
+                authorization: `Bearer ${accessToken}`,
+                'content-type': 'application/json',
+              },
+              body: bodyText,
+            },
+            10_000,
+          );
+          const text = res.ok ? '' : await res.text().catch(() => '');
+          if (res.ok) void res.body?.cancel().catch(() => undefined);
+          outcome = classifyStatus(res.status, text);
+          if (outcome === 'retry') {
+            waitMs =
+              attempt < 3
+                ? backoffDelayMs(attempt, {
+                    retryAfterSeconds: retryAfterSecondsOf(res.headers.get('retry-after')),
+                  })
+                : undefined;
+          }
+        } catch {
+          outcome = 'failed';
+        }
+        if (outcome !== 'retry') break;
+        if (waitMs === undefined || attempt >= 3) break;
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
       }
 
-      // Pure data-only HIGH priority payload for native Android devices.
-      const message =
-        first.platform === 'android'
-          ? {
-              token,
-              data,
-              android: { priority: 'HIGH', ttl: '86400s', direct_boot_ok: true },
-            }
-          : {
-              token,
-              notification: { title: w.title, body: w.body },
-              data,
-              webpush: {
-                headers: { Urgency: 'high', TTL: '86400' },
-                notification: {
-                  title: w.title,
-                  body: w.body,
-                  icon: `${siteBase}/icons/icon-192.png`,
-                  badge: `${siteBase}/icons/maskable-512.png`,
-                  tag: w.tag,
-                },
-                fcm_options: { link: `${siteBase}${w.url}` },
-              },
-              apns: {
-                payload: {
-                  aps: {
-                    alert: { title: w.title, body: w.body },
-                    'thread-id': w.topic,
-                    sound: 'default',
-                  },
-                },
-              },
-            };
-
-      try {
-        const res = await fetchWithTimeout(
-          endpoint,
-          {
-            method: 'POST',
-            redirect: 'manual',
-            headers: {
-              authorization: `Bearer ${accessToken}`,
-              'content-type': 'application/json',
-            },
-            body: JSON.stringify({ message }),
-          },
-          10_000,
-        );
-        const text = res.ok ? '' : await res.text().catch(() => '');
-        if (res.ok) void res.body?.cancel().catch(() => undefined);
-        const outcome = classifyStatus(res.status, text);
-        if (outcome === 'sent') {
-          sent += 1;
-          for (const row of group.rows) {
-            reached.add(row.notification_id);
-            reachedPairs.push({ id: row.notification_id, token });
-          }
-        } else if (outcome === 'dead') {
-          dead.add(token);
-          break;
-        } else if (outcome === 'invalid') {
-          invalid.add(token);
-          break;
-        } else {
-          failed += 1;
-          hasPartialFailure = true;
-          break;
+      if (outcome === 'sent') {
+        sent += 1;
+        for (const row of group.rows) {
+          reached.add(row.notification_id);
+          reachedPairs.push({ id: row.notification_id, token });
         }
-      } catch {
+      } else if (outcome === 'dead') {
+        dead.add(token);
+        break;
+      } else if (outcome === 'invalid') {
+        invalid.add(token);
+        break;
+      } else if (outcome === 'unauthorized') {
+        unauthorized += 1;
+        hasPartialFailure = true;
+        break;
+      } else {
         failed += 1;
         hasPartialFailure = true;
         break;
@@ -559,6 +716,7 @@ export async function fcmFallbackDispatch(
     dead: dead.size,
     invalid: invalid.size,
     failed,
+    unauthorized,
     marked: typeof marked === 'number' ? marked : 0,
   };
 }

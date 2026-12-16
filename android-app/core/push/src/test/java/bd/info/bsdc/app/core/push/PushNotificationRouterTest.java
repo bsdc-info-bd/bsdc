@@ -102,6 +102,50 @@ public final class PushNotificationRouterTest {
     }
 
     @Test
+    public void readsTheFlatDataOnlySchemaWithLegacyAliases() {
+        Map<String, String> flat = Map.of(
+            "type", "order",
+            "worker_source", "push-worker",
+            "title", "New order",
+            "body", "BSDC-1001",
+            "deep_link", "/vendor/console?tab=orders&alarm=new",
+            "channel_id", "bsdc_orders",
+            "collapse_key", "n-order-1",
+            "timestamp", "1765756800000",
+            "metadata_json", "{\"kind\":\"order\",\"tag\":\"bsdc-order-n-order-1\"}"
+        );
+        assertEquals("order", PushNotificationRouter.kindOf(flat));
+        assertEquals("New order", PushNotificationRouter.titleOf(flat));
+        assertEquals("BSDC-1001", PushNotificationRouter.bodyOf(flat));
+        assertEquals("/vendor/console?tab=orders&alarm=new",
+            PushNotificationRouter.sanitizeRelativePath(flat));
+        assertEquals("bsdc_orders",
+            PushNotificationRouter.resolveChannelId(
+                PushNotificationRouter.kindOf(flat),
+                PushNotificationRouter.sanitizeRelativePath(flat),
+                flat.get("channel_id")
+            )
+        );
+        assertEquals("n-order-1", PushNotificationRouter.collapseKeyOf(flat));
+        assertEquals("bsdc-order-n-order-1",
+            PushNotificationRouter.metadataField(flat, "tag"));
+
+        // The legacy keys still route when the flat ones are absent.
+        Map<String, String> legacy = Map.of(
+            "url", "/messages/c1",
+            "kind", "message",
+            "tag", "bsdc-message-c1"
+        );
+        assertEquals("message", PushNotificationRouter.kindOf(legacy));
+        assertEquals("/messages/c1", PushNotificationRouter.sanitizeRelativePath(legacy));
+        assertEquals("bsdc-message-c1", PushNotificationRouter.collapseKeyOf(legacy));
+        // Malformed metadata is ignored, never thrown.
+        Map<String, String> broken = Map.of("type", "order", "metadata_json", "{bad");
+        assertEquals("order", PushNotificationRouter.kindOf(broken));
+        assertEquals("", PushNotificationRouter.metadataField(broken, "tag"));
+    }
+
+    @Test
     public void detectsVendorOrderLoopAlarmFromPayloadOrQueryString() {
         assertTrue(PushNotificationRouter.isOrderAlarm("order_loop", "/vendor/console"));
         assertTrue(PushNotificationRouter.isOrderAlarm(null, "/vendor/console?tab=orders&alarm=new"));

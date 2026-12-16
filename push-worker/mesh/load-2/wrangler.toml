@@ -1,0 +1,27 @@
+# bsdc-push-load-2 — consistent-hash load shard 2 of the notification mesh.
+#
+# Owns the members whose uid hashes to 1 (`hash(uid) % 2`) and runs the
+# non-messenger instant pass for that half of the uid space through
+# `POST /shard/run`. Same shape as load-1: stateless, no cron, no storage.
+# When load-1 does not answer it is asked with `shard: "all"` to cover the
+# whole uid space for that tick.
+name = "bsdc-push-load-2"
+main = "../../src/index.ts"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[observability]
+enabled = true
+
+[vars]
+MESH_ROLE = "load-2"
+DIGEST_GATE = "instant"
+SITE_URL = "https://www.bsdc.info.bd"
+VERBOSE = "0"
+
+# One delivery data point per pass (role, gate, source, counters), written
+# through `ctx.waitUntil` so it never delays a send. Optional in code.
+[[analytics_engine_datasets]]
+binding = "PUSH_ANALYTICS"
+dataset = "bsdc_push_delivery"

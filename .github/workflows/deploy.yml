@@ -1,7 +1,9 @@
 name: Deploy
 
-# Ships the fourteen web applications to Cloudflare Pages and the bsdc-push
-# Cloudflare Worker.
+# Ships the fourteen web applications to Cloudflare Pages and the eight Workers
+# of the notification mesh: bsdc-push-mail, bsdc-push-web, bsdc-push-fcm,
+# bsdc-push-digest, bsdc-push-msg, bsdc-push-load-1, bsdc-push-load-2 and the
+# hub bsdc-push.
 #
 # One job per application, so a failure in the notice console never stops
 # the member site from going out. Each job builds with that application's
@@ -511,7 +513,7 @@ jobs:
   # as well as non-preview manual dispatches.
   # ---------------------------------------------------------------------------
   push-worker:
-    name: Push worker → bsdc-push
+    name: Push worker mesh → bsdc-push
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request' && inputs.target != 'preview'
     environment:
@@ -592,6 +594,7 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
           PUSH_FLUSH_SECRET: ${{ secrets.PUSH_FLUSH_SECRET }}
+          PUSH_INTERNAL_SECRET: ${{ secrets.PUSH_INTERNAL_SECRET }}
           PUSH_WORKER_URL: ${{ secrets.PUSH_WORKER_URL || 'https://push.api.bsdc.info.bd' }}
           PUSH_VAPID_PUBLIC_KEY: ${{ secrets.PUSH_VAPID_PUBLIC_KEY }}
           VITE_PUSH_VAPID_PUBLIC_KEY: ${{ secrets.VITE_PUSH_VAPID_PUBLIC_KEY }}
@@ -600,6 +603,10 @@ jobs:
         run: |
           node scripts/prepare-firebase-bindings.mjs --push-worker "$RUNNER_TEMP/bsdc-push-bindings.json"
           node scripts/sync-push-secrets.mjs --target worker --bindings "$RUNNER_TEMP/bsdc-push-bindings.json"
+          # Split the hub's bindings into one least-privilege file per Worker:
+          # mail gets only the mesh bearer, web gets VAPID, fcm gets Firebase,
+          # digest gets the transport material for its no-binding fallback.
+          node scripts/prepare-firebase-bindings.mjs --push-mesh-split "$RUNNER_TEMP/bsdc-push-bindings.json" "$RUNNER_TEMP/bsdc-push-mesh"
 
       - name: Deploy
         id: deploy_step
@@ -637,6 +644,46 @@ jobs:
           fi
           rm -f /tmp/cf-workers-check.json
 
+          # The mesh deploys targets before callers: a service binding in a
+          # wrangler config refers to a Worker that must already exist.
+          #   bsdc-push-mail     wording (no bindings)
+          #   bsdc-push-web      Web Push transport (no bindings)
+          #   bsdc-push-fcm      FCM transport (no bindings)
+          #   bsdc-push-digest   digest scheduler + DigestAlarm DO (binds mail, web, fcm)
+          #   bsdc-push-msg      messenger pipeline (no bindings)
+          #   bsdc-push-load-1   consistent-hash load shard 1 (no bindings)
+          #   bsdc-push-load-2   consistent-hash load shard 2 (no bindings)
+          #   bsdc-push          the hub, with the cron and the public route
+          deploy_worker() {
+            local role="$1" config="$2" name="$3"
+            local log="/tmp/wrangler-deploy-${role}.log"
+            set +e
+            CLOUDFLARE_API_TOKEN="$TOKEN" ./node_modules/.bin/wrangler deploy --keep-vars -c "$config" > "$log" 2>&1
+            local status=$?
+            set -e
+            cat "$log"
+            if [ "$status" -ne 0 ]; then
+              return "$status"
+            fi
+            local file="$RUNNER_TEMP/bsdc-push-mesh/${name}-bindings.json"
+            if [ -s "$file" ] && [ "$(cat "$file")" != "{}" ]; then
+              CLOUDFLARE_API_TOKEN="$TOKEN" ./node_modules/.bin/wrangler secret bulk "$file" -c "$config"
+              sleep 2
+            fi
+            return 0
+          }
+
+          MESH_FAILED=""
+          for spec in "mail mesh/mail/wrangler.toml bsdc-push-mail" "web mesh/web/wrangler.toml bsdc-push-web" "fcm mesh/fcm/wrangler.toml bsdc-push-fcm" "digest mesh/digest/wrangler.toml bsdc-push-digest" "msg mesh/msg/wrangler.toml bsdc-push-msg" "load-1 mesh/load-1/wrangler.toml bsdc-push-load-1" "load-2 mesh/load-2/wrangler.toml bsdc-push-load-2"; do
+            # shellcheck disable=SC2086
+            if ! deploy_worker $spec; then
+              MESH_FAILED="$MESH_FAILED ${spec%% *}"
+            fi
+          done
+          if [ -n "$MESH_FAILED" ]; then
+            echo "::warning title=Push mesh siblings incomplete::Could not deploy:$MESH_FAILED. The hub is deployed next; any missing sibling falls back to the local engine for its half."
+          fi
+
           set +e
           CLOUDFLARE_API_TOKEN="$TOKEN" ./node_modules/.bin/wrangler deploy --keep-vars > /tmp/wrangler-deploy.log 2>&1
           STATUS=$?
@@ -648,7 +695,7 @@ jobs:
               sleep 3
             fi
             echo "deployed=true" >> "$GITHUB_OUTPUT"
-            echo "- push-worker → bsdc-push (cron every minute, branch ${{ github.ref_name }})" >> "$GITHUB_STEP_SUMMARY"
+            echo "- push-worker → bsdc-push mesh (cron every minute on the hub; siblings web, fcm, digest, mail, msg, load-1, load-2; branch ${{ github.ref_name }})" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
@@ -675,7 +722,8 @@ jobs:
             fi
             echo "deployed=true" >> "$GITHUB_OUTPUT"
             echo "Uploaded bsdc-push via Workers Script API (HTTP $PUT_CODE, schedule HTTP $SCHED_CODE)."
-            echo "- push-worker → bsdc-push (cron every minute, branch ${{ github.ref_name }})" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=Push mesh fallback upload::The direct Workers Script API fallback uploads only the hub bsdc-push; deploy the siblings with wrangler when the API is reachable."
+            echo "- push-worker → bsdc-push via Script API fallback (cron every minute, branch ${{ github.ref_name }})" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
@@ -746,6 +794,20 @@ jobs:
               }
 
               console.log("bsdc-push /health:", JSON.stringify(health));
+              if (health.mesh === "delegated") {
+                const workers = health.workers || {};
+                console.log("bsdc-push mesh: delegated; bindings web=" + workers.web + " fcm=" + workers.fcm + " digest=" + workers.digest
+                  + " msg=" + workers.msg + " load1=" + workers.load1 + " load2=" + workers.load2
+                  + " alarm=" + health.alarm);
+                if (workers.web !== true || workers.fcm !== true || workers.digest !== true) {
+                  console.warn("::warning title=push mesh partial::bsdc-push is missing a transport or digest binding (" + JSON.stringify(workers) + "); the hub runs the missing half of the engine in place.");
+                }
+                // The extended mesh (msg, load shards, alarm) is optional: a
+                // deployment that has not bound them is still a working mesh.
+                if (workers.msg !== true || workers.load1 !== true || workers.load2 !== true) {
+                  console.warn("::notice title=push mesh extended::Extended push mesh bindings not all present (" + JSON.stringify(workers) + "); messenger rows and the instant pass run through the hub's local engine.");
+                }
+              }
               if (health.fcm !== true) console.warn("::warning title=bsdc-push FCM unconfigured::bsdc-push /health reports fcm=false; check FIREBASE_SERVICE_ACCOUNT_BSDC_BD.");
               if (health.vapid !== true) console.warn("::warning title=bsdc-push VAPID unconfigured::bsdc-push /health reports vapid=false; check PUSH_VAPID_* secrets.");
               if (health.status !== "ok" || health.secret !== true || health.database !== true || health.fcm !== true) {
@@ -792,4 +854,4 @@ jobs:
 
       - name: Remove temporary push-worker bindings
         if: always()
-        run: rm -f "$RUNNER_TEMP/bsdc-push-bindings.json"
+        run: rm -rf "$RUNNER_TEMP/bsdc-push-bindings.json" "$RUNNER_TEMP/bsdc-push-mesh"

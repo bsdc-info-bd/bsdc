@@ -30,6 +30,73 @@ routes = [
 ADMIN_ORIGINS = "https://www.bsdc.info.bd,https://admin.bsdc.info.bd,https://admin.corporate.bsdc.info.bd,https://admin.corporate.main.bsdc.info.bd,https://bsdc-admin.pages.dev"
 SITE_URL = "https://www.bsdc.info.bd"
 VERBOSE = "0"
+MESH_ROLE = "hub"
+DIGEST_HOUR = "8"
+DIGEST_WEEKDAY = "5"
+
+# ---------------------------------------------------------------------------
+# The notification mesh.
+#
+# The hub fans `POST /run` out to the two transport Workers and the digest
+# Worker over Cloudflare service bindings — Worker-to-Worker calls that never
+# cross the public internet and carry no VAPID key or FCM token outside the
+# account. The targets must exist before this Worker deploys: `deploy.yml`
+# deploys `mail`, `web`, `fcm`, `digest` first and the hub last. Each binding
+# is optional in code — a missing binding is read as `undefined`, and the hub
+# runs that half of the engine itself — but wrangler refuses a binding to a
+# Worker that is not deployed, so the order matters.
+#
+# Set `MESH_DIRECT = "1"` in vars to force the single-Worker behaviour without
+# touching bindings.
+# ---------------------------------------------------------------------------
+[[services]]
+binding = "PUSH_WEB"
+service = "bsdc-push-web"
+
+[[services]]
+binding = "PUSH_FCM"
+service = "bsdc-push-fcm"
+
+[[services]]
+binding = "PUSH_DIGEST"
+service = "bsdc-push-digest"
+
+# The messenger pipeline: instant, per-conversation collapse, never digested.
+[[services]]
+binding = "PUSH_MSG"
+service = "bsdc-push-msg"
+
+# The two consistent-hash load shards: each owns `hash(uid) % 2` of the uid
+# space for the non-messenger instant pass, with load-1 -> load-2 failover.
+[[services]]
+binding = "PUSH_LOAD_1"
+service = "bsdc-push-load-1"
+
+[[services]]
+binding = "PUSH_LOAD_2"
+service = "bsdc-push-load-2"
+
+# ---------------------------------------------------------------------------
+# The event-driven digest alarm. `DigestAlarm` is exported by
+# `bsdc-push-digest` (its wrangler declares the class); the hub binds it by
+# script name so it can arm the alarm on a cron tick. Without this binding the
+# hub cron remains the only digest trigger.
+# ---------------------------------------------------------------------------
+[[durable_objects.bindings]]
+name = "DIGEST_ALARM"
+class_name = "DigestAlarm"
+script_name = "bsdc-push-digest"
+
+# ---------------------------------------------------------------------------
+# Delivery telemetry. One data point per pass, written through `ctx.waitUntil`
+# so it never delays a send: worker role, gate, source, and the run counters.
+# No token, endpoint or notification body is ever written. Free plan includes
+# Analytics Engine; remove the block to disable telemetry (the code treats the
+# binding as optional).
+# ---------------------------------------------------------------------------
+[[analytics_engine_datasets]]
+binding = "PUSH_ANALYTICS"
+dataset = "bsdc_push_delivery"
 
 # ---------------------------------------------------------------------------
 # Cron. Every minute: the fastest interval the free plan offers, and the

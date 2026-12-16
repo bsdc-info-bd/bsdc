@@ -9,7 +9,7 @@
  * When upgrading from an earlier offline-caching worker, `install` and
  * `activate` delete any leftover Workbox/image/font caches immediately.
  */
-import { getMessaging } from 'firebase/messaging/sw';
+import { getMessaging, onBackgroundMessage } from 'firebase/messaging/sw';
 import { initializeApp } from 'firebase/app';
 import { isFirebasePushPayload, readPushPayload } from '@/lib/push/payload';
 import {
@@ -41,8 +41,14 @@ const VAPID_PUBLIC_KEY = import.meta.env.VITE_PUSH_VAPID_PUBLIC_KEY ?? '';
 const LEGACY_CACHE_PREFIXES: readonly string[] = ['bsdc-images', 'bsdc-fonts', 'workbox-'];
 
 // Firebase's service-worker messaging integration is what understands FCM's
-// envelope and owns its background notification/click lifecycle. Do not claim
-// FCM capability unless this SDK was actually initialized in the installed SW.
+// envelope and owns its push/click lifecycle. Do not claim FCM capability unless
+// this SDK was actually initialized in the installed SW.
+//
+// The mesh sends a **flat, data-only** FCM payload on every platform: there is
+// no `notification` block, so the SDK's own `onPush` never draws a notification
+// by itself — it only calls the `onBackgroundMessage` handler registered here.
+// `handleFcmDataMessage` below is that handler: it reads the nine schema keys,
+// renders the same BSDC notification Web Push renders, and notifies open tabs.
 let fcmEnabled = false;
 try {
   if (
@@ -52,7 +58,10 @@ try {
     __BSDC_FIREBASE_CONFIG__.appId
   ) {
     const app = initializeApp(__BSDC_FIREBASE_CONFIG__, 'bsdc-push-worker');
-    getMessaging(app);
+    const messaging = getMessaging(app);
+    onBackgroundMessage(messaging, (message) => {
+      void handleFcmDataMessage(message as unknown as { data?: Record<string, unknown> });
+    });
     fcmEnabled = true;
   }
 } catch {
@@ -179,16 +188,46 @@ async function notifyOpenClients(url: string, tag: string): Promise<void> {
   }
 }
 
+/**
+ * The `onBackgroundMessage` handler for the mesh's flat data-only FCM payload.
+ *
+ * Because the server message has no `notification` block, the Firebase SDK does
+ * not display anything on its own; this renders the notification, using exactly
+ * the same `show` call and wording Web Push uses. A malformed or empty data map
+ * is ignored rather than shown as a blank notification.
+ */
+async function handleFcmDataMessage(message: {
+  data?: Record<string, unknown>;
+  notification?: unknown;
+}): Promise<void> {
+  const data = message?.data;
+  if (data === undefined || data === null || typeof data !== 'object') return;
+  const payload = readPushPayload({ json: () => ({ data }) }, self.location.origin);
+  if (payload === null) return;
+  const title = payload.title;
+  if (title.length === 0) return;
+  await Promise.all([
+    show(title, payload.body, payload.url, payload.tag || `bsdc-fcm-${Date.now()}`, payload.icon),
+    notifyOpenClients(payload.url, payload.tag),
+  ]);
+}
+
 async function handlePush(event: PushEvent): Promise<void> {
-  // The Firebase SDK owns FCM pushes while no tab is visible (including its
-  // background notification and click handling). In a visible tab, it forwards
-  // the message to the page; show the same BSDC notification style used by
-  // Web Push and notify the page so its inbox can refresh.
+  // Firebase registers its own `push` listener when `getMessaging` runs at the
+  // top of this file, and it sees every push first:
+  //
+  //   - no visible tab  -> it calls `onBackgroundMessage` (`handleFcmDataMessage`
+  //                        above), which shows the notification; nothing to do here;
+  //   - a visible tab   -> it only forwards the raw message to the page and
+  //                        shows nothing, so this listener shows the same BSDC
+  //                        notification Web Push shows and tells the page to refresh.
+  //
+  // The two branches are disjoint, so an FCM push is displayed exactly once.
   if (fcmEnabled && isFirebasePushPayload(event.data)) {
-    const payload = readPushPayload(event.data, self.location.origin);
-    if (payload === null) return;
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     if (!windows.some((client) => client.visibilityState === 'visible')) return;
+    const payload = readPushPayload(event.data, self.location.origin);
+    if (payload === null) return;
     await Promise.all([
       show(
         payload.title,
