@@ -29,6 +29,8 @@ export interface StaticRoute {
   readonly heading: string;
   readonly summary: string;
   readonly type: string;
+  /** A first-screen callout that mirrors the route's interactive component order. */
+  readonly callout?: { readonly title: string; readonly body: string } | undefined;
   /**
    * The page's own opening block, in the shape the page renders it.
    *

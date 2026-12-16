@@ -14,6 +14,8 @@ export interface PrerenderRoute {
   readonly type: string;
   /** Paragraphs from the page's own copy, shown before the script runs. */
   readonly opening?: readonly string[] | undefined;
+  /** A first-screen callout that is part of the route's actual visual order. */
+  readonly callout?: { readonly title: string; readonly body: string } | undefined;
   /** The hero block the page opens with, when it is not a plain heading. */
   readonly hero?:
     | {

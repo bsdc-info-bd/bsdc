@@ -305,6 +305,7 @@ describe('the build-time prerender and the application agree', () => {
       const owner = [
         ownerPath,
         `src/routes/${route.component}.tsx`,
+        'src/design-system/Alert.tsx',
         'src/design-system/TextareaField.tsx',
       ]
         .map((one) => readFileSync(resolve(process.cwd(), one), 'utf8'))
@@ -348,6 +349,28 @@ describe('the build-time prerender and the application agree', () => {
         expect(owner).toContain(one);
       }
     }
+  });
+
+  it('keeps the playground safety callout ahead of its editor in the first paint', () => {
+    const route = STATIC_ROUTES.find((candidate) => candidate.path === '/playground');
+    if (!route?.callout) throw new Error('the playground route needs its first-screen callout');
+    const shell = renderShell(route, STATIC_ROUTES);
+    const page = readFileSync(resolve(process.cwd(), 'src/routes/PlaygroundPage.tsx'), 'utf8');
+    const locale = readFileSync(resolve(process.cwd(), 'src/i18n/locales/en.ts'), 'utf8');
+    const calloutIndex = shell.indexOf(`>${route.callout.title}</p>`);
+    const bodyIndex = shell.indexOf(`>${route.callout.body}</p>`);
+    const editorIndex = shell.indexOf('<pre class="w-full rounded-xl');
+    const interactiveCalloutIndex = page.indexOf('<Alert tone="info"');
+    const interactiveEditorIndex = page.indexOf('<TextareaField');
+
+    expect(locale).toContain(`sandboxTitle: '${route.callout.title}'`);
+    expect(locale).toContain(`'${route.callout.body}'`);
+    expect(calloutIndex).toBeGreaterThan(-1);
+    expect(bodyIndex).toBeGreaterThan(calloutIndex);
+    expect(editorIndex).toBeGreaterThan(bodyIndex);
+    expect(interactiveCalloutIndex).toBeGreaterThan(-1);
+    expect(interactiveEditorIndex).toBeGreaterThan(interactiveCalloutIndex);
+    expect(shell).toContain('role="status" class="flex gap-2 rounded-card border p-3');
   });
 
   it('replaces the template head and root rather than appending to them', () => {
