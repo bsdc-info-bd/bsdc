@@ -216,7 +216,7 @@
       "id": "R04-GATE-ANDROID-CI",
       "gate": "All touched Android unit tests, lint, debug/release compilation, and API 35 instrumentation pass on the exact PR head.",
       "status": "pending_ci",
-      "evidence": "Run 49622667273 was on older head 0223793 before these edits; its module tests/lint/build step passed but the KVM setup step failed and instrumentation was skipped. A new head-specific run is required.",
+      "evidence": "On head 4c450c0, Android runs 49721419777 (push) and 49721425841 (PR) passed Response 04 validators, module unit tests, lint, compilation, and debug/unsigned-release builds; KVM setup completed, but the API 35 emulator instrumentation action failed and uploaded no test results. Hosted log retrieval returned EOF, so the cause is unknown. The emulator script now changes to android-app before invoking Gradle and requests stack traces; a fresh run is required.",
       "source_refs": [
         ".github/workflows/android.yml"
       ],

@@ -149,15 +149,19 @@ export function modulePreloadHrefs(route, manifest, seen = new Set()) {
   const entry = manifest[key];
   if (!entry) return [];
   const hrefs = [];
+  const maxPreloads = 32;
   const url = (file) => (file.startsWith('assets/') ? `/${file}` : `/assets/${file}`);
-  // Depth 1 and at most ten: the page's own chunk, plus the chunks it imports
-  // directly. Every icon in the design system is its own chunk, so following
-  // the graph further turns one round trip into forty requests, and a
-  // modulepreload costs the same as the request it is trying to save.
+  // Preload the page chunk and its direct static imports: those modules must
+  // resolve before React can paint the route, and real pages can have more than
+  // ten (the playground currently has fifteen). Do not recurse into those
+  // chunks: shared imports can fan out to dozens of feature/icon chunks before
+  // the browser knows whether the route needs them. The finite cap protects a
+  // malformed or unexpectedly broad manifest without cutting off ordinary
+  // first-level graphs.
   const visit = (chunk, depth) => {
-    if (!chunk || depth > 1 || hrefs.length >= 10) return;
+    if (!chunk || depth > 1 || hrefs.length >= maxPreloads) return;
     for (const file of [chunk.file, ...(chunk.css ?? [])]) {
-      if (!file || seen.has(file) || hrefs.length >= 10) continue;
+      if (!file || seen.has(file) || hrefs.length >= maxPreloads) continue;
       seen.add(file);
       hrefs.push(url(file));
     }

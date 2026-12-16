@@ -23,6 +23,7 @@ import {
   staticSitemap,
 } from './engine';
 import {
+  modulePreloadHrefs,
   renderHead,
   renderPage,
   renderRobots,
@@ -237,6 +238,28 @@ describe('the build-time prerender and the application agree', () => {
   it('writes the same sitemap and robots.txt as the engine', () => {
     expect(renderSitemap(STATIC_ROUTES, ORIGIN)).toBe(staticSitemap(ORIGIN));
     expect(renderRobots(DISALLOWED_PATHS, ORIGIN)).toBe(robotsTxt(ORIGIN));
+  });
+
+  it('preloads every direct route dependency without walking into shared chunks', () => {
+    const directImports = Array.from({ length: 15 }, (_, index) => `icon-${index}`);
+    const manifest = {
+      'src/routes/PlaygroundPage.tsx': {
+        file: 'assets/PlaygroundPage.js',
+        imports: directImports,
+      },
+      ...Object.fromEntries(
+        directImports.map((key, index) => [
+          key,
+          { file: `assets/icon-${index}.js`, imports: ['shared-grandchild'] },
+        ]),
+      ),
+      'shared-grandchild': { file: 'assets/shared-grandchild.js' },
+    };
+
+    expect(modulePreloadHrefs({ component: 'PlaygroundPage' }, manifest)).toEqual([
+      '/assets/PlaygroundPage.js',
+      ...directImports.map((_key, index) => `/assets/icon-${index}.js`),
+    ]);
   });
 
   it('puts words inside the root element for a crawler that runs no scripts', () => {

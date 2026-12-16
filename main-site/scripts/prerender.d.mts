@@ -30,6 +30,21 @@ export interface PrerenderRoute {
     | undefined;
 }
 
+export interface PrerenderAssetRoute {
+  readonly component: string;
+}
+
+export interface PrerenderAssetChunk {
+  readonly file?: string | undefined;
+  readonly css?: readonly (string | undefined)[] | undefined;
+  readonly imports?: readonly string[] | undefined;
+}
+
+export function modulePreloadHrefs(
+  route: PrerenderAssetRoute,
+  manifest: Readonly<Record<string, PrerenderAssetChunk | undefined>>,
+  seen?: Set<string>,
+): string[];
 export function escapeHtml(value: string): string;
 export function escapeXml(value: string): string;
 export function absoluteUrl(path: string, origin?: string): string;

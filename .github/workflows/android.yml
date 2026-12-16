@@ -328,7 +328,11 @@ jobs:
           ram-size: 4096M
           emulator-boot-timeout: 900
           disable-animations: true
-          script: gradle --no-daemon --console=plain :app:connectedDebugAndroidTest
+          # The emulator action's script runs from GITHUB_WORKSPACE, not the
+          # working-directory used by adjacent `run:` steps.
+          script: |
+            cd android-app
+            gradle --no-daemon --console=plain --stacktrace :app:connectedDebugAndroidTest
 
       - name: Upload Android instrumented test results
         if: always()
