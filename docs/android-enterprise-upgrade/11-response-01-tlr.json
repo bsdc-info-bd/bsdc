@@ -377,14 +377,14 @@
     },
     {
       "id": "R01-LIFE-WARM-INTENT",
-      "scenario": "A singleTop Activity handles a new link delivered while already alive without replacing or losing the current Activity instance.",
-      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/MainActivity.kt"],
+      "scenario": "A live Activity processes a warm link through onNewIntent; the manifest pins singleTop and the instrumented callback verifies the existing instance retains the new Intent.",
+      "source_refs": ["android-app/app/src/main/kotlin/bd/info/bsdc/app/MainActivity.kt", "android-app/app/src/main/AndroidManifest.xml"],
       "test_refs": [
         {"path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkLifecycleContractTest.kt", "case": "activity persists a pending destination and acknowledges only its nonce"},
-        {"path": "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/DeepLinkActivityLifecycleInstrumentedTest.kt", "case": "warmSingleTopLinkReachesTheExistingActivityAndUpdatesItsIntent"}
+        {"path": "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/DeepLinkActivityLifecycleInstrumentedTest.kt", "case": "warmSingleTopCallbackUpdatesTheExistingActivityIntent"}
       ],
       "acceptance_ids": ["R01-AC-01", "R01-AC-06"],
-      "status": "source-and-emulator-tests-added_ci-result-and-device-matrix-pending"
+      "status": "source-and-callback-instrumentation-added_ci-result-and-device-matrix-pending"
     },
     {
       "id": "R01-LIFE-ACCOUNT-SWITCH",
@@ -457,11 +457,11 @@
       "id": "R01-REL-DEVICE-MATRIX",
       "gate": "Cold/warm/process-death App Link checks on emulator and representative physical Android devices.",
       "status": "pending_device",
-      "evidence": "API 35 emulator CI is now configured to run cold-link Activity recreation and warm singleTop intent instrumentation tests; no Actions run exists yet. This does not replace process-death, adb App Link verification, or representative physical-device results.",
+      "evidence": "API 35 emulator CI runs cold-link Activity recreation and a warm onNewIntent callback check; the manifest/unit contract pins singleTop. Latest platform-delivery failure is under investigation; this does not replace process-death, adb App Link verification, or representative physical-device results.",
       "source_refs": ["docs/android-enterprise-upgrade/09-qa-release-gates.md", ".github/workflows/android.yml", "android-app/app/build.gradle.kts", "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/DeepLinkActivityLifecycleInstrumentedTest.kt"],
       "test_refs": [
         {"path": "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/DeepLinkActivityLifecycleInstrumentedTest.kt", "case": "trustedColdLinkSurvivesActivityRecreation"},
-        {"path": "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/DeepLinkActivityLifecycleInstrumentedTest.kt", "case": "warmSingleTopLinkReachesTheExistingActivityAndUpdatesItsIntent"}
+        {"path": "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/DeepLinkActivityLifecycleInstrumentedTest.kt", "case": "warmSingleTopCallbackUpdatesTheExistingActivityIntent"}
       ],
       "acceptance_ids": ["R01-AC-01", "R01-AC-06", "R01-AC-08"]
     },
