@@ -40,6 +40,9 @@ import bd.info.undal.app.customer.TrackScreen
 import bd.info.undal.app.customer.browse.VariantPickerState
 import bd.info.undal.app.customer.browse.VariantSheet
 import bd.info.undal.app.customer.data.MenuItemDto
+import bd.info.undal.app.customer.money.MoneyViewModel
+import bd.info.undal.app.customer.money.WalletScreen
+import bd.info.undal.app.customer.money.YouTab
 import bd.info.undal.app.ui.theme.UndalCustomerTheme
 
 /**
@@ -85,6 +88,9 @@ private sealed interface Over {
     data object AddAddress : Over
     /** R37 — the delivery window, for an order the kitchen has not started. */
     data class Schedule(val orderId: String) : Over
+
+    /** R49 — the wallet: credit, where it came from, and ordering a past basket again. */
+    data object Wallet : Over
 }
 
 @Composable
@@ -97,6 +103,7 @@ private fun CustomerApp(container: AppContainer) {
     val ordersVm = remember { OrdersViewModel(api, scope) }
     val scheduleVm = remember { ScheduleViewModel(api, scope) }
     val addressVm = remember { AddressViewModel(api, scope) }
+    val moneyVm = remember { MoneyViewModel(container.moneyApi, scope) }
 
     var tab by remember { mutableStateOf(Tab.HOME) }
     var over by remember { mutableStateOf<Over?>(null) }
@@ -127,6 +134,8 @@ private fun CustomerApp(container: AppContainer) {
 
     val addresses by addressVm.addresses.collectAsState()
     val form by addressVm.form.collectAsState()
+
+    val money by moneyVm.state.collectAsState()
 
     LaunchedEffect(Unit) {
         browseVm.load()
@@ -267,6 +276,20 @@ private fun CustomerApp(container: AppContainer) {
                 onAdd = { addressVm.openForm(); over = Over.AddAddress },
             )
 
+            Over.Wallet -> WalletScreen(
+                state = money,
+                onRetry = moneyVm::load,
+                onReorder = moneyVm::reorder,
+                onDismissReport = moneyVm::dismissReport,
+                onAcknowledgeUncertain = moneyVm::acknowledgeUncertainReorder,
+                // Re-read on the way out: a reorder changes the basket, and the cart badge on the
+                // Home tab has to know before the customer gets there.
+                onBack = {
+                    cartVm.loadCart()
+                    back()
+                },
+            )
+
             Over.AddAddress -> AddressScreen(
                 form = form,
                 onLabel = addressVm::setLabel,
@@ -341,10 +364,15 @@ private fun CustomerApp(container: AppContainer) {
                 modifier = body,
             )
 
-            Tab.YOU -> AddressesScreen(
+            Tab.YOU -> YouTab(
+                wallet = money,
                 addresses = addresses,
+                onOpenWallet = {
+                    moneyVm.load()
+                    over = Over.Wallet
+                },
                 onMakeDefault = addressVm::makeDefault,
-                onAdd = { addressVm.openForm(); over = Over.AddAddress },
+                onAddAddress = { addressVm.openForm(); over = Over.AddAddress },
                 modifier = body,
             )
         }

@@ -3,6 +3,9 @@
 import importlib.util
 from pathlib import Path
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -39,6 +42,69 @@ class DeployEdgeTests(unittest.TestCase):
         workers, pages = edge.plan(target='hybrid')
         self.assertEqual(list(workers), ['undal-hybrid'])
         self.assertEqual(pages, [])
+
+    def test_new_web_requires_explicit_deploy_opt_in(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            web = root / 'apps/web/package.json'
+            web.parent.mkdir(parents=True)
+            web.write_text(json.dumps({'name': '@undal/web', 'undalPagesDeploy': False}))
+            with self.assertRaisesRegex(ValueError, 'No deployables'):
+                edge.plan(root, target='pages')
+            web.write_text(json.dumps({'name': '@undal/web', 'undalPagesDeploy': True}))
+            self.assertEqual(edge.plan(root, target='pages')[1], [{'dir': 'web', 'name': 'undal-mn-bsdc'}])
+
+    def test_direct_web_deploy_cannot_bypass_the_opt_in(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(edge, 'ROOT', Path(work)):
+            web = Path(work) / 'apps/web/package.json'
+            web.parent.mkdir(parents=True)
+            web.write_text(json.dumps({'undalPagesDeploy': False}))
+            with patch.object(edge, 'Cloudflare') as cloudflare:
+                with self.assertRaisesRegex(ValueError, 'not enabled'):
+                    edge.deploy_pages('web')
+                cloudflare.assert_not_called()
+
+    def test_admin_requires_opt_in_in_plan_and_direct_deploy(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(edge, 'ROOT', Path(work)):
+            root = Path(work)
+            package = root / 'apps/admin/package.json'
+            package.parent.mkdir(parents=True)
+            for flag in (False, 'true', None):
+                package.write_text(json.dumps({'undalPagesDeploy': flag}))
+                with self.assertRaisesRegex(ValueError, 'No deployables'):
+                    edge.plan(root, target='pages')
+                with patch.object(edge, 'Cloudflare') as cloudflare:
+                    with self.assertRaisesRegex(ValueError, 'not enabled'):
+                        edge.deploy_pages('admin')
+                    cloudflare.assert_not_called()
+            package.write_text(json.dumps({'undalPagesDeploy': True}))
+            self.assertEqual(edge.plan(root, target='pages')[1], [{'dir': 'admin', 'name': 'undal-admin-bsdc'}])
+
+    def test_worker_release_holds_block_before_any_cloudflare_access(self):
+        with patch.object(edge, 'Cloudflare') as cloudflare, patch.object(edge, 'configure_d1') as d1:
+            for target in ('all', 'workers'):
+                with self.subTest(target=target), self.assertRaisesRegex(ValueError, 'Worker release is on hold'):
+                    edge.deploy_workers(target)
+            cloudflare.assert_not_called()
+            d1.assert_not_called()
+
+    def test_release_gate_has_no_environment_bypass_and_allows_unrelated_targets(self):
+        with patch.dict(edge.os.environ, {'UNDAL_RELEASE_OVERRIDE': 'true'}, clear=True):
+            with self.assertRaisesRegex(ValueError, 'quote integrity'):
+                edge.check_worker_release(edge.plan(target='workers')[0])
+            edge.check_worker_release(edge.plan(target='hybrid')[0])
+            edge.check_worker_release(edge.plan(target='pages')[0])
+
+    def test_gate_cli_blocks_worker_target_before_credentials_and_allows_pages(self):
+        script = str(SPEC.origin)
+        env = {**os.environ, 'UNDAL_RELEASE_OVERRIDE': 'true'}
+        blocked = subprocess.run([sys.executable, script, 'gate', '--target', 'workers'],
+                                 env=env, text=True, capture_output=True, check=False)
+        self.assertEqual(blocked.returncode, 1)
+        self.assertIn('Worker release is on hold', blocked.stderr)
+        allowed = subprocess.run([sys.executable, script, 'gate', '--target', 'pages'],
+                                 env=env, text=True, capture_output=True, check=False)
+        self.assertEqual(allowed.returncode, 0)
 
     def test_missing_binding_target_stops_the_plan(self):
         with tempfile.TemporaryDirectory() as work:

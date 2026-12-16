@@ -19,7 +19,8 @@ import {
   MAX_QUOTED_DISTANCE_KM,
   MOTORBIKE_RATE_POISHA_PER_KM,
 } from '@undal/shared-config';
-import { minutesUntilOpen, quoteFare, rankStores } from '@undal/shared-math';
+import { isOpenAt as isWeekOpenAt, minutesUntilOpen, parseClock, quoteFare, rankStores } from '@undal/shared-math';
+import { buildStoreSignals, resolveRankingCategory } from './catalog-ranking.js';
 import { withVariants } from './menu-variants.js';
 import type {
   Category,
@@ -118,6 +119,7 @@ export interface StoreQuery {
 export interface StorePage {
   readonly data: StoreCard[];
   readonly total: number;
+  readonly ranking?: { readonly ordering: 'page-local'; readonly signalStatus: 'available' | 'partial' | 'unavailable'; readonly personalization: 'anonymous' | 'positive-affinity-on-page' | 'no-positive-affinity-on-page' | 'partial' | 'unavailable' };
 }
 
 const STORE_COLUMNS =
@@ -215,10 +217,10 @@ const n = (value: number | string | null | undefined, fallback = 0): number => {
  * neutral values `shared-math` documents — but nothing pretends to know more than
  * it does.
  */
-export async function loadSignals(
+export async function loadSignalsResult(
   db: SupabaseClient,
   query: { readonly uid?: string; readonly categoryId?: string; readonly lat?: number; readonly lng?: number },
-): Promise<Map<string, StoreSignalsRow>> {
+): Promise<{ rows: Map<string, StoreSignalsRow>; available: boolean }> {
   try {
     const rows = await db.rpc<StoreSignalsRow[]>('brain_store_signals', {
       p_customer_uid: query.uid ?? null,
@@ -226,13 +228,19 @@ export async function loadSignals(
       p_lat: query.lat ?? null,
       p_lng: query.lng ?? null,
     });
-    return new Map((rows ?? []).map((row) => [row.store_id, row]));
+    if (!Array.isArray(rows) || rows.some((row) => !row || typeof row.store_id !== 'string')) return { rows: new Map(), available: false };
+    return { rows: new Map(rows.map((row) => [row.store_id, row])), available: true };
   } catch {
     // A missing function (an older database than this Worker) or a transient
     // failure costs ranking quality, not a page. Every stage has a documented
     // neutral value for exactly this case.
-    return new Map();
+    return { rows: new Map(), available: false };
   }
+}
+
+/** Backwards-compatible map-only caller. */
+export async function loadSignals(db: SupabaseClient, query: { readonly uid?: string; readonly categoryId?: string; readonly lat?: number; readonly lng?: number }): Promise<Map<string, StoreSignalsRow>> {
+  return (await loadSignalsResult(db, query)).rows;
 }
 
 /** Category medians, for stages 4 and 6. Null when the category has no history. */
@@ -286,7 +294,7 @@ export async function listStores(db: SupabaseClient, query: StoreQuery): Promise
   const { data, count } = await db.select<StoreRow[]>('undal_stores', {
     columns: STORE_COLUMNS,
     filter,
-    order: 'avg_rating.desc',
+    order: 'avg_rating.desc,id.asc',
     limit,
     offset,
     count: true,
@@ -315,47 +323,21 @@ export async function listStores(db: SupabaseClient, query: StoreQuery): Promise
    * for both the store's measured prep time and the category median, which meant
    * stage 4 scored a constant 0.5 for every kitchen on the platform.
    */
-  const [evidence, medians] = await Promise.all([
-    loadSignals(db, {
+  const category = await resolveRankingCategory(db, query.categoryId);
+  const [signalResult, medians] = category === null ? [{ rows: new Map<string, StoreSignalsRow>(), available: false }, { prep: null, price: null }] : await Promise.all([
+    loadSignalsResult(db, {
       ...(query.uid ? { uid: query.uid } : {}),
-      ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+      ...(category ? { categoryId: category } : {}),
       ...(query.lat !== undefined ? { lat: query.lat } : {}),
       ...(query.lng !== undefined ? { lng: query.lng } : {}),
     }),
-    loadCategoryMedians(db, query.categoryId),
+    loadCategoryMedians(db, category),
   ]);
+  const evidence = signalResult.rows;
 
   const ranked = rankStores(
     signals.map(({ row, distanceKm, isOpenNow, opensInMinutes }) => {
-      const signal = evidence.get(row.id);
-      // The median a store is compared against: its category's when the shelf has
-      // enough stores to have one, and its own value otherwise (which makes the
-      // stage neutral rather than inventing a comparison out of nothing).
-      const medianPrep = medians.prep ?? n(signal?.prep_base_min, row.prep_base_min);
-      const medianPrice = medians.price ?? n(signal?.avg_item_price_poisha, 0);
-
-      return {
-        storeId: row.id,
-        distanceKm,
-        rating: Number(row.avg_rating),
-        reviewCount: row.rating_count,
-        onTimePreps: n(signal?.on_time_preps),
-        totalPreps: n(signal?.total_preps),
-        avgPrepMinutes: n(signal?.avg_prep_minutes, row.prep_base_min),
-        categoryMedianPrepMinutes: medianPrep,
-        openNow: isOpenNow,
-        opensInMinutes: opensInMinutes === null ? null : opensInMinutes,
-        avgItemPricePoisha: n(signal?.avg_item_price_poisha),
-        categoryMedianPricePoisha: medianPrice,
-        pastOrders: n(signal?.past_orders),
-        interactionScore: n(signal?.interaction_score),
-        activeOrdersInZone: n(signal?.active_orders_in_zone),
-        activeRidersInZone: n(signal?.active_riders_in_zone),
-        menuUpdatedDaysAgo: n(signal?.menu_updated_days_ago),
-        cancelledOrders: n(signal?.cancelled_orders),
-        disputedOrders: n(signal?.disputed_orders),
-        totalOrders: n(signal?.total_orders),
-      };
+      return buildStoreSignals({ row, signal: evidence.get(row.id), medians, distanceKm, isOpenNow, opensInMinutes });
     }),
   );
 
@@ -375,12 +357,21 @@ export async function listStores(db: SupabaseClient, query: StoreQuery): Promise
   const rankedIds = new Set(ranked.map((entry) => entry.storeId));
   for (const entry of signals) {
     if (rankedIds.has(entry.row.id)) continue;
-    // A closed store keeps whatever score it would have had, so the client can
-    // show "closed, but ranked 71" rather than a zero that reads as a bad shop.
+    // Closed stores are not scored by rankStores; the contract uses zero here.
+    // This zero is not a measured quality score.
     cards.push(toCard(entry.row, entry, scoreById.get(entry.row.id) ?? 0));
   }
 
-  return { data: cards, total: count ?? cards.length };
+  const personalized = signals.some(({ row }) => {
+    const item = evidence.get(row.id);
+    return n(item?.past_orders) > 0 || n(item?.interaction_score) > 0;
+  });
+  const partial = signalResult.available && signals.some(({ row }) => !evidence.has(row.id));
+  return { data: cards, total: count ?? cards.length, ranking: {
+    ordering: 'page-local', signalStatus: !signalResult.available ? 'unavailable' : partial ? 'partial' : 'available',
+    personalization: !query.uid ? 'anonymous' : !signalResult.available ? 'unavailable' : partial ? 'partial' :
+      personalized ? 'positive-affinity-on-page' : 'no-positive-affinity-on-page',
+  } };
 }
 
 interface CardSignal {
@@ -658,34 +649,23 @@ export function dhakaWeekday(now: Date): 'sun' | 'mon' | 'tue' | 'wed' | 'thu' |
   return (['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const)[shifted.getUTCDay()] ?? 'sun';
 }
 
-/** Is a store open at `now`? Handles a window that crosses midnight. */
-export function isOpenAt(schedule: unknown, weekday: string, now: Date): boolean {
-  const week = schedule as Record<string, Hours> | null;
-  const day = week?.[weekday];
-  if (!day || !day.open) return false;
-
-  // Asia/Dhaka is UTC+6 with no DST. Computing in Dhaka minutes avoids a
-  // customer in another timezone seeing the wrong state.
-  const dhakaMinutes = (now.getUTCHours() * 60 + now.getUTCMinutes() + 360) % 1440;
-  const [fromHour = 0, fromMinute = 0] = day.from.split(':').map(Number);
-  const [toHour = 0, toMinute = 0] = day.to.split(':').map(Number);
-  const from = fromHour * 60 + fromMinute;
-  const to = toHour * 60 + toMinute;
-
-  if (to === from) return false; // a zero-length window is closed, not open 24h
-  return to > from ? dhakaMinutes >= from && dhakaMinutes < to : dhakaMinutes >= from || dhakaMinutes < to;
+/** Use the shared schedule engine, including the previous day's overnight window. */
+export function isOpenAt(schedule: unknown, _weekday: string, now: Date): boolean {
+  return isWeekOpenAt(parseSchedule(schedule), now);
 }
 
 const DEFAULT_HOURS: Hours = { open: false, from: '09:00', to: '22:00' };
 
 /** Coerce whatever JSONB is in the row into a valid schedule, filling gaps. */
 export function parseSchedule(schedule: unknown): Schedule {
-  const source = (schedule ?? {}) as Record<string, Partial<Hours>>;
+  const source = (schedule && typeof schedule === 'object' && !Array.isArray(schedule) ? schedule : {}) as Record<string, Partial<Hours>>;
   const result = {} as Schedule;
   for (const day of ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) {
     const value = source[day];
+    const valid = typeof value?.from === 'string' && parseClock(value.from) !== null &&
+      typeof value?.to === 'string' && parseClock(value.to) !== null;
     (result as Record<string, Hours>)[day] = {
-      open: value?.open === true,
+      open: value?.open === true && valid,
       from: typeof value?.from === 'string' ? value.from : DEFAULT_HOURS.from,
       to: typeof value?.to === 'string' ? value.to : DEFAULT_HOURS.to,
     };

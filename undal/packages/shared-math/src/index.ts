@@ -20,3 +20,4 @@ export * from './geofence.js';
 export * from './brain-v2.js';
 export * from './customer.js';
 export * from './run-sheet.js';
+export * from './ranking-evaluation.js';

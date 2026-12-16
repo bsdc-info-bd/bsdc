@@ -105,6 +105,7 @@ function unquote(value) {
 export function alertProblems(alerts, judged, pageable = PAGEABLE) {
   const problems = [];
   const seen = new Set();
+  const seenSignals = new Set();
 
   if (alerts.length === 0) problems.push('no alerts were parsed — the file is empty or the shape changed');
 
@@ -113,6 +114,11 @@ export function alertProblems(alerts, judged, pageable = PAGEABLE) {
     const signal = alert['signal'] ?? '';
     if (seen.has(id)) problems.push(`${id}: appears twice`);
     seen.add(id);
+    if (seenSignals.has(signal)) problems.push(`${id}: duplicate signal "${signal}"`);
+    seenSignals.add(signal);
+    if (pageable.includes(signal) && alert['severity'] !== 'page') {
+      problems.push(`${id}: pageable signal "${signal}" must have page severity`);
+    }
 
     if (!PAGEABLE.includes(signal) && !judged.includes(signal)) {
       problems.push(`${id}: names signal "${signal}", which neither the launch check judges nor the health probe answers`);

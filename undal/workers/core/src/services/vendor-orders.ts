@@ -266,6 +266,7 @@ export async function vendorTransition(
   db: SupabaseClient,
   uid: string,
   input: TransitionInput,
+  callerDb: SupabaseClient = db,
 ): Promise<VendorOrderCard> {
   const current = await getVendorOrder(db, uid, input.orderId);
 
@@ -283,7 +284,7 @@ export async function vendorTransition(
     throw businessRule('a prep time is set when you start cooking, not before');
   }
 
-  const row = await db.rpc<VendorOrderRow>('vendor_transition_order', {
+  const row = await callerDb.rpc<VendorOrderRow>('vendor_transition_order', {
     p_order_id: input.orderId,
     p_to: input.to,
     p_prep_minutes: input.prepMinutes ?? null,
@@ -311,6 +312,7 @@ export async function shortenPrep(
   orderId: string,
   minutes: number,
   reason: string,
+  callerDb: SupabaseClient = db,
 ): Promise<VendorOrderCard> {
   const current = await getVendorOrder(db, uid, orderId);
   if (current.status !== 'preparing') {
@@ -322,7 +324,7 @@ export async function shortenPrep(
     );
   }
 
-  await db.rpc<number>('record_prep_change', {
+  await callerDb.rpc<number>('record_prep_change', {
     p_order_id: orderId,
     p_minutes: minutes,
     p_reason: reason,

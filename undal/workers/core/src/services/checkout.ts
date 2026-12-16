@@ -6,14 +6,13 @@
  *   `POST /checkout/quote` → every poisha the customer will pay, plus a stored
  *   quote with an expiry. This is what the confirm screen renders.
  *
- *   `POST /orders` → re-prices everything from the database, compares the
- *   result with the quote, and either places the order or refuses with the
- *   numbers that changed.
+ *   `POST /orders` → re-prices from the database and places an order. It does
+ *   not currently compare against the saved quote; customer confirmation of a
+ *   changed price remains a release blocker.
  *
  * The quote is **evidence, not input**. Nothing in it is trusted for money: the
  * menu is re-read, the fare is re-quoted, and the small-order fee is recomputed
- * from `@undal/shared-math`. What the quote buys is honesty — if the price moved
- * between the two calls, the customer is told rather than charged.
+ * from `@undal/shared-math`. A stored quote is not yet bound to placement.
  *
  * `clientToken` is what makes a double-tap on a 3G connection one order. The
  * unique index in 0161 turns the second insert into a conflict, and the conflict
@@ -112,19 +111,20 @@ async function liveFareRules(
   });
   const row = Array.isArray(rows) ? rows[0] : (rows as FareRuleRow | undefined);
   // PostgREST hands every `numeric` back as a string; `Number` is the coercion.
-  const asNumber = (value: unknown, fallback: number): number => {
+  const asNumber = (value: unknown, fallback: number, min: number, max: number): number => {
+    if ((typeof value !== 'number' && typeof value !== 'string') || value === '') return fallback;
     const parsed = Number(value);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+    return Number.isFinite(parsed) && parsed >= min && parsed <= max ? parsed : fallback;
   };
   return {
-    baseFareBdt: asNumber(row?.base_fare_bdt, 20),
+    baseFareBdt: asNumber(row?.base_fare_bdt, 20, 0, 500),
     // A cap of exactly 1.0 is legitimate (surge switched off in this zone), so the
-    // `> 0` above is not enough for it; 0 and null mean "unset", everything else stands.
+    // Values outside the database range fall back to the compiled cap.
     surgeCap: capOf(row?.surge_cap),
-    poishaPerKm: Math.round(asNumber(row?.poisha_per_km, MOTORBIKE_RATE_POISHA_PER_KM)),
-    rainPremiumRate: asNumber(row?.rain_premium_rate, 0.2),
-    stormPremiumRate: asNumber(row?.storm_premium_rate, 0.4),
-    trafficBlockPoisha: Math.round(asNumber(row?.traffic_block_poisha, 800)),
+    poishaPerKm: Math.round(asNumber(row?.poisha_per_km, MOTORBIKE_RATE_POISHA_PER_KM, 1, 20000)),
+    rainPremiumRate: asNumber(row?.rain_premium_rate, 0.2, 0, 1),
+    stormPremiumRate: asNumber(row?.storm_premium_rate, 0.4, 0, 1),
+    trafficBlockPoisha: Math.round(asNumber(row?.traffic_block_poisha, 800, 0, 10000)),
     source: row?.source ?? 'constant',
   };
 }
@@ -141,8 +141,9 @@ interface FareRuleRow {
 
 /** A surge ceiling: `>= 1` stands, anything below is unset and falls back to the constant. */
 function capOf(value: unknown): number {
+  if ((typeof value !== 'number' && typeof value !== 'string') || value === '') return SURGE_CAP;
   const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 1 ? parsed : SURGE_CAP;
+  return Number.isFinite(parsed) && parsed >= 1 && parsed <= 3 ? parsed : SURGE_CAP;
 }
 
 interface AddressRow {
@@ -278,10 +279,9 @@ export interface PricedCheckout {
 /**
  * Price a checkout from the database. The one function both quote and place use.
  *
- * Having `placeOrder` call this — rather than accepting a total from the client
- * or from the quote — is what makes the endpoint safe. The quote and the order
- * are priced by identical code, so a difference between them is a real change in
- * the world (a price edit, a rider shortage) and not a bug in the comparison.
+ * Both quote and placement use this calculation, but placement does not verify
+ * the saved quote or obtain a customer's confirmation when the price changes.
+ * Repricing alone is not a complete checkout safety guarantee.
  */
 export async function priceCheckout(
   db: SupabaseClient,
@@ -296,27 +296,20 @@ export async function priceCheckout(
   if (store.status !== 'approved') throw conflict('this store is not taking orders right now');
 
   const address = await loadAddress(db, uid, input.addressId);
-  // Read the live rules on every quote. A `QuoteDeps` override exists for tests and
-  // for a caller that has already paid for the read; otherwise the panel's numbers
-  // are what the customer is charged, which is the entire point of A5.
-  const live =
-    deps.baseFareBdt === undefined || deps.surgeCap === undefined
-      ? await liveFareRules(db, deps.zoneId ?? null)
-      : null;
-
-  /*
-   * The zone, read from the store's own coordinates.
-   *
-   * This is the half Brain v1 never had: `quoteDelivery` has always accepted
-   * `activeOrdersInZone`, and nothing filled it in, so every real quote was priced
-   * as if the zone were empty. The read is skipped only for a re-price from stored
-   * evidence (`skipLiveZone`) and for a caller that supplied both counts.
-   */
+  // Resolve the kitchen's zone before selecting its matrix cell. The same pricing
+  // function serves both quote and placement, so neither can silently use the
+  // platform default while reporting a different live zone.
   const hasCounts = deps.activeOrdersInZone !== undefined && deps.activeRidersInZone !== undefined;
   const zone: LiveZone | null =
     deps.skipLiveZone || hasCounts
       ? null
       : await liveZone(db, Number(store.lat), Number(store.lng));
+  // An explicit null means outside every fence. Undefined means use the resolved zone.
+  const pricingZone = deps.zoneId !== undefined ? deps.zoneId : zone?.zoneId ?? null;
+  const live =
+    deps.baseFareBdt === undefined || deps.surgeCap === undefined
+      ? await liveFareRules(db, pricingZone)
+      : null;
 
   const { distanceKm, fare } = quoteDelivery({
     storeLat: store.lat,
@@ -378,7 +371,7 @@ export async function priceCheckout(
     distanceKm,
     expiresAt: new Date((deps.now ?? new Date()).getTime() + QUOTE_TTL_MS).toISOString(),
     zone: {
-      id: zone?.zoneId ?? null,
+      id: zone?.zoneId ?? deps.zoneId ?? null,
       name: zone?.zoneName ?? null,
       activeOrders: zone?.supply.activeOrders ?? deps.activeOrdersInZone ?? 0,
       activeRiders: zone?.supply.activeRiders ?? deps.activeRidersInZone ?? 0,

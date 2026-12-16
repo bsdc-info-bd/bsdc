@@ -157,7 +157,7 @@ export interface StageExplanation {
 export interface StoreExplanation {
   readonly storeId: string;
   readonly score: number;
-  readonly distanceKm: number;
+  readonly distanceKm: number | null;
   readonly reasons: readonly StageExplanation[];
 }
 
@@ -185,12 +185,13 @@ const LABELS: Record<RankStage, string> = {
 export function explain(
   storeId: string,
   score: number,
-  distanceKm: number,
+  distanceKm: number | null,
   stages: Readonly<Record<RankStage, number>>,
+  evidenceAvailable = true,
 ): StoreExplanation {
   const reasons: StageExplanation[] = [];
 
-  if (stages.geo >= 0.6) {
+  if (distanceKm !== null && stages.geo >= 0.6) {
     reasons.push({
       stage: 'geo',
       label: LABELS.geo,
@@ -200,22 +201,22 @@ export function explain(
   if (stages.quality >= 0.6) {
     reasons.push({ stage: 'quality', label: LABELS.quality, detail: 'well rated by enough people to count' });
   }
-  if (stages.prep_reliability >= 0.7) {
+  if (evidenceAvailable && stages.prep_reliability >= 0.7) {
     reasons.push({ stage: 'prep_reliability', label: LABELS.prep_reliability, detail: 'most orders are ready when promised' });
   }
-  if (stages.prep_speed >= 0.6) {
+  if (evidenceAvailable && stages.prep_speed >= 0.6) {
     reasons.push({ stage: 'prep_speed', label: LABELS.prep_speed, detail: 'faster than similar kitchens' });
   }
-  if (stages.affinity >= 0.4) {
-    reasons.push({ stage: 'affinity', label: LABELS.affinity, detail: 'your own order history here' });
+  if (evidenceAvailable && stages.affinity >= 0.4) {
+    reasons.push({ stage: 'affinity', label: LABELS.affinity, detail: 'your past orders or interactions here' });
   }
-  if (stages.price >= 0.6) {
+  if (evidenceAvailable && stages.price >= 0.6) {
     reasons.push({ stage: 'price', label: LABELS.price, detail: 'cheaper than similar kitchens' });
   }
   if (stages.availability >= 1) {
     reasons.push({ stage: 'availability', label: LABELS.availability, detail: 'open right now' });
   }
-  if (stages.reliability < 0.7) {
+  if (evidenceAvailable && stages.reliability < 0.7) {
     // A negative reason is still a reason, and hiding it would be the only thing
     // in this file that is not an explanation.
     reasons.push({
@@ -225,7 +226,7 @@ export function explain(
     });
   }
 
-  return { storeId, score, distanceKm: Math.round(distanceKm * 10) / 10, reasons };
+  return { storeId, score, distanceKm: distanceKm === null ? null : Math.round(distanceKm * 10) / 10, reasons };
 }
 
 /** `geoStage` re-exported so a route can explain distance without importing math. */

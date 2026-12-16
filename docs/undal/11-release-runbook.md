@@ -7,9 +7,18 @@
 > the same page. A release procedure whose undo lives in somebody's memory is a procedure
 > that gets skipped at the moment it matters.
 
+
+> **Release hold (Response 55):** core Worker checkout does not bind a trustworthy quote
+> or require confirmation of changed prices; admin backend authorization does not bind
+> MFA to the current session. `deploy-edge.py` and the Undal Deploy Worker job refuse
+> targets containing either Worker, before Cloudflare access or D1 writes. Planning and
+> dry runs still work; Pages-only and hybrid-only remain allowed. This is not a universal
+> infrastructure lock: direct Wrangler/API calls, other workflows and database migrations
+> can bypass it. Do not bypass the hold to release unfinished functionality.
+
 ---
 
-## 1. The release commit is a tag, and the tag is the unit
+## 1. Release commits and tags
 
 | Thing | Version source | Tag |
 |---|---|---|
@@ -17,8 +26,8 @@
 | Android (all three flavours) | `versionCode` / `versionName` in `app/build.gradle.kts` | `undal-android-vX.Y.Z` |
 | Database | the migration number, `supabase/migrations/0175_…` | — (forward-only) |
 
-A tag is what gets deployed, not a branch: `undal-deploy.yml` runs on `main`, and a tag
-records the commit that produced the artifacts in a release. Android's tag carries the AAB
+`undal-deploy.yml` deploys from `main`; a tag records the commit that produced the
+artifacts but is not enforced as the deployment input. Android's tag carries the AAB
 for all three flavours; the Workers' tag carries nothing but the note, because Cloudflare
 keeps its own version history and `wrangler rollback` is the undo.
 
@@ -96,6 +105,21 @@ and TLS. If the retries expire, check that its Worker Custom Domain is active an
 certificate covers the exact hostname; do not bypass TLS or treat a successful upload
 as a successful smoke test.
 
+### 4.1 Check the release hold
+
+From the repository root, run `python3 undal/scripts/deploy-edge.py plan --target all`
+for a read-only plan and `python3 undal/scripts/deploy-edge.py gate --target workers` to
+check the Worker hold. Currently the second command exits nonzero. The hold is source
+controlled, not an environment override: remove each entry only in a reviewed change that
+implements the fix and provides independent end-to-end proof. Resolve quote integrity,
+expiry, atomic placement, changed-price consent and session-bound backend MFA first.
+This check is not a substitute for CI, production approval, backup, or rollback rehearsal.
+
+The production database workflow is separately controlled and is **not** covered by this
+hold. Plan every migration independently; never run fixture-writing proofs on production.
+`monitoring/alerts.yml` describes alerts but does not provision schedules, receivers or
+notification delivery. Confirm a real monitor, on-call route and a test page before launch.
+
 ## 5. Rollback, per layer
 
 | Layer | Undo | Time | What it does not undo |
@@ -120,7 +144,7 @@ watching crash-free sessions for a day rather than an hour.
 
 | Signal | Where | Bad value means |
 |---|---|---|
-| `/health` on all **seven** Workers | `curl` | a binding is missing; the JSON names which |
+| `/health` on all **eight** Workers | `curl` | a binding is missing; the JSON names which |
 | `X-Request-Id` present on every response | any client | the kernel did not handle the request |
 | 401 rate | logs | a client shipped with the wrong Firebase project |
 | 429 rate | logs | the limiter is doing its job, or a client is looping — check `Retry-After` |
@@ -132,14 +156,19 @@ The four numbers that turn a bad release into a support queue, in order of how o
 have actually been wrong: the Firebase project id, the Supabase anon key, the internal
 secret's *name*, and one missing migration. Every one of them is checked by a step above.
 
-There are **seven** Workers deployed (`core`, `dispatch`, `hybrid`, `hybrid-core`,
-`notifications`, `realtime`, `tracking`); `brain`, `advanced-brain` and `admin` are absent
-on purpose — their logic lives in `core` beside the data it reads. "All ten" was wrong in
-the first draft of this table and would have sent someone looking for three Workers that
-do not exist.
+The current deploy plan includes **eight** Workers: `admin`, `core`, `dispatch`,
+`hybrid`, `hybrid-core`, `notifications`, `realtime` and `tracking`. A plan is not proof
+that any of them is deployed or reachable. `brain` and `advanced-brain` are not separate
+Workers in this tree.
 
-`node scripts/launch-check.mjs --dsn "$UNDAL_DB_URL"` is the one-command version of §6
-and it is read-only: eleven signals, judged `go` (exit 0), `watch` (1) or `stop` (2).
+Set `SUPABASE_DB_URL` in a protected environment, then run
+`node scripts/launch-check.mjs --json`. It uses a repeatable-read, read-only transaction
+and returns `go` (0), `watch` (1), or `stop` (2), including missing/invalid signals. Avoid
+`--dsn` because it exposes the connection string in the launching process arguments; the
+child receives it in its environment, which is still accessible to privileged processes.
+Only on an empty disposable database, `UNDAL_SCRATCH_DB_URL=… node
+scripts/prove-launch-signals.mjs` exercises missing/mismatched ledgers and pending retry
+ages, then rolls back. Never run that fixture-writing proof against production.
 
 ## 7. The 02:00 page
 
@@ -194,7 +223,7 @@ not "is it up" but "who was never told".
 - [ ] App Links verified: `assetlinks.json` lists two fingerprints, and a link on a real
       phone opens the app rather than the browser.
 - [ ] `/help/`, `/terms/`, `/privacy/`, `/licence/` reachable in both languages.
-- [ ] The **43** proofs green on a database built from nothing this morning, and
+- [ ] The **44** proofs reviewed and green on a database built from nothing this morning, and
       `node scripts/launch-check.mjs` says `go` against the live database.
 - [ ] `npm run lint` green — fifteen gates, including `lint-docs`, `lint-txn` and the
       generated-file checks (`gen-android-channels`, `gen-earnings-parity`).
@@ -203,3 +232,29 @@ not "is it up" but "who was never told".
 - [ ] This page printed and in the same drawer as the phone.
 
 `14-handover.md` is the successor's entry point; this page is the procedure it points at.
+
+### Governance hold (Response 56)
+
+The 44 SQL proof files are not all green or registered. In particular, the broader
+`prove-governance.sql` still fails; do not interpret the focused audit proof as payout
+release approval. Service-role calls do not propagate the staff JWT to SQL audit and
+scope readers, and session-bound MFA is absent. Payouts now reserve each ledger row uniquely, but actor binding and
+net settlement remain unproven. The balance is a gross eligible-row preview, not a
+reconciled amount, and its two reads do not share a snapshot. Keep admin deployment held.
+The launch scripts accept single-host PostgreSQL URLs with a limited set of libpq
+query options; unsupported options fail closed. Split credentials are passed to psql
+in its environment, not argv, but privileged local processes may inspect them.
+Do not run the scratch proofs against production. The separate database workflow is
+not covered by the Worker deployment hold.
+
+### Payout claims migration review (Response 57)
+
+`0214` obtains a write lock on payouts, rejects overlapping active payout ledger rows,
+null/duplicate/empty arrays and missing references, then backfills reservations. A failure
+means finance must reconcile the historical rows; do not suppress it or pick a winner
+automatically. Validate a production-sized copy and plan lock time before any apply.
+Pending, approved and paid payouts reserve their rows; rejected payouts release them.
+The database constraint covers concurrent row reuse, not actor identity, an external bank
+transfer, negative adjustments, ledger edits by privileged roles, or all settlement paths.
+The preview fails closed above 500 source rows or active payouts or on missing exact counts.
+Do not run either payout proof against production: both commit and delete scratch fixtures.

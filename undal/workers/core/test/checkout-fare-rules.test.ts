@@ -203,6 +203,35 @@ describe('priceCheckout — the live pricing rules', () => {
     expect((calls[0]!.body as { p_vehicle: string }).p_vehicle).toBe('motorbike');
   });
 
+  it('resolves the store zone before requesting the matching matrix cell', async () => {
+    const zone = 'e0f00000-0000-4000-8000-000000000001';
+    stub([...cartStubs(), rpcFareRules({ base_fare_bdt: '35', source: 'zone', zone_id: zone }),
+      { match: /rpc\/zone_supply_for_point/, body: [{ zone_id: zone, zone_name: 'Zone', active_orders: 0, active_riders: '4', riders_present: 4, riders_busy: 0 }] },
+      { match: /rpc\/weather_now/, body: [{ condition: 'clear', stale: false }] },
+    ]);
+    const priced = await priceCheckout(db(), UID, { addressId: ADDRESS, promoId: null });
+    expect(requests.find((r) => /rpc\/fare_rules/.test(r.url))?.body).toEqual({ p_zone: zone, p_vehicle: 'motorbike' });
+    expect(priced.zone.id).toBe(zone);
+    expect(priced.fare.baseFarePoisha).toBe(3500);
+    expect(requests.findIndex((r) => /zone_supply_for_point/.test(r.url))).toBeLessThan(requests.findIndex((r) => /fare_rules/.test(r.url)));
+  });
+
+  it('preserves valid zero base and weather premiums from the matrix', async () => {
+    stub([...cartStubs(), rpcFareRules({ base_fare_bdt: '0', rain_premium_rate: '0' })]);
+    const priced = await priceCheckout(db(), UID, { addressId: ADDRESS, promoId: null }, { weather: 'rain' });
+    expect(priced.fare.baseFarePoisha).toBe(0);
+    expect(priced.fare.weatherPremiumPoisha).toBe(0);
+  });
+
+  it('supports an explicit null zone override instead of silently using the resolved zone', async () => {
+    stub([...cartStubs(), rpcFareRules(),
+      { match: /rpc\/zone_supply_for_point/, body: [{ zone_id: 'e0f00000-0000-4000-8000-000000000001', active_orders: 0, active_riders: 4, riders_present: 4, riders_busy: 0 }] },
+      { match: /rpc\/weather_now/, body: [{ condition: 'clear', stale: false }] },
+    ]);
+    await priceCheckout(db(), UID, { addressId: ADDRESS, promoId: null }, { zoneId: null });
+    expect(requests.find((r) => /rpc\/fare_rules/.test(r.url))?.body).toEqual({ p_zone: null, p_vehicle: 'motorbike' });
+  });
+
   it('charges the base fare the operator set', async () => {
     // Every column is `numeric`, so PostgREST answers with a string. A reader that forgets
     // to coerce gets `"30"` where a number belongs and the fare silently stays at 20.

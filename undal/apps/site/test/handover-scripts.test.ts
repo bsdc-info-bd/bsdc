@@ -26,10 +26,10 @@ const count = (dir: string, match: RegExp) =>
   readdirSync(root(dir), { recursive: true, encoding: 'utf8' }).filter((name) => match.test(name))
     .length;
 
-/** Every `*.test.ts` under `undal/`, skipping `node_modules` — what vitest collects. */
+/** Every `*.test.ts` and `*.test.tsx` under `undal/`, skipping `node_modules`. */
 function testFiles(): string[] {
   return readdirSync(root('undal'), { recursive: true, encoding: 'utf8' }).filter(
-    (name) => /\.test\.ts$/.test(name) && !name.includes('node_modules'),
+    (name) => /\.test\.tsx?$/.test(name) && !name.includes('node_modules'),
   );
 }
 
@@ -234,12 +234,12 @@ describe('the transaction-control lint', () => {
 describe('the numbers this documentation set quotes', () => {
   it('counts what a proof is called and nothing else', () => {
     // A helper that matches every `.sql` would make the proof count look right by luck.
-    // Forty-three as of R47, which added `prove-batch-run-sheet.sql`. The number is asserted
+    // Forty-four after the R56 audit proof. The number is asserted
     // rather than bounded because a proof that is written but never run is exactly the failure
     // this counts — and R47 found that this count had been counting files, not executions: 19
     // of them were registered in no workflow, so 18 had never been run by anything, and every
     // one of those 18 fails when it is. `test/run-sheet-parity.test.ts` names them.
-    expect(count('undal/supabase/checks', /^prove.*\.sql$/)).toBe(43);
+    expect(count('undal/supabase/checks', /^prove.*\.sql$/)).toBe(44);
     expect(count('undal/supabase/checks', /\.sql$/)).toBeGreaterThanOrEqual(30);
     expect(count('undal/supabase/checks', /^zz-nonexistent/)).toBe(0);
   });

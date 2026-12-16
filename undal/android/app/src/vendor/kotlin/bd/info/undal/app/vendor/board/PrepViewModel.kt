@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
  */
 data class PrepState(
     val loading: Boolean = true,
+    val available: Boolean = false,
     val minutes: Int = 20,
     val suggested: Int = 20,
     val itemCount: Int = 0,
@@ -36,8 +37,8 @@ data class PrepState(
     val message: String? = null,
     val stepping: Boolean = false,
 ) {
-    val canDecrease: Boolean get() = !stepping && minutes > min
-    val canIncrease: Boolean get() = !stepping && minutes < max
+    val canDecrease: Boolean get() = available && !loading && !stepping && minutes > min
+    val canIncrease: Boolean get() = available && !loading && !stepping && minutes < max
     val changed: Boolean get() = minutes != suggested
 
     /**
@@ -59,17 +60,19 @@ class PrepViewModel(
 ) {
     private val _state = MutableStateFlow(PrepState())
     val state: StateFlow<PrepState> = _state.asStateFlow()
+    private var generation = 0
 
     fun load(orderId: String) {
-        _state.value = _state.value.copy(loading = true, message = null)
+        val request = ++generation
+        _state.value = PrepState()
         scope.launch {
-            when (val result = api.prepSuggestion(orderId)) {
+            val result = api.prepSuggestion(orderId)
+            if (request != generation) return@launch
+            when (result) {
                 is ApiResult.Ok -> _state.value = result.value.toState()
                 is ApiResult.Err -> _state.value = _state.value.copy(
                     loading = false,
-                    // The stepper keeps working on the last known number: a cook who
-                    // cannot reach the platform still knows their own kitchen.
-                    message = "Could not load the suggestion. Adjust and try again.",
+                    message = "Could not load the suggestion. Try again.",
                 )
             }
         }
@@ -77,14 +80,17 @@ class PrepViewModel(
 
     fun step(delta: Int) {
         val current = _state.value
-        if (current.stepping) return
+        if (!current.available || current.loading || current.stepping || delta !in listOf(-1, 1)) return
+        val request = generation
         if (delta > 0 && !current.canIncrease) return
         if (delta < 0 && !current.canDecrease) return
 
         // Optimistic for one frame, then replaced by the server's clamped answer.
         _state.value = current.copy(minutes = current.minutes + delta, stepping = true)
         scope.launch {
-            when (val result = api.stepPrep(current.minutes, delta)) {
+            val result = api.stepPrep(current.minutes, delta)
+            if (request != generation) return@launch
+            when (result) {
                 is ApiResult.Ok -> _state.value = _state.value.copy(
                     minutes = result.value.minutes,
                     stepping = false,
@@ -100,7 +106,9 @@ class PrepViewModel(
     }
 
     fun acceptSuggestion() {
-        _state.value = _state.value.copy(minutes = _state.value.suggested)
+        if (_state.value.available && !_state.value.stepping) {
+            _state.value = _state.value.copy(minutes = _state.value.suggested)
+        }
     }
 
     fun clearMessage() {
@@ -109,6 +117,7 @@ class PrepViewModel(
 
     private fun PrepSuggestionView.toState(): PrepState = PrepState(
         loading = false,
+        available = true,
         // `current` is the promise already made, when there is one; otherwise the
         // suggestion is what the cook is about to confirm.
         minutes = current ?: suggested,

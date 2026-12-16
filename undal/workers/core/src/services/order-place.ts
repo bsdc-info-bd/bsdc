@@ -11,8 +11,8 @@
  *   1. **Idempotency first.** A token already used by this customer returns that order.
  *      This is what makes a double-tap on "Place order" one order rather than two.
  *   2. **Price it again.** The quote the customer saw is not trusted; the same function
- *      re-prices from the cart right now, and a change between the two is a refusal, not a
- *      silent charge.
+ *      re-prices from the cart right now. It does not yet compare the saved quote or
+ *      obtain confirmation of changes; this is a release blocker.
  *   3. **Insert the order, then its lines, then their choices, then the history row.**
  *      Four writes, in that order, because each depends on the id before it. R35 added the
  *      third: a receipt that says "Kacchi Biryani ৳210" without saying "Full + borhani" is

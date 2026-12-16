@@ -156,7 +156,14 @@ export function customerRoutes(deps: Deps) {
       );
     },
 
-    reorder: async (context: RouteContext) =>
-      json(await reorder(deps.service, param(context, 'id')), { private: true }),
+    reorder: async (context: RouteContext) => {
+      // The RPC checks current_uid() against the order owner. A service-role JWT is not the
+      // shopper's identity; forwarding it makes every reorder fail closed (or checks the wrong
+      // subject). Forward the already-verified caller token so PostgREST supplies that identity.
+      uidOf(context);
+      const token = context.auth?.token;
+      if (!token) throw badRequest('sign in first');
+      return json(await reorder(deps.as(token), param(context, 'id')), { private: true });
+    },
   };
 }

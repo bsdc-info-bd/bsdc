@@ -63,7 +63,7 @@ from undal.undal_outbox
 where status = 'dead';
 
 select 'outbox_pending' as signal,
-       coalesce(extract(epoch from now() - min(next_attempt_at))::integer, 0)::text as value,
+       greatest(coalesce(extract(epoch from now() - min(next_attempt_at))::integer, 0), 0)::text as value,
        'seconds the oldest waiting delivery has waited — five minutes is a page, not a backlog' as detail
 from undal.undal_outbox
 where status = 'pending';
@@ -126,10 +126,10 @@ select 'unbalanced_ledger_orders' as signal,
 from (
   select o.id
   from undal.undal_orders o
-  join undal.undal_ledger l on l.order_id = o.id
+  left join undal.undal_ledger l on l.order_id = o.id
   where o.status = 'delivered'
   group by o.id, o.total_poisha
-  having sum(l.amount_poisha) <> o.total_poisha
+  having count(l.id) = 0 or coalesce(sum(l.amount_poisha), 0) <> o.total_poisha
 ) unbalanced;
 
 -- 8. The order state machine's own invariants, from the history table the platform writes

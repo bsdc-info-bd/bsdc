@@ -65,6 +65,8 @@ export * as adminDeskTypes from './admin-desk-types.js';
 export * as analytics from './analytics.js';
 /** Catalogue reads and writes. */
 export * as catalog from './catalog.js';
+/** Shared assembly for catalogue and explanation scoring. */
+export * as catalogRanking from './catalog-ranking.js';
 /** Category administration — shared reference data, not a vendor's property. */
 export * as categories from './categories.js';
 /** The command map: the fleet, the live orders, and the fences they live in. */

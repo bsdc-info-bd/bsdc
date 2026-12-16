@@ -144,6 +144,7 @@ export function surgeMultiplierFor(sdr: number, cap = DEFAULT_SURGE_CAP): number
   if (!Number.isFinite(sdr) || sdr < 0) {
     throw new MoneyError(`invalid SDR: ${sdr}`);
   }
+  if (!Number.isFinite(cap) || cap < 1 || cap > 3) throw new MoneyError('invalid surge cap');
   let multiplier: number;
   if (sdr < 0.5) {
     multiplier = 1.5 + 0.7 * ((0.5 - sdr) / 0.5);
@@ -242,6 +243,15 @@ export function quoteFare(input: FareInput): FareQuote {
     throw new MoneyError(`invalid traffic delay: ${trafficDelayMinutes}`);
   }
 
+  const cap = input.surgeCap ?? DEFAULT_SURGE_CAP;
+  if (!Number.isFinite(cap) || cap < 1 || cap > 3) throw new MoneyError('invalid surge cap');
+  for (const rate of [input.rainPremiumRate, input.stormPremiumRate]) {
+    if (rate !== undefined && (!Number.isFinite(rate) || rate < 0 || rate > 1)) throw new MoneyError('invalid weather premium');
+  }
+  if (input.trafficPerBlockPoisha !== undefined && (!Number.isSafeInteger(input.trafficPerBlockPoisha) || input.trafficPerBlockPoisha < 0 || input.trafficPerBlockPoisha > 10000)) {
+    throw new MoneyError('invalid traffic compensation');
+  }
+
   const baseFarePoisha = roundPoisha(baseFareBdt * 100);
   const perKm = input.poishaPerKm ?? rateFor(vehicle);
   if (!Number.isFinite(perKm) || perKm <= 0) {
@@ -259,7 +269,6 @@ export function quoteFare(input: FareInput): FareQuote {
   // shortage" for a marketplace that is simply closed. Surge only applies where
   // there is real demand to ration.
   const sdr = supplyDemandRatio(activeRidersInZone, activeOrdersInZone);
-  const cap = input.surgeCap ?? DEFAULT_SURGE_CAP;
   const surgeMultiplier = activeOrdersInZone === 0 ? 1 : surgeMultiplierFor(sdr, cap);
   const afterSurgePoisha = roundPoisha(subtotalPoisha * surgeMultiplier);
 

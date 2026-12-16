@@ -39,7 +39,7 @@ interface Scripted {
   status?: number;
 }
 
-let calls: Array<{ method: string; url: string; body: unknown }> = [];
+let calls: Array<{ method: string; url: string; body: unknown; authorization: string | null }> = [];
 
 function stub(script: Scripted[]) {
   calls = [];
@@ -48,7 +48,10 @@ function stub(script: Scripted[]) {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = (init?.method ?? 'GET').toUpperCase();
-      calls.push({ method, url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null });
+      calls.push({
+        method, url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null,
+        authorization: new Headers(init?.headers).get('authorization'),
+      });
       const found = script.find(
         (entry) => entry.match.test(url) && (entry.method === undefined || entry.method === method),
       );
@@ -65,7 +68,7 @@ function buildApp(options: { script: Scripted[]; uid?: string | null; role?: Rol
     { mode: 'service' },
   );
   const uid = options.uid === undefined ? 'cust-1' : options.uid;
-  const deps = depsFrom(env, service, {
+  const baseDeps = depsFrom(env, service, {
     verify: async (token: string) => {
       if (token !== 'good') throw new Error('bad token');
       return {
@@ -79,6 +82,13 @@ function buildApp(options: { script: Scripted[]; uid?: string | null; role?: Rol
     loadRole: async () => (options.role === undefined ? 'customer' : options.role),
   });
 
+  const deps = {
+    ...baseDeps,
+    as: (token: string) => new SupabaseClient(
+      { url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_ROLE_KEY },
+      { mode: 'user', bearer: token },
+    ),
+  };
   const shopper = customerRoutes(deps);
   const router = new Router()
     .get('/search', shopper.search, { authenticated: false })
@@ -355,6 +365,10 @@ describe('tips and reorder', () => {
     ).json()) as { added: number; skipped: Array<{ name: string }> };
     expect(body.added).toBe(2);
     expect(body.skipped[0]!.name).toBe('Kacchi Biryani');
+    const reorderCalls = calls.filter((entry) => /rpc\/reorder/.test(entry.url));
+    expect(reorderCalls).toHaveLength(1);
+    expect(reorderCalls[0]?.authorization).toBe('Bearer good');
+    expect(reorderCalls[0]?.body).toEqual({ p_order: 'o1' });
   });
 });
 

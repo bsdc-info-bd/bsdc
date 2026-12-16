@@ -142,3 +142,36 @@ describe('rankStores', () => {
     expect(a).toEqual(b);
   });
 });
+
+describe('ranking integrity', () => {
+  it('emits exactly ten finite weighted stage contributions matching the rounded score', async () => {
+    const { stageContributions } = await import('../src/ranking.js');
+    const result = scoreStore(base);
+    const trace = stageContributions(result.stages);
+    expect(trace.map((item) => item.stage)).toEqual(Object.keys(STAGE_WEIGHTS));
+    expect(trace).toHaveLength(10);
+    expect(trace.every((item) => item.value >= 0 && item.value <= 1 && Number.isFinite(item.points))).toBe(true);
+    expect(trace.reduce((sum, item) => sum + item.points, 0)).toBeCloseTo(result.score, 1);
+  });
+
+  it('rejects non-finite numeric stage inputs instead of propagating NaN scores', () => {
+    const fields: Array<keyof StoreSignals> = [
+      'distanceKm', 'rating', 'reviewCount', 'onTimePreps', 'totalPreps', 'avgPrepMinutes',
+      'categoryMedianPrepMinutes', 'avgItemPricePoisha', 'categoryMedianPricePoisha', 'pastOrders',
+      'interactionScore', 'activeOrdersInZone', 'activeRidersInZone', 'menuUpdatedDaysAgo',
+      'cancelledOrders', 'disputedOrders', 'totalOrders', 'opensInMinutes',
+    ];
+    for (const field of fields) {
+      for (const value of [NaN, Infinity, -Infinity]) {
+        expect(() => scoreStore({ ...base, [field]: value }), `${field}=${value}`).toThrow();
+      }
+    }
+  });
+
+  it('uses a stable ID as the last tie break independent of candidate input order', () => {
+    const a = { ...base, storeId: 'a' };
+    const b = { ...base, storeId: 'b' };
+    expect(rankStores([b, a]).map((x) => x.storeId)).toEqual(['a', 'b']);
+    expect(rankStores([a, b]).map((x) => x.storeId)).toEqual(['a', 'b']);
+  });
+});

@@ -21,6 +21,7 @@ import {
   type RouteContext,
 } from '@undal/shared-edge';
 import { z } from 'zod';
+import { stageContributions } from '@undal/shared-math';
 import type { Deps } from '../deps.js';
 import { etaForStore, explain, recordInteraction } from '../services/brain.js';
 import {
@@ -89,6 +90,12 @@ const WeatherBody = z.object({
   ttlMinutes: z.number().int().min(5).max(240).default(30),
 });
 
+const ExplainQuery = z.object({
+  lat: z.coerce.number().finite().min(-90).max(90).optional(),
+  lng: z.coerce.number().finite().min(-180).max(180).optional(),
+  categoryId: z.string().min(1).max(80).regex(/^[0-9a-fA-F-]{36}$|^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+}).strict().refine((q) => (q.lat === undefined) === (q.lng === undefined), 'provide both coordinates');
+
 const EtaQuery = z.object({
   storeId: z.string().uuid(),
   lat: z.coerce.number().min(-90).max(90),
@@ -118,7 +125,10 @@ export function brainRoutes(deps: Deps) {
           })),
         );
       }
-      await recordInteraction(deps.service, parsed.data.storeId, parsed.data.kind);
+      // The RPC derives the customer from the verified JWT, not an argument.
+      // A service-role token has no customer subject and cannot record this event.
+      if (!context.auth?.token) throw forbidden('sign in first');
+      await recordInteraction(deps.as(context.auth.token), parsed.data.storeId, parsed.data.kind);
       return json({ recorded: true }, { status: 202 });
     },
 
@@ -165,19 +175,34 @@ export function brainRoutes(deps: Deps) {
       const uid = context.auth?.uid;
       const storeId = param(context, 'id');
 
+      const params = context.url.searchParams;
+      for (const key of params.keys()) {
+        if (params.getAll(key).length !== 1 || params.get(key) === '') throw badRequest('invalid explanation query');
+      }
+      const query = ExplainQuery.safeParse(Object.fromEntries(params));
+      if (!query.success) throw badRequest('invalid explanation query');
       const store = await findStoreForRanking(deps.service, storeId);
       if (!store) throw notFound('no such store');
-
-      const { score, stages, distanceKm } = await scoreStoreById(deps.service, store, {
-        ...(uid ? { uid } : {}),
+      const { score, stages, distanceKm, signalStatus, positiveAffinity } = await scoreStoreById(deps.service, store, {
+        ...query.data, ...(uid ? { uid } : {}),
       });
 
       if (stages.availability === 0) {
         throw notFound('this kitchen is closed');
       }
 
-      // Personalised when there is a caller (stage 7), shared otherwise.
-      return json(explain(storeId, score, distanceKm, stages), uid ? { private: true } : {});
+      // This is a fresh score, not a retained list impression or proof of position.
+      const hasLocation = query.data.lat !== undefined && query.data.lng !== undefined;
+      return json({
+        ...explain(storeId, score, hasLocation ? distanceKm : null, stages, signalStatus === 'available'),
+        stages: stageContributions(stages),
+        basis: {
+          ordering: 'recomputed-page-local', signalStatus,
+          location: hasLocation ? 'provided' : 'defaulted',
+          personalization: !uid ? 'anonymous' : signalStatus !== 'available' ? 'unavailable' :
+            positiveAffinity ? 'positive-affinity-for-store' : 'no-positive-affinity-for-store',
+        },
+      }, { private: true });
     },
 
     /* ------------------------------ Brain v2 ------------------------------ */

@@ -259,19 +259,22 @@ export async function movePayout(
 }
 
 /**
- * What a payee is owed, from the ledger.
- *
- * `outstanding` is every positive row for the payee that is not already in an approved or paid
- * payout. This is the number the payout screen opens with, and it comes from the ledger rather
- * than from a running total the platform keeps — a cached balance is a balance that is wrong
- * once and wrong forever.
+ * Unclaimed eligible positive ledger rows, not a net account balance. It does not
+ * account for penalties, refunds, prior external transfers, or other liabilities.
+ * The two reads are not one snapshot; the database reservation is authoritative.
  */
 export interface Balance {
   readonly payeeKind: PayeeKind;
   readonly payeeUid: string;
   readonly outstandingPoisha: number;
-  /** Ledger rows that make up the balance, oldest first, so the payout can settle them. */
   readonly ledgerIds: readonly string[];
+}
+
+/** Refuse a partial result instead of presenting it as a complete amount. */
+function requireComplete(count: number | null, actual: number): void {
+  if (count === null || !Number.isSafeInteger(count) || count !== actual || count > 500) {
+    throw conflict('the payout preview is incomplete; use a reconciled finance report');
+  }
 }
 
 export async function outstandingBalance(
@@ -279,36 +282,42 @@ export async function outstandingBalance(
   payeeKind: PayeeKind,
   payeeUid: string,
 ): Promise<Balance> {
-  const { data: rows } = await db.select<Array<{ id: string; amount_poisha: number | string; created_at: string }>>(
+  const ledger = await db.select<Array<{ id: string; amount_poisha: number | string; created_at: string }>>(
     'undal_ledger',
     {
       columns: 'id,amount_poisha,created_at',
-      filter: { owner_uid: `eq.${payeeUid}`, amount_poisha: 'gt.0' },
+      filter: { owner_uid: `eq.${payeeUid}`, amount_poisha: 'gt.0',
+        kind: 'in.(sale,small_fee_share,delivery,bonus)' },
       order: 'created_at.asc',
-      limit: 500,
+      limit: 501,
+      count: true,
     },
   );
-
-  if (rows.length === 0) {
+  requireComplete(ledger.count, ledger.data.length);
+  if (ledger.data.length === 0) {
     return { payeeKind, payeeUid, outstandingPoisha: 0, ledgerIds: [] };
   }
 
-  // Only the rows that no live payout has claimed. `cs` (contains) against the payout array is
-  // a PostgREST operator the ledger query cannot express, so the settlement check is one read
-  // of the live payouts and a set difference — 500 rows at most, once per payout.
-  const { data: live } = await db.select<Array<{ ledger_ids: string[] | null }>>('undal_payouts', {
+  // This is bounded deliberately. A missing exact count or a global queue above
+  // the bound is an unavailable preview, never a silently truncated balance.
+  const payouts = await db.select<Array<{ ledger_ids: string[] | null }>>('undal_payouts', {
     columns: 'ledger_ids',
-    filter: { status: 'in.(approved,paid)' },
-    limit: 500,
+    filter: { status: 'in.(pending,approved,paid)' },
+    limit: 501,
+    count: true,
   });
+  requireComplete(payouts.count, payouts.data.length);
   const claimed = new Set<string>();
-  for (const payout of live) for (const id of payout.ledger_ids ?? []) claimed.add(id);
+  for (const payout of payouts.data) for (const id of payout.ledger_ids ?? []) claimed.add(id);
 
-  const free = rows.filter((row) => !claimed.has(row.id));
-  return {
-    payeeKind,
-    payeeUid,
-    outstandingPoisha: free.reduce((sum, row) => sum + num(row.amount_poisha), 0),
-    ledgerIds: free.map((row) => row.id),
-  };
+  const free = ledger.data.filter((row) => !claimed.has(row.id));
+  let total = 0;
+  for (const row of free) {
+    const amount = Number(row.amount_poisha);
+    if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(total + amount)) {
+      throw conflict('the payout preview contains an invalid amount');
+    }
+    total += amount;
+  }
+  return { payeeKind, payeeUid, outstandingPoisha: total, ledgerIds: free.map((row) => row.id) };
 }
