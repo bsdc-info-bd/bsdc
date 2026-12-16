@@ -58,11 +58,12 @@ class DeepLinkActivityLifecycleInstrumentedTest {
             }
 
             val target = Uri.parse("https://www.bsdc.info.bd/p/tlr-warm-smoke")
+            val incoming = Intent(Intent.ACTION_VIEW, target).setClass(context, MainActivity::class.java)
             // The manifest contract test covers singleTop launch mode. Invoke the production
-            // callback on the scenario-owned instance so this test can verify intent handling
+            // dispatch path on the scenario-owned instance so this test can verify intent handling
             // without creating another task that prevents lifecycle teardown on API 35.
             scenario.onActivity { activity ->
-                activity.dispatchNewIntent(Intent(Intent.ACTION_VIEW, target))
+                activity.dispatchNewIntent(incoming)
             }
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
 
@@ -74,7 +75,9 @@ class DeepLinkActivityLifecycleInstrumentedTest {
                 )
                 assertFalse("MainActivity should remain alive after a warm link", activity.isFinishing)
                 assertEquals(target.toString(), activity.intent.dataString)
+                activity.finish()
             }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
         }
     }
 }
