@@ -41,14 +41,13 @@ function note(name, detail) {
   console.log(`${name}: ${detail}`);
 }
 
-const token = (
-  process.env.CLOUDFLARE_WORKERS_API_TOKEN ||
-  process.env.CLOUDFLARE_API_TOKEN ||
-  ''
-).trim();
+const tokens = [
+  ['workers', (process.env.CLOUDFLARE_WORKERS_API_TOKEN || '').trim()],
+  ['api', (process.env.CLOUDFLARE_API_TOKEN || '').trim()],
+];
 const account = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
 
-async function cf(path) {
+async function cf(path, token = tokens.find(([, value]) => value)?.[1] ?? '') {
   const response = await fetch(`${API}${path}`, {
     headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
     signal: AbortSignal.timeout(15_000),
@@ -81,17 +80,26 @@ async function probe(url, options = {}) {
 }
 
 async function main() {
-  note('cloudflare-credentials', `token=${token ? 'present' : 'missing'} account=${account ? 'present' : 'missing'}`);
+  const tokenSummaries = tokens.map(([name, value]) => `${name}=${value ? 'present' : 'missing'}`);
+  note('cloudflare-credentials', `${tokenSummaries.join(' ')} account=${account ? 'present' : 'missing'}`);
 
-  if (token) {
-    const verify = await cf('/user/tokens/verify');
-    note('token-verify', `status=${verify.status} ok=${verify.ok}${verify.errors ? ` errors=${verify.errors.slice(0, 180)}` : ''}`);
-  } else {
-    note('token-verify', 'skipped (no token in this run)');
+  let activeToken = '';
+  for (const [name, value] of tokens) {
+    if (!value) {
+      note(`token-verify/${name}`, 'missing');
+      continue;
+    }
+    const verify = await cf('/user/tokens/verify', value);
+    note(
+      `token-verify/${name}`,
+      `status=${verify.status} ok=${verify.ok}${verify.errors ? ` errors=${verify.errors.slice(0, 180)}` : ''}`,
+    );
+    if (verify.ok && !activeToken) activeToken = value;
   }
+  if (!activeToken) activeToken = tokens.find(([, value]) => value)?.[1] ?? '';
 
-  if (token && account) {
-    const scripts = await cf(`/accounts/${account}/workers/scripts`);
+  if (activeToken && account) {
+    const scripts = await cf(`/accounts/${account}/workers/scripts`, activeToken);
     if (scripts.ok && Array.isArray(scripts.result)) {
       const names = scripts.result.map((entry) => entry?.id).filter(Boolean).sort();
       const present = MESH_WORKERS.filter((name) => names.includes(name));
@@ -101,7 +109,7 @@ async function main() {
       note('workers-scripts', `status=${scripts.status} ${scripts.errors.slice(0, 180)}`);
     }
 
-    const workerDomains = await cf(`/accounts/${account}/workers/domains`);
+    const workerDomains = await cf(`/accounts/${account}/workers/domains`, activeToken);
     if (workerDomains.ok && Array.isArray(workerDomains.result)) {
       const mapped = workerDomains.result
         .map((entry) => `${entry?.hostname ?? '?'}->${entry?.service ?? '?'}`)
@@ -112,7 +120,7 @@ async function main() {
     }
 
     for (const project of PAGES_PROJECTS) {
-      const domains = await cf(`/accounts/${account}/pages/projects/${project}/domains`);
+      const domains = await cf(`/accounts/${account}/pages/projects/${project}/domains`, activeToken);
       if (domains.ok && Array.isArray(domains.result)) {
         const names = domains.result
           .map((entry) => `${entry?.name ?? '?'}(${entry?.status ?? '?'})`)
@@ -126,20 +134,18 @@ async function main() {
     note('workers-scripts', 'skipped (no token/account in this run)');
   }
 
-  if (token) {
-    const zones = await cf(`/zones?name=${encodeURIComponent(ZONE_NAME)}`);
+  for (const [name, value] of tokens) {
+    if (!value) continue;
+    const zones = await cf(`/zones?name=${encodeURIComponent(ZONE_NAME)}`, value);
     if (zones.ok && Array.isArray(zones.result) && zones.result.length > 0) {
       const zone = zones.result[0];
-      note('zone', `id=${zone.id} status=${zone.status} plan=${zone.plan?.name ?? '?'}`);
-      const dns = await cf(`/zones/${zone.id}/dns_records?per_page=100`);
+      note(`zone/${name}`, `id=${zone.id} status=${zone.status} plan=${zone.plan?.name ?? '?'}`);
+      const dns = await cf(`/zones/${zone.id}/dns_records?per_page=100`, value);
       if (dns.ok && Array.isArray(dns.result)) {
         const relevant = dns.result
           .filter((record) => {
-            const name = String(record?.name ?? '').toLowerCase();
-            return (
-              name === ZONE_NAME ||
-              name.endsWith(`.${ZONE_NAME}`)
-            );
+            const label = String(record?.name ?? '').toLowerCase();
+            return label === ZONE_NAME || label.endsWith(`.${ZONE_NAME}`);
           })
           .map((record) => {
             const content =
@@ -149,21 +155,21 @@ async function main() {
             return `${record.name}/${record.type}${content}/proxied=${record.proxied}`;
           })
           .sort();
-        note('dns-records', relevant.join(' | ') || 'none');
+        note(`dns-records/${name}`, relevant.join(' | ') || 'none');
         const meshHosts = dns.result
           .map((record) => String(record?.name ?? '').toLowerCase())
-          .filter((name) => name.endsWith(`.api.${ZONE_NAME}`))
+          .filter((label) => label.endsWith(`.api.${ZONE_NAME}`))
           .sort();
-        note('dns-api-hosts', [...new Set(meshHosts)].join(',') || 'none');
-      } else {
-        note('dns-records', `status=${dns.status} ${dns.errors.slice(0, 180)}`);
+        note(`dns-api-hosts/${name}`, [...new Set(meshHosts)].join(',') || 'none');
+        break;
       }
-    } else {
-      note('zone', `status=${zones.status} ${zones.errors.slice(0, 180)}`);
+      note(`dns-records/${name}`, `status=${dns.status} ${dns.errors.slice(0, 180)}`);
+      break;
     }
-  } else {
-    note('zone', 'skipped (no token in this run)');
+    note(`zone/${name}`, `status=${zones.status} ${zones.errors.slice(0, 180)}`);
   }
+
+  if (!tokens.some(([, value]) => value)) note('zone', 'skipped (no token in this run)');
 
   // HTTP view from the runner: what does the public internet actually see?
   for (const origin of ASSET_LINK_ORIGINS) {
@@ -193,10 +199,13 @@ async function main() {
   const summary = findings.join(' | ').replace(/[\n\r]+/g, ' ');
   console.log(`::notice title=Edge infra diagnosis::${summary}`);
 
-  if (!(await probe('https://bsdc.info.bd/.well-known/assetlinks.json')).status.toString().startsWith('2')) {
-    console.log(
-      '::warning title=Apex origin not serving App Links::https://bsdc.info.bd/.well-known/assetlinks.json is not returning 2xx; the apex is not attached to the bsdc Pages project.',
-    );
+  for (const origin of ASSET_LINK_ORIGINS) {
+    const result = await probe(`${origin}/.well-known/assetlinks.json`);
+    if (result.status < 200 || result.status >= 300 || !result.text.includes('bd.info.bsdc.app')) {
+      console.log(
+        `::warning title=App Links origin not serving the release certificate::${origin}/.well-known/assetlinks.json answered HTTP ${result.status} without package bd.info.bsdc.app.`,
+      );
+    }
   }
 }
 
