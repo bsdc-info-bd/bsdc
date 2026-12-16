@@ -42,6 +42,8 @@ class DeepLinkLifecycleContractTest {
         assertTrue(activity.contains("override fun onSaveInstanceState(outState: Bundle)"))
         assertTrue(activity.contains("restoreLinkState(savedInstanceState)"))
         assertTrue(activity.contains("override fun onNewIntent(intent: Intent)"))
+        assertTrue(activity.contains("dispatchNewIntent(intent)"))
+        assertTrue(activity.contains("internal fun dispatchNewIntent(intent: Intent)"))
         assertTrue(activity.contains("setIntent(intent)"))
         assertTrue(activity.contains("resolveIncomingIntent(intent)"))
         assertTrue(activity.contains("outState.putLong(STATE_PENDING_NONCE, pending.nonce)"))

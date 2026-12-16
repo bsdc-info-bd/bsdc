@@ -90,6 +90,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        dispatchNewIntent(intent)
+    }
+
+    /** Keeps the ActivityScenario test on its tracked instance while exercising warm-link handling. */
+    internal fun dispatchNewIntent(intent: Intent) {
         setIntent(intent)
         resolveIncomingIntent(intent)
     }

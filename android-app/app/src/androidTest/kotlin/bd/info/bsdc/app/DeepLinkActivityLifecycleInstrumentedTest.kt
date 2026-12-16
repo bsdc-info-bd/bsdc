@@ -12,7 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Exercises Activity intent delivery on Android; route policy remains covered by local JVM tests. */
+/** Exercises cold-link lifecycle and warm intent-dispatch handling; route policy is covered by local JVM tests. */
 @RunWith(AndroidJUnit4::class)
 class DeepLinkActivityLifecycleInstrumentedTest {
     private val context: Context
@@ -62,7 +62,7 @@ class DeepLinkActivityLifecycleInstrumentedTest {
             // callback on the scenario-owned instance so this test can verify intent handling
             // without creating another task that prevents lifecycle teardown on API 35.
             scenario.onActivity { activity ->
-                activity.onNewIntent(Intent(Intent.ACTION_VIEW, target))
+                activity.dispatchNewIntent(Intent(Intent.ACTION_VIEW, target))
             }
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
 
