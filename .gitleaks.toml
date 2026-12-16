@@ -24,6 +24,8 @@
 #                           and footer lines of one.
 #   fcm.test.ts             generates an ephemeral Web Crypto RSA keypair per
 #                           test run and wraps it with PEM header/footer lines.
+#   fcm-core.test.ts        the same ephemeral RSA keypair helper for the shared
+#                           FCM SDK: generated per run, never a stored key.
 #   claims-core.ts          assembles service-account credentials *from
 #                           environment variables*; the generic-api-key rule reads
 #                           the env-var names FB_PRIVATE_KEY / FB2_PRIVATE_KEY on
@@ -52,6 +54,7 @@ paths = [
   '''main-site/functions/_fcm\.ts$''',
   '''push-worker/src/fcm\.ts$''',
   '''push-worker/src/fcm\.test\.ts$''',
+  '''push-worker/src/fcm-core\.test\.ts$''',
   '''docs/deploying\.md$''',
   '''main-site/src/lib/push/support\.test\.ts$''',
   '''main-site/scripts/db-prove/t([3-9][0-9]|[1-9][0-9]{2,})\.mjs$''',
