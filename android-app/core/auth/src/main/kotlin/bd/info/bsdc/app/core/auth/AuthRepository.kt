@@ -6,13 +6,17 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import bd.info.bsdc.app.core.common.BsdcErrorMapper
 import bd.info.bsdc.app.core.model.AppLanguage
+import bd.info.bsdc.app.core.model.BsdcDomainException
+import bd.info.bsdc.app.core.model.BsdcError
 import bd.info.bsdc.app.core.model.BsdcBackendConfig
 import bd.info.bsdc.app.core.model.BsdcUserSession
 import bd.info.bsdc.app.core.model.MemberProfile
 import bd.info.bsdc.app.core.model.ProfileDraft
 import bd.info.bsdc.app.core.model.SessionClaims
 import bd.info.bsdc.app.core.network.BsdcPlatformApi
+import bd.info.bsdc.app.core.network.SupabaseApiException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
@@ -20,6 +24,7 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,6 +73,12 @@ class AuthRepository(
         if (user == null) {
             _state.value = AuthStateSnapshot(gate = AuthGateState.SIGNED_OUT)
         } else {
+            // Never expose the previous account while credentials for a different UID hydrate.
+            // The INITIALIZING gate also disconnects UID-scoped effects in the app shell.
+            val activeUid = _state.value.session?.uid
+            if (activeUid != user.uid) {
+                _state.value = AuthStateSnapshot(gate = AuthGateState.INITIALIZING, isBusy = true)
+            }
             scope.launch { hydrateUserSession(user) }
         }
     }
@@ -375,7 +386,7 @@ class AuthRepository(
      */
     suspend fun deleteMyAccount(): Result<Unit> {
         val user = firebaseAuth.currentUser
-            ?: return Result.failure(IllegalStateException("auth/required"))
+            ?: return Result.failure(BsdcDomainException(BsdcError.Unauthorized))
         _state.update { it.copy(isBusy = true, errorMessage = null, infoMessage = null) }
         return runCatching {
             bootstrapManager.ensureDataAccess(user)
@@ -388,12 +399,20 @@ class AuthRepository(
                 atomicSignOut()
                 firebaseDelete.fold(
                     onSuccess = { Result.success(Unit) },
-                    onFailure = { err -> Result.failure(IllegalStateException("auth/delete-pending", err)) },
+                    onFailure = { err ->
+                        if (err is CancellationException) throw err
+                        Result.failure(BsdcDomainException(BsdcError.AccountDeletionPending, err))
+                    },
                 )
             },
             onFailure = { err ->
                 _state.update { it.copy(isBusy = false) }
-                Result.failure(err)
+                val error = if (err is SupabaseApiException && err.pgCode == "42501") {
+                    BsdcError.AccountDeletionBlocked
+                } else {
+                    BsdcErrorMapper.from(err)
+                }
+                Result.failure(BsdcDomainException(error, err))
             },
         )
     }

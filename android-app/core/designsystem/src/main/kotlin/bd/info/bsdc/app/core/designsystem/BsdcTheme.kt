@@ -1,6 +1,10 @@
 package bd.info.bsdc.app.core.designsystem
 
+import android.database.ContentObserver
+import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -9,7 +13,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import bd.info.bsdc.app.core.model.AppLanguage
@@ -22,16 +26,36 @@ val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.BN }
 
 @Composable
 fun rememberPrefersReducedMotion(): Boolean {
-    val context = LocalContext.current
-    return remember(context) {
-        val scale = Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f,
+    val context = LocalContext.current.applicationContext
+    val animationScale = produceState(
+        initialValue = readAnimationScale(context),
+        key1 = context,
+    ) {
+        val resolver = context.contentResolver
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                value = readAnimationScale(context)
+            }
+        }
+        resolver.registerContentObserver(
+            Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+            false,
+            observer,
         )
-        scale == 0f
+        value = readAnimationScale(context)
+        awaitDispose { resolver.unregisterContentObserver(observer) }
     }
+    return systemUsesReducedMotion(animationScale.value)
 }
+
+internal fun systemUsesReducedMotion(animationScale: Float): Boolean = animationScale <= 0f
+
+private fun readAnimationScale(context: android.content.Context): Float =
+    Settings.Global.getFloat(
+        context.contentResolver,
+        Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f,
+    )
 
 @Composable
 fun BsdcTheme(

@@ -10,7 +10,7 @@ Zero Capacitor, zero Flutter, zero web wrappers (except the isolated `news.bsdc.
 - `:core:model` — Pure domain contracts, verification states, reaction enums, ImgBB-only media contracts, notification taxonomy, and route destinations.
 - `:core:common` — Deterministic **Java 21** core engines:
   - `DocCodeChecksum.java` (100% parity with `vf-site` / Postgres `bsdc.card_check_digit()`, automatic `O -> 4` / `I -> 8` repair)
-  - `AppLinkUriRouter.java` (strict host validation routing BSDC & `vf.*` natively, `news.bsdc.info.bd` to isolated `NewsReaderScreen`, blocking `/admin*`, routing external domains to Chrome Custom Tabs)
+  - `AppLinkUriRouter.java` (strict host validation routing BSDC & `vf.*` natively, `news.bsdc.info.bd` to isolated `NewsReaderScreen`, classifying `/admin*` as staff-only for the RBAC-gated native console, and refusing unsafe schemes; the shell ignores arbitrary external exported intents, while explicit external actions use `ExternalLinkHandler`)
   - `PdfSha256Verifier.java` (streaming `SHA-256` performance report verifier)
   - `BanglaDigitFormatter.java` (`০–৯` localization)
   - `AppVersionResolver.java` (tag/CI version computation)

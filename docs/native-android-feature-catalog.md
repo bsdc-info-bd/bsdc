@@ -2,7 +2,7 @@
 
 > **Package:** `bd.info.bsdc.app`  
 > **Counting Rule:** Consistent with `scripts/count-registry.mjs` and `docs/bsdc-master-implementation-prompt.md`, every numbered item (`AND-xxxx`) below represents one distinct, implementable engineering capability — a screen, interactive control, state machine, Supabase RPC contract, Room table/query, Edge/Worker route, permission gate, hardware sensor hook, animation, security guard, or automated verification target. Nothing is duplicated or padded artificially.  
-> **Scope Exclusion:** Zero admin or corporate staff console features (`admin-site`, `/admin*`, `bsdc-second`) appear in this catalog or binary.  
+> **Scope Boundary:** `admin-site` and corporate consoles remain web-only. The native `:feature:staff` module is separate from the public member shell and reachable only through live server-verified RBAC; `/admin*` never embeds the public admin web console.
 > **Addendum:** `AND-0481` – `AND-0508` record the ultra-modern redesign pass. They sit outside the `17` planned domains because they replace interaction layers that already existed rather than opening new product areas. Every one of them is wired to a live RPC, a Room table or a pure rule with a passing unit test — the runnable proof is listed per item.
 
 ---
@@ -57,8 +57,8 @@
 - `AND-0041`: Native route resolver mapping `/notifications` -> `NotificationsScreen`.
 - `AND-0042`: Native route resolver mapping `/verify`, `/verify/{code}`, `/?code=...`, `/?c=...`, and `/?report=...` on `vf.*` hosts -> `VerificationHubScreen` with immediate verification execution.
 - `AND-0043`: Native route resolver mapping `/groups`, `/g/{slug}`, `/events`, `/events/{slug}`, `/jobs`, `/jobs/{slug}`, `/freelance`, `/freelance/{slug}`, `/projects`, `/projects/{slug}`, `/projects/{slug}/edit`, `/playground`, `/learn`, `/learn/{slug}`, `/shop`, `/shop/{slug}`, `/cart`, `/checkout`, `/orders`, `/bookmarks`, `/trash`, `/search`, `/compose`, `/compose/{postId}`, `/create`, `/settings`, `/vendor*`, `/ads`.
-- `AND-0044`: Explicit security block routing any `/admin*` URL gracefully to "Admin tools are web-only" notice rather than exposing admin surfaces.
-- `AND-0045`: Dedicated `NewsReaderScreen` activating ONLY when host strictly equals `news.bsdc.info.bd` over `https://`.
+- `AND-0044`: Explicit security classification for `/admin*` URLs; App Links route only to the native Staff Console after authentication, where live server RBAC returns the authorized panel or a localized access-denied state. The public admin web console is never embedded.
+- `AND-0045`: Dedicated `NewsReaderScreen` activating only for HTTPS `news.bsdc.info.bd` on the default HTTPS port; alternate ports are rejected before WebView navigation.
 - `AND-0046`: Isolated sandboxed WebView configuration in `NewsReaderScreen` (no `addJavascriptInterface`, disabled file/content URI access, mixed-content `MIXED_CONTENT_NEVER_ALLOW`).
 - `AND-0047`: Strict `WebViewClient.shouldOverrideUrlLoading` guard intercepting any non-`news.bsdc.info.bd` link clicked inside a news article: BSDC links route natively into Compose tabs, external links open in Chrome Custom Tabs.
 - `AND-0048`: Animated top determinate `LinearProgressIndicator` reflecting real `WebChromeClient.onProgressChanged` page load percentage.
@@ -67,11 +67,11 @@
 - `AND-0051`: One-tap "Share to BSDC Feed" button pre-populating Compose sheet with news title + canonical `news.bsdc.info.bd` permalink.
 - `AND-0052`: One-tap "Save Article Offline" bookmarking news URL + title + snapshot timestamp into Room `NewsBookmarkEntity`.
 - `AND-0053`: Native error recovery state inside `NewsReaderScreen` on DNS/TLS failure without leaking raw Chromium error internals.
-- `AND-0054`: Secure Chrome Custom Tabs launcher (`CustomTabsIntent` tinted with BSDC emerald toolbar) for external GitHub repos, portfolios, and outbound links.
+- `AND-0054`: Secure HTTPS-only Chrome Custom Tabs launcher (`CustomTabsIntent` tinted with BSDC emerald toolbar) for explicit in-app external-link actions; exported third-party intents are never auto-opened in a branded browser surface.
 - `AND-0055`: Fallback system `ACTION_VIEW` browser launcher when Chrome Custom Tabs provider is absent on minimal Android forks.
-- `AND-0056`: Duplicate/rapid intent debounce preventing double-stacked screens on cold-start `onNewIntent` delivery.
+- `AND-0056`: Nonce-based latest-wins pending-intent handoff persisted through Activity saved state; stale acknowledgements cannot clear a newer link, and each replay normalizes the stack to one `TabRoot` before routing.
 - `AND-0057`: Unrecognized path graceful 404 screen (`NotFoundScreen`) offering quick navigation back to Feed, Search, or Verification Hub.
-- `AND-0058`: Unit test suite (`AppLinkUriRouterTest`) asserting rejection of `http://`, `javascript:`, `file://`, `//evil.com`, `/\evil.com`, userinfo URLs, and verification of all BSDC + `vf.*` + `news.*` routes.
+- `AND-0058`: Unit test suite (`AppLinkUriRouterTest`) asserting rejection of `http://`, `javascript:`, `file://`, `//evil.com`, `/\evil.com`, userinfo URLs (including empty userinfo), non-default HTTPS ports, and verification of all BSDC + `vf.*` + `news.*` routes.
 
 ---
 

@@ -32,7 +32,6 @@ dependencies {
     implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.ktor.client.logging)
     api(libs.okhttp)
-    implementation(libs.okhttp.logging)
     api(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
 

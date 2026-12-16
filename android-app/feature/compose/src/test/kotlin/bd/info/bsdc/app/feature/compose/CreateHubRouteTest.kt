@@ -13,6 +13,7 @@ import org.junit.Test
 class CreateHubRouteTest {
     @Test
     fun eachKindOpensItsOwnScreen() {
+        assertEquals(CreateHubMode.PROJECT, CreateHubMode.fromRoute("/projects/new"))
         assertEquals(CreateHubMode.EVENT, CreateHubMode.fromRoute("/create?kind=event"))
         assertEquals(CreateHubMode.JOB, CreateHubMode.fromRoute("/create?kind=job"))
         assertEquals(CreateHubMode.GIG, CreateHubMode.fromRoute("/create?kind=gig"))

@@ -144,6 +144,12 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.withContext
 
+private const val MAX_PROFILE_HANDLE_LENGTH = 24
+
+/** Identifiers over the website's 24-character handle limit resolve through the UID lookup. */
+internal fun profileTargetUsesUid(rawTarget: String): Boolean =
+    rawTarget.trim().removePrefix("@").length > MAX_PROFILE_HANDLE_LENGTH
+
 private enum class ProfileTab {
     POSTS,
     ABOUT,
@@ -259,10 +265,10 @@ fun MemberProfileScreen(
         loading = true
         error = null
         val target = usernameOrUid.trim()
-        val fetched = if (target.startsWith("@") || target.length < 24) {
-            repository.fetchProfileByUsername(target)
+        val fetched = if (profileTargetUsesUid(target)) {
+            repository.fetchProfileByUid(target.removePrefix("@"))
         } else {
-            repository.fetchProfileByUid(target)
+            repository.fetchProfileByUsername(target)
         }
         fetched.onSuccess { p ->
             profile = p

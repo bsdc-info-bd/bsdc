@@ -469,6 +469,7 @@ fun ProfileSyncRecoveryScreen(
     authRepository: AuthRepository,
     language: AppLanguage,
     onContinueAsGuest: () -> Unit,
+    onSwitchAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val bn = language == AppLanguage.BN
@@ -526,13 +527,17 @@ fun ProfileSyncRecoveryScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     BsdcButton(
-                        label = if (bn) "ভিজিটর হিসেবে দেখুন" else "Continue browsing",
+                        label = if (bn) {
+                            "সাইন আউট করে ভিজিটর হিসেবে দেখুন"
+                        } else {
+                            "Sign out and continue as guest"
+                        },
                         secondary = true,
                         onClick = onContinueAsGuest,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     TextButton(
-                        onClick = { scope.launch { authRepository.atomicSignOut() } },
+                        onClick = onSwitchAccount,
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     ) {
                         Text(if (bn) "সাইন আউট ও অ্যাকাউন্ট পরিবর্তন" else "Sign out & switch account")
@@ -549,6 +554,7 @@ fun VerifyEmailGateScreen(
     authState: AuthStateSnapshot,
     authRepository: AuthRepository,
     language: AppLanguage,
+    onSwitchAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val bn = language == AppLanguage.BN
@@ -618,7 +624,7 @@ fun VerifyEmailGateScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     TextButton(
-                        onClick = { scope.launch { authRepository.atomicSignOut() } },
+                        onClick = onSwitchAccount,
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     ) {
                         Text(if (bn) "অন্য অ্যাকাউন্ট ব্যবহার করুন" else "Sign out & switch account")

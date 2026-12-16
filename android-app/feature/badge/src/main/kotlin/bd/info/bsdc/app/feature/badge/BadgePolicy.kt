@@ -1,8 +1,9 @@
 package bd.info.bsdc.app.feature.badge
 
+import bd.info.bsdc.app.core.common.BdInputRules
+import bd.info.bsdc.app.core.common.BdMoneyFormatter
 import bd.info.bsdc.app.core.common.VerifiedBadgeRule
 import bd.info.bsdc.app.core.model.AppLanguage
-import bd.info.bsdc.app.feature.market.MkLogic
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -14,7 +15,7 @@ import java.time.format.DateTimeParseException
  * somebody has to take on a device.
  *
  * Migration 0208 is the authority on every number below, and the validators
- * delegate to [MkLogic] wherever it already holds the rule — one NID pattern,
+ * delegate to [BdInputRules] and [BdMoneyFormatter] shared core rules — one NID pattern,
  * one mobile pattern, one taka, rather than a second copy free to drift. A form
  * that accepts what the database will refuse only moves the failure somewhere
  * worse: after somebody has typed their NID twice.
@@ -72,20 +73,20 @@ object BadgePolicy {
 
     /**
      * Ten, thirteen or seventeen digits — the database's rule, applied after
-     * stripping what the database strips. [MkLogic.isNid] only trims the ends,
+     * stripping what the database strips. [BdInputRules.isNid] only trims the ends,
      * so a member who typed `1234-5678-90` would otherwise be told their own
      * NID is invalid while the server would have accepted it.
      */
-    fun nidIsValid(input: String): Boolean = MkLogic.isNid(tidyDigits(input))
+    fun nidIsValid(input: String): Boolean = BdInputRules.isNid(tidyDigits(input))
 
     /** A Bangladeshi mobile, with or without the country prefix. */
-    fun mobileIsValid(input: String): Boolean = MkLogic.isBdMobile(input)
+    fun mobileIsValid(input: String): Boolean = BdInputRules.isBdMobile(input)
 
     /** The number that will actually be stored, so the member can see it normalised. */
-    fun mobileStoredAs(input: String): String = MkLogic.normaliseBdMobile(input)
+    fun mobileStoredAs(input: String): String = BdInputRules.normaliseBdMobile(input)
 
     /** A bKash transaction ID: four to forty characters. */
-    fun txnIsValid(input: String): Boolean = MkLogic.isTxnId(input)
+    fun txnIsValid(input: String): Boolean = BdInputRules.isTxnId(input)
 
     /**
      * A real calendar date, not merely a parseable one. The date of birth is
@@ -171,7 +172,7 @@ object BadgePolicy {
 
     /** One taka rendering for the whole feature: 12000 poisha is ৳120. */
     fun taka(poisha: Long, language: AppLanguage): String =
-        MkLogic.formatTaka(poisha, language == AppLanguage.BN)
+        BdMoneyFormatter.formatTaka(poisha, language == AppLanguage.BN)
 
     fun planLabel(plan: BadgePlanDto, language: AppLanguage): String =
         if (language == AppLanguage.BN) plan.label_bn.ifBlank { plan.label_en } else plan.label_en

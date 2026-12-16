@@ -1,4 +1,4 @@
-package bd.info.bsdc.app.feature.feed
+package bd.info.bsdc.app.core.designsystem
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString

@@ -23,6 +23,7 @@ import {
   staticSitemap,
 } from './engine';
 import {
+  modulePreloadHrefs,
   renderHead,
   renderPage,
   renderRobots,
@@ -239,6 +240,28 @@ describe('the build-time prerender and the application agree', () => {
     expect(renderRobots(DISALLOWED_PATHS, ORIGIN)).toBe(robotsTxt(ORIGIN));
   });
 
+  it('preloads every direct route dependency without walking into shared chunks', () => {
+    const directImports = Array.from({ length: 15 }, (_, index) => `icon-${index}`);
+    const manifest = {
+      'src/routes/PlaygroundPage.tsx': {
+        file: 'assets/PlaygroundPage.js',
+        imports: directImports,
+      },
+      ...Object.fromEntries(
+        directImports.map((key, index) => [
+          key,
+          { file: `assets/icon-${index}.js`, imports: ['shared-grandchild'] },
+        ]),
+      ),
+      'shared-grandchild': { file: 'assets/shared-grandchild.js' },
+    };
+
+    expect(modulePreloadHrefs({ component: 'PlaygroundPage' }, manifest)).toEqual([
+      '/assets/PlaygroundPage.js',
+      ...directImports.map((_key, index) => `/assets/icon-${index}.js`),
+    ]);
+  });
+
   it('puts words inside the root element for a crawler that runs no scripts', () => {
     const shell = renderShell(home, STATIC_ROUTES);
     // Styled with the page's own classes rather than a bare tag: the shell is
@@ -282,6 +305,7 @@ describe('the build-time prerender and the application agree', () => {
       const owner = [
         ownerPath,
         `src/routes/${route.component}.tsx`,
+        'src/design-system/Alert.tsx',
         'src/design-system/TextareaField.tsx',
       ]
         .map((one) => readFileSync(resolve(process.cwd(), one), 'utf8'))
@@ -325,6 +349,28 @@ describe('the build-time prerender and the application agree', () => {
         expect(owner).toContain(one);
       }
     }
+  });
+
+  it('keeps the playground safety callout ahead of its editor in the first paint', () => {
+    const route = STATIC_ROUTES.find((candidate) => candidate.path === '/playground');
+    if (!route?.callout) throw new Error('the playground route needs its first-screen callout');
+    const shell = renderShell(route, STATIC_ROUTES);
+    const page = readFileSync(resolve(process.cwd(), 'src/routes/PlaygroundPage.tsx'), 'utf8');
+    const locale = readFileSync(resolve(process.cwd(), 'src/i18n/locales/en.ts'), 'utf8');
+    const calloutIndex = shell.indexOf(`>${route.callout.title}</p>`);
+    const bodyIndex = shell.indexOf(`>${route.callout.body}</p>`);
+    const editorIndex = shell.indexOf('<pre class="w-full rounded-xl');
+    const interactiveCalloutIndex = page.indexOf('<Alert tone="info"');
+    const interactiveEditorIndex = page.indexOf('<TextareaField');
+
+    expect(locale).toContain(`sandboxTitle: '${route.callout.title}'`);
+    expect(locale).toContain(`'${route.callout.body}'`);
+    expect(calloutIndex).toBeGreaterThan(-1);
+    expect(bodyIndex).toBeGreaterThan(calloutIndex);
+    expect(editorIndex).toBeGreaterThan(bodyIndex);
+    expect(interactiveCalloutIndex).toBeGreaterThan(-1);
+    expect(interactiveEditorIndex).toBeGreaterThan(interactiveCalloutIndex);
+    expect(shell).toContain('role="status" class="flex gap-2 rounded-card border p-3');
   });
 
   it('replaces the template head and root rather than appending to them', () => {

@@ -2,6 +2,7 @@ package bd.info.bsdc.app.core.network
 
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.BsdcBackendConfig
+import bd.info.bsdc.app.core.model.BsdcHttpStatusFailure
 import bd.info.bsdc.app.core.model.MemberProfile
 import bd.info.bsdc.app.core.model.NotificationPrefs
 import bd.info.bsdc.app.core.model.PrivacyPrefs
@@ -39,10 +40,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 class SupabaseApiException(
-    val statusCode: Int,
+    override val statusCode: Int,
     val pgCode: String? = null,
     override val message: String,
-) : Exception(message)
+) : Exception(message), BsdcHttpStatusFailure
 
 @Serializable
 private data class PostgrestErrorBody(

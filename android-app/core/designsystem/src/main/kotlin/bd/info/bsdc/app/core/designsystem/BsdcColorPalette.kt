@@ -26,11 +26,15 @@ object BsdcPalette {
     val LightGreen200 = Color(0xFF52B788)
 
     val LightBlue = Color(0xFF1877F2)
+    val LightBlueText = Color(0xFF1461C9)
+    val LightBlueFill = Color(0xFF1461C9)
     val LightBlueSoft = Color(0xFFE7F0FE)
     val LightDanger = Color(0xFFD9363E)
-    val LightDangerSoft = Color(0xFFFDECEC)
+    val LightDangerText = Color(0xFFC22B33)
+    val LightDangerSoft = Color(0xFFFBE9EA)
     val LightWarn = Color(0xFFE5A50A)
-    val LightWarnSoft = Color(0xFFFEF7E2)
+    val LightWarnText = Color(0xFF7A5600)
+    val LightWarnSoft = Color(0xFFFDF3D9)
     val LightOnline = Color(0xFF31A24C)
     val ChatOutgoing = Color(0xFF245D44)
 
@@ -48,11 +52,14 @@ object BsdcPalette {
     val DarkGreen300 = Color(0xFF40916C)
 
     val DarkBlue = Color(0xFF4E9BFF)
+    val DarkBlueText = Color(0xFF4E9BFF)
     val DarkBlueSoft = Color(0xFF15263C)
     val DarkDanger = Color(0xFFFF6B70)
-    val DarkDangerSoft = Color(0xFF3A181A)
+    val DarkDangerText = Color(0xFFFF8A8E)
+    val DarkDangerSoft = Color(0xFF2A1418)
     val DarkWarn = Color(0xFFF4C04B)
-    val DarkWarnSoft = Color(0xFF352A11)
+    val DarkWarnText = Color(0xFFF4C04B)
+    val DarkWarnSoft = Color(0xFF2A2410)
     val DarkOnline = Color(0xFF42B72A)
 
     // WCAG AAA High-Contrast accessible palette (≥7:1 text contrast)
@@ -65,10 +72,13 @@ object BsdcPalette {
     val HighContrastPrimary = Color(0xFF8BE0B5)
     val HighContrastOnPrimary = Color(0xFF000F09)
     val HighContrastBlue = Color(0xFF8EC5FF)
+    val HighContrastBlueText = Color(0xFFA8D2FF)
     val HighContrastBlueSoft = Color(0xFF0A1F3A)
     val HighContrastDanger = Color(0xFFFF9498)
+    val HighContrastDangerText = Color(0xFFFFB3B6)
     val HighContrastDangerSoft = Color(0xFF33080C)
     val HighContrastWarn = Color(0xFFFFE066)
+    val HighContrastWarnText = Color(0xFFFFE066)
     val HighContrastWarnSoft = Color(0xFF2E2400)
     val HighContrastOnline = Color(0xFF7AF27A)
 }
@@ -107,11 +117,11 @@ val LightExtendedColors = BsdcExtendedColors(
     mutedText = BsdcPalette.LightTextMuted,
     brandStrong = BsdcPalette.LightGreen800,
     brandSoft = BsdcPalette.LightSurface2,
-    accentBlue = BsdcPalette.LightBlue,
+    accentBlue = BsdcPalette.LightBlueText,
     accentBlueSoft = BsdcPalette.LightBlueSoft,
-    danger = BsdcPalette.LightDanger,
+    danger = BsdcPalette.LightDangerText,
     dangerSoft = BsdcPalette.LightDangerSoft,
-    warn = BsdcPalette.LightWarn,
+    warn = BsdcPalette.LightWarnText,
     warnSoft = BsdcPalette.LightWarnSoft,
     online = BsdcPalette.LightOnline,
     chatOutgoing = BsdcPalette.ChatOutgoing,
@@ -133,11 +143,11 @@ val DarkExtendedColors = BsdcExtendedColors(
     mutedText = BsdcPalette.DarkTextMuted,
     brandStrong = BsdcPalette.DarkGreen800,
     brandSoft = BsdcPalette.DarkSurface2,
-    accentBlue = BsdcPalette.DarkBlue,
+    accentBlue = BsdcPalette.DarkBlueText,
     accentBlueSoft = BsdcPalette.DarkBlueSoft,
-    danger = BsdcPalette.DarkDanger,
+    danger = BsdcPalette.DarkDangerText,
     dangerSoft = BsdcPalette.DarkDangerSoft,
-    warn = BsdcPalette.DarkWarn,
+    warn = BsdcPalette.DarkWarnText,
     warnSoft = BsdcPalette.DarkWarnSoft,
     online = BsdcPalette.DarkOnline,
     chatOutgoing = BsdcPalette.ChatOutgoing,
@@ -159,11 +169,11 @@ val HighContrastExtendedColors = BsdcExtendedColors(
     mutedText = BsdcPalette.HighContrastTextMuted,
     brandStrong = BsdcPalette.HighContrastPrimary,
     brandSoft = BsdcPalette.HighContrastSurface2,
-    accentBlue = BsdcPalette.HighContrastBlue,
+    accentBlue = BsdcPalette.HighContrastBlueText,
     accentBlueSoft = BsdcPalette.HighContrastBlueSoft,
-    danger = BsdcPalette.HighContrastDanger,
+    danger = BsdcPalette.HighContrastDangerText,
     dangerSoft = BsdcPalette.HighContrastDangerSoft,
-    warn = BsdcPalette.HighContrastWarn,
+    warn = BsdcPalette.HighContrastWarnText,
     warnSoft = BsdcPalette.HighContrastWarnSoft,
     online = BsdcPalette.HighContrastOnline,
     chatOutgoing = Color(0xFF145238),
@@ -188,7 +198,7 @@ val BsdcLightColorScheme = lightColorScheme(
     onSecondary = Color.White,
     secondaryContainer = BsdcPalette.LightSurface,
     onSecondaryContainer = BsdcPalette.LightGreen900,
-    tertiary = BsdcPalette.LightBlue,
+    tertiary = BsdcPalette.LightBlueFill,
     onTertiary = Color.White,
     tertiaryContainer = BsdcPalette.LightBlueSoft,
     onTertiaryContainer = BsdcPalette.LightGreen900,
@@ -200,10 +210,10 @@ val BsdcLightColorScheme = lightColorScheme(
     onSurfaceVariant = BsdcPalette.LightTextMuted,
     outline = BsdcPalette.LightBorder,
     outlineVariant = BsdcPalette.LightSurface2,
-    error = BsdcPalette.LightDanger,
+    error = BsdcPalette.LightDangerText,
     onError = Color.White,
     errorContainer = BsdcPalette.LightDangerSoft,
-    onErrorContainer = BsdcPalette.LightDanger,
+    onErrorContainer = BsdcPalette.LightDangerText,
 )
 
 val BsdcDarkColorScheme = darkColorScheme(
@@ -227,10 +237,10 @@ val BsdcDarkColorScheme = darkColorScheme(
     onSurfaceVariant = BsdcPalette.DarkTextMuted,
     outline = BsdcPalette.DarkBorder,
     outlineVariant = BsdcPalette.DarkSurface2,
-    error = BsdcPalette.DarkDanger,
-    onError = Color(0xFF38070B),
+    error = BsdcPalette.DarkDangerText,
+    onError = Color(0xFF2B0508),
     errorContainer = BsdcPalette.DarkDangerSoft,
-    onErrorContainer = BsdcPalette.DarkDanger,
+    onErrorContainer = BsdcPalette.DarkDangerText,
 )
 
 val BsdcHighContrastColorScheme = darkColorScheme(
@@ -254,10 +264,10 @@ val BsdcHighContrastColorScheme = darkColorScheme(
     onSurfaceVariant = BsdcPalette.HighContrastTextMuted,
     outline = BsdcPalette.HighContrastBorder,
     outlineVariant = BsdcPalette.HighContrastBorder,
-    error = BsdcPalette.HighContrastDanger,
+    error = BsdcPalette.HighContrastDangerText,
     onError = Color(0xFF1A0002),
     errorContainer = BsdcPalette.HighContrastDangerSoft,
-    onErrorContainer = Color.White,
+    onErrorContainer = BsdcPalette.HighContrastDangerText,
 )
 
 val LocalBsdcColors = staticCompositionLocalOf { LightExtendedColors }

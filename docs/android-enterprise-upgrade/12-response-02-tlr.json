@@ -1,0 +1,496 @@
+{
+  "schema_version": 1,
+  "backlog_item": "RESP-02",
+  "scope_note": "Maps all Response 02 acceptance criteria, the new System Diagnostics screen, every active Response 02 feature row, the diagnostics route, ViewModel lifecycle scenarios, module-boundary enforcement, large-file tasks, and explicit CI/device/privacy gates. This is implementation traceability, not Android release proof; Android Gradle/device gates remain open and RESP-01 is still in progress.",
+  "release_complete": false,
+  "acceptance_ids": [
+    "R02-AC-01",
+    "R02-AC-02",
+    "R02-AC-03",
+    "R02-AC-04",
+    "R02-AC-05",
+    "R02-AC-06",
+    "R02-AC-07",
+    "R02-AC-08"
+  ],
+  "traceability": [
+    {
+      "kind": "screen",
+      "ids": [
+        "SCR-039"
+      ],
+      "source_refs": [
+        "android-app/feature/news/src/main/kotlin/bd/info/bsdc/app/feature/news/SystemCheckScreen.kt",
+        "android-app/feature/news/src/main/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsViewModel.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/diagnostics/AndroidSystemDiagnosticsRepository.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt",
+        "docs/android-enterprise-upgrade/06-screen-inventory.csv"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/news/src/test/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsViewModelTest.kt",
+          "case": "success publishes a content UiState and refresh re-reads the repository"
+        },
+        {
+          "path": "android-app/feature/news/src/test/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsContractTest.kt",
+          "case": "diagnostics report redacts token shaped version metadata and exports status only"
+        },
+        {
+          "path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt",
+          "case": "system check deep link opens the dedicated guest-safe diagnostics screen"
+        }
+      ],
+      "acceptance_ids": [
+        "R02-AC-01",
+        "R02-AC-02",
+        "R02-AC-05",
+        "R02-AC-08"
+      ],
+      "evidence_status": "screen_route_and_fakeable_state_flow_added_local_report_only_remote_probes_and_android_execution_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0001"
+      ],
+      "source_refs": [
+        "android-app/scripts/verify-module-dependencies.mjs",
+        "android-app/scripts/verify-module-dependencies.test.mjs",
+        "docs/android-enterprise-upgrade/13-module-boundaries.md",
+        "android-app/settings.gradle.kts"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/scripts/verify-module-dependencies.test.mjs",
+          "case": "current repository module graph follows the checked-in boundaries"
+        },
+        {
+          "path": "android-app/scripts/verify-module-dependencies.test.mjs",
+          "case": "rejects peer-feature and core-to-UI dependencies"
+        }
+      ],
+      "acceptance_ids": [
+        "R02-AC-06",
+        "R02-AC-08"
+      ],
+      "evidence_status": "strict_feature_edges_removed_shared_contracts_extracted_node_architecture_suites_passed_ci_run_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0022"
+      ],
+      "source_refs": [
+        "android-app/core/network/src/main/kotlin/bd/info/bsdc/app/core/network/BsdcHttpClientFactory.kt",
+        "android-app/core/common/src/main/kotlin/bd/info/bsdc/app/core/common/BsdcObservability.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/observability/AndroidBsdcLogSink.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/common/src/test/kotlin/bd/info/bsdc/app/core/common/BsdcObservabilityTest.kt",
+          "case": "logger keeps only approved bounded structured fields"
+        },
+        {
+          "path": "android-app/core/common/src/test/kotlin/bd/info/bsdc/app/core/common/BsdcObservabilityTest.kt",
+          "case": "logger drops bearer jwt and key shaped values even in allowed fields"
+        }
+      ],
+      "acceptance_ids": [
+        "R02-AC-04"
+      ],
+      "evidence_status": "raw_http_url_logging_removed_allowlisted_logger_tests_added_android_execution_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0025"
+      ],
+      "source_refs": [
+        "android-app/core/common/src/main/kotlin/bd/info/bsdc/app/core/common/BsdcObservability.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/di/BsdcAppContainer.kt",
+        "docs/android-enterprise-upgrade/13-module-boundaries.md"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/common/src/test/kotlin/bd/info/bsdc/app/core/common/BsdcObservabilityTest.kt",
+          "case": "crash reporter receives a typed error and only sanitized fields"
+        }
+      ],
+      "acceptance_ids": [
+        "R02-AC-04"
+      ],
+      "evidence_status": "sanitized_crash_boundary_wired_default_adapter_disabled_sdk_and_uncaught_handler_persistence_not_complete"
+    },
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0028"
+      ],
+      "source_refs": [
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/diagnostics/AndroidSystemDiagnosticsRepository.kt",
+        "android-app/feature/news/src/main/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsContract.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/news/src/test/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsContractTest.kt",
+          "case": "repository is injected through a replaceable fake contract"
+        }
+      ],
+      "acceptance_ids": [
+        "R02-AC-01",
+        "R02-AC-02",
+        "R02-AC-05"
+      ],
+      "evidence_status": "local_build_metadata_and_device_class_are_exposed_in_report_android_execution_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0465"
+      ],
+      "source_refs": [
+        "android-app/feature/news/src/main/kotlin/bd/info/bsdc/app/feature/news/SystemCheckScreen.kt",
+        "android-app/feature/news/src/main/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsContract.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/diagnostics/AndroidSystemDiagnosticsRepository.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/news/src/test/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsViewModelTest.kt",
+          "case": "success publishes a content UiState and refresh re-reads the repository"
+        },
+        {
+          "path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt",
+          "case": "system check deep link opens the dedicated guest-safe diagnostics screen"
+        }
+      ],
+      "acceptance_ids": [
+        "R02-AC-02",
+        "R02-AC-05",
+        "R02-AC-08"
+      ],
+      "evidence_status": "local_metadata_and_zero_token_report_implemented_remote_firebase_supabase_upload_push_probes_not_checked"
+    },
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0471"
+      ],
+      "source_refs": [
+        "android-app/feature/news/src/main/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsContract.kt",
+        "android-app/feature/news/src/main/kotlin/bd/info/bsdc/app/feature/news/SystemCheckScreen.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/news/src/test/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsContractTest.kt",
+          "case": "diagnostics report redacts token shaped version metadata and exports status only"
+        },
+        {
+          "path": "android-app/feature/news/src/test/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsContractTest.kt",
+          "case": "report omits invalid metadata and never includes a session or device token field"
+        }
+      ],
+      "acceptance_ids": [
+        "R02-AC-05"
+      ],
+      "evidence_status": "zero_token_formatter_tests_added_gradle_execution_pending"
+    },
+    {
+      "kind": "route",
+      "ids": [
+        "R02-ROUTE-SYSTEM-DIAGNOSTICS"
+      ],
+      "source_refs": [
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/DeepLinkNavigationPolicyTest.kt",
+          "case": "system check deep link opens the dedicated guest-safe diagnostics screen"
+        }
+      ],
+      "acceptance_ids": [
+        "R02-AC-02",
+        "R02-AC-08"
+      ],
+      "evidence_status": "guest_safe_route_and_navigation_test_added_gradle_execution_pending"
+    },
+    {
+      "kind": "module",
+      "ids": [
+        "R02-MODULE-BOUNDARIES"
+      ],
+      "source_refs": [
+        "android-app/scripts/verify-module-dependencies.mjs",
+        "android-app/scripts/verify-module-dependencies.test.mjs",
+        "docs/android-enterprise-upgrade/13-module-boundaries.md",
+        "android-app/core/common/src/main/kotlin/bd/info/bsdc/app/core/common/BdSharedRules.kt",
+        "android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/PostMarkdownParse.kt",
+        "android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/PostMarkdownRenderer.kt",
+        "android-app/feature/badge/build.gradle.kts",
+        "android-app/feature/compose/build.gradle.kts",
+        "android-app/feature/market/src/main/kotlin/bd/info/bsdc/app/feature/market/MkLogic.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/scripts/verify-module-dependencies.test.mjs",
+          "case": "rejects data dependencies from design system and Compose in data-only core modules"
+        },
+        {
+          "path": "android-app/core/common/src/test/kotlin/bd/info/bsdc/app/core/common/BdSharedRulesTest.kt",
+          "case": "formats taka consistently with lakh grouping and Bengali digits"
+        },
+        {
+          "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/PostMarkdownParseTest.kt",
+          "case": "parsesGfmPipeTableWithAlignments"
+        }
+      ],
+      "acceptance_ids": [
+        "R02-AC-06"
+      ],
+      "evidence_status": "22_module_graph_passes_strict_no_peer_feature_or_core_to_ui_edges_12_node_tests_passed_gradle_pending"
+    },
+    {
+      "kind": "plan",
+      "ids": [
+        "R02-SPLIT-PLAN"
+      ],
+      "source_refs": [
+        "docs/android-enterprise-upgrade/12-large-file-split-plan.csv",
+        "android-app/scripts/verify-large-file-split-plan.mjs",
+        "docs/android-enterprise-upgrade/04-target-architecture.md"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/scripts/verify-large-file-split-plan.test.mjs",
+          "case": "every Android production source over 1,000 lines has a documented split task"
+        },
+        {
+          "path": "android-app/scripts/verify-large-file-split-plan.test.mjs",
+          "case": "fails when an oversized file loses its split task"
+        }
+      ],
+      "acceptance_ids": [
+        "R02-AC-07"
+      ],
+      "evidence_status": "all_current_oversized_production_sources_have_future_split_tasks_no_splits_claimed_done"
+    },
+    {
+      "kind": "tlr",
+      "ids": [
+        "R02-TLR-INVENTORY"
+      ],
+      "source_refs": [
+        "docs/android-enterprise-upgrade/06-screen-inventory.csv",
+        "docs/android-enterprise-upgrade/07-feature-parity-matrix.csv",
+        "docs/android-enterprise-upgrade/10-execution-backlog.json",
+        "docs/android-enterprise-upgrade/08-response-02.md",
+        "docs/android-enterprise-upgrade/12-response-02-tlr.json"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/scripts/verify-response-02-tlr.test.mjs",
+          "case": "maps every active Response 02 screen and feature to source, tests, and acceptance"
+        },
+        {
+          "path": "android-app/scripts/verify-response-02-tlr.test.mjs",
+          "case": "fails closed if an open implementation or external gate is marked done"
+        }
+      ],
+      "acceptance_ids": [
+        "R02-AC-08"
+      ],
+      "evidence_status": "screen_feature_backlog_acceptance_and_release_gate_records_are_machine_validated"
+    }
+  ],
+  "lifecycle": [
+    {
+      "id": "R02-LIFE-DIAGNOSTICS-LOAD",
+      "scenario": "Diagnostics ViewModel moves from Loading to Content, or to a typed Error/Offline/Unauthorized/Restricted state without retaining Throwable text.",
+      "source_refs": [
+        "android-app/feature/news/src/main/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsViewModel.kt",
+        "android-app/core/model/src/main/kotlin/bd/info/bsdc/app/core/model/BsdcError.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/news/src/test/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsViewModelTest.kt",
+          "case": "success publishes a content UiState and refresh re-reads the repository"
+        },
+        {
+          "path": "android-app/feature/news/src/test/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsViewModelTest.kt",
+          "case": "unknown errors become a generic error state without raw exception message"
+        }
+      ],
+      "acceptance_ids": [
+        "R02-AC-02",
+        "R02-AC-03"
+      ],
+      "status": "fake_repository_and_state_transition_tests_added_android_gradle_execution_pending"
+    },
+    {
+      "id": "R02-LIFE-DIAGNOSTICS-REFRESH",
+      "scenario": "Refresh re-invokes the injected repository; coroutine cancellation propagates rather than being converted to user-visible failure.",
+      "source_refs": [
+        "android-app/feature/news/src/main/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsViewModel.kt",
+        "android-app/feature/news/src/main/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsContract.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/news/src/test/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsViewModelTest.kt",
+          "case": "success publishes a content UiState and refresh re-reads the repository"
+        },
+        {
+          "path": "android-app/feature/news/src/test/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsContractTest.kt",
+          "case": "use case preserves cancellation"
+        }
+      ],
+      "acceptance_ids": [
+        "R02-AC-01",
+        "R02-AC-02"
+      ],
+      "status": "constructor_fake_and_cancellation_contract_test_added_android_execution_pending"
+    },
+    {
+      "id": "R02-LIFE-DIAGNOSTICS-PRIVACY",
+      "scenario": "Copy-report generation uses only allowlisted local status, never reads/exports access or FCM tokens, and redacts suspicious build metadata.",
+      "source_refs": [
+        "android-app/feature/news/src/main/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsContract.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/diagnostics/AndroidSystemDiagnosticsRepository.kt",
+        "android-app/core/common/src/main/kotlin/bd/info/bsdc/app/core/common/BsdcObservability.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/news/src/test/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsContractTest.kt",
+          "case": "diagnostics report redacts token shaped version metadata and exports status only"
+        },
+        {
+          "path": "android-app/core/common/src/test/kotlin/bd/info/bsdc/app/core/common/BsdcObservabilityTest.kt",
+          "case": "crash reporter receives a typed error and only sanitized fields"
+        }
+      ],
+      "acceptance_ids": [
+        "R02-AC-04",
+        "R02-AC-05"
+      ],
+      "status": "model_and_allowlist_tests_added_android_ui_clipboard_execution_pending"
+    }
+  ],
+  "release_gates": [
+    {
+      "id": "R02-GATE-TLR-AND-ARCHITECTURE",
+      "gate": "Response 02 TLR, module-boundary, and large-file-plan source-level checks pass locally; Android report-redaction tests are covered by the Android CI gate.",
+      "source_refs": [
+        "android-app/scripts/verify-response-02-tlr.mjs",
+        "android-app/scripts/verify-module-dependencies.mjs",
+        "android-app/scripts/verify-large-file-split-plan.mjs",
+        ".github/workflows/android.yml"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/scripts/verify-response-02-tlr.test.mjs",
+          "case": "maps every active Response 02 screen and feature to source, tests, and acceptance"
+        },
+        {
+          "path": "android-app/scripts/verify-module-dependencies.test.mjs",
+          "case": "current repository module graph follows the checked-in boundaries"
+        },
+        {
+          "path": "android-app/scripts/verify-large-file-split-plan.test.mjs",
+          "case": "every Android production source over 1,000 lines has a documented split task"
+        }
+      ],
+      "acceptance_ids": [
+        "R02-AC-06",
+        "R02-AC-07",
+        "R02-AC-08"
+      ],
+      "status": "passed_local",
+      "evidence": "Local verification passed: the three Response 02 Node suites report 12/12 tests; the module validator accepts all 22 modules with no peer-feature/core-to-UI violations; the split-plan validator covers all 15 oversized production files; and the TLR maps 1 screen, 6 features, 1 route, 3 lifecycle scenarios, and 8 criteria. The same checks are wired before Android SDK provisioning in CI, but no active-branch Actions run exists. Android report-redaction JUnit execution remains pending Gradle/CI."
+    },
+    {
+      "id": "R02-GATE-ANDROID-UNIT-LINT",
+      "gate": "Touched Android unit tests and debug/release lint compile and pass in CI.",
+      "source_refs": [
+        ".github/workflows/android.yml",
+        "android-app/core/model/build.gradle.kts",
+        "android-app/core/common/build.gradle.kts",
+        "android-app/feature/news/build.gradle.kts",
+        "android-app/core/designsystem/build.gradle.kts",
+        "android-app/feature/compose/build.gradle.kts",
+        "android-app/feature/badge/build.gradle.kts",
+        "android-app/feature/market/build.gradle.kts"
+      ],
+      "test_refs": [],
+      "acceptance_ids": [
+        "R02-AC-02",
+        "R02-AC-03",
+        "R02-AC-05"
+      ],
+      "status": "blocked_environment",
+      "evidence": "No Java, Gradle, Android SDK, or executable wrapper is available locally; no GitHub Actions run exists for the active branch. CI task wiring is present but unverified."
+    },
+    {
+      "id": "R02-GATE-DEVICE-UI",
+      "gate": "Run representative Android UI/clipboard, lifecycle, and diagnostics state checks on API 35 emulator plus release device matrix.",
+      "source_refs": [
+        "docs/android-enterprise-upgrade/09-qa-release-gates.md",
+        "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/DeepLinkActivityLifecycleInstrumentedTest.kt",
+        "android-app/feature/news/src/main/kotlin/bd/info/bsdc/app/feature/news/SystemCheckScreen.kt"
+      ],
+      "test_refs": [],
+      "acceptance_ids": [
+        "R02-AC-02",
+        "R02-AC-05"
+      ],
+      "status": "pending_device",
+      "evidence": "The screen and App CI emulator smoke are configured, but no emulator/physical-device execution or clipboard UI evidence exists yet."
+    },
+    {
+      "id": "R02-GATE-LEGACY-ERROR-AUDIT",
+      "gate": "Audit and migrate legacy raw exception-message rendering outside the Response 02 diagnostics/settings slice.",
+      "source_refs": [
+        "docs/android-enterprise-upgrade/08-response-02.md",
+        "android-app/feature/badge/src/main/kotlin/bd/info/bsdc/app/feature/badge/BadgeApplyScreen.kt",
+        "android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedScreen.kt",
+        "android-app/feature/discover/src/main/kotlin/bd/info/bsdc/app/feature/discover/DiscoverHubScreen.kt"
+      ],
+      "test_refs": [],
+      "acceptance_ids": [
+        "R02-AC-03"
+      ],
+      "status": "pending_release",
+      "evidence": "A source scan finds legacy Throwable.message call sites across feature modules; not every call site is known to render raw text, so each must be audited and migrated rather than globally claimed safe."
+    },
+    {
+      "id": "R02-GATE-CRASH-REPORTER-REVIEW",
+      "gate": "Select and configure a consent-aware crash reporting provider only after privacy, retention, and Play Data Safety approval.",
+      "source_refs": [
+        "android-app/core/common/src/main/kotlin/bd/info/bsdc/app/core/common/BsdcObservability.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/di/BsdcAppContainer.kt",
+        "docs/android-enterprise-upgrade/09-qa-release-gates.md"
+      ],
+      "test_refs": [],
+      "acceptance_ids": [
+        "R02-AC-04"
+      ],
+      "status": "pending_release",
+      "evidence": "The sanitized interface and disabled default are implemented; no vendor SDK or production crash-upload behavior is enabled."
+    },
+    {
+      "id": "R02-GATE-REMOTE-DIAGNOSTIC-PROBES",
+      "gate": "If live health probes are required, define bounded unauthenticated/safe checks and verify status mappings for Firebase, Supabase, upload, push health, and Digital Asset Links.",
+      "source_refs": [
+        "docs/native-android-feature-catalog.md",
+        "docs/android-enterprise-upgrade/08-response-02.md",
+        "android-app/feature/news/src/main/kotlin/bd/info/bsdc/app/feature/news/SystemDiagnosticsContract.kt"
+      ],
+      "test_refs": [],
+      "acceptance_ids": [
+        "R02-AC-05"
+      ],
+      "status": "pending_release",
+      "evidence": "The first screen is intentionally local-only and says remote probes are not checked; no authenticated network probe is reported as successful."
+    }
+  ]
+}

@@ -82,6 +82,7 @@ data class PendingDraftEntity(
     val uploadedMediaJson: String,
     val pollOptionsJson: String,
     val updatedAtEpochMs: Long,
+    val draftOptionsJson: String? = null,
 )
 
 /**

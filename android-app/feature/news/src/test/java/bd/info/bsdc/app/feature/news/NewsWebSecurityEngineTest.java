@@ -19,6 +19,18 @@ public class NewsWebSecurityEngineTest {
         );
         assertEquals(
             NewsWebSecurityEngine.NavigationDecision.REJECT,
+            NewsWebSecurityEngine.classifyNavigation("https://@news.bsdc.info.bd/article")
+        );
+        assertEquals(
+            NewsWebSecurityEngine.NavigationDecision.REJECT,
+            NewsWebSecurityEngine.classifyNavigation("https://news.bsdc.info.bd:8443/phish")
+        );
+        assertEquals(
+            NewsWebSecurityEngine.NavigationDecision.ALLOW_IN_NEWS_WEBVIEW,
+            NewsWebSecurityEngine.classifyNavigation("https://news.bsdc.info.bd:443/article")
+        );
+        assertEquals(
+            NewsWebSecurityEngine.NavigationDecision.REJECT,
             NewsWebSecurityEngine.classifyNavigation("file:///data/local/tmp/secret.html")
         );
         assertEquals(
@@ -28,6 +40,14 @@ public class NewsWebSecurityEngineTest {
         assertEquals(
             NewsWebSecurityEngine.NavigationDecision.ROUTE_NATIVE_APP,
             NewsWebSecurityEngine.classifyNavigation("https://www.bsdc.info.bd/p/hello")
+        );
+        assertEquals(
+            NewsWebSecurityEngine.NavigationDecision.ROUTE_NATIVE_APP,
+            NewsWebSecurityEngine.classifyNavigation("https://www.bsdc.info.bd:443/p/hello")
+        );
+        assertEquals(
+            NewsWebSecurityEngine.NavigationDecision.REJECT,
+            NewsWebSecurityEngine.classifyNavigation("https://www.bsdc.info.bd:8443/p/hello")
         );
         assertEquals(
             NewsWebSecurityEngine.NavigationDecision.REJECT,

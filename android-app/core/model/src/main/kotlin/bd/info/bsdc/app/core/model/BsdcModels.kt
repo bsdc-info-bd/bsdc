@@ -140,6 +140,17 @@ sealed interface LinkDestination {
     data class Ignored(val reason: String) : LinkDestination
 }
 
+/**
+ * The latest inbound link classified but not yet applied to the navigation graph.
+ *
+ * A newer tap replaces a stale pending destination; the nonce prevents an older completion
+ * callback from clearing that replacement. Consumption remains one-shot across auth and host gates.
+ */
+data class PendingDeepLink(
+    val nonce: Long,
+    val destination: LinkDestination,
+)
+
 @Serializable
 enum class PostKind {
     @SerialName("post")

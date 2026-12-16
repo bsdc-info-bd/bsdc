@@ -33,6 +33,16 @@ class MkLogicTest {
     private val salt = product("p3", "Sea Salt", 4000, inStock = false)
 
     @Test
+    fun sharedIdentityAndMoneyRulesRemainAvailableThroughMarketplaceFacade() {
+        assertEquals("01712345678", MkLogic.normaliseBdMobile("+8801712345678"))
+        assertTrue(MkLogic.isBdMobile("+8801712345678"))
+        assertTrue(MkLogic.isNid("1234567890"))
+        assertTrue(MkLogic.isTxnId("AB12"))
+        assertEquals("৳10,00,000", MkLogic.formatTaka(100_000_000, bn = false))
+        assertEquals("৳১০,০০,০০০", MkLogic.formatTaka(100_000_000, bn = true))
+    }
+
+    @Test
     fun featuredLiftsInStockAboveSoldOutButKeepsShopOrder() {
         val sorted = MkLogic.sortStorefront(listOf(salt, oil, rice), MkLogic.ProductSort.FEATURED)
         assertEquals(listOf("p2", "p1", "p3"), sorted.map { it.id })

@@ -191,7 +191,10 @@ fun VerifyHubScreen(
 
     LaunchedEffect(initialRoutePath) {
         val route = initialRoutePath?.trim().orEmpty()
-        if (route.isNotEmpty() && route != "/verify") {
+        val routePath = route.substringBefore('?').substringBefore('#').trimEnd('/')
+        if (routePath == "/notices") {
+            activeSection = VerifySection.NOTICES
+        } else if (route.isNotEmpty() && route != "/verify") {
             val classified = VerificationInputEngine.classifyInput(route)
             when (classified.kind) {
                 VerificationInputEngine.InputKind.DOC_CODE -> runDocVerify(classified.normalizedValue)

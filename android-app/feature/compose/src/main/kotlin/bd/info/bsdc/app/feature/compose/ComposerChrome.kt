@@ -498,9 +498,9 @@ fun MkVisibilityPickerSheet(
 /**
  * One line of the reader's grammar, in the member's language.
  *
- * Phrased as what the *app will show*, never as what the member did wrong: `#### x` is valid
- * Markdown and a full-featured web reader would style it. The composer's job is to say that this
- * reader will not, before the post is published rather than after.
+ * Phrased as what the *app will show*, never as what the member did wrong: the shared Markdown
+ * renderer supports headings through H6 and GFM tables, so this copy is only emitted for remaining
+ * mismatches such as an unclosed code fence or syntax the renderer will print literally.
  */
 internal fun markdownNoteText(kind: MarkdownNoteKind, line: Int, bn: Boolean): String = when (kind) {
     MarkdownNoteKind.UNCLOSED_FENCE -> if (bn) {
@@ -517,11 +517,6 @@ internal fun markdownNoteText(kind: MarkdownNoteKind, line: Int, bn: Boolean): S
         "লাইন $line: ছয় স্তরের (######) বেশি হেডিং সাধারণ লেখা হিসেবে দেখাবে।"
     } else {
         "Line $line: Markdown supports six heading levels (H1–H6); deeper markers stay plain text."
-    }
-    MarkdownNoteKind.TABLE -> if (bn) {
-        "লাইন $line: টেবিলের গঠন যাচাই করুন (হেডার ও |---| সারি প্রয়োজন)।"
-    } else {
-        "Line $line: check table formatting (requires a header row and |---| alignment row)."
     }
     MarkdownNoteKind.EMPTY_HEADING -> if (bn) {
         "লাইন $line: হেডিংয়ের পর কিছু লেখা নেই।"

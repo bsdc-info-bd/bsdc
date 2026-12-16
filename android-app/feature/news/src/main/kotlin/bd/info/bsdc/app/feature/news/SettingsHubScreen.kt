@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
+import bd.info.bsdc.app.core.common.BsdcErrorMapper
 import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
@@ -169,7 +170,8 @@ fun HandleCard(
                                 onFetchNextChange().onSuccess { nextChangeAt = it }
                             }
                             .onFailure { err ->
-                                feedback = (err.message ?: if (bn) "পরিবর্তন করা যায়নি।" else "Could not update handle.") to BsdcTone.BAD
+                                val appLanguage = if (bn) AppLanguage.BN else AppLanguage.EN
+                                feedback = BsdcErrorMapper.from(err).toLocalizedCopy(appLanguage) to BsdcTone.BAD
                             }
                         saving = false
                     }

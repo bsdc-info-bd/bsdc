@@ -44,7 +44,6 @@ dependencies {
     api(project(":core:auth"))
     api(project(":core:media"))
     api(project(":core:database"))
-    api(project(":feature:feed"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

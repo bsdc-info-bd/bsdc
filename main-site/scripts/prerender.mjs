@@ -149,15 +149,19 @@ export function modulePreloadHrefs(route, manifest, seen = new Set()) {
   const entry = manifest[key];
   if (!entry) return [];
   const hrefs = [];
+  const maxPreloads = 32;
   const url = (file) => (file.startsWith('assets/') ? `/${file}` : `/assets/${file}`);
-  // Depth 1 and at most ten: the page's own chunk, plus the chunks it imports
-  // directly. Every icon in the design system is its own chunk, so following
-  // the graph further turns one round trip into forty requests, and a
-  // modulepreload costs the same as the request it is trying to save.
+  // Preload the page chunk and its direct static imports: those modules must
+  // resolve before React can paint the route, and real pages can have more than
+  // ten (the playground currently has fifteen). Do not recurse into those
+  // chunks: shared imports can fan out to dozens of feature/icon chunks before
+  // the browser knows whether the route needs them. The finite cap protects a
+  // malformed or unexpectedly broad manifest without cutting off ordinary
+  // first-level graphs.
   const visit = (chunk, depth) => {
-    if (!chunk || depth > 1 || hrefs.length >= 10) return;
+    if (!chunk || depth > 1 || hrefs.length >= maxPreloads) return;
     for (const file of [chunk.file, ...(chunk.css ?? [])]) {
-      if (!file || seen.has(file) || hrefs.length >= 10) continue;
+      if (!file || seen.has(file) || hrefs.length >= maxPreloads) continue;
       seen.add(file);
       hrefs.push(url(file));
     }
@@ -321,6 +325,17 @@ export function renderShell(route, routes) {
   // never run, sized with the field's own classes; the fixed height is the pane the
   // hydrated page reserves, and it is a style rather than a class because no
   // component needs a min-height it does not get from `rows`.
+  const callout = route.callout
+    ? [
+        `<div role="status" class="flex gap-2 rounded-card border p-3 border-blue/30 bg-blue-soft text-text mt-4">`,
+        '<span aria-hidden="true" class="mt-0.5 shrink-0"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg></span>',
+        '<div class="min-w-0">',
+        `<p class="text-sm font-semibold">${escapeHtml(route.callout.title)}</p>`,
+        `<div class="mt-1 text-sm text-muted"><p>${escapeHtml(route.callout.body)}</p></div>`,
+        '</div>',
+        '</div>',
+      ].join('')
+    : '';
   const snippet = route.hero?.snippet
     ? [
         '<div class="mt-4">',
@@ -341,7 +356,7 @@ export function renderShell(route, routes) {
           `<h1 class="${heading}">${escapeHtml(route.heading)}</h1>`,
           `<p class="mt-3 max-w-[60ch] text-base text-muted">${escapeHtml(route.summary)}</p>`,
         ].join('')
-      : hero + snippet,
+      : hero + callout + snippet,
     opening === '' ? '' : `<div class="mt-6 max-w-[72ch] text-base">${opening}</div>`,
     `<nav class="mt-5" aria-label="Sections"><ul class="flex flex-wrap gap-2">${links}</ul></nav>`,
     '</section>',

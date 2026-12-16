@@ -55,6 +55,32 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
+      - name: Test release verification and enforce Response 01 TLR traceability
+        working-directory: android-app
+        run: |
+          node --test scripts/verify-release-apk.test.mjs scripts/verify-tlr-traceability.test.mjs
+          node scripts/verify-tlr-traceability.mjs
+
+      - name: Enforce Response 02 module boundaries, split plan, and TLR
+        working-directory: android-app
+        run: |
+          node --test scripts/verify-module-dependencies.test.mjs scripts/verify-large-file-split-plan.test.mjs scripts/verify-response-02-tlr.test.mjs
+          node scripts/verify-module-dependencies.mjs
+          node scripts/verify-large-file-split-plan.mjs
+          node scripts/verify-response-02-tlr.mjs
+
+      - name: Enforce Response 03 accessibility and adaptive-layout TLR
+        working-directory: android-app
+        run: |
+          node --test scripts/verify-response-03-tlr.test.mjs
+          node scripts/verify-response-03-tlr.mjs
+
+      - name: Enforce Response 04 feed, draft, poll, and upload TLR
+        working-directory: android-app
+        run: |
+          node --test scripts/verify-response-04-tlr.test.mjs
+          node scripts/verify-response-04-tlr.mjs
+
       - name: Provision Android SDK (API 35)
         env:
           CMDLINE_TOOLS_URL: https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
@@ -130,10 +156,36 @@ jobs:
           test ! -f capacitor.config.ts || { echo "::error::legacy capacitor config present"; exit 1; }
           manifest=app/src/main/AndroidManifest.xml
           grep -q 'android:host="www.bsdc.info.bd"' "$manifest" || { echo "::error::www.bsdc.info.bd link missing"; exit 1; }
+          grep -q 'android:host="bsdc.info.bd"' "$manifest" || { echo "::error::bsdc.info.bd link missing"; exit 1; }
           grep -q 'android:host="vf.main.bsdc.info.bd"' "$manifest" || { echo "::error::vf.main.bsdc.info.bd link missing"; exit 1; }
           grep -q 'android:host="vf.bsdc.info.bd"' "$manifest" || { echo "::error::vf.bsdc.info.bd link missing"; exit 1; }
           grep -q 'android:host="news.bsdc.info.bd"' "$manifest" || { echo "::error::news.bsdc.info.bd link missing"; exit 1; }
           grep -q 'android:autoVerify="true"' "$manifest" || { echo "::error::autoVerify missing"; exit 1; }
+          python3 - "$manifest" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          android = '{http://schemas.android.com/apk/res/android}'
+          root = ET.parse(sys.argv[1]).getroot()
+          activity = next((element for element in root.iter('activity')
+                           if element.get(android + 'name') == '.MainActivity'), None)
+          if activity is None:
+              raise SystemExit('::error::MainActivity missing from manifest')
+          hosts = {
+              'www.bsdc.info.bd', 'bsdc.info.bd', 'vf.main.bsdc.info.bd',
+              'vf.bsdc.info.bd', 'news.bsdc.info.bd',
+          }
+          filters = activity.findall('intent-filter')
+          for host in sorted(hosts):
+              verified = [f for f in filters if f.get(android + 'autoVerify') == 'true'
+                          and any(d.get(android + 'host') == host for d in f.findall('data'))]
+              if len(verified) != 1:
+                  raise SystemExit(f'::error::{host} must have exactly one autoVerify filter; found {len(verified)}')
+              data = verified[0].findall('data')
+              if len(data) != 1 or data[0].get(android + 'scheme') != 'https' or data[0].get(android + 'host') != host:
+                  raise SystemExit(f'::error::{host} must have one https data element and no alternate scheme/host')
+          print(f'App Links: {len(hosts)} individually verified hosts')
+          PY
           grep -q 'android:scheme="bsdc"' "$manifest" || { echo "::error::bsdc scheme missing"; exit 1; }
           grep -q 'android:usesCleartextTraffic="false"' "$manifest" || { echo "::error::usesCleartextTraffic=false missing"; exit 1; }
           if grep -q 'usesCleartextTraffic="true"' "$manifest"; then echo "::error::cleartext traffic enabled"; exit 1; fi
@@ -191,6 +243,7 @@ jobs:
           gradle --no-daemon --console=plain \
             :core:model:test \
             :core:common:test \
+            :core:designsystem:testDebugUnitTest \
             :core:permissions:testDebugUnitTest \
             :core:network:testDebugUnitTest \
             :core:auth:testDebugUnitTest \
@@ -198,6 +251,7 @@ jobs:
             :core:database:testDebugUnitTest \
             :core:sync:testDebugUnitTest \
             :core:push:testDebugUnitTest \
+            :feature:onboarding:testDebugUnitTest \
             :feature:feed:testDebugUnitTest \
             :feature:compose:testDebugUnitTest \
             :feature:messenger:testDebugUnitTest \
@@ -207,6 +261,7 @@ jobs:
             :feature:market:testDebugUnitTest \
             :feature:news:testDebugUnitTest \
             :feature:badge:testDebugUnitTest \
+            :feature:staff:testDebugUnitTest \
             :app:testDebugUnitTest \
             :app:lintDebug \
             :app:assembleDebug \
@@ -222,7 +277,7 @@ jobs:
             # Name the cases from the JUnit XML instead, so that one push explains itself.
             failing=$(python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
-          
+
           found = []
           for path in glob.glob("**/build/test-results/**/*.xml", recursive=True):
               try:
@@ -246,6 +301,49 @@ jobs:
             echo "::error::Gradle debug build failed: $summary"
             exit "$status"
           fi
+
+      - name: Configure KVM acceleration when available
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "::warning::Runner does not expose /dev/kvm; emulator-runner will use its supported software fallback."
+            exit 0
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm || true
+          sudo chmod a+rw /dev/kvm
+          stat -c 'KVM device permissions: %A %a %U:%G' /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
+      - name: Run deep-link Activity lifecycle tests on an API 35 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          # Use the CI-optimized Google test image; the standard Google APIs image timed out
+          # on both branch and PR runners before instrumentation could start.
+          target: google_atd
+          arch: x86_64
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          # android-emulator-runner executes each non-empty script line in a
+          # separate `sh -c`; keep control flow in a checked-in script and invoke
+          # it as one command so failure logs survive the action boundary.
+          working-directory: android-app
+          script: bash scripts/run-connected-debug-android-tests.sh
+
+      - name: Upload Android instrumented test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bsdc-android-instrumented-results
+          path: |
+            android-app/app/build/outputs/androidTest-results/connected/
+            android-app/app/build/reports/androidTests/connected/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -300,6 +398,7 @@ jobs:
           gradle --no-daemon --no-configuration-cache --console=plain --stacktrace \
             :core:model:test \
             :core:common:test \
+            :core:designsystem:testReleaseUnitTest \
             :core:permissions:testReleaseUnitTest \
             :core:network:testReleaseUnitTest \
             :core:auth:testReleaseUnitTest \
@@ -307,6 +406,7 @@ jobs:
             :core:database:testReleaseUnitTest \
             :core:sync:testReleaseUnitTest \
             :core:push:testReleaseUnitTest \
+            :feature:onboarding:testReleaseUnitTest \
             :feature:feed:testReleaseUnitTest \
             :feature:compose:testReleaseUnitTest \
             :feature:messenger:testReleaseUnitTest \
@@ -316,6 +416,7 @@ jobs:
             :feature:market:testReleaseUnitTest \
             :feature:news:testReleaseUnitTest \
             :feature:badge:testReleaseUnitTest \
+            :feature:staff:testReleaseUnitTest \
             :app:testReleaseUnitTest \
             :app:lintRelease \
             :app:assembleRelease \

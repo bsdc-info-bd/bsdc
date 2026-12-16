@@ -3,6 +3,8 @@ package bd.info.bsdc.app.core.common;
 import bd.info.bsdc.app.core.model.BsdcHosts;
 import bd.info.bsdc.app.core.model.LinkDestination;
 import java.net.URI;
+import java.io.UnsupportedEncodingException;
+import java.net.URLDecoder;
 import java.util.Locale;
 import java.util.Map;
 
@@ -13,8 +15,10 @@ import java.util.Map;
  *   <li>{@code www.bsdc.info.bd}, {@code bsdc.info.bd}, {@code vf.main.bsdc.info.bd},
  *       {@code vf.bsdc.info.bd}, and {@code bsdc://} open natively without any WebView.</li>
  *   <li>{@code https://news.bsdc.info.bd/...} opens strictly inside the isolated News WebView.</li>
- *   <li>All {@code /admin*} routes are cleanly refused inside the mobile binary.</li>
- *   <li>External HTTPS URLs route out to Chrome Custom Tabs / system browser.</li>
+ *   <li>All {@code /admin*} routes are classified as staff-only and can reach only the
+ *       native console after the app's server-backed RBAC gate.</li>
+ *   <li>External HTTPS URLs are classified for an explicit browser action; exported intents do
+ *       not auto-open arbitrary third-party hosts.</li>
  *   <li>Insecure, credential-bearing, protocol-relative, or script URIs are rejected.</li>
  * </ul>
  */
@@ -58,7 +62,7 @@ public final class AppLinkUriRouter {
         }
 
         if (BsdcHosts.APP_SCHEME.equals(scheme)) {
-            if (uri.getRawUserInfo() != null && !uri.getRawUserInfo().isEmpty()) {
+            if (uri.getRawUserInfo() != null) {
                 return new LinkDestination.Ignored("Credentials in deep links are refused.");
             }
             String hostSegment = (uri.getHost() == null || uri.getHost().isEmpty())
@@ -78,13 +82,17 @@ public final class AppLinkUriRouter {
             return new LinkDestination.Ignored("Only secure HTTPS or bsdc:// links are accepted.");
         }
 
-        if (uri.getRawUserInfo() != null && !uri.getRawUserInfo().isEmpty()) {
+        if (uri.getRawUserInfo() != null) {
             return new LinkDestination.Ignored("URLs containing embedded credentials are refused.");
         }
 
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
         if (host.isEmpty()) {
             return new LinkDestination.Ignored("Missing host.");
+        }
+        if ((BsdcHosts.NATIVE_HOSTS.contains(host) || BsdcHosts.NEWS_HOSTS.contains(host))
+            && !hasDefaultHttpsPort(uri)) {
+            return new LinkDestination.Ignored("BSDC App Links only accept the default HTTPS port.");
         }
 
         if (BsdcHosts.NEWS_HOSTS.contains(host)) {
@@ -93,9 +101,19 @@ public final class AppLinkUriRouter {
 
         if (BsdcHosts.NATIVE_HOSTS.contains(host)) {
             String path = normalisePath(uri.getRawPath(), uri.getRawQuery(), uri.getRawFragment());
-            if (("vf.main.bsdc.info.bd".equals(host) || "vf.bsdc.info.bd".equals(host))
-                && ("/".equals(path) || path.startsWith("/?"))) {
+            boolean verificationHost = "vf.main.bsdc.info.bd".equals(host)
+                || "vf.bsdc.info.bd".equals(host);
+            if (verificationHost && ("/".equals(path) || path.startsWith("/?"))) {
                 path = "/verify" + (path.length() > 1 ? path.substring(1) : "");
+            } else if (verificationHost && isReportPath(uri.getRawPath())) {
+                // The public verification site issues the report URL as ?report=<uuid>.
+                // Older VF links used /report?id=<uuid>; converge those aliases on the same
+                // native verifier route and parameter so both web and app parse one contract.
+                path = appendQueryAndFragment(
+                    "/verify",
+                    renameQueryParameter(uri.getRawQuery(), "id", "report"),
+                    uri.getRawFragment()
+                );
             }
             return routeNativePath(path);
         }
@@ -111,16 +129,18 @@ public final class AppLinkUriRouter {
         if (candidate != null) {
             return resolveLink(candidate);
         }
-        String kind = data.getOrDefault("kind", "").trim();
-        String id = data.getOrDefault("id", "").trim();
+        String rawKind = data.get("kind");
+        String kind = rawKind == null ? "" : rawKind.trim();
+        String id = data.get("id");
+        if (id == null) id = "";
 
         // Every path below is built by concatenation, so the id is the whole of the
         // validation. Today the result is safe because the screen router matches known
         // prefixes and never hands a path to a WebView — but that safety lives in a
         // `when` far from here, and it is not why the id was trusted. An id is a
-        // conversation id, a uuid, a slug: none of them legitimately contains a slash,
-        // a backslash, a dot-dot or a colon. Refusing those here means the invariant is
-        // enforced where the value enters, not three files away.
+        // A conversation id, UUID, or slug does not legitimately contain path separators,
+        // query/fragment delimiters, percent escapes, dot segments, or control whitespace.
+        // Rejecting those at ingress makes the invariant live here, not three files away.
         if (!isSafePushId(id)) {
             return new LinkDestination.Ignored("The notification named an id the app will not open.");
         }
@@ -209,17 +229,20 @@ public final class AppLinkUriRouter {
      * Deliberately a deny-list of separators rather than an allow-list of characters: a
      * slug may contain Bangla letters, and a certificate code contains hyphens, so an
      * allow-list of `[a-z0-9-]` would reject real ids. Nothing that is allowed to reach
-     * a path can contain a character that changes what the path means.
+     * a path can contain separators, query/fragment delimiters, percent escapes, or dot segments
+     * that change what the path means.
      */
     private static boolean isSafePushId(String id) {
         if (id.isEmpty()) return true; // absence is handled per kind, not here
         if (id.length() > 128) return false;
-        if (id.indexOf('/') >= 0 || id.indexOf('\\') >= 0 || id.indexOf(':') >= 0) return false;
-        if (id.contains("..")) return false;
+        if (id.indexOf('/') >= 0 || id.indexOf('\\') >= 0 || id.indexOf(':') >= 0 ||
+            id.indexOf('?') >= 0 || id.indexOf('#') >= 0 || id.indexOf('%') >= 0) return false;
+        if (".".equals(id) || id.contains("..")) return false;
         // Control characters and whitespace would let an id terminate or split a path.
         for (int i = 0; i < id.length(); i++) {
             char c = id.charAt(i);
-            if (c < 0x20 || c == 0x7f || Character.isWhitespace(c)) return false;
+            if (Character.isISOControl(c) || Character.isWhitespace(c) ||
+                Character.isSpaceChar(c)) return false;
         }
         return true;
     }
@@ -230,6 +253,52 @@ public final class AppLinkUriRouter {
             return new LinkDestination.AdminWebOnly(normalizedPath);
         }
         return new LinkDestination.NativeRoute(normalizedPath);
+    }
+
+    private static boolean hasDefaultHttpsPort(URI uri) {
+        int port = uri.getPort();
+        return port == -1 || port == 443;
+    }
+
+    private static boolean isReportPath(String rawPath) {
+        if (rawPath == null || rawPath.isEmpty()) return false;
+        String path = rawPath;
+        while (path.length() > 1 && path.endsWith("/")) {
+            path = path.substring(0, path.length() - 1);
+        }
+        return "/report".equalsIgnoreCase(path);
+    }
+
+    /** Rename a single legacy `id` query key without changing the encoded value or other keys. */
+    private static String renameQueryParameter(String rawQuery, String from, String to) {
+        if (rawQuery == null || rawQuery.isEmpty()) return rawQuery;
+        String[] pairs = rawQuery.split("&", -1);
+        int sourceIndex = -1;
+        boolean targetAlreadyPresent = false;
+        for (int i = 0; i < pairs.length; i++) {
+            String pair = pairs[i];
+            int equals = pair.indexOf('=');
+            String rawName = equals < 0 ? pair : pair.substring(0, equals);
+            String decodedName;
+            try {
+                // The String charset overload is available at minSdk 26; the newer
+                // Charset overload is not present on every supported Android runtime.
+                decodedName = URLDecoder.decode(rawName, "UTF-8");
+            } catch (UnsupportedEncodingException | IllegalArgumentException malformedEncoding) {
+                decodedName = rawName;
+            }
+            if (to.equalsIgnoreCase(decodedName)) targetAlreadyPresent = true;
+            if (from.equalsIgnoreCase(decodedName)) {
+                if (sourceIndex >= 0) return rawQuery; // ambiguous duplicate ids fail closed
+                sourceIndex = i;
+            }
+        }
+        if (targetAlreadyPresent || sourceIndex < 0) return rawQuery;
+
+        String pair = pairs[sourceIndex];
+        int equals = pair.indexOf('=');
+        pairs[sourceIndex] = to + (equals < 0 ? "" : pair.substring(equals));
+        return String.join("&", pairs);
     }
 
     private static String normalisePath(String rawPath, String rawQuery, String rawFragment) {
