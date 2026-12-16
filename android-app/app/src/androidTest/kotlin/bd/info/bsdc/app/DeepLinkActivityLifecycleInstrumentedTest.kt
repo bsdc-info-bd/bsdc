@@ -58,13 +58,16 @@ class DeepLinkActivityLifecycleInstrumentedTest {
             }
 
             val target = Uri.parse("https://www.bsdc.info.bd/p/tlr-warm-smoke")
-            scenario.onActivity { activity ->
-                val incoming = Intent(Intent.ACTION_VIEW, target).apply {
-                    setClass(activity, MainActivity::class.java)
-                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                }
-                activity.startActivity(incoming)
+            // Start from the application context, as a browser or notification does. Starting
+            // MainActivity from itself can leave ActivityScenario's tracked activity PAUSED on
+            // API 35 while its teardown waits for DESTROYED.
+            val incoming = Intent(Intent.ACTION_VIEW, target).apply {
+                setClass(context, MainActivity::class.java)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
+            context.startActivity(incoming)
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
 
             scenario.onActivity { activity ->
