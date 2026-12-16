@@ -60,7 +60,7 @@ try {
     const app = initializeApp(__BSDC_FIREBASE_CONFIG__, 'bsdc-push-worker');
     const messaging = getMessaging(app);
     onBackgroundMessage(messaging, (message) => {
-      void handleFcmDataMessage(message as unknown as { data?: Record<string, unknown> });
+      void handleFcmDataMessage(message);
     });
     fcmEnabled = true;
   }
