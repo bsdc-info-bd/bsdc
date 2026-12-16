@@ -37,6 +37,8 @@ class DeepLinkLifecycleContractTest {
         val activity = read(androidRoot().resolve(
             "app/src/main/kotlin/bd/info/bsdc/app/MainActivity.kt",
         ))
+        val manifest = read(androidRoot().resolve("app/src/main/AndroidManifest.xml"))
+        assertTrue(manifest.contains("android:launchMode=\"singleTop\""))
         assertTrue(activity.contains("override fun onSaveInstanceState(outState: Bundle)"))
         assertTrue(activity.contains("restoreLinkState(savedInstanceState)"))
         assertTrue(activity.contains("override fun onNewIntent(intent: Intent)"))
