@@ -805,7 +805,7 @@ jobs:
                 // The extended mesh (msg, load shards, alarm) is optional: a
                 // deployment that has not bound them is still a working mesh.
                 if (workers.msg !== true || workers.load1 !== true || workers.load2 !== true) {
-                  console.warn("::notice title=push mesh extended::Extended push mesh bindings not all present (" + JSON.stringify(workers) + "); messenger rows and the instant pass run through the hub's local engine.");
+                  console.warn("::notice title=push mesh extended::Extended push mesh bindings not all present (" + JSON.stringify(workers) + "); messenger rows and the instant pass run through the hub local engine.");
                 }
               }
               if (health.fcm !== true) console.warn("::warning title=bsdc-push FCM unconfigured::bsdc-push /health reports fcm=false; check FIREBASE_SERVICE_ACCOUNT_BSDC_BD.");
