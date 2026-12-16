@@ -12,6 +12,10 @@ name: Diagnose edge infrastructure
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/diagnose-edge-infra.mjs'
+      - '.github/workflows/diagnose-edge.yml'
 
 permissions:
   contents: read
