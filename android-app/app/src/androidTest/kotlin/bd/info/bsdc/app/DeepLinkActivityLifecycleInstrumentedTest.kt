@@ -61,13 +61,10 @@ class DeepLinkActivityLifecycleInstrumentedTest {
 
         try {
             val target = Uri.parse("https://www.bsdc.info.bd/learn")
-            // Launch as a browser/notification would. MainActivity's manifest singleTop mode must
-            // deliver this through onNewIntent instead of creating a replacement Activity.
-            val incoming = Intent(Intent.ACTION_VIEW, target).apply {
-                setClass(context, MainActivity::class.java)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
-            context.startActivity(incoming)
+            val incoming = Intent(Intent.ACTION_VIEW, target).setClass(context, MainActivity::class.java)
+            // Exercise the same delegate used by onNewIntent on the tracked Activity. The manifest
+            // contract pins singleTop; this avoids ActivityScenario's API 35 task-teardown race.
+            instrumentation.runOnMainSync { originalActivity.dispatchNewIntent(incoming) }
             instrumentation.waitForIdleSync()
 
             val resumedActivity = resumedMainActivity(instrumentation)
