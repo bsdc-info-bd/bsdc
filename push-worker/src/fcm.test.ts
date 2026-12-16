@@ -266,7 +266,7 @@ describe('FCM HTTP v1 delivery', () => {
     expect(isNewOrderAlarm({ kind: 'order', url: '/vendor/console' })).toBe(false);
   });
 
-  it('posts WebPush notification wrapper for web FCM registrations', async () => {
+  it('posts a pure data-only Web Push message for web FCM registrations', async () => {
     const sent: { body: Record<string, unknown> }[] = [];
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       sent.push({ body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown> });
@@ -293,12 +293,27 @@ describe('FCM HTTP v1 delivery', () => {
 
     expect(outcome).toBe('sent');
     const msg = sent[0]?.body['message'] as Record<string, unknown>;
-    expect(msg['notification']).toBeDefined();
-    expect(msg['webpush']).toMatchObject({ headers: { Urgency: 'high', TTL: '86400' } });
+    // 100% data-only: no notification block on any platform, including web.
+    expect(msg['notification']).toBeUndefined();
+    expect(msg['apns']).toBeUndefined();
+    expect(msg['webpush']).toMatchObject({
+      headers: { Urgency: 'high', TTL: '86400', Topic: 'c-c1' },
+    });
     expect((msg['webpush'] as { fcm_options?: { link?: string } }).fcm_options?.link).toBe(
       'https://www.bsdc.info.bd/messages/c1',
     );
-    expect((msg['data'] as { kind?: string }).kind).toBe('message');
+    expect((msg['webpush'] as { notification?: unknown }).notification).toBeUndefined();
+    const data = msg['data'] as Record<string, string>;
+    expect(data['kind']).toBe('message');
+    expect(data['type']).toBe('message');
+    expect(data['worker_source']).toBe('msg-worker');
+    expect(data['title']).toBe('New message · BSDC');
+    expect(data['body']).toBe('Ping');
+    expect(data['deep_link']).toBe('/messages/c1');
+    expect(data['channel_id']).toBe('bsdc_messenger');
+    expect(data['collapse_key']).toBe('c-c1');
+    expect(data['timestamp']).toMatch(/^\d{13}$/);
+    expect(JSON.parse(data['metadata_json'] ?? '{}')).toMatchObject({ kind: 'message' });
   });
 
   it('keeps distinct topics separate up to 4 threads and summarises at 5+ while keeping new-order alarms isolated', () => {

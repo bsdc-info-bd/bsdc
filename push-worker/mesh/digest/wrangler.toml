@@ -1,0 +1,56 @@
+# bsdc-push-digest — the digest scheduler of the notification mesh.
+#
+# Keeps the 0205 notification rhythm promise: a member on hourly, daily or
+# weekly delivery gets one summary at their local boundary instead of a buzz for
+# every like. The hub calls POST /digest on every minute tick; this Worker
+# decides who is due, asks `bsdc-push-mail` for the wording, and hands each due
+# member's rows to the transport Workers. No cron: the hub owns the clock.
+#
+# `PUSH_WEB`, `PUSH_FCM` and `PUSH_MAIL` are optional per deployment. With none
+# of them bound, this Worker runs the engine in place through `runPush`, so a
+# single-Worker deployment still digests. Bind the transports first (a service
+# binding to a Worker that does not exist yet makes `wrangler deploy` refuse).
+name = "bsdc-push-digest"
+main = "../../src/index.ts"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[observability]
+enabled = true
+
+[vars]
+MESH_ROLE = "digest"
+SITE_URL = "https://www.bsdc.info.bd"
+DIGEST_HOUR = "8"
+DIGEST_WEEKDAY = "5"
+VERBOSE = "0"
+
+# Service bindings to the transports and the wording Worker. All three targets
+# deploy before this Worker (mail, web, fcm, then digest, then the hub).
+[[services]]
+binding = "PUSH_MAIL"
+service = "bsdc-push-mail"
+
+[[services]]
+binding = "PUSH_WEB"
+service = "bsdc-push-web"
+
+[[services]]
+binding = "PUSH_FCM"
+service = "bsdc-push-fcm"
+
+# The alarm-driven digest schedule: the class is owned by this Worker, and the
+# hub binds it by script name (`DIGEST_ALARM`) to arm it. `new_sqlite_classes`
+# keeps the object on the free plan's SQLite storage.
+[[durable_objects.bindings]]
+name = "DIGEST_ALARM"
+class_name = "DigestAlarm"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DigestAlarm"]
+
+[[analytics_engine_datasets]]
+binding = "PUSH_ANALYTICS"
+dataset = "bsdc_push_delivery"

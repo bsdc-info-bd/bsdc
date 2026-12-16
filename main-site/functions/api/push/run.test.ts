@@ -266,6 +266,188 @@ describe('POST /api/push/wake and FCM fallback', () => {
     ).toBe('message');
     expect((msg['data'] as { channel_id?: string }).channel_id).toBe('bsdc_messenger');
     expect((msg['data'] as { conversation_id?: string }).conversation_id).toBe('c-99');
+    // The flat data-only schema: nine string keys on every platform.
+    const data = msg['data'] as Record<string, unknown>;
+    for (const key of [
+      'type',
+      'worker_source',
+      'title',
+      'body',
+      'deep_link',
+      'channel_id',
+      'collapse_key',
+      'timestamp',
+      'metadata_json',
+    ]) {
+      expect(typeof data[key]).toBe('string');
+    }
+    expect(data['type']).toBe('message');
+    expect(data['worker_source']).toBe('msg-worker');
+    expect((msg['android'] as { ttl?: string }).ttl).toBe('86400s');
+    expect((msg['android'] as { collapse_key?: string }).collapse_key).toMatch(
+      /^[A-Za-z0-9_-]{1,32}$/,
+    );
+  });
+
+  it('sends the flat data-only envelope to web and ios registrations too, with no notification block', async () => {
+    installNodeWebCrypto();
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    const sentBodies: Record<string, unknown>[] = [];
+
+    const makeRow = (token: string, platform: 'web' | 'ios') => ({
+      notification_id: `n-${platform}-1`,
+      uid: 'u1',
+      token,
+      platform,
+      language: 'en',
+      kind: 'call',
+      body: 'Incoming call',
+      actor_name: 'Nadia',
+      actor_avatar: '',
+      url: '/messages/c-7?call=1',
+      post_id: null,
+      conversation_id: 'c-7',
+      created_at: new Date().toISOString(),
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === 'https://oauth2.googleapis.com/token') {
+          return new Response(JSON.stringify({ access_token: 'oauth-token' }), { status: 200 });
+        }
+        if (url.includes('/rest/v1/rpc/fcm_pending_devices')) {
+          return new Response(
+            JSON.stringify([
+              makeRow('web-fcm-token-long-enough-1234567890', 'web'),
+              makeRow('ios-fcm-token-long-enough-1234567890', 'ios'),
+            ]),
+            { status: 200 },
+          );
+        }
+        if (url.includes('/rest/v1/rpc/')) return new Response('2', { status: 200 });
+        if (url.includes('fcm.googleapis.com/v1/')) {
+          sentBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+          return new Response(JSON.stringify({ name: 'msg-ok' }), { status: 200 });
+        }
+        return new Response('', { status: 404 });
+      }),
+    );
+
+    const outcome = await executePushRun(
+      {
+        SUPABASE_URL: 'https://proj.supabase.co',
+        SUPABASE_ANON_KEY: 'sb_publishable_key',
+        PUSH_FLUSH_SECRET: 's'.repeat(48),
+        FB_PROJECT_ID: 'bsdc-bd',
+        FB_CLIENT_EMAIL: 'fcm@bsdc-bd.iam.gserviceaccount.com',
+        FB_PRIVATE_KEY: pem,
+      },
+      { limit: 50 },
+    );
+
+    expect(outcome.status).toBe(200);
+    expect(sentBodies).toHaveLength(2);
+    const web = sentBodies.find((b) =>
+      String((b['message'] as { token?: string }).token).startsWith('web-'),
+    )?.['message'] as Record<string, unknown>;
+    const ios = sentBodies.find((b) =>
+      String((b['message'] as { token?: string }).token).startsWith('ios-'),
+    )?.['message'] as Record<string, unknown>;
+    for (const msg of [web, ios]) {
+      expect(msg['notification']).toBeUndefined();
+      expect((msg['data'] as Record<string, unknown>)['worker_source']).toBe('msg-worker');
+    }
+    // A call ring is ephemeral: web TTL 0, ios apns-expiration 0.
+    const webpush = web['webpush'] as { headers?: Record<string, string>; notification?: unknown };
+    expect(webpush.notification).toBeUndefined();
+    expect(webpush.headers?.['Urgency']).toBe('high');
+    expect(webpush.headers?.['TTL']).toBe('0');
+    const apns = ios['apns'] as {
+      headers?: Record<string, string>;
+      payload?: { aps?: Record<string, unknown> };
+    };
+    expect(apns.headers?.['apns-push-type']).toBe('background');
+    expect(apns.headers?.['apns-expiration']).toBe('0');
+    expect(apns.payload?.aps?.['content-available']).toBe(1);
+    expect(apns.payload?.aps?.['alert']).toBeUndefined();
+  });
+
+  it('retries a 429, honours Retry-After, and never marks a rate-limited device dead', async () => {
+    installNodeWebCrypto();
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    let fcmCalls = 0;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === 'https://oauth2.googleapis.com/token') {
+          return new Response(JSON.stringify({ access_token: 'oauth-token' }), { status: 200 });
+        }
+        if (url.includes('/rest/v1/rpc/fcm_pending_devices')) {
+          return new Response(
+            JSON.stringify([
+              {
+                notification_id: 'n-rate-1',
+                uid: 'u1',
+                token: 'android-fcm-token-rate-1234567890',
+                platform: 'android',
+                language: 'en',
+                kind: 'order',
+                body: 'Order shipped',
+                actor_name: '',
+                actor_avatar: '',
+                url: '/orders/o-1',
+                post_id: null,
+                conversation_id: null,
+                created_at: new Date().toISOString(),
+              },
+            ]),
+            { status: 200 },
+          );
+        }
+        if (url.includes('/rest/v1/rpc/')) {
+          const body = String(init?.body ?? '');
+          expect(url).not.toContain('fcm_kill_device');
+          void body;
+          return new Response('1', { status: 200 });
+        }
+        if (url.includes('fcm.googleapis.com/v1/')) {
+          fcmCalls += 1;
+          if (fcmCalls === 1) {
+            return new Response('{"error":{"status":"RESOURCE_EXHAUSTED"}}', {
+              status: 429,
+              headers: { 'retry-after': '0' },
+            });
+          }
+          return new Response(JSON.stringify({ name: 'msg-ok' }), { status: 200 });
+        }
+        return new Response('', { status: 404 });
+      }),
+    );
+
+    const outcome = await executePushRun(
+      {
+        SUPABASE_URL: 'https://proj.supabase.co',
+        SUPABASE_ANON_KEY: 'sb_publishable_key',
+        PUSH_FLUSH_SECRET: 's'.repeat(48),
+        FB_PROJECT_ID: 'bsdc-bd',
+        FB_CLIENT_EMAIL: 'fcm@bsdc-bd.iam.gserviceaccount.com',
+        FB_PRIVATE_KEY: pem,
+      },
+      { limit: 50 },
+    );
+
+    expect(outcome.status).toBe(200);
+    expect(fcmCalls).toBe(2);
+    expect(outcome.body['sent']).toBe(1);
+    const fcm = outcome.body['fcm'] as Record<string, unknown>;
+    expect(fcm['dead']).toBe(0);
+    expect(fcm['failed']).toBe(0);
   });
 
   it('uses per-device FCM marking when one device succeeds and a sibling fails transiently', async () => {

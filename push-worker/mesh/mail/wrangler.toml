@@ -1,0 +1,19 @@
+# bsdc-push-mail — the wording Worker of the notification mesh.
+#
+# Turns a member's digest counts into the one banner a digest carries, in
+# Bangla and English: the same `src/notifications.ts` copy every live
+# notification uses. Called by `bsdc-push-digest` over the PUSH_MAIL binding.
+# It reads no database and holds no transport credential, so its only secret is
+# the mesh bearer. No cron.
+name = "bsdc-push-mail"
+main = "../../src/index.ts"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[observability]
+enabled = true
+
+[vars]
+MESH_ROLE = "mail"
+VERBOSE = "0"

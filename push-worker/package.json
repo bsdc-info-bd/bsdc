@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "BSDC push delivery worker — wakes a device whose browser is closed, with the words already encrypted into the push.",
+  "description": "BSDC notification mesh worker package: the hub bsdc-push and its siblings (web, fcm, digest, mail, msg, load-1, load-2) that wake a device whose browser is closed, with the words already encrypted into the push.",
   "license": "SEE LICENSE IN ../LICENSE",
   "scripts": {
     "dev": "wrangler dev",
@@ -15,7 +15,16 @@
     "format": "prettier --write \"src/**/*.ts\"",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build": "wrangler deploy --dry-run --outdir dist --no-bundle=false && rm -rf dist"
+    "build": "wrangler deploy --dry-run --outdir dist --no-bundle=false && npm run build:mesh && rm -rf dist mesh/mail/dist mesh/web/dist mesh/fcm/dist mesh/digest/dist mesh/msg/dist mesh/load-1/dist mesh/load-2/dist",
+    "build:mesh": "for c in mail web fcm digest msg load-1 load-2; do wrangler deploy --dry-run -c \"mesh/$c/wrangler.toml\" --outdir dist --no-bundle=false || exit 1; done",
+    "deploy:mail": "wrangler deploy -c mesh/mail/wrangler.toml --keep-vars",
+    "deploy:web": "wrangler deploy -c mesh/web/wrangler.toml --keep-vars",
+    "deploy:fcm": "wrangler deploy -c mesh/fcm/wrangler.toml --keep-vars",
+    "deploy:digest": "wrangler deploy -c mesh/digest/wrangler.toml --keep-vars",
+    "deploy:mesh": "npm run deploy:mail && npm run deploy:web && npm run deploy:fcm && npm run deploy:digest && npm run deploy:msg && npm run deploy:load-1 && npm run deploy:load-2 && npm run deploy",
+    "deploy:msg": "wrangler deploy -c mesh/msg/wrangler.toml --keep-vars",
+    "deploy:load-1": "wrangler deploy -c mesh/load-1/wrangler.toml --keep-vars",
+    "deploy:load-2": "wrangler deploy -c mesh/load-2/wrangler.toml --keep-vars"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20240925.0",

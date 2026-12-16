@@ -1,0 +1,29 @@
+# bsdc-push-msg — the messenger pipeline of the notification mesh.
+#
+# Delivers the messenger kinds only (message, group_message, call, call_missed,
+# reaction_message, read_receipt, and anything under /messages) on an immediate
+# pass, collapsing per conversation (`c-<conversation_id>`) so ten messages in
+# one thread replace each other instead of stacking. Called by the hub over the
+# PUSH_MSG binding (`POST /msg/run` or `POST /internal/msg`); the hub skips
+# messenger rows in its own instant pass when this Worker answered, so a
+# message is never delivered twice. No cron: the hub owns the clock.
+name = "bsdc-push-msg"
+main = "../../src/index.ts"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[observability]
+enabled = true
+
+[vars]
+MESH_ROLE = "msg"
+DIGEST_GATE = "instant"
+SITE_URL = "https://www.bsdc.info.bd"
+VERBOSE = "0"
+
+# One delivery data point per pass (role, gate, source, counters), written
+# through `ctx.waitUntil` so it never delays a send. Optional in code.
+[[analytics_engine_datasets]]
+binding = "PUSH_ANALYTICS"
+dataset = "bsdc_push_delivery"

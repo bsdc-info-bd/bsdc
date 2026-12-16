@@ -19,6 +19,7 @@ import {
   vapidSubject,
 } from '../../../src/lib/push/webpush';
 import {
+  buildFlatPushData,
   buildWordsForGroup,
   fcmFallbackDispatch,
   resolveFcmCredentials,
@@ -117,6 +118,8 @@ async function sendWebPush(
     auth?: string;
     payload?: Record<string, unknown>;
     topic?: string;
+    /** Ring pushes expire immediately (`ttl: 0`); everything else lives a day. */
+    ephemeral?: boolean;
   } = {},
 ): Promise<'sent' | 'dead' | 'failed'> {
   const audience = endpointOrigin(endpoint);
@@ -134,7 +137,7 @@ async function sendWebPush(
   const safeTopic = (options.topic ?? 'bsdc').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) || 'bsdc';
   const headers: Record<string, string> = {
     authorization: vapidAuthorizationHeader(token, keys.publicKey),
-    ttl: String(PUSH_TTL_SECONDS),
+    ttl: String(options.ephemeral === true ? 0 : PUSH_TTL_SECONDS),
     urgency: 'high',
     topic: safeTopic,
   };
@@ -255,17 +258,24 @@ async function runLocally(env: PushEnv, secret: string, limit: number): Promise<
         async ([endpoint, rowsForEndpoint]) => {
           const latest = rowsForEndpoint[rowsForEndpoint.length - 1]!;
           const words = buildWordsForGroup(rowsForEndpoint.map(toFcmShape));
+          // The same flat data-only envelope the mesh Workers send: the nine
+          // schema keys (`type`, `worker_source`, …) plus the legacy aliases
+          // the push-only service worker already reads. No `notification` block.
+          const data = buildFlatPushData(words, { now: Date.now() });
+          const ephemeral =
+            words.kind === 'call' ||
+            words.kind === 'call_ring' ||
+            words.kind === 'typing' ||
+            words.tag.toLowerCase().startsWith('bsdc-call-');
           const outcome = await sendWebPush(endpoint, keys, {
             p256dh: latest.p256dh,
             auth: latest.auth,
             topic: words.topic,
+            ...(ephemeral ? { ephemeral: true } : {}),
             payload: {
-              title: words.title,
-              body: words.body,
-              url: words.url,
-              tag: words.tag,
-              icon: '/icons/icon-192.png',
+              ...data,
               badge: '/icons/maskable-512.png',
+              ts: Date.now(),
             },
           });
           if (outcome === 'sent') {

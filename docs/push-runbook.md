@@ -4,6 +4,18 @@ A notification that reaches somebody whose browser is closed. This is the whole
 path, every piece of it, what each piece refuses to do, and how to prove the
 thing works without waiting for somebody to follow you.
 
+The sending half is a mesh of eight Cloudflare Workers that share one package
+(`push-worker/`) and one engine: `bsdc-push` is the hub with the cron and the
+public route, `bsdc-push-web` speaks Web Push, `bsdc-push-fcm` speaks FCM HTTP
+v1, `bsdc-push-digest` decides who is due a member digest (and owns the
+`DigestAlarm` Durable Object), `bsdc-push-mail` writes the digest banner in
+Bangla and English, `bsdc-push-msg` delivers messenger traffic immediately with
+per-conversation collapse, and `bsdc-push-load-1` / `bsdc-push-load-2` are the
+consistent-hash load shards for the rest of the instant pass (`hash(uid) % 2`).
+Deployed on their own they are one Worker; deployed together they degrade into
+one Worker whenever a sibling is missing or silent. See
+[§5.5](#55-the-mesh-eight-workers-one-engine).
+
 **Contents**
 
 1. [Why it is built this way](#1-why-it-is-built-this-way)
@@ -116,8 +128,16 @@ the next run tries again — a run that fails halfway repeats rather than drops.
 | Tables and routines | `supabase/migrations/0060_push_reaches_a_closed_browser.sql` | `public.push_subscriptions`, `bsdc.push_settings`, `notifications.pushed_at`, and the seven routines |
 | Vocabulary & all-events triggers | `supabase/migrations/0087_notification_vocabulary_expansion.sql`, `0088_realtime_push_overhaul_and_all_events.sql` | Expands `bsdc_notification_kind` (20 kinds), binds realtime `public.notifications` (`REPLICA IDENTITY FULL` + publication), debounced `pg_net` wake-up, and event triggers across interactions, marketplace, learning, and moderation |
 | Proof | `main-site/scripts/db-prove/t31.mjs`, `t59.mjs` | Push routing/gating (`t31`) and 20-kind realtime/trigger coverage (`t59`) |
-| **Delivery (primary)** | `push-worker/src/index.ts` | the cron (`* * * * *`), the queue, and `POST /run` / `GET /health` |
-| **FCM HTTP v1** | `push-worker/src/fcm.ts`, `main-site/functions/_fcm.ts` | Web Push + pure data-only HIGH-priority Android FCM dispatch and Pages fallback |
+| **Mesh hub** | `push-worker/src/index.ts`, `src/mesh.ts` | `bsdc-push`: the cron (`* * * * *`), the queue, `POST /run` / `GET /health`, and the fan-out to the seven siblings over service bindings |
+| **Mesh transports** | `push-worker/mesh/web/wrangler.toml`, `mesh/fcm/wrangler.toml`, `src/index.ts` (`MESH_ROLE=web|fcm`) | `bsdc-push-web` and `bsdc-push-fcm`: each serves one transport through `POST /internal/run` |
+| **Mesh digest** | `push-worker/src/digest.ts`, `src/digest-worker.ts`, `src/digest-alarm.ts`, `src/digest-do.ts`, `mesh/digest/wrangler.toml` | `bsdc-push-digest`: who is due a digest (`hourly`/`daily`/`weekly`), the per-member send, and the `DigestAlarm` Durable Object (15-minute alarm grid) |
+| **Mesh messenger** | `push-worker/src/msg.ts`, `mesh/msg/wrangler.toml` | `bsdc-push-msg`: messenger kinds only (`message`, `group_message`, `call`, `call_missed`, `reaction_message`, `read_receipt`, `/messages`) on an immediate pass, collapsed per conversation |
+| **Mesh load shards** | `push-worker/src/shard.ts`, `mesh/load-1/wrangler.toml`, `mesh/load-2/wrangler.toml` | `bsdc-push-load-1` / `-2`: the non-messenger instant pass split by `hash(uid) % 2`, with `load-1 → load-2` failover behind a per-isolate circuit breaker |
+| **Mesh wording** | `push-worker/src/digest-worker.ts` (`composeDigest`), `mesh/mail/wrangler.toml` | `bsdc-push-mail`: one digest banner, Bangla and English, `POST /compose` |
+| **Engine** | `push-worker/src/engine.ts` | the shared delivery pass the hub and both transports run, with the `off` / `instant` / `digest` gate |
+| **Member rhythm** | `supabase/migrations/0205_realtime_push_eligibility_and_quiet_hours.sql` | `notification_digest_mode` and quiet hours on `public.profiles`, enforced in the pending routines and in `src/digest.ts` |
+| **Mesh auth** | `push-worker/src/mesh-http.ts` | the bearer the siblings share (`PUSH_INTERNAL_SECRET`, or `PUSH_FLUSH_SECRET`), and the timed service-binding call |
+| **FCM HTTP v1** | `push-worker/src/fcm-core.ts`, `push-worker/src/fcm.ts`, `main-site/functions/_fcm.ts` | the shared FCM SDK — service-account token + cache, the flat data-only payload for every platform, batch dispatch, backoff with jitter — run by `bsdc-push-fcm`, and the Pages fallback that mirrors it |
 | **Encryption** | `push-worker/src/crypto.ts` | RFC 8291: ECDH, HKDF, AES-128-GCM, `aes128gcm` framing |
 | **The words** | `push-worker/src/notifications.ts` | titles and bodies per kind per language (all 20 kinds), grouping, preview cleaning |
 | **Signing (worker)** | `push-worker/src/deliver.ts` | the ES256 VAPID token, per push service origin |
@@ -126,7 +146,7 @@ the next run tries again — a run that fails halfway repeats rather than drops.
 | **Scheduler & wake-up endpoints** | `main-site/functions/api/push/{run,wake,config}.ts` | `POST /api/push/run`, authenticated `POST /api/push/wake` (instant delivery), and `GET /api/push/config` (runtime VAPID discovery) |
 | Delivery (fallback) | `main-site/functions/api/push/flush.ts` | the empty wake-up, `POST /api/push/flush` |
 | Content | `main-site/functions/api/push/content.ts` | what a woken device is told, `POST /api/push/content` |
-| The worker | `main-site/src/sw.ts` | `push`, `notificationclick`, `pushsubscriptionchange`, and live tab broadcast (`bsdc:notification`) |
+| The worker | `main-site/src/sw.ts` | `push`, `notificationclick`, `pushsubscriptionchange`, live tab broadcast (`bsdc:notification`), and the `onBackgroundMessage` handler that draws the flat data-only FCM payload |
 | Live web updates | `main-site/src/hooks/use-notification-realtime.ts`, `main-site/src/lib/notifications/notification-channel.ts` | Authenticated Supabase Realtime subscription for instant in-app updates + `wakePushDelivery()` helper |
 | Worker config | `main-site/vite.config.ts` | custom service worker build plugin compiling `src/sw.ts` into `dist/sw.js` |
 | Signing | `main-site/src/lib/push/webpush.ts` | base64url, the VAPID JWT, ES256, dead-status rules. Shared by the edge and the tests |
@@ -174,7 +194,7 @@ them and not for the member who signed out.
 
 ## 4. Setting it up, in order
 
-Two of the three push variables are for the browser and two are for the sender, and the
+Two of the push variables are for the browser and the rest are for the sender, and the
 browser's is `VITE_PUSH_VAPID_PUBLIC_KEY` — this site's own VAPID public key, which is
 what a browser hands to its push service when it subscribes. `VITE_FIREBASE_VAPID_PUBLIC_KEY`
 is Firebase's browser subscription key. The main-site worker includes Firebase
@@ -200,6 +220,7 @@ subscriptions taken with the old one stop being deliverable.
    | `PUSH_VAPID_PUBLIC_KEY` | the `k=` half of the authorization header |
    | `PUSH_VAPID_PRIVATE_KEY` | signing the token, at the edge only |
    | `PUSH_FLUSH_SECRET` | the bearer token a scheduler presents |
+   | `PUSH_INTERNAL_SECRET` | optional, ≥ 32 chars: the bearer the mesh Workers present to each other. When unset they fall back to `PUSH_FLUSH_SECRET`, so the mesh works without it; setting it keeps the database-checked flush secret off the internal routes. |
 
    `VITE_` variables are public by design — the public half of a keypair ships to
    every browser that subscribes. The other three never leave Cloudflare.
@@ -227,22 +248,32 @@ There are two schedulers, and the Worker is the one that carries the words.
 
 ### 5.1 Deploy the Worker
 
-`deploy.yml` deploys `push-worker/` (`bsdc-push`) and syncs its runtime secrets
-automatically on pushes to **any branch** (no merge to `main` required) and on
-non-preview manual `workflow_dispatch` runs. When `PUSH_FLUSH_SECRET` or VAPID
-keys are omitted from GitHub Secrets, `scripts/sync-push-secrets.mjs` reads or
-provisions them idempotently inside `bsdc.push_settings` so Supabase, Pages, and
-`bsdc-push` stay synchronized. For manual local deploys:
+`deploy.yml` deploys the push-worker mesh — `bsdc-push-mail`, `bsdc-push-web`,
+`bsdc-push-fcm`, `bsdc-push-digest`, `bsdc-push-msg`, `bsdc-push-load-1`,
+`bsdc-push-load-2`, then the hub `bsdc-push` — and syncs each
+Worker's runtime secrets automatically on pushes to **any branch** (no merge to
+`main` required) and on non-preview manual `workflow_dispatch` runs. Siblings
+deploy before the hub because a service binding refers to a Worker that must
+already exist. When `PUSH_FLUSH_SECRET` or VAPID keys are omitted from GitHub
+Secrets, `scripts/sync-push-secrets.mjs` reads or provisions them idempotently
+inside `bsdc.push_settings` so Supabase, Pages, and the Workers stay
+synchronized; `scripts/prepare-firebase-bindings.mjs --push-mesh-split` then
+splits the hub's bindings into one least-privilege file per Worker. For manual
+local deploys:
 
 ```bash
 cd push-worker
 npm ci
 npx wrangler login            # or: export CLOUDFLARE_API_TOKEN=…
+npm run deploy:mesh           # mail → web → fcm → digest → msg → load-1 → load-2 → hub
+# or just the hub, which falls back to the local engine for missing siblings:
 npx wrangler deploy
 ```
 
 The first deploy binds the custom domain `https://push.api.bsdc.info.bd`
 configured in `push-worker/wrangler.toml` (alongside `*.workers.dev` if enabled).
+The seven siblings have no public route (`workers_dev = false`, no `routes`)
+and are reached only through the hub's service bindings.
 
 Required & optional secrets (set automatically by `deploy.yml` when present in
 GitHub Actions secrets, or manually via `npx wrangler secret put`):
@@ -251,11 +282,21 @@ GitHub Actions secrets, or manually via `npx wrangler secret put`):
 npx wrangler secret put SUPABASE_URL                     # https://<ref>.supabase.co
 npx wrangler secret put SUPABASE_ANON_KEY                # the anon key, NOT the service key
 npx wrangler secret put PUSH_FLUSH_SECRET                # the same string as step 2 above
+npx wrangler secret put PUSH_INTERNAL_SECRET             # optional mesh bearer, >= 32 chars
 npx wrangler secret put PUSH_VAPID_PUBLIC_KEY            # the k= half (Web Push)
 npx wrangler secret put PUSH_VAPID_PRIVATE_KEY           # Web Push signing key
 npx wrangler secret put PUSH_VAPID_SUBJECT               # mailto:admin@bsdc.info.bd
 npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_BSDC_BD # enables FCM HTTP v1 delivery
 ```
+
+Each sibling receives only what its role needs: `bsdc-push-web` the database and
+VAPID material, `bsdc-push-fcm` the database and Firebase service account,
+`bsdc-push-digest` the database plus both transports for its no-binding
+fallback, `bsdc-push-mail` the mesh bearer alone — it reads no database and
+sends no push — and `bsdc-push-msg`, `bsdc-push-load-1`, `bsdc-push-load-2` the
+database plus both transports (a message and its shard's share of the instant
+pass go out on both Web Push and FCM). All eight receive `PUSH_FLUSH_SECRET`
+and `PUSH_INTERNAL_SECRET` so either can sign an internal call.
 
 `SUPABASE_ANON_KEY` is enough because every database call the Worker makes is a
 `security definer` function gated on `PUSH_FLUSH_SECRET`, which the database
@@ -266,12 +307,16 @@ Check it:
 
 ```bash
 curl -s https://push.api.bsdc.info.bd/health
-# {"worker":"bsdc-push","status":"ok","vapid":true,"fcm":true,"secret":true,"database":true,…}
+# {"worker":"bsdc-push","status":"ok","vapid":true,"fcm":true,"secret":true,"database":true,
+#  "time":"…","alarm":true,"mesh":"delegated","workers":{"web":true,"fcm":true,"digest":true,"msg":true,"load1":true,"load2":true},"internalSecret":true}
 ```
 
 `"status":"unconfigured"` means both VAPID keys and FCM credentials are missing.
 `status` is `ok` when either `vapid` or `fcm` is configured; `secret` and
-`database` say whether the other half is.
+`database` say whether the other half is. `mesh` is `delegated` when the hub has
+at least one sibling binding and `direct` when it runs the engine itself;
+`workers` reports which service bindings are present; `alarm` says whether the
+`DIGEST_ALARM` Durable Object binding is present. No value is ever echoed.
 
 ### 5.2 Point the site at it
 
@@ -303,8 +348,15 @@ calling a push service. That interval is the difference between "a notification
 arrives" and "a notification arrives eventually".
 
 A run that finds more than 200 waiting drains it over several minutes rather than
-in one request that exceeds the subrequest limit: the cap is `MAX_PER_RUN = 400`
-in `src/index.ts`, and unmarked rows are simply picked up by the next run.
+in one request that exceeds the subrequest limit. The cap is `MAX_PER_RUN = 400`
+in `src/support.ts`; a manual `POST /run?limit=` is bounded to the same ceiling,
+and unmarked rows are simply picked up by the next run.
+
+The cron lives on the **hub** (`bsdc-push`, in `push-worker/wrangler.toml`).
+The seven sibling configs declare no `[triggers]`: the hub's minute tick calls
+each of them. The event-driven digest alarm (`DigestAlarm` in
+`bsdc-push-digest`) is a Durable Object alarm, not a cron: it fires every 15
+minutes and runs the same digest pass at boundary time (see §5.5).
 
 ### 5.4 Instant wake-ups and external schedulers
 
@@ -322,6 +374,213 @@ curl -sX POST "$SITE/api/push/run" -H "authorization: Bearer $PUSH_FLUSH_SECRET"
 
 `POST /api/push/flush` still exists and still works: it is the empty wake-up, and
 it is what to use to prove the database half independently of the Worker.
+
+### 5.5 The mesh: eight Workers, one engine
+
+`push-worker/` is one npm package building eight Cloudflare Workers. They share
+`src/engine.ts` and `src/fcm-core.ts`, so what counts as pending, how a device
+is chosen, how rows are marked and what a payload looks like are written once;
+the eight deployments differ only in their role, their secrets and their service
+bindings.
+
+```
+                       ┌──────────────────────────────────────────────┐
+  cron * * * * * ─────▶│ bsdc-push  (hub, push.api.bsdc.info.bd)       │
+  POST /run ──────────▶│ src/index.ts + src/mesh.ts                    │
+                       └──┬───────┬───────┬─────────┬─────────┬────────┘
+          PUSH_MSG        │       │       │         │         │
+          PUSH_LOAD_1/2   │       │       │         │         │  service bindings
+                          ▼       ▼       ▼         ▼         ▼
+                 ┌────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐
+                 │bsdc-push-  │ │bsdc-push-web │ │bsdc-push-fcm │ │bsdc-push-msg │
+                 │load-1 / -2 │ │ Web Push     │ │ FCM HTTP v1  │ │ messenger,   │
+                 │ half the   │ │ /internal/run│ │ /internal/run│ │ /msg/run     │
+                 │ uid space  │ └──────────────┘ └──────────────┘ └──────────────┘
+                 │ /shard/run │
+                 └────────────┘          ┌───────────────────────────────────┐
+                                         │bsdc-push-digest  (POST /digest)   │
+                                         │ + DigestAlarm Durable Object      │
+                                         │   alarm every 15 min → digest pass│
+                                         └───────┬──────────┬────────┬───────┘
+                                   PUSH_MAIL     │  PUSH_WEB│ PUSH_FCM│
+                                         ┌───────▼───────┐  ▼        ▼
+                                         │bsdc-push-mail │ (transports)
+                                         │ wording bn+en │
+                                         │ POST /compose │
+                                         └───────────────┘
+```
+
+| Worker | Wrangler config | Role | Reaches |
+| --- | --- | --- | --- |
+| `bsdc-push` | `wrangler.toml` | hub: cron, queue, `/run`, `/health`; fans out and fails over | msg, load-1, load-2, web, fcm, digest |
+| `bsdc-push-web` | `mesh/web/wrangler.toml` | RFC 8291 Web Push | none |
+| `bsdc-push-fcm` | `mesh/fcm/wrangler.toml` | FCM HTTP v1 | none |
+| `bsdc-push-digest` | `mesh/digest/wrangler.toml` | member digests + `DigestAlarm` DO | mail, web, fcm |
+| `bsdc-push-mail` | `mesh/mail/wrangler.toml` | digest banner wording | none |
+| `bsdc-push-msg` | `mesh/msg/wrangler.toml` | messenger pipeline (`message`, `group_message`, `call`, `call_missed`, `reaction_message`, `read_receipt`, `/messages`) | none |
+| `bsdc-push-load-1` | `mesh/load-1/wrangler.toml` | consistent-hash shard 0 (`hash(uid) % 2`) of the non-messenger instant pass | none |
+| `bsdc-push-load-2` | `mesh/load-2/wrangler.toml` | consistent-hash shard 1 (`hash(uid) % 2`) of the non-messenger instant pass | none |
+
+**A hub pass, in order.** On every minute tick the hub (1) arms the digest alarm
+when `DIGEST_ALARM` is bound, (2) asks `bsdc-push-msg` to deliver messenger rows
+immediately over `PUSH_MSG`, (3) asks both load shards for their half of the
+non-messenger instant pass over `PUSH_LOAD_1` / `PUSH_LOAD_2`, (4) asks
+`bsdc-push-digest` for its tick over `PUSH_DIGEST`, and (5) falls back to the
+transports (`bsdc-push-web` / `bsdc-push-fcm`) or its own engine for any half
+that did not answer. When `bsdc-push-msg` answered, the rest of the pass is
+told `skipMessenger: true` so a message is never delivered twice.
+
+**Consistent-hash sharding.** A member belongs to exactly one shard:
+`hash(uid) % 2` (`fnv1a` in `src/shard.ts`). `bsdc-push-load-1` is asked to
+cover shard 0 and `bsdc-push-load-2` shard 1 (`POST /shard/run` with
+`{ gate: 'instant', shard, of: 2 }`, rows filtered by the same hash). If one
+shard fails, the other is asked once more with `shard: 'all'` to cover the whole
+uid space (failover `load-1 → load-2`, or the reverse), and a per-isolate
+circuit breaker (3 consecutive failures, 30-second cooldown) skips a shard known
+to be down instead of waiting on it every tick. Delivery is still made
+single-writer by the database marks, so an overlap between a shard and the
+fallback cannot deliver a row twice.
+
+**The messenger pipeline.** `bsdc-push-msg` keeps only messenger rows — the
+kinds `message`, `group_message`, `call`, `call_missed`, `reaction_message`,
+`read_receipt`, or any URL under `/messages` — and delivers them on an
+immediate pass regardless of the member's digest rhythm. Collapse is per
+conversation: the FCM collapse key and the Web Push `Topic` are the sanitized
+`c-<conversation_id>` subject (≤ 32 URL-safe characters), so ten messages in
+one thread replace each other instead of stacking. A call ring is ephemeral
+(`ttl: 0s` / Web Push `TTL: 0`); everything else persists for a day.
+
+**The event-driven digest.** `bsdc-push-digest` owns a Durable Object class,
+`DigestAlarm` (SQLite-backed, `new_sqlite_classes` in
+`mesh/digest/wrangler.toml`, free plan). The hub binds it by script name as
+`DIGEST_ALARM` and arms it on every tick; the object is also armed on its own
+first request. Its `alarm()` runs `runDigestPass`, stores
+`{ nextAt, lastRunAt, lastDue, lastMarked }` and re-arms for the next boundary
+on a **15-minute grid** (`ALARM_INTERVAL_MS`), which lands on every whole-,
+half- and quarter-hour local boundary in the world (including the +05:45
+timezone). The digest pass itself decides who is due, so a tick with nobody due
+is a read and no send. The hub's cron remains the floor: dropped a tick, the
+alarm still fires; an alarm beside a tick costs one read because delivery is
+idempotent through the database marks.
+
+**The flat data-only payload.** Every platform — Android, web (FCM) and iOS —
+receives the same flat `<string, string>` `data` map and nothing else. The nine
+schema keys are always present (`type`, `worker_source`, `title`, `body`,
+`deep_link`, `channel_id`, `collapse_key`, `timestamp`, `metadata_json`) beside
+the legacy aliases installed clients read (`url`, `path`, `tag`, `topic`,
+`icon`, `kind`, `sent_at`; optional `notification_id`, `actor_name`,
+`conversation_id`, `post_id`; Android order alarms add `alarm: order_loop`).
+There is no `notification`, no `android.notification`, no `webpush.notification`
+and no `apns.alert`: the platform blocks carry only delivery hints —
+`android: { priority: 'HIGH', ttl: '86400s' | '0s', direct_boot_ok: true,
+collapse_key }`, `webpush: { headers: { Urgency: 'high', TTL: '86400' | '0',
+Topic }, fcm_options: { link } }`, `apns: { headers: { 'apns-priority': '10',
+'apns-push-type': 'background', 'apns-expiration'?: '0' }, payload: { aps:
+{ 'content-available': 1, 'mutable-content'?: 1 } } }`. The client draws the
+notification from `data`: Android `BsdcFirebaseMessagingService`, the web
+service worker's `onBackgroundMessage` handler (`main-site/src/sw.ts`), and the
+Pages fallback (`main-site/functions/_fcm.ts`) which mirrors the identical
+builder.
+
+**FCM reliability.** `src/fcm-core.ts` is the shared SDK: the service-account
+RS256 assertion, a 50-minute OAuth2 token cache (isolate memory, plus KV when
+`PUSH_TOKEN_CACHE` is bound — and the Cache API when it is not), the flat
+payload builder, per-platform message shapes, and `sendFcmBatch` with bounded
+concurrency (10) grouping a device's messages so a dead token stops its
+remaining plans. A `429` or `5xx` is retried up to three times with exponential
+backoff and jitter (`250 ms` doubling to a `4 s` cap, ±50 % jitter, honouring
+`Retry-After`); `404`/`410`/`UNREGISTERED` is `dead` (pruned); `401`/`403` is
+`unauthorized` (rows stay pending); a network error is `failed` (never pruned).
+
+**Delivery telemetry.** When the optional `PUSH_ANALYTICS` Analytics Engine
+dataset is bound, every pass writes one data point through `ctx.waitUntil()`:
+index = worker role, blobs = `[role, gate, source]`, doubles = the ten delivery
+counters plus milliseconds. No token, endpoint, or notification body is ever
+written. Without the binding the same counters still reach the Workers log.
+
+**The gates.** Every engine pass runs with a gate, set by `DIGEST_GATE` on the
+Worker and passed in the service-binding body:
+
+- `off` — deliver everything pending, as the single Worker always did. The hub
+  runs this when it has no bindings or `MESH_DIRECT=1`, and it is the mode of
+  any deployment that has not opted into the mesh.
+- `instant` — the transports' gate. Ordinary rows go to members on
+  `notification_digest_mode = 'instant'` (and to a member whose preference
+  cannot be read); urgent rows — order alarms, moderation, security — go
+  immediately to everyone; rows waiting for a digest boundary are held.
+- `digest` — the digest Worker's gate, narrowed to the one uid it is delivering
+  for. Ordinary rows for a member whose local boundary has been reached go out
+  as **one** banner for that device, cancelled with `tag`
+  `bsdc-digest-<cadence>`; urgent rows are left to the instant gate.
+
+Quiet hours are enforced twice on purpose: `notification_should_push` (0205)
+suppresses pending rows inside a member's quiet window, and `src/digest.ts`
+re-checks them before marking a member due so a digest boundary that falls
+inside the window waits for the window to end (`digestDue`: a boundary fires on
+the local hour/weekday, or in the hour after the quiet window closes).
+
+**Digest wording.** `bsdc-push-digest` counts a member's due rows by kind
+(`digestCounts`, deduplicated by notification) and asks `bsdc-push-mail` for
+`{ title, body, url, tag, topic }` in Bangla and English. Those words are passed
+down to the transports as `digestWords`, so the banner is composed once and the
+same words reach every device the member owns. If the mail Worker is unreachable
+the digest Worker falls back to `buildDigestWords` locally (`src/notifications.ts`).
+
+**Internal auth.** Sibling calls present `Authorization: Bearer <secret>` and
+`x-bsdc-app: push-mesh`. A Worker accepts `PUSH_INTERNAL_SECRET` when it is at
+least 32 characters long, and falls back to `PUSH_FLUSH_SECRET` when it is not —
+so the mesh is authenticated without a second GitHub secret, and rotating to a
+separate internal secret needs no code change. Every internal route answers
+`403` without a matching bearer and `405` to the wrong method; the transports
+and the messenger/shard Workers do not serve `/run` or the public route at all
+(`404`).
+
+**Failure behaviour.** The hub fans out in parallel and degrades per half: an
+unbound or silent sibling is replaced by the hub's own engine for the slice it
+owns (`instant` gate). A digest Worker with no bindings of its own runs
+`runPush` directly; with bindings, it delegates each due member to the
+transports with `{ gate: 'digest', uids: [uid], digestWords }`. A silent load
+shard is failed over to its sibling, then to the transports, then to the hub's
+own engine; a silent messenger Worker leaves messenger rows to the hub's own
+pass.
+
+**Deployment order.** `mail` → `web` → `fcm` → `digest` → `msg` → `load-1` →
+`load-2` → `hub`. `deploy.yml` does this in one job, uploading each Worker's
+split bindings with `wrangler secret bulk <file> -c <config>`, and warns
+(without failing the hub) if a sibling deploy is refused. The hub's
+`POST /run?limit=1` probe and `GET /health` check run unchanged; `/health` now
+also reports `mesh`, `workers` and `alarm`. To force single-Worker behaviour
+without editing bindings, set the hub variable `MESH_DIRECT = "1"` (or deploy
+the hub with no `[[services]]`).
+
+**Local development.** `wrangler dev` in `push-worker/` runs the hub alone; with
+no service bindings it is in direct mode. To run a sibling locally,
+`npx wrangler dev -c mesh/web/wrangler.toml` and point `PUSH_WEB` at it, or test
+the pure modules directly — `npx vitest run` covers gates, digest timing, mesh
+fan-out, the shard hash + breaker, the messenger partition, the alarm grid and
+the mail Worker without a Cloudflare account. `npm run build` dry-run bundles
+the hub **and** all seven sibling configs, including the `DigestAlarm` Durable
+Object migration.
+
+**Tuning variables** (plain vars, not secrets):
+
+| Variable | Worker | Default | Meaning |
+| --- | --- | --- | --- |
+| `MESH_ROLE` | all | `hub` | hub / web / fcm / digest / mail / msg / load-1 / load-2 |
+| `DIGEST_GATE` | web, fcm, msg, load-1, load-2 | `instant` | gate the Worker's internal route serves when the caller names none |
+| `DIGEST_HOUR` | hub, digest | `8` | member-local hour a daily/weekly digest is delivered |
+| `DIGEST_WEEKDAY` | hub, digest | `5` | member-local weekday (0 = Monday … 6 = Sunday) for weekly |
+| `MESH_DIRECT` | hub | unset | `1` runs the engine in place, ignoring bindings |
+
+**Optional bindings** (all optional in code; an unbound resource is `undefined`):
+
+| Binding | Kind | Effect |
+| --- | --- | --- |
+| `PUSH_MSG` | service (hub) | messenger rows go out immediately via `bsdc-push-msg` |
+| `PUSH_LOAD_1`, `PUSH_LOAD_2` | service (hub) | instant pass split by `hash(uid) % 2`, with failover |
+| `DIGEST_ALARM` | Durable Object (hub + digest) | `DigestAlarm` on a 15-minute alarm grid |
+| `PUSH_TOKEN_CACHE` | KV namespace | cross-isolate FCM OAuth2 token cache (50 min) |
+| `PUSH_ANALYTICS` | Analytics Engine dataset | one delivery data point per pass via `ctx.waitUntil()` |
 
 ## 6. What a member sees
 
@@ -375,7 +634,7 @@ dead device; and the same browser asking again coming back to life.
 The Worker is proved the same way — offline, no Cloudflare account, no database:
 
 ```bash
-cd push-worker && npx vitest run      # 4 files, 55 tests
+cd push-worker && npx vitest run      # 11 files, 132 tests
 ```
 
 It covers the RFC 8291 encryption byte for byte against a known vector, the ES256
@@ -384,6 +643,20 @@ service status mapped to exactly one outcome (`sent`, `dead`, `invalid`,
 `unauthorized`, `retry`, `failed`), the grouping that turns nine notifications
 into one, and every answer the HTTP trigger gives — `503` on a secret that is too
 short to be one, `403` on a secret that is wrong, `404` on anything else.
+
+The mesh has its own suites: `src/digest.test.ts` (local-clock boundaries,
+quiet hours, `daily`/`weekly`/`hourly` due rules, PostgREST preference reads and
+their instant fallback), `src/mesh.test.ts` (binding detection and direct mode,
+hub fan-out with summed counters, the per-half fallback, the `instant` and
+`digest` gates, one-banner digest delivery, internal auth and the mail Worker's
+compose answers), `src/fcm-core.test.ts` (the flat data-only schema on all three
+platforms, collapse keys, ephemeral TTL, backoff/jitter and `Retry-After`, the
+OAuth token cache, batch groups), `src/shard.test.ts` (consistent hash, circuit
+breaker, shard failover, messenger partition, telemetry) and
+`src/digest-alarm.test.ts` (the 15-minute alarm grid, the `DigestAlarm`
+run/re-arm, arming from the hub). `npm run build` dry-run bundles the hub
+**and** each of the seven sibling configs, so a broken wrangler config fails CI
+without credentials.
 
 The delivery half, on a deployed site:
 
@@ -426,10 +699,33 @@ editor). Within the scheduler's interval the device should wake.
 | `/api/push/run` answers `"path":"local"` every time | `PUSH_WORKER_URL` is unset, or it points somewhere that does not answer. `curl` the Worker's `/health` directly. |
 | The Worker's `/health` says `"status":"unconfigured"` | A VAPID secret is missing from the Worker. `npx wrangler secret list`. |
 | The Worker answers `403` to its own cron | It never should. A `403` from `/run` means `PUSH_FLUSH_SECRET` in the Worker and `bsdc.push_settings` disagree — the secret was rotated in one place. |
+| `/health` says `"mesh":"direct"` after a mesh deploy | None of `PUSH_WEB`/`PUSH_FCM`/`PUSH_DIGEST` was bound, or `MESH_DIRECT=1` is set. Check `workers` in the same answer; redeploy the hub after the siblings exist. |
+| `/health` reports `msg`/`load1`/`load2` false, or `alarm` false | The extended siblings were not deployed or the hub was deployed before them. Deploy in order (`npm run deploy:mesh`); the mesh still works on the transports alone. |
+| A load shard is skipped for ~30 s | Its circuit breaker opened after 3 consecutive failures; the sibling covers the uid space with `shard: "all"` until the cooldown passes and the next tick probes it again. |
+| A message arrives twice or not at all | Check `workers.msg`: when `true`, `bsdc-push-msg` owns messenger rows and the hub's instant pass skips them; when `false`, the hub's own engine delivers them. A `403` from `POST /msg/run` means the bearer differs between hub and `bsdc-push-msg`. |
+| A digest fires late or at the wrong hour | The `DigestAlarm` object re-arms on a 15-minute grid; the member's local hour/weekday come from `quiet_hours_tz` and `DIGEST_HOUR`/`DIGEST_WEEKDAY` on `bsdc-push-digest`. Check `alarm` in `/health` and the object's `POST /arm` response. |
+| A sibling answers `403` to the hub | The siblings' `PUSH_INTERNAL_SECRET` / `PUSH_FLUSH_SECRET` differ from the hub's. Re-run the deploy job (it bulk-uploads each Worker's split bindings) or `wrangler secret list -c mesh/<role>/wrangler.toml`. |
+| A member on `daily` gets nothing at 08:00 | `DIGEST_HOUR` is read on `bsdc-push-digest`; the member's local clock comes from `quiet_hours_tz`. Check `POST /digest` with `{"now": <epoch ms>}` and the returned `due` count. |
+| A digest arrives as the usual buzz instead of one summary | The `digestWords` hand-off was absent or invalid, so the transport fell back to `buildDigestWords`; or the member is on `instant`. Check `tag` on the notification is `bsdc-digest-<cadence>`. |
+| `wrangler deploy` refuses a service binding | The target Worker is not deployed yet. Deploy in order (`npm run deploy:mesh`), or temporarily set `MESH_DIRECT=1` and remove `[[services]]` from `wrangler.toml`. |
 | The service worker logs nothing at all | The service worker is registered as `prompt`, so a new one waits for the member to accept the update. The old worker keeps serving until they do. |
 
 ## 9. What was deliberately not done
 
+- **No queue-driven mesh.** The Workers coordinate through service bindings,
+  the hub's once-a-minute cron and the digest alarm Durable Object (SQLite
+  storage, free plan). Shared delivery state is still the database's (delivery
+  rows, `pushed_at`, per-device marks), so there is no new consistency problem;
+  the free plan remains enough. The `DigestAlarm` object is the one Durable
+  Object, and only for the digest boundary clock.
+- **No new database migration for the mesh.** The digest reads the columns 0205
+  already added (`notification_digest_mode`, `quiet_hours_*`) through the
+  existing `profiles_read_public` grant, and delivery still goes through the
+  0085/0090/0204 routines — so the mesh needed no schema change and no new
+  secret-gated function.
+- **No per-kind digest filtering.** A digest summarises the rows the member's
+  own switches allowed to be written; it does not second-guess them. The banner
+  names the busiest kind, not every kind.
 - **No payload encryption in the *fallback*.** The Worker encrypts (RFC 8291) and
   is the primary path. The Pages Function sends an empty wake-up, which costs one
   extra request when a device wakes and is the path that keeps working when the
@@ -441,11 +737,13 @@ editor). Within the scheduler's interval the device should wake.
   that integration is installed. Production asks for FCM using
   `VITE_PUSH_TRANSPORT=fcm`; the browser subscribes with
   `VITE_FIREBASE_VAPID_PUBLIC_KEY` when Firebase config and worker capability are
-  available, otherwise it falls back to the site's own Web Push VAPID key. The FCM
-  SDK owns background FCM notification/click handling, while the BSDC worker keeps
-  its custom notification style for visible clients and for Web Push. Android
-  delivery remains a separate data-only high-priority payload; do not add a
-  top-level notification block to the Android request.
+  available, otherwise it falls back to the site's own Web Push VAPID key. Every
+  platform now receives the same flat data-only payload (no `notification` block),
+  so the FCM SDK never draws a notification on its own: the service worker's
+  `onBackgroundMessage` handler shows it when no tab is visible, and its `push`
+  listener shows it (and notifies the page) when a tab is visible. Do not add a
+  top-level `notification` block to any platform's request: a notification block
+  would make the SDK draw a second, differently-styled notification.
 - **No OneSignal.** `VITE_ONESIGNAL_APP_ID` predates this and is not used.
 - **No per-kind filtering of push.** The switches in Settings → Notifications
   decide which notifications are written at all; push delivers what was written.

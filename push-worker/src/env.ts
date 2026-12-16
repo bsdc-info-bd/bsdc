@@ -13,6 +13,8 @@ export interface FcmCredentials {
 }
 
 export interface Env {
+  /** Which Worker of the notification mesh this deployment is: hub | web | fcm | digest | mail | msg | load-1 | load-2. */
+  MESH_ROLE?: string;
   /** Supabase project URL, e.g. https://xxxx.supabase.co. */
   SUPABASE_URL: string;
   /**
@@ -44,6 +46,50 @@ export interface Env {
   ADMIN_ORIGINS?: string;
   /** Set to `1` to include timing detail in the response body. */
   VERBOSE?: string;
+  /**
+   * Which digests this Worker may deliver: `instant` (members on instant
+   * delivery), `digest` (members whose digest is due this tick), or unset/`off`
+   * (everything — the pre-digest behaviour, and what the hub uses for its own
+   * one-shot passes).
+   */
+  DIGEST_GATE?: string;
+  /** Member-local hour a daily or weekly digest is delivered, 0–23. Default 8. */
+  DIGEST_HOUR?: string;
+  /** Member-local weekday a weekly digest is delivered, 0 = Monday. Default 5. */
+  DIGEST_WEEKDAY?: string;
+  /**
+   * Internal signing material shared between the Workers in the mesh.
+   *
+   * The hub presents it to the transport and digest Workers over a service
+   * binding; they compare it against this secret and fall back to the flush
+   * secret when it is unset, so a deployment that has not yet been given the
+   * second secret does not go quiet.
+   */
+  PUSH_INTERNAL_SECRET?: string;
+  /** Service bindings to the other Workers in the notification mesh (hub only). */
+  PUSH_WEB?: Fetcher;
+  PUSH_FCM?: Fetcher;
+  PUSH_DIGEST?: Fetcher;
+  /** Service binding from the digest Worker to the mail (wording) Worker. */
+  PUSH_MAIL?: Fetcher;
+  /** Service bindings to the two consistent-hash load shards (`load-1`, `load-2`). */
+  PUSH_LOAD_1?: Fetcher;
+  PUSH_LOAD_2?: Fetcher;
+  /** Service binding to the messenger pipeline Worker (`msg-worker`). */
+  PUSH_MSG?: Fetcher;
+  /** Optional KV namespace caching the FCM OAuth2 token across isolates (50 minutes). */
+  PUSH_TOKEN_CACHE?: KVNamespace;
+  /** Optional Workers Analytics Engine dataset for delivery telemetry. */
+  PUSH_ANALYTICS?: AnalyticsEngineDataset;
+  /**
+   * Optional Durable Object namespace for the event-driven digest alarm
+   * (`DigestAlarm` in `digest-do.ts`). When bound, an alarm fires on a
+   * 15-minute grid and runs the digest pass at boundary time instead of
+   * relying on the hub's cron tick alone.
+   */
+  DIGEST_ALARM?: DurableObjectNamespace;
+  /** Set to `1` to skip service bindings and run the engine in place (hub). */
+  MESH_DIRECT?: string;
 }
 
 /** Extracts Firebase service account credentials for FCM HTTP v1, or null when unset/invalid. */

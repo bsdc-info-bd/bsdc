@@ -1,0 +1,591 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import worker from './index';
+import {
+  directMode,
+  meshBindings,
+  meshHealth,
+  runMesh,
+  handleInternalRun,
+  readInternalRunContext,
+} from './mesh';
+import { applyGate, digestCounts, planDigestDelivery, runWebPush } from './engine';
+import type { DeviceRow } from './api';
+import type { Env } from './env';
+import { bytesToBase64Url } from './crypto';
+
+async function vapidPair(): Promise<{ privateKey: string; publicKey: string }> {
+  const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
+    'sign',
+  ])) as CryptoKeyPair;
+  return {
+    privateKey: bytesToBase64Url(
+      new Uint8Array((await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer),
+    ),
+    publicKey: bytesToBase64Url(
+      new Uint8Array((await crypto.subtle.exportKey('raw', pair.publicKey)) as ArrayBuffer),
+    ),
+  };
+}
+
+async function subscriptionKeys(): Promise<{ p256dh: string; auth: string }> {
+  const pair = (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, [
+    'deriveBits',
+  ])) as CryptoKeyPair;
+  return {
+    p256dh: bytesToBase64Url(
+      new Uint8Array((await crypto.subtle.exportKey('raw', pair.publicKey)) as ArrayBuffer),
+    ),
+    auth: bytesToBase64Url(crypto.getRandomValues(new Uint8Array(16))),
+  };
+}
+
+async function baseEnv(overrides: Partial<Env> = {}): Promise<Env> {
+  const keys = await vapidPair();
+  return {
+    SUPABASE_URL: 'https://example.supabase.co',
+    SUPABASE_ANON_KEY: 'sb_publishable_test',
+    PUSH_FLUSH_SECRET: 'a'.repeat(48),
+    PUSH_VAPID_PRIVATE_KEY: keys.privateKey,
+    PUSH_VAPID_PUBLIC_KEY: keys.publicKey,
+    PUSH_VAPID_SUBJECT: 'mailto:admin@bsdc.info.bd',
+    ...overrides,
+  };
+}
+
+function row(uid: string, overrides: Partial<DeviceRow> = {}): DeviceRow {
+  return {
+    notification_id: `00000000-0000-0000-0000-00000000000${uid.slice(-1) || '1'}`,
+    uid,
+    endpoint: `https://fcm.googleapis.com/wp/endpoint-${uid}`,
+    p256dh: 'p',
+    auth: 'a',
+    language: 'en',
+    kind: 'comment',
+    body: 'Nice post',
+    actor_name: 'Rafiq',
+    actor_avatar: '',
+    url: '/p/hello',
+    post_id: null,
+    conversation_id: null,
+    created_at: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+function binding(
+  handler: (url: string, init: RequestInit) => Response | Promise<Response>,
+): Fetcher {
+  return {
+    fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      handler(String(input), init ?? {}),
+    ),
+  } as unknown as Fetcher;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('mesh bindings and mode', () => {
+  it('reads which siblings are bound, and runs direct when none are', async () => {
+    const env = await baseEnv();
+    expect(meshBindings(env)).toEqual({
+      web: false,
+      fcm: false,
+      digest: false,
+      msg: false,
+      load1: false,
+      load2: false,
+    });
+    expect(directMode(env)).toBe(true);
+    expect(
+      directMode({ ...env, MESH_DIRECT: '1', PUSH_WEB: binding(() => new Response('{}')) }),
+    ).toBe(true);
+    const delegated = { ...env, PUSH_WEB: binding(() => new Response('{}')) };
+    expect(directMode(delegated)).toBe(false);
+    expect(meshBindings(delegated)).toEqual({
+      web: true,
+      fcm: false,
+      digest: false,
+      msg: false,
+      load1: false,
+      load2: false,
+    });
+  });
+
+  it('reports the mesh shape in health without disclosing any value', async () => {
+    const env = await baseEnv({
+      PUSH_WEB: binding(() => new Response('{}')),
+      PUSH_DIGEST: binding(() => new Response('{}')),
+      PUSH_INTERNAL_SECRET: 'i'.repeat(48),
+    });
+    const response = await worker.fetch(new Request('https://push.test/health'), env);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body['mesh']).toBe('delegated');
+    expect(body['workers']).toMatchObject({ web: true, fcm: false, digest: true });
+    expect(body['internalSecret']).toBe(true);
+    expect(JSON.stringify(body)).not.toContain('i'.repeat(48));
+    expect(meshHealth(env)['mesh']).toBe('delegated');
+  });
+});
+
+describe('the hub pass', () => {
+  it('delegates to both transports and the digest Worker, summing their counters', async () => {
+    const webCalls: string[] = [];
+    const fcmCalls: string[] = [];
+    const digestCalls: string[] = [];
+    const env = await baseEnv({
+      PUSH_INTERNAL_SECRET: 's'.repeat(40),
+      PUSH_WEB: binding((url, init) => {
+        const headers = (init.headers ?? {}) as Record<string, string>;
+        webCalls.push(String(headers['authorization']));
+        expect(url).toContain('mesh.internal/internal/run');
+        const sent = JSON.parse(String(init.body)) as Record<string, unknown>;
+        expect(sent['gate']).toBe('instant');
+        return new Response(
+          JSON.stringify({ waiting: 3, devices: 1, sent: 2, dead: 1, marked: 2 }),
+          { status: 200 },
+        );
+      }),
+      PUSH_FCM: binding(() => {
+        fcmCalls.push('fcm');
+        return new Response(JSON.stringify({ waiting: 1, sent: 1, marked: 1 }), { status: 200 });
+      }),
+      PUSH_DIGEST: binding((url) => {
+        digestCalls.push(url);
+        return new Response(
+          JSON.stringify({ waiting: 4, due: 1, sent: 1, marked: 1, devices: 1 }),
+          { status: 200 },
+        );
+      }),
+    });
+
+    const stats = await runMesh(env);
+    expect(webCalls).toEqual([`Bearer ${'s'.repeat(40)}`]);
+    expect(fcmCalls).toEqual(['fcm']);
+    expect(digestCalls[0]).toContain('mesh.internal/digest');
+    expect(stats.sent).toBe(4);
+    expect(stats.dead).toBe(1);
+    expect(stats.marked).toBe(4);
+    expect(stats.devices).toBe(2);
+    expect(stats.waiting).toBe(8);
+  });
+
+  it('runs the engine locally for a half whose sibling did not answer', async () => {
+    const keys = await subscriptionKeys();
+    const rpc: string[] = [];
+    let profileRead = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/rest/v1/profiles?')) {
+          profileRead += 1;
+          return new Response(
+            JSON.stringify([
+              {
+                uid: 'u1',
+                status: 'active',
+                notification_digest_mode: 'instant',
+                quiet_hours_enabled: false,
+              },
+            ]),
+            { status: 200 },
+          );
+        }
+        if (url.includes('/rest/v1/rpc/')) {
+          const name = url.split('/rest/v1/rpc/')[1] ?? '';
+          rpc.push(name);
+          if (name === 'push_pending_devices') {
+            return new Response(JSON.stringify([row('u1', { ...keys })]), { status: 200 });
+          }
+          if (name === 'push_mark_devices') return new Response('1', { status: 200 });
+          return new Response('null', { status: 200 });
+        }
+        return new Response('', { status: 201 });
+      }),
+    );
+    const env = await baseEnv({
+      PUSH_WEB: binding(() => new Response('{"error":"down"}', { status: 500 })),
+    });
+    const stats = await runMesh(env);
+    expect(stats.sent).toBe(1);
+    expect(stats.marked).toBe(1);
+    expect(rpc).toContain('push_pending_devices');
+    expect(profileRead).toBeGreaterThanOrEqual(1);
+  });
+
+  it('keeps the direct engine when no bindings exist, exactly as the single Worker ran', async () => {
+    const keys = await subscriptionKeys();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/rest/v1/rpc/push_pending_devices')) {
+          return new Response(JSON.stringify([row('u1', { ...keys })]), { status: 200 });
+        }
+        if (url.includes('/rest/v1/rpc/push_mark_devices'))
+          return new Response('1', { status: 200 });
+        if (url.includes('/rest/v1/rpc/')) return new Response('null', { status: 200 });
+        return new Response('', { status: 201 });
+      }),
+    );
+    const env = await baseEnv();
+    const stats = await runMesh(env);
+    expect(stats.sent).toBe(1);
+  });
+});
+
+describe('the digest gate', () => {
+  const TUESDAY_10_DHAKA = Date.UTC(2026, 11, 15, 4, 0, 0);
+
+  function stubProfiles(rows: Record<string, unknown>[]): void {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/rest/v1/profiles?')) {
+          return new Response(JSON.stringify(rows), { status: 200 });
+        }
+        return new Response('[]', { status: 200 });
+      }),
+    );
+  }
+
+  it('instant passes urgent rows and instant members, holding digest members’ ordinary rows', async () => {
+    stubProfiles([
+      { uid: 'u1', status: 'active', notification_digest_mode: 'instant' },
+      { uid: 'u2', status: 'active', notification_digest_mode: 'daily' },
+      { uid: 'u3', status: 'active', notification_digest_mode: 'hourly' },
+    ]);
+    const env = await baseEnv();
+    const rows = [
+      row('u1'),
+      row('u2'),
+      row('u2', {
+        notification_id: '00000000-0000-0000-0000-000000000099',
+        kind: 'order',
+        url: '/vendor/console?alarm=new',
+      }),
+      row('u3'),
+    ];
+    const gated = await applyGate(env, rows, 'instant', { now: TUESDAY_10_DHAKA });
+    expect(gated.rows.map((r) => r.uid)).toEqual(['u1', 'u2']);
+    expect(gated.rows[1]?.kind).toBe('order');
+    expect(gated.held).toBe(2);
+  });
+
+  it('digest passes a due member’s ordinary rows and holds urgent rows and non-due members', async () => {
+    stubProfiles([
+      { uid: 'u2', status: 'active', notification_digest_mode: 'daily' },
+      { uid: 'u3', status: 'active', notification_digest_mode: 'hourly' },
+      { uid: 'u4', status: 'active', notification_digest_mode: 'daily' },
+      { uid: 'u5', status: 'active', notification_digest_mode: 'instant' },
+    ]);
+    const env = await baseEnv({ DIGEST_HOUR: '10' });
+    const rows = [
+      row('u2'),
+      row('u3', { notification_id: '00000000-0000-0000-0000-000000000093' }),
+      row('u4', {
+        notification_id: '00000000-0000-0000-0000-000000000094',
+        kind: 'moderation',
+        url: '/moderation',
+      }),
+      row('u5', { notification_id: '00000000-0000-0000-0000-000000000095' }),
+    ];
+    const gated = await applyGate(env, rows, 'digest', { now: TUESDAY_10_DHAKA });
+    // u2 is daily at 10:00 (due); u3 is hourly and 10:00 is the top of the hour (due);
+    // u4 is urgent (instant owns it); u5 is on instant mode.
+    expect(gated.rows.map((r) => r.uid)).toEqual(['u2', 'u3']);
+    expect(gated.held).toBe(2);
+  });
+
+  it('narrows a digest pass to the named uids', async () => {
+    stubProfiles([{ uid: 'u2', status: 'active', notification_digest_mode: 'hourly' }]);
+    const env = await baseEnv();
+    const rows = [row('u2')];
+    const gated = await applyGate(env, rows, 'digest', {
+      now: TUESDAY_10_DHAKA,
+      uids: ['someone-else'],
+    });
+    expect(gated.rows).toEqual([]);
+    expect(gated.held).toBe(1);
+  });
+
+  it('treats a member whose preference cannot be read as instant', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('boom', { status: 500 })),
+    );
+    const env = await baseEnv();
+    const gated = await applyGate(env, [row('u9')], 'instant', { now: TUESDAY_10_DHAKA });
+    expect(gated.rows).toHaveLength(1);
+    const gatedDigest = await applyGate(env, [row('u9')], 'digest', { now: TUESDAY_10_DHAKA });
+    expect(gatedDigest.rows).toEqual([]);
+  });
+
+  it('collapses a device’s digest rows into one banner, using the wording supplied', async () => {
+    const keys = await subscriptionKeys();
+    const sends: { endpoint: string; body: Uint8Array }[] = [];
+    const rpc: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes('/rest/v1/profiles?')) {
+          return new Response(
+            JSON.stringify([{ uid: 'u2', status: 'active', notification_digest_mode: 'hourly' }]),
+            { status: 200 },
+          );
+        }
+        if (url.includes('/rest/v1/rpc/')) {
+          const name = url.split('/rest/v1/rpc/')[1] ?? '';
+          rpc.push(name);
+          if (name === 'push_pending_devices') {
+            return new Response(
+              JSON.stringify([
+                row('u2', { ...keys, notification_id: '00000000-0000-0000-0000-0000000000a1' }),
+                row('u2', {
+                  ...keys,
+                  notification_id: '00000000-0000-0000-0000-0000000000a2',
+                  kind: 'reaction',
+                }),
+                row('u2', {
+                  ...keys,
+                  notification_id: '00000000-0000-0000-0000-0000000000a3',
+                  kind: 'follow',
+                  url: '/@ka',
+                }),
+              ]),
+              { status: 200 },
+            );
+          }
+          if (name === 'push_mark_devices') return new Response('3', { status: 200 });
+          return new Response('null', { status: 200 });
+        }
+        sends.push({ endpoint: url, body: init?.body as Uint8Array });
+        return new Response('', { status: 201 });
+      }),
+    );
+    const env = await baseEnv();
+    const words = {
+      bn: {
+        title: 'গত এক ঘণ্টার সারসংক্ষেপ · BSDC',
+        body: '৩টি নতুন বিজ্ঞপ্তি · নতুন মন্তব্য',
+        url: '/notifications',
+        tag: 'bsdc-digest-hourly',
+        topic: 'bsdc-digest-hourly',
+        digest: true,
+      },
+      en: {
+        title: 'Your last hour · BSDC',
+        body: '3 new notifications · New comment',
+        url: '/notifications',
+        tag: 'bsdc-digest-hourly',
+        topic: 'bsdc-digest-hourly',
+        digest: true,
+      },
+    };
+    const stats = await runWebPush(env, {
+      gate: 'digest',
+      now: TUESDAY_10_DHAKA,
+      digestWords: words,
+    });
+    expect(sends).toHaveLength(1);
+    expect(stats.sent).toBe(1);
+    expect(stats.marked).toBe(3);
+    expect(rpc).toContain('push_mark_devices');
+  });
+
+  it('counts distinct notifications by kind, busiest first', () => {
+    const counts = digestCounts([
+      { kind: 'comment', notification_id: 'a' },
+      { kind: 'comment', notification_id: 'a' },
+      { kind: 'reaction', notification_id: 'b' },
+      { kind: 'comment', notification_id: 'c' },
+    ]);
+    expect(counts).toEqual([
+      { kind: 'comment', count: 2 },
+      { kind: 'reaction', count: 1 },
+    ]);
+  });
+
+  it('falls back to a locally composed banner when no wording was supplied', () => {
+    const plan = planDigestDelivery(
+      [row('u2', { notification_id: '00000000-0000-0000-0000-0000000000b1' })],
+      new Map([
+        [
+          'u2',
+          {
+            mode: 'daily' as const,
+            quietEnabled: false,
+            quietStart: '22:00',
+            quietEnd: '07:00',
+            tz: 'Asia/Dhaka',
+          },
+        ],
+      ]),
+      'en',
+    );
+    expect(plan?.words.tag).toBe('bsdc-digest-daily');
+    expect(plan?.words.digest).toBe(true);
+    expect(plan?.words.url).toBe('/notifications');
+    expect(plan?.words.title).toContain('daily summary');
+  });
+});
+
+describe('internal endpoints and the mail Worker', () => {
+  it('refuses an internal run with the wrong or missing bearer before touching the database', async () => {
+    const env = await baseEnv();
+    const response = await worker.fetch(
+      new Request('https://push.test/internal/run', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${'z'.repeat(48)}` },
+        body: '{}',
+      }),
+      env,
+    );
+    expect(response.status).toBe(403);
+    const missing = await worker.fetch(
+      new Request('https://push.test/internal/run', { method: 'POST', body: '{}' }),
+      env,
+    );
+    expect(missing.status).toBe(403);
+  });
+
+  it('accepts the mesh secret or the flush secret for an internal run', async () => {
+    const internal = 'i'.repeat(40);
+    const env = await baseEnv({ PUSH_INTERNAL_SECRET: internal });
+    const dbCalls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        dbCalls.push(url);
+        if (url.includes('/rest/v1/rpc/')) return new Response('[]', { status: 200 });
+        return new Response('[]', { status: 200 });
+      }),
+    );
+    for (const secret of [internal, 'a'.repeat(48)]) {
+      const response = await worker.fetch(
+        new Request('https://push.test/internal/run', {
+          method: 'POST',
+          headers: { authorization: `Bearer ${secret}` },
+          body: JSON.stringify({ limit: 5, gate: 'instant' }),
+        }),
+        env,
+      );
+      expect(response.status).toBe(200);
+    }
+    expect(dbCalls.some((url) => url.includes('push_pending_devices'))).toBe(true);
+  });
+
+  it('parses the internal body: limit, gate, uids and digest wording', () => {
+    const context = readInternalRunContext(
+      {
+        limit: 12,
+        uids: ['u1', 'u2', 7],
+        digestWords: {
+          bn: { title: 't', body: 'b', url: '/notifications', tag: 'g', topic: 'p' },
+          en: { title: 't', body: 'b', url: '/notifications', tag: 'g', topic: 'p' },
+        },
+      },
+      'digest',
+      12,
+    );
+    expect(context.gate).toBe('digest');
+    expect(context.limit).toBe(12);
+    expect(context.uids).toEqual(['u1', 'u2']);
+    expect(context.digestWords?.en.tag).toBe('g');
+    const bad = readInternalRunContext({ uids: 'not-an-array' }, 'instant', 20);
+    expect(bad.uids).toBeUndefined();
+  });
+
+  it('turns a malformed internal body into a 400 rather than a crash', async () => {
+    const env = await baseEnv();
+    const response = await handleInternalRun(
+      new Request('https://push.test/internal/run', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${'a'.repeat(48)}` },
+        body: 'not json',
+      }),
+      env,
+      async () => {
+        throw new Error('should not run');
+      },
+    );
+    expect(response?.status).toBe(400);
+  });
+
+  it('answers the mail Worker’s compose endpoint with the digest banner, both languages', async () => {
+    const env = await baseEnv({ MESH_ROLE: 'mail' });
+    const body = JSON.stringify({
+      counts: [
+        { kind: 'comment', count: 4 },
+        { kind: 'reaction', count: 1 },
+      ],
+      cadence: 'daily',
+      language: 'en',
+    });
+    const unauthorised = await worker.fetch(
+      new Request('https://mail.test/compose', { method: 'POST', body }),
+      env,
+    );
+    expect(unauthorised.status).toBe(403);
+    const ok = await worker.fetch(
+      new Request('https://mail.test/compose', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${'a'.repeat(48)}` },
+        body,
+      }),
+      env,
+    );
+    expect(ok.status).toBe(200);
+    const answer = (await ok.json()) as Record<string, string>;
+    expect(answer['title']).toBe('Your daily summary · BSDC');
+    expect(answer['body']).toBe('5 new notifications · New comment');
+    expect(answer['url']).toBe('/notifications');
+    expect(answer['tag']).toBe('bsdc-digest-daily');
+    const health = await worker.fetch(new Request('https://mail.test/health'), env);
+    await expect(health.json()).resolves.toMatchObject({
+      worker: 'bsdc-push-mail',
+      status: 'ok',
+      secret: true,
+    });
+  });
+
+  it('answers the digest Worker’s tick with who is due and what was sent', async () => {
+    const env = await baseEnv({ MESH_ROLE: 'digest' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/rest/v1/rpc/')) return new Response('[]', { status: 200 });
+        if (url.includes('/rest/v1/profiles?')) return new Response('[]', { status: 200 });
+        return new Response('[]', { status: 200 });
+      }),
+    );
+    const response = await worker.fetch(
+      new Request('https://digest.test/digest', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${'a'.repeat(48)}` },
+        body: JSON.stringify({ now: Date.UTC(2026, 11, 15, 4, 0, 0) }),
+      }),
+      env,
+    );
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ due: 0, sent: 0, waiting: 0 });
+  });
+
+  it('does not let a transport Worker serve the public run endpoint', async () => {
+    const env = await baseEnv({ MESH_ROLE: 'web' });
+    const response = await worker.fetch(
+      new Request('https://web.test/run', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${'a'.repeat(48)}` },
+      }),
+      env,
+    );
+    expect(response.status).toBe(404);
+    const health = await worker.fetch(new Request('https://web.test/health'), env);
+    await expect(health.json()).resolves.toMatchObject({ worker: 'bsdc-push-web', status: 'ok' });
+  });
+});
