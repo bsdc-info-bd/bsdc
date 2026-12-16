@@ -1,5 +1,6 @@
 package bd.info.bsdc.app
 
+import android.app.Instrumentation
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -7,8 +8,11 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -47,37 +51,48 @@ class DeepLinkActivityLifecycleInstrumentedTest {
 
     @Test
     fun warmSingleTopCallbackUpdatesTheExistingActivityIntent() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
         val launchIntent = Intent(context, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         }
+        instrumentation.startActivitySync(launchIntent)
+        instrumentation.waitForIdleSync()
+        val originalActivity = resumedMainActivity(instrumentation)
 
-        ActivityScenario.launch<MainActivity>(launchIntent).use { scenario ->
-            var originalActivityIdentity = 0
-            scenario.onActivity { activity ->
-                originalActivityIdentity = System.identityHashCode(activity)
+        try {
+            val target = Uri.parse("https://www.bsdc.info.bd/learn")
+            // Launch as a browser/notification would. MainActivity's manifest singleTop mode must
+            // deliver this through onNewIntent instead of creating a replacement Activity.
+            val incoming = Intent(Intent.ACTION_VIEW, target).apply {
+                setClass(context, MainActivity::class.java)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
+            context.startActivity(incoming)
+            instrumentation.waitForIdleSync()
 
-            val target = Uri.parse("https://www.bsdc.info.bd/p/tlr-warm-smoke")
-            val incoming = Intent(Intent.ACTION_VIEW, target).setClass(context, MainActivity::class.java)
-            // The manifest contract test covers singleTop launch mode. Invoke the production
-            // dispatch path on the scenario-owned instance so this test can verify intent handling
-            // without creating another task that prevents lifecycle teardown on API 35.
-            scenario.onActivity { activity ->
-                activity.dispatchNewIntent(incoming)
-            }
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-
-            scenario.onActivity { activity ->
-                assertEquals(
-                    "warm callback must keep the current Activity instance",
-                    originalActivityIdentity,
-                    System.identityHashCode(activity),
-                )
-                assertFalse("MainActivity should remain alive after a warm link", activity.isFinishing)
-                assertEquals(target.toString(), activity.intent.dataString)
-                activity.finish()
-            }
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            val resumedActivity = resumedMainActivity(instrumentation)
+            assertSame("warm link must keep the original Activity instance", originalActivity, resumedActivity)
+            assertFalse("MainActivity should remain alive after a warm link", originalActivity.isFinishing)
+            assertEquals(target.toString(), originalActivity.intent.dataString)
+        } finally {
+            val activeActivity = resumedMainActivityOrNull(instrumentation) ?: originalActivity
+            instrumentation.runOnMainSync { activeActivity.finishAndRemoveTask() }
+            instrumentation.waitForIdleSync()
         }
+    }
+
+    private fun resumedMainActivity(instrumentation: Instrumentation): MainActivity =
+        resumedMainActivityOrNull(instrumentation)
+            ?: error("No resumed MainActivity was found after launching a deep link")
+
+    private fun resumedMainActivityOrNull(instrumentation: Instrumentation): MainActivity? {
+        var resumed: MainActivity? = null
+        instrumentation.runOnMainSync {
+            resumed = ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(Stage.RESUMED)
+                .filterIsInstance<MainActivity>()
+                .firstOrNull()
+        }
+        return resumed
     }
 }
