@@ -99,6 +99,7 @@ import bd.info.bsdc.app.core.push.PushRegistrationSyncWorker
 import bd.info.bsdc.app.core.sync.OfflineSyncSettings
 import bd.info.bsdc.app.core.sync.SyncScheduler
 import bd.info.bsdc.app.di.BsdcAppContainer
+import bd.info.bsdc.app.feature.compose.ComposerUploadStaging
 import bd.info.bsdc.app.feature.compose.CreateHubMode
 import bd.info.bsdc.app.feature.compose.CreateHubScreen
 import bd.info.bsdc.app.feature.discover.DiscoverHubScreen
@@ -298,6 +299,7 @@ fun BsdcAppShell(
 
     suspend fun wipeLocalAccountData() {
         container.database.wipeUserScopedTables()
+        ComposerUploadStaging(context.applicationContext).deleteAll()
         // Wish list, recently viewed, and active order tracker state are per-device
         // and must not outlive the account on a shared phone.
         MkSavedStore.get(context).clear()

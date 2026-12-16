@@ -13,7 +13,7 @@
         "Node signed-release verifier suite: 9/9 passed, including SHA-1/SHA-256 parsing, redirect/error rejection, and bounded streaming-body handling",
         "Manifest XML validation: all five auto-verified HTTPS hosts are isolated in single-host intent filters",
         "Android workflow YAML, backlog/TLR JSON, diff whitespace, and 39/534-row CSV inventories validated locally",
-        "Historical Android runs 49605281943, 49608462469, 49609958299, 49610829684, 49611681230, and 49611699647 exposed sequential compile/test or emulator-startup issues; the baseline profile and lifecycle source contract are corrected. On head 022c98f, push run 49617590065 and PR run 49617604170 passed Response 01–03 static/TLR validators, SDK setup, manifest invariants, strong-skipping checks, debug configuration, compilation, module unit tests, Android Lint, and debug/unsigned-release builds, but both timed out before instrumentation despite google_atd, four cores, 4 GiB RAM, and 900 seconds. The workflow now explicitly enables KVM access before emulator launch; fresh CI is pending. Instrumentation, process-death/device tests, signed-release, and live assetlinks gates remain open.",
+        "Historical Android runs 49605281943, 49608462469, 49609958299, 49610829684, 49611681230, 49611699647, 49617590065, and 49617604170 exposed sequential compile/test or emulator-startup issues; the baseline profile and lifecycle source contract are corrected. On head 0223793, push run 49622667273 and PR run 49622685253 passed Response 01–03 static/TLR validators, SDK setup, manifest invariants, strong-skipping checks, debug configuration, compilation, module unit tests, Android Lint, and debug/unsigned-release builds, but both failed in the explicit KVM setup step and skipped instrumentation. The exact failing shell subcommand could not be retrieved because the hosted log download returned EOF. The workflow now skips when /dev/kvm is absent and chmods/reports it when present; this correction is unvalidated. Instrumentation, process-death/device tests, signed-release, and live assetlinks gates remain open.",
         "Repository-wide scripts/audit.mjs: Android D-06/K-04/K-06/K-07 checks pass; overall 150 passed, 4 failed, 4 recorded. Failures are B-03b search_path, C-33 main-site NidUploadField upload recording, E-11 homepage canonical build output, and E-12 absent build output; outside this Response 01 source set and still require separate triage before whole-repo production readiness",
         "Response 01 TLR validator and its 8 Node tests pass locally: 3 screens, 22 active AND-* features, 12 route IDs, 2 RBAC RPCs, and 7 lifecycle scenarios are mapped; release_complete remains false with 4 gates not fully verified (one passed locally, three pending external evidence)",
         "Added unit/contract coverage for saved-state codec, NavHost/auth/guest policy, per-link prompt dismissal without consuming protected destinations, route boundaries, cart/checkout/order auth gates, /shop/:slug landing parity, /verified/analytics, /moderation staff alias vs /u/moderation user history, bare /handle and /@handle, /u/{uid} plus max-length handle/@UID lookup, /search,/news,/notices, project-create/report routing, external URL, push-ID, and deep-route segment validation (safe UTF-8 decoding plus encoded-delimiter, dot-segment, and Unicode-space rejection), and lifecycle ordering; Android unit tests passed in CI run 49611681230, while emulator lifecycle and device evidence remain pending",
@@ -23,7 +23,7 @@
         "Foreground resume refreshes notification badges and enqueues push-registration reconciliation for READY accounts; source-contract coverage added, device validation pending",
         "Unknown-path review: unsupported multi-segment paths safely land on guest Home; unclaimed single-segment paths preserve the public member-handle route; dedicated NotFoundScreen remains planned",
         "Local Gradle unit tests and lint cannot run because Java, system Gradle, Android SDK, and wrapper scripts are unavailable in the sandbox; Android CI run 49611681230 passed module unit tests and lint",
-        "API 35 emulator CI attempted in runs 49617590065 and 49617604170 but both timed out while booting before tests despite google_atd and a 900-second timeout; workflow now explicitly enables KVM access before emulator launch. Cold/warm link instrumentation, adb verification, process-death, auth/account-switch, background/foreground, and physical-device matrix remain pending",
+        "API 35 emulator CI runs 49622667273 (push) and 49622685253 (PR) on 0223793 passed the Gradle test/lint/build step but both failed in the explicit KVM setup step, so instrumentation did not start. The precise shell failure could not be retrieved because the hosted log download returned EOF. The workflow now skips when /dev/kvm is absent and chmods/reports it when available; validation is pending. Cold/warm link instrumentation, adb verification, process-death, auth/account-switch, background/foreground, and physical-device matrix remain pending",
         "Live signed-release assetlinks verification pending: requires release signing and deployed Cloudflare configuration on both Pages projects"
       ]
     },
@@ -46,7 +46,7 @@
         "Removed both existing peer-feature Gradle edges: badge/market common Bangladesh rules now live in core:common, and reusable Markdown parser, syntax highlighter, and renderer now live together in core:designsystem; MkLogic keeps delegating compatibility wrappers.",
         "Added executable module dependency graph checker with peer/core-to-UI negative fixtures and a dynamic large-file validator; all 15 current >1,000-line production files have tracked split tasks.",
         "Response 02 Node suites passed 12/12 locally; all three CLIs pass (22 modules, zero peer/core-to-UI edges; 15/15 split tasks; TLR 1 screen, 6 features, 1 route, 3 lifecycle scenarios, 8 criteria).",
-        "Android Actions runs 49617590065 (push) and 49617604170 (PR) on head 022c98f passed Response 02/03 Node suites, module/split/TLR validators, SDK provisioning, manifest invariants, strong-skipping checks, debug configuration, compilation, module unit tests, Android Lint, and debug/unsigned-release builds. Both failed before instrumentation because the API 35 emulator timed out despite google_atd and extra resources. The workflow now explicitly enables KVM access before emulator launch; a fresh run is pending. Physical/device UI/clipboard evidence and signed-release gates remain open.",
+        "Android Actions runs 49622667273 (push) and 49622685253 (PR) on head 0223793 passed Response 02/03 Node suites, module/split/TLR validators, SDK provisioning, manifest invariants, strong-skipping checks, debug configuration, compilation, module unit tests, Android Lint, and debug/unsigned-release builds. Both failed in the explicit KVM setup step before instrumentation; the exact shell subcommand is unknown because the hosted log download returned EOF. The workflow now skips when /dev/kvm is absent and chmods/reports it when available; a fresh validation run is pending. Physical/device UI/clipboard evidence and signed-release gates remain open.",
         "Added SCR-039 and mapped AND-0001, AND-0022, AND-0025, AND-0028, AND-0465, AND-0471 to Response 02; feature inventory remains 534 rows.",
         "Response 02 TLR maps 1 screen, 6 active feature rows, 1 route, 3 lifecycle scenarios, 8 acceptance criteria and 6 release gates; release_complete remains false.",
         "Response 01 Node suites passed 17/17 locally and Android CI run 49617590065 passed module unit tests/lint/builds; Response 01 remains in progress because API 35 emulator boot timed out, and force-stop/process-death, physical-device, signed-release, and live App Links/assetlinks evidence remain outstanding.",
@@ -64,7 +64,7 @@
       "acceptance": "See 08-response-03.md",
       "evidence": [
         "Response 03 now has 14-response-03-tlr.json plus a CI-enforced Node validator; local validator suite passed 5/5 and maps 3 active feature rows, 2 lifecycle scenarios, and 3 explicitly open CI/device gates.",
-        "Moved PostSyntaxHighlighter into core:designsystem with direct language/alias/token-limit tests; the web parity test now resolves the shared parser and highlighter from the shared module. Android runs 49617590065 (push) and 49617604170 (PR) passed Response 03 Node/TLR, compilation, module unit tests, Android Lint, and debug/unsigned-release builds. Both failed before emulator instrumentation because the API 35 image timed out despite google_atd and increased resources; the workflow now explicitly enables KVM access. Device/tablet and visual evidence remain unverified.",
+        "Moved PostSyntaxHighlighter into core:designsystem with direct language/alias/token-limit tests; the web parity test now resolves the shared parser and highlighter from the shared module. Android runs 49622667273 (push) and 49622685253 (PR) on head 0223793 passed Response 03 Node/TLR, compilation, module unit tests, Android Lint, and debug/unsigned-release builds, then failed in the explicit KVM setup step before emulator instrumentation. The exact shell subcommand could not be retrieved because the hosted log download returned EOF. The workflow now skips when /dev/kvm is absent and chmods/reports it when available. Device/tablet and visual evidence remain unverified.",
         "Added WCAG AA contrast-pair tests for light/dark Material roles and AA/AAA tests for semantic extended tokens; separated accessible blue/danger/warning text tokens from bright fills using the existing web semantic palette values.",
         "Raised the shared icon-pill and Markdown code actions to 48dp targets; the line-number control is a labelled IconToggleButton and code-copy feedback is BN/EN.",
         "Reduced-motion preference now observes the system animator scale while the theme is composed; compact/medium/expanded width classification and 600dp rail switching have unit contracts.",
@@ -75,16 +75,16 @@
       "id": "RESP-04",
       "title": "Feed, Post Detail & Composer",
       "priority": "P1",
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "RESP-03"
       ],
-      "acceptance": "See 08-response-04.md",
+      "acceptance": "See 08-response-04.md and 15-response-04-tlr.json",
       "evidence": [
-        "unit tests",
-        "lint",
-        "device matrix",
-        "updated CSV/JSON status"
+        "Room feed cache/offline contract, repeated strict new-post count polling, atomic poll-vote upsert migration, Room v4-to-v5 composer-options migration, durable app-private staged image retry, and focused unit/contract/instrumented tests are authored.",
+        "Response 04 unit tests, lint, debug/release builds, and API 35 instrumentation have not yet run on this source revision; earlier push run 49622667273 and PR run 49622685253 on 0223793 passed Gradle tests/lint/build but failed KVM setup before emulator instrumentation.",
+        "Migration 0212 is not confirmed deployed; actual v4 database migration, forced process-death recovery, airplane-mode cache/count behavior, live upload retry, physical-device/tablet, and screenshot/accessibility evidence remain open.",
+        "Response 04 TLR maps 9 active AND-* features, 3 lifecycle scenarios, 5 release gates; release_complete=false."
       ]
     },
     {

@@ -150,6 +150,7 @@ fun FeedScreen(
     // write this and one small strip reads it: keeping the state in a holder means a bookmark
     // tap recomposes FeedStatusStrip, not the whole body and every visible post card.
     val status = rememberFeedStatusState()
+    var newPostCountTab by remember { mutableStateOf<FeedTab?>(null) }
     // Cursor, in-flight flag and end-of-feed for the next page. Same shape as the status strip:
     // the body writes these, only the footer row reads them.
     val paging = rememberFeedPagingState()
@@ -286,6 +287,12 @@ fun FeedScreen(
     }
 
     suspend fun load(tab: FeedTab, refreshMode: Boolean) {
+        if (newPostCountTab != tab) {
+            // Counts are relative to a feed's newest visible post. Never carry another tab's
+            // count across the switch, but keep this tab's last verified value during offline reloads.
+            status.newPostCount = 0
+            newPostCountTab = tab
+        }
         if (refreshMode) isRefreshing = true else isLoading = true
         // Clear the previous page one's cursor before awaiting, so the trigger cannot start a
         // continuation for the tab being replaced while this load is still in flight.
@@ -297,7 +304,7 @@ fun FeedScreen(
             interactionOverrides[id] = state
         }
         status.fromCache = bundle.isFromOfflineCache
-        status.newPostCount = 0
+        if (!bundle.isFromOfflineCache) status.newPostCount = 0
         paging.nextCursor = bundle.nextCursor
         // An offline page is the cache, not the end of the feed: saying "you are all caught up"
         // over 45 cached rows would be a lie the member cannot check.
@@ -354,11 +361,15 @@ fun FeedScreen(
         load(selectedTab, refreshMode = false)
     }
 
-    LaunchedEffect(posts.firstOrNull()?.publishedAt) {
+    LaunchedEffect(selectedTab, posts.firstOrNull()?.publishedAt) {
         val newest = posts.firstOrNull()?.publishedAt.orEmpty()
         if (newest.isBlank()) return@LaunchedEffect
-        delay(25_000L)
-        status.newPostCount = repository.fetchNewPostCount(newest)
+        while (true) {
+            delay(25_000L)
+            // A transient timeout is not proof that there are zero new posts. Keep the last
+            // verified count until a successful RPC response replaces it.
+            repository.fetchNewPostCount(newest)?.let { status.newPostCount = it }
+        }
     }
 
     BsdcResponsiveContainer(

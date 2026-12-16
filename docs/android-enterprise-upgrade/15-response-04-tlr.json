@@ -1,0 +1,305 @@
+{
+  "schema_version": 1,
+  "backlog_item": "RESP-04",
+  "scope_note": "Response 04 is in progress. This ledger records the offline-feed, count, poll-vote, draft-recovery, and upload-retry slice; source contracts and authored tests do not imply Android execution, backend deployment, or device acceptance.",
+  "release_complete": false,
+  "acceptance_ids": [
+    "R04-AC-01",
+    "R04-AC-02",
+    "R04-AC-03",
+    "R04-AC-04",
+    "R04-AC-05"
+  ],
+  "traceability": [
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0176",
+        "AND-0227"
+      ],
+      "source_refs": [
+        "android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedRepository.kt",
+        "android-app/core/database/src/main/kotlin/bd/info/bsdc/app/core/database/BsdcDaos.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/feed/src/test/kotlin/bd/info/bsdc/app/feature/feed/FeedPagingContractTest.kt",
+          "case": "aRemoteFailureReturnsRoomRowsAndMarksTheBundleAsOffline"
+        },
+        {
+          "path": "android-app/feature/feed/src/test/kotlin/bd/info/bsdc/app/feature/feed/FeedPagingContractTest.kt",
+          "case": "theFirstPageOwnsTheCacheAndAContinuationNeverWipesIt"
+        }
+      ],
+      "acceptance_ids": [
+        "R04-AC-01"
+      ],
+      "evidence_status": "room_fallback_and_paging_contracts_authored_android_execution_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0198"
+      ],
+      "source_refs": [
+        "android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedNewPostCount.kt",
+        "android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedRepository.kt",
+        "android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedScreen.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/feed/src/test/kotlin/bd/info/bsdc/app/feature/feed/FeedNewPostCountTest.kt",
+          "case": "acceptsNonNegativeIntegerResponsesWithWhitespace"
+        },
+        {
+          "path": "android-app/feature/feed/src/test/kotlin/bd/info/bsdc/app/feature/feed/FeedNewPostCountTest.kt",
+          "case": "invalidAndNegativeResponsesAreUnknownRatherThanZero"
+        },
+        {
+          "path": "android-app/feature/feed/src/test/kotlin/bd/info/bsdc/app/feature/feed/FeedPagingContractTest.kt",
+          "case": "theNewPostsPillRefreshesRepeatedlyAndDoesNotTreatAnRpcFailureAsZero"
+        }
+      ],
+      "acceptance_ids": [
+        "R04-AC-02"
+      ],
+      "evidence_status": "strict_parser_and_polling_contracts_authored_android_execution_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0203"
+      ],
+      "source_refs": [
+        "supabase/migrations/0212_bsdc_poll_vote_upsert.sql",
+        "android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedRepository.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/feed/src/test/kotlin/bd/info/bsdc/app/feature/feed/PollVoteIdempotencyContractTest.kt",
+          "case": "retryUsesAtomicUpsertAndVoteCountsOnlyMoveWhenTheChoiceChanges"
+        }
+      ],
+      "acceptance_ids": [
+        "R04-AC-03"
+      ],
+      "evidence_status": "migration_and_source_contract_authored_deployment_and_database_retry_check_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0180",
+        "AND-0247",
+        "AND-0257"
+      ],
+      "source_refs": [
+        "android-app/core/database/src/main/kotlin/bd/info/bsdc/app/core/database/BsdcDatabase.kt",
+        "android-app/core/database/src/main/kotlin/bd/info/bsdc/app/core/database/BsdcDatabaseEntities.kt",
+        "android-app/feature/compose/src/main/kotlin/bd/info/bsdc/app/feature/compose/ComposerDraftPersistence.kt",
+        "android-app/feature/compose/src/main/kotlin/bd/info/bsdc/app/feature/compose/ComposeRepository.kt",
+        "android-app/feature/compose/src/main/kotlin/bd/info/bsdc/app/feature/compose/PostComposerScreen.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/compose/src/test/kotlin/bd/info/bsdc/app/feature/compose/ComposerDraftPersistenceTest.kt",
+          "case": "roundTripsAllPostOptionsAndReadyMediaAcrossRoomDraftRecovery"
+        },
+        {
+          "path": "android-app/feature/compose/src/test/kotlin/bd/info/bsdc/app/feature/compose/ComposerDraftPersistenceTest.kt",
+          "case": "databaseUpgradeAddsDraftOptionsWithoutDroppingExistingDraftRows"
+        },
+        {
+          "path": "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/ComposerDraftRecoveryInstrumentedTest.kt",
+          "case": "roomDraftAndComposerOptionsSurviveDatabaseReopen"
+        }
+      ],
+      "acceptance_ids": [
+        "R04-AC-04"
+      ],
+      "evidence_status": "room_migration_and_recovery_tests_authored_android_execution_and_actual_v4_migration_check_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0241",
+        "AND-0259"
+      ],
+      "source_refs": [
+        "android-app/feature/compose/src/main/kotlin/bd/info/bsdc/app/feature/compose/ComposerUploadStaging.kt",
+        "android-app/feature/compose/src/main/kotlin/bd/info/bsdc/app/feature/compose/ComposerDraftPersistence.kt",
+        "android-app/feature/compose/src/main/kotlin/bd/info/bsdc/app/feature/compose/PostComposerScreen.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcAppShell.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/compose/src/test/kotlin/bd/info/bsdc/app/feature/compose/ComposerUploadRetryContractTest.kt",
+          "case": "selectedImageIsStagedAndSavedBeforeItsNetworkUploadStarts"
+        },
+        {
+          "path": "android-app/feature/compose/src/test/kotlin/bd/info/bsdc/app/feature/compose/ComposerUploadRetryContractTest.kt",
+          "case": "aFailedImageCanBeRetriedWithTheSameDurableAttachmentKeyAndFileUri"
+        },
+        {
+          "path": "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/ComposerDraftRecoveryInstrumentedTest.kt",
+          "case": "stagedImageFileAndRetryUriSurviveDraftDatabaseReopen"
+        }
+      ],
+      "acceptance_ids": [
+        "R04-AC-05"
+      ],
+      "evidence_status": "durable_retry_contracts_authored_real_upload_and_process_death_validation_pending"
+    }
+  ],
+  "lifecycle": [
+    {
+      "id": "R04-LIFE-FEED-OFFLINE",
+      "scenario": "With network unavailable, feed refresh failure leaves the Room timeline visible; a continuation page appends without clearing the cached first page.",
+      "status": "source_contract_authored_airplane_mode_and_android_execution_pending",
+      "source_refs": [
+        "android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedRepository.kt",
+        "android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedScreen.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/feed/src/test/kotlin/bd/info/bsdc/app/feature/feed/FeedPagingContractTest.kt",
+          "case": "aRemoteFailureReturnsRoomRowsAndMarksTheBundleAsOffline"
+        }
+      ],
+      "acceptance_ids": [
+        "R04-AC-01"
+      ]
+    },
+    {
+      "id": "R04-LIFE-DRAFT-REOPEN",
+      "scenario": "A draft row is committed, the database is closed and reopened, and all editor options remain available to restore; a real OS process-kill check is still required.",
+      "status": "instrumented_database_reopen_test_authored_ci_and_forced_process_death_pending",
+      "source_refs": [
+        "android-app/core/database/src/main/kotlin/bd/info/bsdc/app/core/database/BsdcDatabase.kt",
+        "android-app/feature/compose/src/main/kotlin/bd/info/bsdc/app/feature/compose/ComposerDraftPersistence.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/ComposerDraftRecoveryInstrumentedTest.kt",
+          "case": "roomDraftAndComposerOptionsSurviveDatabaseReopen"
+        }
+      ],
+      "acceptance_ids": [
+        "R04-AC-04"
+      ]
+    },
+    {
+      "id": "R04-LIFE-UPLOAD-RETRY",
+      "scenario": "A selected image is copied to app-private storage and saved in Room before upload. A restarted composer restores the staged file as FAILED and reuses its URI and attachment key for retry.",
+      "status": "instrumented_file_reopen_test_authored_ci_live_upload_and_process_death_pending",
+      "source_refs": [
+        "android-app/feature/compose/src/main/kotlin/bd/info/bsdc/app/feature/compose/ComposerUploadStaging.kt",
+        "android-app/feature/compose/src/main/kotlin/bd/info/bsdc/app/feature/compose/ComposerDraftPersistence.kt",
+        "android-app/feature/compose/src/main/kotlin/bd/info/bsdc/app/feature/compose/PostComposerScreen.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/ComposerDraftRecoveryInstrumentedTest.kt",
+          "case": "stagedImageFileAndRetryUriSurviveDraftDatabaseReopen"
+        },
+        {
+          "path": "android-app/feature/compose/src/test/kotlin/bd/info/bsdc/app/feature/compose/ComposerUploadRetryContractTest.kt",
+          "case": "aFailedImageCanBeRetriedWithTheSameDurableAttachmentKeyAndFileUri"
+        }
+      ],
+      "acceptance_ids": [
+        "R04-AC-05"
+      ]
+    }
+  ],
+  "release_gates": [
+    {
+      "id": "R04-GATE-ANDROID-CI",
+      "gate": "All touched Android unit tests, lint, debug/release compilation, and API 35 instrumentation pass on the exact PR head.",
+      "status": "pending_ci",
+      "evidence": "Run 49622667273 was on older head 0223793 before these edits; its module tests/lint/build step passed but the KVM setup step failed and instrumentation was skipped. A new head-specific run is required.",
+      "source_refs": [
+        ".github/workflows/android.yml"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/scripts/verify-response-04-tlr.test.mjs",
+          "case": "maps all active Response 04 features to source tests and acceptance criteria"
+        }
+      ],
+      "acceptance_ids": [
+        "R04-AC-01",
+        "R04-AC-02",
+        "R04-AC-03",
+        "R04-AC-04",
+        "R04-AC-05"
+      ]
+    },
+    {
+      "id": "R04-GATE-POLL-MIGRATION",
+      "gate": "Migration 0212 is applied to the target Supabase database and repeated/switching vote submissions produce one ballot and correct option totals.",
+      "status": "pending_backend",
+      "evidence": "Migration and source-contract test are present locally; remote deployment and database verification are not confirmed.",
+      "source_refs": [
+        "supabase/migrations/0212_bsdc_poll_vote_upsert.sql"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/feed/src/test/kotlin/bd/info/bsdc/app/feature/feed/PollVoteIdempotencyContractTest.kt",
+          "case": "retryUsesAtomicUpsertAndVoteCountsOnlyMoveWhenTheChoiceChanges"
+        }
+      ],
+      "acceptance_ids": [
+        "R04-AC-03"
+      ]
+    },
+    {
+      "id": "R04-GATE-DRAFT-MIGRATION",
+      "gate": "Verify the explicit Room 4→5 migration against an actual v4 database with a saved draft, without destructive fallback.",
+      "status": "pending_ci",
+      "evidence": "An API 35 instrumentation test now creates a v5 Room database with a draft row, removes only the v5 draft-options column to reconstruct the v4 schema, sets user_version=4, then opens it through Migration(4, 5) and asserts the original row survives. It is authored but has not run yet.",
+      "source_refs": [
+        "android-app/core/database/src/main/kotlin/bd/info/bsdc/app/core/database/BsdcDatabase.kt",
+        "android-app/feature/compose/src/test/kotlin/bd/info/bsdc/app/feature/compose/ComposerDraftPersistenceTest.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/ComposerDraftRecoveryInstrumentedTest.kt",
+          "case": "migrationFromVersionFourPreservesAnExistingDraftRow"
+        }
+      ],
+      "acceptance_ids": [
+        "R04-AC-04"
+      ]
+    },
+    {
+      "id": "R04-GATE-PROCESS-DEATH",
+      "gate": "Force-stop/kill and relaunch on representative Android devices; verify draft options and a failed/in-flight image can be opened and retried.",
+      "status": "pending_device",
+      "evidence": "Database/file close-reopen instrumentation is authored, but an OS process-death and physical-device run has not been demonstrated.",
+      "source_refs": [
+        "docs/android-enterprise-upgrade/09-qa-release-gates.md",
+        "android-app/app/src/androidTest/kotlin/bd/info/bsdc/app/ComposerDraftRecoveryInstrumentedTest.kt"
+      ],
+      "test_refs": [],
+      "acceptance_ids": [
+        "R04-AC-04",
+        "R04-AC-05"
+      ]
+    },
+    {
+      "id": "R04-GATE-OFFLINE-DEVICE",
+      "gate": "Run the feed in airplane mode with an existing Room cache and verify the last confirmed new-post count remains unchanged after RPC failure.",
+      "status": "pending_device",
+      "evidence": "The offline cache/count source contracts are authored; no airplane-mode emulator or physical-device result is available yet.",
+      "source_refs": [
+        "android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedRepository.kt",
+        "android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedScreen.kt"
+      ],
+      "test_refs": [],
+      "acceptance_ids": [
+        "R04-AC-01",
+        "R04-AC-02"
+      ]
+    }
+  ]
+}

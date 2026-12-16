@@ -54,14 +54,6 @@ private data class SlugResponseDto(val slug: String = "")
 @Serializable
 private data class ProjectSavedDto(val id: String = "", val slug: String = "")
 
-@Serializable
-private data class PersistedMediaSnippet(
-    val mediaId: String,
-    val url: String,
-    val thumbUrl: String,
-    val altText: String,
-)
-
 class ComposeRepository(
     private val supabase: SupabaseRestClient,
     private val database: BsdcDatabase,
@@ -72,22 +64,9 @@ class ComposeRepository(
         database.pendingDraftDao().observeAll()
 
     suspend fun saveLocalDraft(draft: PostComposerDraft) = withContext(Dispatchers.IO) {
-        val persistedMedia = draft.media.filter { it.isReady }.map {
-            PersistedMediaSnippet(it.mediaId, it.url, it.thumbUrl, it.altText)
-        }
         database.pendingDraftDao().upsert(
-            PendingDraftEntity(
-                localId = draft.localDraftId,
-                remotePostId = draft.remotePostId,
-                kind = draft.kind.name,
-                title = draft.title,
-                bodyMarkdown = draft.body,
-                code = draft.code,
-                codeLanguage = draft.codeLanguage,
-                language = draft.language.tag,
-                tagsJson = json.encodeToString(draft.tags),
-                uploadedMediaJson = json.encodeToString(persistedMedia),
-                pollOptionsJson = json.encodeToString(draft.pollOptions),
+            draft.toPendingDraftEntity(
+                json = json,
                 updatedAtEpochMs = System.currentTimeMillis(),
             ),
         )
@@ -97,37 +76,9 @@ class ComposeRepository(
         database.pendingDraftDao().remove(localId)
     }
 
-    fun restoreFromEntity(entity: PendingDraftEntity): PostComposerDraft {
-        val kind = runCatching { PostKind.valueOf(entity.kind) }.getOrDefault(PostKind.POST)
-        val tags = runCatching { json.decodeFromString<List<String>>(entity.tagsJson) }.getOrDefault(emptyList())
-        val pollOptions = runCatching { json.decodeFromString<List<String>>(entity.pollOptionsJson) }
-            .getOrDefault(listOf("", ""))
-        val media = runCatching { json.decodeFromString<List<PersistedMediaSnippet>>(entity.uploadedMediaJson) }
-            .getOrDefault(emptyList())
-            .map {
-                ComposerMediaAttachment(
-                    mediaId = it.mediaId,
-                    url = it.url,
-                    thumbUrl = it.thumbUrl,
-                    altText = it.altText,
-                    progressPct = 100,
-                    stage = AttachmentUploadStage.READY,
-                )
-            }
-        return PostComposerDraft(
-            localDraftId = entity.localId,
-            remotePostId = entity.remotePostId,
-            kind = kind,
-            language = if (entity.language == "en") AppLanguage.EN else AppLanguage.BN,
-            title = entity.title,
-            body = entity.bodyMarkdown,
-            code = entity.code,
-            codeLanguage = entity.codeLanguage,
-            tags = tags,
-            pollOptions = if (pollOptions.size >= 2) pollOptions else listOf("", ""),
-            media = media,
-        )
-    }
+    fun restoreFromEntity(entity: PendingDraftEntity): PostComposerDraft =
+        entity.toPostComposerDraft(json)
+
 
     /**
      * Every channel the signed-in member may see, each with the reason it would refuse their post.
