@@ -39,7 +39,7 @@ concurrency:
 env:
   JAVA_VERSION: '21'
   NODE_VERSION: '22'
-  GRADLE_VERSION: '8.10.2'
+  GRADLE_VERSION: '8.14.3'
 
 jobs:
   build:
@@ -71,7 +71,7 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
-      # AGP 8.7.3 supports Gradle 8.9 through 8.11; `GRADLE_VERSION` pins the one this
+      # AGP 8.10.1 supports Gradle 8.11.1 through 8.14; `GRADLE_VERSION` pins the one this
       # project is built and tested with. Until this step existed the job called whatever
       # `gradle` happened to be on the runner image, which is a build tool nobody selected:
       # a runner that upgrades it can fail a commit that passed an hour earlier, and it did
@@ -82,7 +82,7 @@ jobs:
           gradle-version: ${{ env.GRADLE_VERSION }}
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-      - name: Provision Android SDK (API 35)
+      - name: Provision Android SDK (API 36)
         if: steps.detect.outputs.present == 'true'
         env:
           CMDLINE_TOOLS_URL: https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
@@ -98,7 +98,7 @@ jobs:
           fi
           manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
           yes | "$manager" --licenses > /dev/null 2>&1 || true
-          "$manager" --sdk_root="$sdk" "platform-tools" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          "$manager" --sdk_root="$sdk" "platform-tools" "platforms;android-36" "build-tools;36.0.0" > /dev/null
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
 
@@ -163,7 +163,7 @@ jobs:
 
           try_gradle() {
             local log="$1"; shift
-            gradle --no-daemon --console=plain "$@" > "$log" 2>&1
+            ./gradlew --no-daemon --console=plain "$@" > "$log" 2>&1
             local status=$?
             [ "$status" -eq 0 ] && { assert_log_ran "$log"; return $?; }
 
@@ -185,7 +185,7 @@ jobs:
             echo "::warning title=Retrying $(basename "$log")::first attempt exited ${status} with no diagnosable error; retrying once."
             tail -40 "$log" || true
 
-            gradle --no-daemon --console=plain "$@" > "$log" 2>&1
+            ./gradlew --no-daemon --console=plain "$@" > "$log" 2>&1
             status=$?
             [ "$status" -eq 0 ] && { assert_log_ran "$log"; return $?; }
             return "$status"
@@ -303,7 +303,7 @@ jobs:
         # All three flavours with screens: rider (Response 15), vendor (Response 16) and
         # customer (Response 17). The customer app is the one that ships first, so a
         # flavour missing from this build is the whole product missing.
-        run: gradle --no-daemon assembleCustomerDebug assembleRiderDebug assembleVendorDebug
+        run: ./gradlew --no-daemon assembleCustomerDebug assembleRiderDebug assembleVendorDebug
 
       - name: Prove both apps were actually built
         if: steps.detect.outputs.present == 'true'
@@ -396,7 +396,7 @@ jobs:
           # Release for all three shipped flavours. An app that only builds in debug is
           # an app nobody can install, and the release path is where shrinking and R8
           # rules bite — which is exactly what you want to discover in CI.
-          gradle --no-daemon assembleCustomerRelease bundleCustomerRelease \
+          ./gradlew --no-daemon assembleCustomerRelease bundleCustomerRelease \
             assembleRiderRelease bundleRiderRelease \
             assembleVendorRelease bundleVendorRelease \
             -Pandroid.injected.signing.store.file="${{ steps.keystore.outputs.path }}" \
@@ -409,7 +409,7 @@ jobs:
         run: |
           set -euo pipefail
           sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          apksigner="$sdk/build-tools/35.0.0/apksigner"
+          apksigner="$sdk/build-tools/36.0.0/apksigner"
           shopt -s globstar nullglob
           found=0
           for flavour in customer rider vendor; do

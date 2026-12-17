@@ -10,7 +10,7 @@ Users report that BSDC App Links do not open the correct native screen. The app 
 
 | Area | Current state |
 |---|---|
-| Manifest | `MainActivity` is exported, `singleTop`, with `autoVerify="true"` for `www.bsdc.info.bd`, `bsdc.info.bd`, `vf.main.bsdc.info.bd`, `vf.bsdc.info.bd`, and `news.bsdc.info.bd`; custom `bsdc://` scheme is declared without `autoVerify`. |
+| Manifest | `MainActivity` is exported, `singleTop`, with `autoVerify="true"` for `www.bsdc.info.bd`, `bsdc.info.bd`, `vf.main.bsdc.info.bd`, `vf.bsdc.info.bd`; custom `bsdc://` scheme is declared without `autoVerify`. |
 | Router | `AppLinkUriRouter` classifies native hosts, VF hosts, news host, custom scheme, push payloads, external browser, admin web-only, and ignored unsafe links. |
 | Tests | `AppLinkUriRouterTest` covers native/VF/news/admin/external/unsafe/custom-scheme/push/hostile-ID cases. |
 | Assetlinks functions | `main-site/functions/.well-known/assetlinks.json.ts` and `vf-site/functions/.well-known/assetlinks.json.ts` serve Digital Asset Links statements when `ANDROID_CERT_FINGERPRINT` is configured. |
@@ -49,7 +49,7 @@ A cold App Link open while auth is initializing, onboarding is required, email v
 - Both assetlinks Pages Functions read `ANDROID_CERT_FINGERPRINT` from environment.
 - If unset or invalid, they serve `[]`.
 - Android treats an empty statement list as “this site vouches for no app”.
-- Response 01 adds a signed-release verifier for all five `autoVerify` origins; mocked Node coverage is green. The live assetlinks result and signing fingerprints are not available in this sandbox.
+- Response 01 adds a signed-release verifier for all four `autoVerify` origins; mocked Node coverage is green. The live assetlinks result and signing fingerprints are not available in this sandbox.
 
 **Impact**
 
@@ -61,7 +61,7 @@ Even with a perfect Android router, Android cannot auto-verify App Links until t
 2. Extract the SHA-256 fingerprint from the release run summary or `keytool`.
 3. Set `ANDROID_CERT_FINGERPRINT` on the `bsdc` Pages project and the `bsdc-vf` Pages project.
 4. Redeploy both sites.
-5. Verify all five manifest origins: `www.bsdc.info.bd`, `bsdc.info.bd`, `vf.main.bsdc.info.bd`, `vf.bsdc.info.bd`, and `news.bsdc.info.bd`. The signed-release verifier checks each `/.well-known/assetlinks.json` response for the package, relation, and APK fingerprint with redirects rejected and a bounded response body.
+5. Verify the four manifest origins: `www.bsdc.info.bd`, `bsdc.info.bd`, `vf.main.bsdc.info.bd`, and `vf.bsdc.info.bd`. The news host is routed by the app but is not auto-verified until its production origin serves the association file. The signed-release verifier checks each `/.well-known/assetlinks.json` response for the package, relation, and APK fingerprint with redirects rejected and a bounded response body.
 6. Verify on-device:
    - `adb shell pm verify-app-links --re-verify bd.info.bsdc.app`
    - `adb shell pm get-app-link-owners bd.info.bsdc.app`
@@ -148,7 +148,7 @@ Implemented with Activity saved instance state and nonce-checked one-shot consum
 - [x] Add unit/contract tests for pending queue, guest policy, protected routes, hostile inputs, and saved-state restore (execution pending).
 - [ ] Add Compose UI tests for cold App Link open in signed-out, signed-in, onboarding, and email-verification states.
 - [ ] Configure and verify `ANDROID_CERT_FINGERPRINT` on both `bsdc` and `bsdc-vf` Pages projects.
-- [x] Add signed-release CI verification for all five deployed assetlinks origins and the APK fingerprint.
+- [x] Add signed-release CI verification for all four deployed assetlinks origins and the APK fingerprint.
 - [ ] Run adb App Links matrix on a physical device and an emulator.
 
 ## 5. App Links test matrix
@@ -197,7 +197,7 @@ Implemented in the Android source and CI:
 - Admin paths now share `resolveAdminRoute`; the native Staff Console retains its live RBAC enforcement.
 - External HTTPS links use a strict handler only for explicit in-app actions. Arbitrary external exported-intent destinations are still ignored.
 - Each HTTPS host has a separate `autoVerify` filter. CI asserts one-host-per-filter.
-- Release verification now checks HTTP 200, valid JSON, package ID, relation, and the signed APK SHA-256 against all five App Links origins. Node tests cover valid, missing, and failing association documents.
+- Release verification now checks HTTP 200, valid JSON, package ID, relation, and the signed APK SHA-256 against all four App Links origins. Node tests cover valid, missing, and failing association documents.
 - Added pure tests for destination state-codec round trips, auth/NavHost lifecycle policy, message-ID routing, admin-panel convergence, and external URL validation.
 
 ### Remaining validation blockers
@@ -205,4 +205,4 @@ Implemented in the Android source and CI:
 - Gradle unit tests and Android Lint could not run in this sandbox: Java, system Gradle, and the Android SDK are absent, and this checkout does not include Gradle wrapper scripts.
 - No emulator or physical device is attached, so `adb pm verify-app-links` and cold/warm intent matrices remain pending.
 - The release signing certificate and Cloudflare Pages runtime configuration are external. The new signed-release gate will fail until every host serves the package and expected SHA-256 fingerprint directly (without redirects).
-- API 35 emulator instrumentation now exercises trusted cold-link Activity recreation and warm `singleTop` intent delivery, but the workflow has no result yet. Compose UI coverage, process-death/force-stop checks, `adb pm verify-app-links`, and representative physical-device matrices remain required; unit/contract coverage alone is not sufficient release evidence.
+- API 36 emulator instrumentation now exercises trusted cold-link Activity recreation and warm `singleTop` intent delivery, but the workflow has no result yet. Compose UI coverage, process-death/force-stop checks, `adb pm verify-app-links`, and representative physical-device matrices remain required; unit/contract coverage alone is not sufficient release evidence.

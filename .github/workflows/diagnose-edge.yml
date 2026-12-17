@@ -1,0 +1,39 @@
+# Read-only inventory of the Cloudflare edge that fronts BSDC production.
+#
+# Answers the questions the repository cannot: is the apex hostname attached to
+# the `bsdc` Pages project, which Workers have a public custom domain, are the
+# `*.api.bsdc.info.bd` routes present, and what does each App Links origin
+# answer from the public internet. It only GETs from the Cloudflare API and the
+# public origins; it never creates, updates or deletes anything.
+#
+# Run manually from the Actions tab, or from a shell:
+#   gh workflow run diagnose-edge.yml --ref main
+name: Diagnose edge infrastructure
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/diagnose-edge-infra.mjs'
+      - '.github/workflows/diagnose-edge.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    name: Inventory Workers, Pages domains and App Links origins
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run the read-only edge inventory
+        env:
+          CLOUDFLARE_WORKERS_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/diagnose-edge-infra.mjs

@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 /**
  * `:ui` — the design system: the Compose theme, the tokens, and the components the three
  * flavours share.
@@ -18,7 +19,8 @@ plugins {
 
 android {
     namespace = "bd.info.undal.app.ui"
-    compileSdk = 35
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         minSdk = 26
@@ -33,9 +35,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 
     // Same rule as the app module: AGP compiles `src/main/java` by default, so the
     // Kotlin directory has to be declared or the theme is silently not in the compilation
@@ -43,6 +42,12 @@ android {
     sourceSets {
         getByName("main") { kotlin.srcDir("src/main/kotlin") }
         getByName("test") { kotlin.srcDir("src/test/kotlin") }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_17
     }
 }
 
