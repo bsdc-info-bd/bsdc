@@ -270,10 +270,16 @@ npm run deploy:mesh           # mail → web → fcm → digest → msg → load
 npx wrangler deploy
 ```
 
-The first deploy binds the custom domain `https://push.api.bsdc.info.bd`
-configured in `push-worker/wrangler.toml` (alongside `*.workers.dev` if enabled).
-The seven siblings have no public route (`workers_dev = false`, no `routes`)
-and are reached only through the hub's service bindings.
+The hub binds `https://push.api.bsdc.info.bd`; the siblings bind
+`https://mail.api.bsdc.info.bd`, `web.api`, `fcm.api`, `digest.api`, `msg.api`,
+`load-1.api` and `load-2.api.bsdc.info.bd`. Each custom domain is declared as
+`routes = [{ pattern = "<role>.api.bsdc.info.bd", custom_domain = true }]` in
+its Wrangler config. Wrangler provisions the Cloudflare DNS record and TLS
+certificate during deployment. The deploy workflow checks all eight configs,
+deploys every sibling before the hub, fails closed on missing Workers API
+permissions or any partial deployment, and probes every custom-domain `/health`
+endpoint before reporting success. `workers_dev = false` prevents an alternate
+workers.dev origin; sibling delivery operations remain bearer-authenticated.
 
 Required & optional secrets (set automatically by `deploy.yml` when present in
 GitHub Actions secrets, or manually via `npx wrangler secret put`):

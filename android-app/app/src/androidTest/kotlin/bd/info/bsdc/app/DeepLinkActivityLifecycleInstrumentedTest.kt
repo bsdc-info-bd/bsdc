@@ -63,7 +63,7 @@ class DeepLinkActivityLifecycleInstrumentedTest {
             val target = Uri.parse("https://www.bsdc.info.bd/learn")
             val incoming = Intent(Intent.ACTION_VIEW, target).setClass(context, MainActivity::class.java)
             // Exercise the same delegate used by onNewIntent on the tracked Activity. The manifest
-            // contract pins singleTop; this avoids ActivityScenario's API 35 task-teardown race.
+            // contract pins singleTop; this avoids ActivityScenario's API 36 task-teardown race.
             instrumentation.runOnMainSync { originalActivity.dispatchNewIntent(incoming) }
             instrumentation.waitForIdleSync()
 

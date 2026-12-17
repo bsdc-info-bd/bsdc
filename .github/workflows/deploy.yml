@@ -101,14 +101,14 @@ jobs:
           fi
 
           if [ "${{ matrix.app }}" = "main-site" ]; then
-            if git diff --quiet "$BASE" HEAD -- main-site ':(exclude)main-site/scripts/db-prove' ':(exclude)main-site/scripts/browser' brand scripts/check-deploy-env.mjs scripts/prepare-firebase-bindings.mjs scripts/sync-push-secrets.mjs scripts/wait-for-messenger-migration.mjs; then
+            if git diff --quiet "$BASE" HEAD -- main-site ':(exclude)main-site/scripts/db-prove' ':(exclude)main-site/scripts/browser' brand scripts/check-deploy-env.mjs scripts/prepare-firebase-bindings.mjs scripts/sync-push-secrets.mjs scripts/wait-for-messenger-migration.mjs scripts/verify-deploy-bundle.mjs; then
               echo "run=false" >> "$GITHUB_OUTPUT"
               echo "main-site had no runtime or build changes; skipping."
             else
               echo "run=true" >> "$GITHUB_OUTPUT"
             fi
           else
-            if git diff --quiet "$BASE" HEAD -- "${{ matrix.app }}" corporate-kit brand scripts/check-deploy-env.mjs; then
+            if git diff --quiet "$BASE" HEAD -- "${{ matrix.app }}" corporate-kit brand scripts/check-deploy-env.mjs scripts/verify-deploy-bundle.mjs; then
               echo "run=false" >> "$GITHUB_OUTPUT"
               echo "${{ matrix.app }} had no changes; skipping."
             else
@@ -167,7 +167,7 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
           VITE_FB_API_KEY: ${{ secrets.VITE_FB_API_KEY }}
           VITE_FB_AUTH_DOMAIN: ${{ secrets.VITE_FB_AUTH_DOMAIN }}
-          VITE_FB_PROJECT_ID: ${{ secrets.VITE_FB_PROJECT_ID }}
+          VITE_FB_PROJECT_ID: bsdc-bd
           VITE_FB_STORAGE_BUCKET: ${{ secrets.VITE_FB_STORAGE_BUCKET }}
           VITE_FB_MSG_SENDER_ID: ${{ secrets.VITE_FB_MSG_SENDER_ID }}
           VITE_FB_APP_ID: ${{ secrets.VITE_FB_APP_ID }}
@@ -198,7 +198,7 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
           VITE_FB2_API_KEY: ${{ secrets.VITE_FB2_API_KEY }}
           VITE_FB2_AUTH_DOMAIN: ${{ secrets.VITE_FB2_AUTH_DOMAIN }}
-          VITE_FB2_PROJECT_ID: ${{ secrets.VITE_FB2_PROJECT_ID }}
+          VITE_FB2_PROJECT_ID: bsdc-second
           VITE_FB2_APP_ID: ${{ secrets.VITE_FB2_APP_ID }}
           VITE_FB2_DATABASE_URL: ${{ secrets.VITE_FB2_DATABASE_URL }}
           VITE_SITE_URL: https://www.bsdc.info.bd
@@ -216,6 +216,22 @@ jobs:
           test -f dist/index.html || { echo "::error::${{ matrix.app }} produced no index.html"; exit 1; }
           test -d dist/assets || { echo "::error::${{ matrix.app }} produced no assets"; exit 1; }
           echo "${{ matrix.app }}: $(du -sh dist | cut -f1) in $(find dist -type f | wc -l) files"
+
+      - name: Verify compiled Firebase binding and build identity
+        if: steps.scope.outputs.run == 'true'
+        working-directory: ${{ matrix.app }}
+        shell: bash
+        run: |
+          expected=""
+          if [ "${{ matrix.firebase }}" = "main" ]; then
+            expected="bsdc-bd"
+            node "$GITHUB_WORKSPACE/scripts/verify-deploy-bundle.mjs" . "$expected" --require-build-id
+          elif [ "${{ matrix.app }}" != "vf-site" ]; then
+            expected="bsdc-second"
+            node "$GITHUB_WORKSPACE/scripts/verify-deploy-bundle.mjs" . "$expected"
+          else
+            node "$GITHUB_WORKSPACE/scripts/verify-deploy-bundle.mjs" .
+          fi
 
       # A first publish has no project to publish into. Creating one is
       # idempotent in effect: the second run fails because the project is
@@ -253,8 +269,8 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT_BSDC_BD: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BSDC_BD }}
           FIREBASE_SERVICE_ACCOUNT_BSDC_SECOND: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BSDC_SECOND }}
-          VITE_FB_PROJECT_ID: ${{ secrets.VITE_FB_PROJECT_ID }}
-          VITE_FB2_PROJECT_ID: ${{ secrets.VITE_FB2_PROJECT_ID }}
+          VITE_FB_PROJECT_ID: bsdc-bd
+          VITE_FB2_PROJECT_ID: bsdc-second
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -574,6 +590,11 @@ jobs:
         if: steps.changed.outputs.run == 'true'
         run: npm run typecheck
 
+      - name: Verify Worker custom-domain deployment contract
+        if: steps.changed.outputs.run == 'true'
+        run: node scripts/verify-worker-routes.mjs
+
+
       - name: Test
         if: steps.changed.outputs.run == 'true'
         run: npm run test
@@ -586,7 +607,7 @@ jobs:
           FB_PROJECT_ID: ${{ secrets.FB_PROJECT_ID }}
           FB_CLIENT_EMAIL: ${{ secrets.FB_CLIENT_EMAIL }}
           FB_PRIVATE_KEY: ${{ secrets.FB_PRIVATE_KEY }}
-          VITE_FB_PROJECT_ID: ${{ secrets.VITE_FB_PROJECT_ID }}
+          VITE_FB_PROJECT_ID: bsdc-bd
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -620,10 +641,8 @@ jobs:
           set -euo pipefail
           TOKEN="${CLOUDFLARE_WORKERS_API_TOKEN:-$CLOUDFLARE_API_TOKEN}"
           if [ -z "$TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "deployed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Push worker skipped::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not configured; main-site /api/push/flush remains active."
-            echo "- push-worker → skipped (Cloudflare credentials not set)" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            echo "::error title=Cloudflare Workers credentials missing::Production mesh deployment requires CLOUDFLARE_WORKERS_API_TOKEN (or CLOUDFLARE_API_TOKEN) and CLOUDFLARE_ACCOUNT_ID."
+            exit 1
           fi
 
           HTTP_CODE=$(curl -sS -o /tmp/cf-workers-check.json -w "%{http_code}" \
@@ -631,16 +650,14 @@ jobs:
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts" || echo "000")
 
           if [ "$HTTP_CODE" = "401" ] || [ "$HTTP_CODE" = "403" ]; then
-            echo "deployed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Push worker skipped (Workers permission missing)::The configured Cloudflare API token only has Cloudflare Pages access (HTTP $HTTP_CODE on Workers API). Add 'Account -> Workers Scripts -> Edit' to CLOUDFLARE_API_TOKEN (or set CLOUDFLARE_WORKERS_API_TOKEN) to deploy bsdc-push; main-site /api/push/flush continues handling push wake-ups."
-            {
-              echo "### push-worker → bsdc-push (skipped)"
-              echo
-              echo "- Cloudflare API token lacks \`Account -> Workers Scripts -> Edit\` (HTTP $HTTP_CODE)."
-              echo "- \`main-site\` \`/api/push/flush\` remains active; grant Workers Scripts Edit to enable cron encryption worker."
-            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=Cloudflare Workers permission denied::Token lacks Workers Scripts Edit permission or account access (HTTP $HTTP_CODE)."
             rm -f /tmp/cf-workers-check.json
-            exit 0
+            exit 1
+          fi
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "::error title=Cloudflare Workers API unavailable::Workers API preflight returned HTTP $HTTP_CODE."
+            rm -f /tmp/cf-workers-check.json
+            exit 1
           fi
           rm -f /tmp/cf-workers-check.json
 
@@ -681,7 +698,8 @@ jobs:
             fi
           done
           if [ -n "$MESH_FAILED" ]; then
-            echo "::warning title=Push mesh siblings incomplete::Could not deploy:$MESH_FAILED. The hub is deployed next; any missing sibling falls back to the local engine for its half."
+            echo "::error title=Push mesh deployment incomplete::Could not deploy:$MESH_FAILED. Refusing to publish a partially provisioned production mesh."
+            exit 1
           fi
 
           set +e
@@ -699,50 +717,7 @@ jobs:
             exit 0
           fi
 
-          echo "wrangler deploy exited with $STATUS; falling back to direct Cloudflare Workers script upload API..."
-          ./node_modules/.bin/wrangler deploy --dry-run --keep-vars --outfile /tmp/worker.bundle
-          BOUNDARY=$(head -n 1 /tmp/worker.bundle | tr -d '\r\n' | sed 's/^--//')
-          PUT_CODE=$(curl -sS -o /tmp/cf-worker-put.json -w "%{http_code}" \
-            -X PUT "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/bsdc-push?excludeScript=true" \
-            -H "Authorization: Bearer $TOKEN" \
-            -H "Content-Type: multipart/form-data; boundary=$BOUNDARY" \
-            --data-binary @/tmp/worker.bundle || echo "000")
-          rm -f /tmp/worker.bundle
-
-          if [ "$PUT_CODE" = "200" ]; then
-            SCHED_CODE=$(curl -sS -o /tmp/cf-worker-sched.json -w "%{http_code}" \
-              -X PUT "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/bsdc-push/schedules" \
-              -H "Authorization: Bearer $TOKEN" \
-              -H "Content-Type: application/json" \
-              -d '[{"cron":"* * * * *"}]' || echo "000")
-            rm -f /tmp/cf-worker-sched.json
-            if [ -s "$RUNNER_TEMP/bsdc-push-bindings.json" ] && [ "$(cat "$RUNNER_TEMP/bsdc-push-bindings.json")" != "{}" ]; then
-              CLOUDFLARE_API_TOKEN="$TOKEN" ./node_modules/.bin/wrangler secret bulk "$RUNNER_TEMP/bsdc-push-bindings.json"
-              sleep 3
-            fi
-            echo "deployed=true" >> "$GITHUB_OUTPUT"
-            echo "Uploaded bsdc-push via Workers Script API (HTTP $PUT_CODE, schedule HTTP $SCHED_CODE)."
-            echo "::warning title=Push mesh fallback upload::The direct Workers Script API fallback uploads only the hub bsdc-push; deploy the siblings with wrangler when the API is reachable."
-            echo "- push-worker → bsdc-push via Script API fallback (cron every minute, branch ${{ github.ref_name }})" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-
-          if [ "$PUT_CODE" = "401" ] || [ "$PUT_CODE" = "403" ] || grep -qiE "No access to the specified resource|Authentication error" /tmp/cf-worker-put.json 2>/dev/null; then
-            echo "deployed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Push worker skipped (Workers Scripts Edit permission missing)::The configured Cloudflare API token lacks 'Account -> Workers Scripts -> Edit' write access (HTTP $PUT_CODE). Grant 'Account -> Workers Scripts -> Edit' to CLOUDFLARE_API_TOKEN (or set CLOUDFLARE_WORKERS_API_TOKEN) to deploy bsdc-push; main-site /api/push/run local fallback continues serving push wake-ups."
-            {
-              echo "### push-worker → bsdc-push (skipped)"
-              echo
-              echo "- Cloudflare API token lacks \`Account -> Workers Scripts -> Edit\` write permission (HTTP $PUT_CODE)."
-              echo "- \`main-site\` \`/api/push/run\` local path remains active; grant Workers Scripts Edit to enable the 1-minute cron encryption worker."
-            } >> "$GITHUB_STEP_SUMMARY"
-            rm -f /tmp/cf-worker-put.json
-            exit 0
-          fi
-
-          PUT_BODY=$(tr '\n' ' ' < /tmp/cf-worker-put.json | head -c 500 | sed 's/%/%25/g; s/\r//g')
-          rm -f /tmp/cf-worker-put.json
-          echo "::error title=Push worker deploy failed::HTTP $PUT_CODE: $PUT_BODY"
+          echo "::error title=Cloudflare Worker deployment failed::Wrangler failed to deploy the complete Worker mesh and its custom-domain routes (exit $STATUS). See the deploy log above; refusing a hub-only or partial release."
           exit 1
 
       - name: Verify push-worker health
@@ -817,6 +792,32 @@ jobs:
                   process.exit(1);
                 }
                 console.warn("::warning title=bsdc-push unconfigured::" + msg);
+              }
+
+              // Wrangler's custom_domain setting must result in a live DNS+TLS origin,
+              // not merely a successful script upload. Probe every role before green.
+              const meshOrigins = ["push", "mail", "web", "fcm", "digest", "msg", "load-1", "load-2"]
+                .map((role) => `https://${role}.api.bsdc.info.bd/health`);
+              for (const origin of meshOrigins) {
+                let ready = false;
+                let last = "no response";
+                for (let attempt = 1; attempt <= 36; attempt += 1) {
+                  try {
+                    const response = await fetch(origin, { signal: AbortSignal.timeout(10000) });
+                    const body = response.ok ? await response.json() : null;
+                    if (response.ok && body?.status === "ok" && (origin.includes("push.api.") || body.secret === true)) {
+                      ready = true;
+                      console.log("custom domain ready:", origin);
+                      break;
+                    }
+                    last = `HTTP ${response.status}, status=${body?.status}, secret=${body?.secret}`;
+                  } catch (error) { last = String(error?.message || error); }
+                  if (attempt < 36) await wait(10000);
+                }
+                if (!ready) {
+                  console.error(`::error title=Worker custom domain not ready::${origin} did not return a healthy response after deployment (${last}).`);
+                  process.exit(1);
+                }
               }
 
               if (flushSecret.length >= 32) {

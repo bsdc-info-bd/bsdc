@@ -354,7 +354,7 @@ needed no caller: 0168's `before insert` trigger numbers every order — finding
 
 | Item | Where | Note |
 |---|---|---|
-| Module | `undal/android/` | one module, three flavours; Kotlin 2.0.21, AGP 8.7.3 |
+| Module | `undal/android/` | one module, three flavours; Kotlin 2.2.21, AGP 8.10.1 |
 | Money | `core/Money.kt` | `Money(Long poisha)`, `checkSums()`, no separator |
 | Countdown | `core/Countdown.kt` | server expiry, rounds **up**, urgent at ⅓ |
 | Reasons | `core/RejectReason.kt` | the four codes dispatch accepts; both languages |

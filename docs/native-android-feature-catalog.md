@@ -10,7 +10,7 @@
 ## Domain 1 — Native Gradle Multi-Module Core, CI/CD & Signing (`AND-0001` – `AND-0028`)
 
 - `AND-0001`: Multi-module Gradle Kotlin DSL (`settings.gradle.kts`) organizing `app`, `core:*` (`10` modules), and `feature:*` (`11` modules) for parallel builds and strict boundary isolation.
-- `AND-0002`: Centralized `gradle/libs.versions.toml` catalog pinning Kotlin `2.0.21`, Jetpack Compose BOM, Material 3, Room `2.6`, Ktor `3.0`, Hilt `2.52`, CameraX `1.4`, ML Kit, Coil `3.0`, and Firebase BoM with PASVL-1.0 compatible licenses only.
+- `AND-0002`: Centralized `gradle/libs.versions.toml` catalog pinning Kotlin `2.2.21`, Jetpack Compose BOM, Material 3, Room `2.8`, Ktor `3.0`, Hilt `2.52`, CameraX `1.4`, ML Kit, Coil `3.0`, and Firebase BoM with PASVL-1.0 compatible licenses only.
 - `AND-0003`: Dual-language Kotlin + Java 21 compilation pipeline (`jvmTarget = 21`) with `@JvmStatic` / `@Nullable` / `@NonNull` explicit interop contracts between Java core engines and Kotlin Coroutine layers.
 - `AND-0004`: Deterministic semantic version & Play Store monotonic `versionCode` resolver driven by git tags (`android-vX.Y.Z`) and CI run number.
 - `AND-0005`: Environment-driven release signing block (`BSDC_KEYSTORE_PATH`, `BSDC_KEYSTORE_PASSWORD`, `BSDC_KEY_ALIAS`, `BSDC_KEY_PASSWORD`) storing zero signing secrets in source control.

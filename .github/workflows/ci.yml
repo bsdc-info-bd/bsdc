@@ -186,6 +186,10 @@ jobs:
       # branch it time-boxes the merge of changes that cannot touch a migration
       # (documentation, one product's own tree). It still gates every pull
       # request, which is where a schema change is reviewed.
+      - name: Verify deployment bundle guard
+        if: matrix.app == 'main-site'
+        run: node ../scripts/verify-deploy-bundle.mjs --self-test
+
       - name: Database proofs
         if: matrix.app == 'main-site' && github.ref != 'refs/heads/main'
         run: npm run db:prove
@@ -332,6 +336,8 @@ jobs:
           fi
       - name: Typecheck
         run: npm run typecheck
+      - name: Verify every Worker has its production custom domain
+        run: node scripts/verify-worker-routes.mjs
       - name: Format check
         run: npm run lint
       - name: Unit tests

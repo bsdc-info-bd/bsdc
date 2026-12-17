@@ -99,7 +99,7 @@ test('verifies all App Links origins without following redirects', async () => {
     });
   };
   await verifyDeployedAssetLinks(fingerprint, fetchStub);
-  assert.equal(requested.length, 5);
+  assert.equal(requested.length, 4);
   assert.ok(requested.every(({ url }) => url.endsWith('/.well-known/assetlinks.json')));
   assert.ok(requested.every(({ options }) => options.redirect === 'error'));
 });

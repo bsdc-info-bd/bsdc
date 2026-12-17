@@ -67,7 +67,7 @@
         android:supportsRtl="false"
         android:theme="@style/Theme.Bsdc.Splash"
         android:usesCleartextTraffic="false"
-        tools:targetApi="35">
+        tools:targetApi="36">
 
         <activity
             android:name=".MainActivity"
@@ -110,12 +110,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="vf.bsdc.info.bd" />
-            </intent-filter>
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="news.bsdc.info.bd" />
             </intent-filter>
 
             <!-- Custom scheme for internal & notification links -->

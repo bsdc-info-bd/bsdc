@@ -12,6 +12,7 @@ main = "../../src/index.ts"
 compatibility_date = "2024-11-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = false
+routes = [{ pattern = "msg.api.bsdc.info.bd", custom_domain = true }]
 
 [observability]
 enabled = true

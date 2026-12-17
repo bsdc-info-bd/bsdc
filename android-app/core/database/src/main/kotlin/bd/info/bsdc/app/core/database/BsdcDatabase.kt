@@ -73,7 +73,7 @@ abstract class BsdcDatabase : RoomDatabase() {
                     "bsdc_offline.db",
                 )
                     .addMigrations(MIGRATION_4_5)
-                    .fallbackToDestructiveMigration()
+                    .fallbackToDestructiveMigration(true)
                     .build()
                     .also { instance = it }
             }

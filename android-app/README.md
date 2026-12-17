@@ -6,7 +6,7 @@ Zero Capacitor, zero Flutter, zero web wrappers (except the isolated `news.bsdc.
 
 ## Architecture Overview
 
-- `:app` — Application shell (`bd.info.bsdc.app`), edge-to-edge `MainActivity`, adaptive `NavigationBar` / `NavigationRail`, verified Android App Links (`www.bsdc.info.bd`, `bsdc.info.bd`, `vf.main.bsdc.info.bd`, `vf.bsdc.info.bd`, `news.bsdc.info.bd`, `bsdc://`), R8 release configuration, and environment-driven Play Store signing.
+- `:app` — Application shell (`bd.info.bsdc.app`), edge-to-edge `MainActivity`, adaptive `NavigationBar` / `NavigationRail`, verified Android App Links (`www.bsdc.info.bd`, `bsdc.info.bd`, `vf.main.bsdc.info.bd`, `vf.bsdc.info.bd`), routed news links, `bsdc://`, R8 release configuration, and environment-driven Play Store signing.
 - `:core:model` — Pure domain contracts, verification states, reaction enums, ImgBB-only media contracts, notification taxonomy, and route destinations.
 - `:core:common` — Deterministic **Java 21** core engines:
   - `DocCodeChecksum.java` (100% parity with `vf-site` / Postgres `bsdc.card_check_digit()`, automatic `O -> 4` / `I -> 8` repair)
@@ -44,11 +44,11 @@ Zero Capacitor, zero Flutter, zero web wrappers (except the isolated `news.bsdc.
   ```bash
   node scripts/prepare-firebase.mjs
   # export ANDROID_SUPABASE_URL / ANDROID_SUPABASE_PUBLISHABLE_KEY first (see Backend configuration)
-  gradle test testDebugUnitTest :app:lintDebug :app:assembleDebug
+  ./gradlew test testDebugUnitTest :app:lintDebug :app:assembleDebug
   ```
 - **Signed Release APK & Play Store AAB:**
   Requires real `ANDROID_GOOGLE_SERVICES_JSON` and signing keystore variables (`BSDC_KEYSTORE_PATH`, `BSDC_KEYSTORE_PASSWORD`, `BSDC_KEY_ALIAS`, `BSDC_KEY_PASSWORD`):
   ```bash
   node scripts/prepare-firebase.mjs --require-real-firebase
-  gradle assembleRelease bundleRelease
+  ./gradlew assembleRelease bundleRelease
   ```

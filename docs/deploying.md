@@ -311,7 +311,7 @@ fingerprint from the run summary and set it as `ANDROID_CERT_FINGERPRINT` on
 both the `bsdc` and `bsdc-vf` Pages projects. `/.well-known/assetlinks.json`
 is generated from that variable; until it is set the endpoints serve an empty
 statement list — the honest answer, meaning the sites vouch for no app. The
-signed-release verifier checks all five manifest origins and stops the release
+signed-release verifier checks all four manifest origins and stops the release
 if any host is empty, redirects, or omits the release certificate. If Play App
 Signing uses a certificate different from the upload/release key, add both
 SHA-256 fingerprints to each applicable Pages project.
@@ -921,11 +921,10 @@ console build: check that the console was deployed after `0068`.
 
 `ANDROID_CERT_FINGERPRINT` is unset or does not match the certificate that
 signed the installed build. The Android release verifier fetches
-`/.well-known/assetlinks.json` directly from all five auto-verified origins:
-`www.bsdc.info.bd`, `bsdc.info.bd`, `vf.main.bsdc.info.bd`, `vf.bsdc.info.bd`,
-and `news.bsdc.info.bd`; every response must name `bd.info.bsdc.app` and the
-release SHA-256 fingerprint (no redirects). The `bsdc` Pages project serves the
-main/apex/news origins and the `bsdc-vf` project serves both VF origins. An
+`/.well-known/assetlinks.json` directly from all four currently auto-verified origins:
+`www.bsdc.info.bd`, `bsdc.info.bd`, `vf.main.bsdc.info.bd`, `vf.bsdc.info.bd`;
+every response must name `bd.info.bsdc.app` and the
+release SHA-256 fingerprint (no redirects). The `bsdc` Pages project serves `www`; the apex must be associated with that Pages project before release verification. News is intentionally excluded from autoVerify until its DNS origin serves the association file. The `bsdc-vf` project serves both VF origins. An
 empty `[]` means a project variable is unset or invalid. Android caches
 verification results; reinstall or re-verify the app after fixing it.
 

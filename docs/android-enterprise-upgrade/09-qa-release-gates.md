@@ -26,7 +26,7 @@ Minimum matrix for release:
 | Tablet/foldable | Android 14–15 | Navigation rail, two-pane layouts. |
 | Emulator | API 26, 35 | CI smoke and App Links. |
 
-The Android workflow provisions an API 35 Google APIs emulator for the deep-link ActivityScenario smoke tests (trusted cold-link recreation and warm `singleTop` delivery). This is a partial automation gate only; API 26, force-stop/process-death, on-device App Links verification, and the physical-device matrix remain required release evidence.
+The Android workflow provisions an API 36 Google APIs emulator for the deep-link ActivityScenario smoke tests (trusted cold-link recreation and warm `singleTop` delivery). This is a partial automation gate only; API 26, force-stop/process-death, on-device App Links verification, and the physical-device matrix remain required release evidence.
 
 ## 3. Performance budgets
 

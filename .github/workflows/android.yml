@@ -35,7 +35,7 @@ concurrency:
 env:
   JAVA_VERSION: '21'
   NODE_VERSION: '20'
-  GRADLE_VERSION: '8.10.2'
+  GRADLE_VERSION: '8.14.3'
 
 jobs:
   build:
@@ -81,7 +81,7 @@ jobs:
           node --test scripts/verify-response-04-tlr.test.mjs
           node scripts/verify-response-04-tlr.mjs
 
-      - name: Provision Android SDK (API 35)
+      - name: Provision Android SDK (API 36)
         env:
           CMDLINE_TOOLS_URL: https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
           # Verified against Google Android SDK cmdline-tools 12.0 (11076708) Linux archive
@@ -103,7 +103,7 @@ jobs:
             manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
             yes | "$manager" --licenses > /dev/null 2>&1 || true
             "$manager" --sdk_root="$sdk" \
-              'platform-tools' 'platforms;android-35' 'build-tools;35.0.0' > /dev/null
+              'platform-tools' 'platforms;android-36' 'build-tools;36.0.0' > /dev/null
             {
               echo "ANDROID_HOME=$sdk"
               echo "ANDROID_SDK_ROOT=$sdk"
@@ -159,7 +159,7 @@ jobs:
           grep -q 'android:host="bsdc.info.bd"' "$manifest" || { echo "::error::bsdc.info.bd link missing"; exit 1; }
           grep -q 'android:host="vf.main.bsdc.info.bd"' "$manifest" || { echo "::error::vf.main.bsdc.info.bd link missing"; exit 1; }
           grep -q 'android:host="vf.bsdc.info.bd"' "$manifest" || { echo "::error::vf.bsdc.info.bd link missing"; exit 1; }
-          grep -q 'android:host="news.bsdc.info.bd"' "$manifest" || { echo "::error::news.bsdc.info.bd link missing"; exit 1; }
+          grep -q 'tools:targetApi="36"' "$manifest" || { echo "::error::tools:targetApi=36 missing"; exit 1; }
           grep -q 'android:autoVerify="true"' "$manifest" || { echo "::error::autoVerify missing"; exit 1; }
           python3 - "$manifest" <<'PY'
           import sys
@@ -173,7 +173,7 @@ jobs:
               raise SystemExit('::error::MainActivity missing from manifest')
           hosts = {
               'www.bsdc.info.bd', 'bsdc.info.bd', 'vf.main.bsdc.info.bd',
-              'vf.bsdc.info.bd', 'news.bsdc.info.bd',
+              'vf.bsdc.info.bd',
           }
           filters = activity.findall('intent-filter')
           for host in sorted(hosts):
@@ -240,7 +240,7 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -o pipefail
-          gradle --no-daemon --console=plain \
+          ./gradlew --no-daemon --console=plain \
             :core:model:test \
             :core:common:test \
             :core:designsystem:testDebugUnitTest \
@@ -315,10 +315,10 @@ jobs:
           stat -c 'KVM device permissions: %A %a %U:%G' /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
 
-      - name: Run deep-link Activity lifecycle tests on an API 35 emulator
+      - name: Run deep-link Activity lifecycle tests on an API 36 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 36
           # Use the CI-optimized Google test image; the standard Google APIs image timed out
           # on both branch and PR runners before instrumentation could start.
           target: google_atd
@@ -395,7 +395,7 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -o pipefail
-          gradle --no-daemon --no-configuration-cache --console=plain --stacktrace \
+          ./gradlew --no-daemon --no-configuration-cache --console=plain --stacktrace \
             :core:model:test \
             :core:common:test \
             :core:designsystem:testReleaseUnitTest \

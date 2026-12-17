@@ -22,8 +22,7 @@ mirrors the same flat payload for the Pages fallback.
 | `bsdc-push-load-2` | `mesh/load-2/wrangler.toml` | Consistent-hash load shard 2: the non-messenger instant pass for `hash(uid) % 2 == 1` (`POST /shard/run`). |
 
 All eight run `src/index.ts`, selected by `MESH_ROLE` (`hub`, `web`, `fcm`,
-`digest`, `mail`, `msg`, `load-1`, `load-2`). The seven siblings have no public
-route and no cron: the hub owns the clock and reaches them only through
+`digest`, `mail`, `msg`, `load-1`, `load-2`). The seven siblings each have a dedicated `*.api.bsdc.info.bd` custom domain, provisioned by Wrangler from the checked-in `routes` setting. They expose no unauthenticated delivery operation and no cron: the hub owns the clock and reaches them through
 service bindings (`PUSH_WEB`, `PUSH_FCM`, `PUSH_DIGEST`, `PUSH_MSG`,
 `PUSH_LOAD_1`, `PUSH_LOAD_2`, and from the digest Worker `PUSH_MAIL`,
 `PUSH_WEB`, `PUSH_FCM`).
@@ -75,8 +74,8 @@ body is ever written.
   definer` function gated on `PUSH_FLUSH_SECRET`, which the database checks.
 - It never logs an endpoint, a payload or a token.
 - It never sends to a device the database did not name for that notification.
-- It never serves a sibling on a public route: internal paths only exist on the
-  Worker they belong to, behind the mesh bearer.
+- The Workers have dedicated custom-domain origins; delivery operations are
+  bearer-gated and the public `/health` response contains no secrets.
 
 ## Layout
 

@@ -25,7 +25,6 @@ export const APP_LINK_ORIGINS = [
   'https://bsdc.info.bd',
   'https://vf.main.bsdc.info.bd',
   'https://vf.bsdc.info.bd',
-  'https://news.bsdc.info.bd',
 ];
 const APP_LINK_RELATION = 'delegate_permission/common.handle_all_urls';
 const APP_ID = 'bd.info.bsdc.app';
@@ -301,7 +300,7 @@ async function main() {
       }, Web OAuth client (\`client_type: 3\`): ${
         firebaseInfo.hasWebOAuth ? 'present' : 'missing (enable Google Sign-In in Firebase and re-download `google-services.json`)'
       }`,
-      '- **App Links association**: all five manifest hosts returned the expected package and this signed APK fingerprint; include the Play App Signing fingerprint too if it differs from the upload/release key.',
+      '- **App Links association**: all four manifest hosts returned the expected package and this signed APK fingerprint; include the Play App Signing fingerprint too if it differs from the upload/release key.',
       '  Android App Links endpoints verified:',
       ...APP_LINK_ORIGINS.map((origin) => `  - \`${origin}/.well-known/assetlinks.json\``),
       '',
