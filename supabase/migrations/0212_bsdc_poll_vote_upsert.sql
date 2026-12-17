@@ -1,8 +1,6 @@
 -- Keep one ballot per member with an atomic upsert. Retrying a timed-out vote now
 -- has the same final state, and concurrent submissions cannot leave a delete/insert
 -- gap where neither request records the member's choice.
-begin;
-
 create or replace function bsdc.sync_poll_votes()
 returns trigger
 language plpgsql
@@ -65,5 +63,3 @@ end;
 $$;
 
 grant execute on function public.cast_poll_vote(uuid, uuid) to authenticated;
-
-commit;
