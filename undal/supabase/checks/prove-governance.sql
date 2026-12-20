@@ -181,6 +181,19 @@ select pg_temp.expect(
   undal.confirm_totp('staff-finance', true) = true,
   'confirming a good code must return true');
 
+select pg_temp.expect(
+  exists (select 1 from undal.undal_audit_log
+          where actor_uid = 'staff-finance' and action = 'staff.mfa_confirmed'
+            and entity = 'undal_staff' and entity_id = 'staff-finance'
+            and before = '{}'::jsonb and after = '{}'::jsonb),
+  'a confirmation must have an attributable audit row without a secret');
+
+select pg_temp.expect(
+  not has_function_privilege('anon', 'undal.confirm_totp(text,boolean)', 'execute')
+  and not has_function_privilege('authenticated', 'undal.confirm_totp(text,boolean)', 'execute')
+  and has_function_privilege('service_role', 'undal.confirm_totp(text,boolean)', 'execute'),
+  'only the service may assert that a code was verified');
+
 select pg_temp.expect_denied(
   $sql$ select undal.confirm_totp('staff-nofactor', true) $sql$,
   'P0001',

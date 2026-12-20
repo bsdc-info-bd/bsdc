@@ -313,3 +313,27 @@ describe('quoteFare — the surge breakdown', () => {
     expect(ample.surge.reason).toContain('SDR 4.00');
   });
 });
+
+describe('fare rule safety', () => {
+  const input = { baseFareBdt: 20, travelDistanceKm: 2, trafficDelayMinutes: 5,
+    activeOrdersInZone: 0, activeRidersInZone: 0, weather: 'clear' as const, vehicle: 'motorbike' as const };
+  it('rejects invalid caps even when the current zone has no orders', () => {
+    for (const cap of [NaN, Infinity, -1, 0.99, 3.01]) {
+      expect(() => quoteFare({ ...input, surgeCap: cap })).toThrow();
+      expect(() => surgeMultiplierFor(1, cap)).toThrow();
+    }
+  });
+  it('rejects invalid weather rates even when the present condition is clear', () => {
+    for (const rate of [NaN, Infinity, -0.1, 1.01]) {
+      expect(() => quoteFare({ ...input, rainPremiumRate: rate })).toThrow();
+      expect(() => quoteFare({ ...input, stormPremiumRate: rate })).toThrow();
+    }
+    expect(quoteFare({ ...input, weather: 'rain', rainPremiumRate: 0 }).weatherPremiumPoisha).toBe(0);
+  });
+  it('requires traffic compensation to be a bounded integer amount', () => {
+    for (const amount of [NaN, Infinity, -1, 0.5, 10001]) {
+      expect(() => quoteFare({ ...input, trafficPerBlockPoisha: amount })).toThrow();
+    }
+    expect(quoteFare({ ...input, trafficPerBlockPoisha: 0 }).trafficCompensationPoisha).toBe(0);
+  });
+});

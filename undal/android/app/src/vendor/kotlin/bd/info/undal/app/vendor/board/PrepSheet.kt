@@ -54,6 +54,7 @@ fun PrepSheet(
     orderNumber: String,
     onStep: (Int) -> Unit,
     onReset: () -> Unit,
+    onRetry: () -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -147,11 +148,14 @@ fun PrepSheet(
                 Text(state.message, color = VendorPalette.danger, style = MaterialTheme.typography.bodySmall)
             }
 
+            if (!state.loading && !state.available) {
+                TextButton(onClick = onRetry) { Text("Retry suggestion") }
+            }
             Spacer(Modifier.height(20.dp))
 
             Button(
                 onClick = onConfirm,
-                enabled = !state.loading && !state.stepping,
+                enabled = state.available && !state.loading && !state.stepping,
                 colors = ButtonDefaults.buttonColors(containerColor = VendorPalette.role),
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {

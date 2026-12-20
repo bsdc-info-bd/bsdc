@@ -7,6 +7,7 @@ import bd.info.undal.app.vendor.board.BoardViewModel
 import bd.info.undal.app.vendor.data.DispatchOutcomeDto
 import bd.info.undal.app.vendor.data.ReadyResult
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -28,7 +29,7 @@ import org.junit.Test
 class BoardViewModelTest {
 
     private fun vm(api: FakeVendorApi, scope: kotlinx.coroutines.test.TestScope) =
-        BoardViewModel(api, scope, { "store-1" }, tickMillis = 1_000)
+        BoardViewModel(api, scope, { "store-1" }, tickMillis = 1_000, elapsedMillis = { scope.testScheduler.currentTime })
 
     @Test
     fun `an empty board is the empty state, not an error`() = runTest {
@@ -140,7 +141,7 @@ class BoardViewModelTest {
 
         val row = (model.state.value as BoardState.Loaded).orders.single()
         // §5.1's copy for the window closing, not the Worker's raw message.
-        assertThat(row.note).isEqualTo("The accept window closed. This order has gone.")
+        assertThat(row.note).isEqualTo("the accept window closed")
         assertThat(row.busy).isFalse()
     }
 
@@ -171,7 +172,7 @@ class BoardViewModelTest {
     @Test
     fun `readiness reports a dispatch that found no rider as a note, not an error`() = runTest {
         val api = FakeVendorApi(
-            boardOrders = { ApiResult.Ok(listOf(orderDto(status = "ready", secondsToAccept = null))) },
+            boardOrders = { ApiResult.Ok(listOf(orderDto(status = "preparing", secondsToAccept = null))) },
             readyOrder = {
                 ApiResult.Ok(
                     ReadyResult(
@@ -197,7 +198,7 @@ class BoardViewModelTest {
     @Test
     fun `a dispatched order says so in one sentence`() = runTest {
         val api = FakeVendorApi(
-            boardOrders = { ApiResult.Ok(listOf(orderDto(status = "ready", secondsToAccept = null))) },
+            boardOrders = { ApiResult.Ok(listOf(orderDto(status = "preparing", secondsToAccept = null))) },
             readyOrder = {
                 ApiResult.Ok(
                     ReadyResult(
@@ -246,4 +247,88 @@ class BoardViewModelTest {
         val row = (model.state.value as BoardState.Loaded).orders.single()
         assertThat(row.localSeconds).isNull()
     }
+    @Test
+    fun `accept reads the monotonic deadline at the tap not the last frame`() = runTest {
+        var now = 0L
+        val api = FakeVendorApi(boardOrders = { ApiResult.Ok(listOf(orderDto(secondsToAccept = 1))) })
+        val model = BoardViewModel(api, this, { "store-1" }, elapsedMillis = { now })
+        model.refresh()
+        runCurrent()
+        now = 1_000L
+        model.accept("order-1")
+        runCurrent()
+        assertThat(api.acceptCalls).isEqualTo(0)
+        assertThat((model.state.value as BoardState.Loaded).orders.single().expired).isTrue()
+        model.onCleared()
+    }
+
+    @Test
+    fun `two taps while accept is in flight send only one write`() = runTest {
+        val gate = CompletableDeferred<ApiResult<bd.info.undal.app.vendor.data.VendorOrderDto>>()
+        val api = FakeVendorApi(
+            boardOrders = { ApiResult.Ok(listOf(orderDto(secondsToAccept = 90))) },
+            acceptOrder = { gate.await() },
+        )
+        val model = vm(api, this)
+        model.refresh()
+        runCurrent()
+        model.accept("order-1")
+        model.accept("order-1")
+        runCurrent()
+        assertThat(api.acceptCalls).isEqualTo(1)
+        gate.complete(ApiResult.Err(ApiError.Offline("lost response")))
+        runCurrent()
+        model.onCleared()
+    }
+
+    @Test
+    fun `lost accept response blocks retries even after an unchanged board read`() = runTest {
+        var reads = 0
+        val api = FakeVendorApi(
+            boardOrders = {
+                reads++
+                if (reads == 2) ApiResult.Err(ApiError.Offline("offline"))
+                else ApiResult.Ok(listOf(orderDto(secondsToAccept = 90)))
+            },
+            acceptOrder = { ApiResult.Err(ApiError.Offline("response lost")) },
+        )
+        val model = vm(api, this)
+        model.refresh()
+        runCurrent()
+        model.accept("order-1")
+        runCurrent()
+        assertThat((model.state.value as BoardState.Loaded).orders.single().uncertain).isTrue()
+        model.accept("order-1")
+        model.refresh()
+        runCurrent()
+        assertThat((model.state.value as BoardState.Loaded).orders.single().uncertain).isTrue()
+        assertThat(api.acceptCalls).isEqualTo(1)
+        model.refresh()
+        runCurrent()
+        assertThat((model.state.value as BoardState.Loaded).orders.single().uncertain).isTrue()
+        model.acknowledgeUncertain("order-1")
+        assertThat((model.state.value as BoardState.Loaded).orders.single().uncertain).isFalse()
+        model.onCleared()
+    }
+
+    @Test
+    fun `an older board response cannot replace a newer refresh`() = runTest {
+        val old = CompletableDeferred<ApiResult<List<bd.info.undal.app.vendor.data.VendorOrderDto>>>()
+        var reads = 0
+        val api = FakeVendorApi(boardOrders = {
+            reads++
+            if (reads == 1) old.await()
+            else ApiResult.Ok(listOf(orderDto(status = "confirmed", secondsToAccept = null)))
+        })
+        val model = vm(api, this)
+        model.refresh()
+        runCurrent()
+        model.refresh()
+        runCurrent()
+        old.complete(ApiResult.Ok(listOf(orderDto(status = "placed", secondsToAccept = 30))))
+        runCurrent()
+        assertThat((model.state.value as BoardState.Loaded).orders.single().order.status).isEqualTo("confirmed")
+        model.onCleared()
+    }
+
 }

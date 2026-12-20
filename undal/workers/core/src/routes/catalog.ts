@@ -36,7 +36,7 @@ const StoresQuery = z.object({
   type: StoreTypeSchema.optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   offset: z.coerce.number().int().min(0).max(10_000).optional(),
-});
+}).refine((q) => (q.lat === undefined) === (q.lng === undefined), 'provide both coordinates');
 
 export function catalogRoutes(deps: Deps) {
   return {
@@ -60,6 +60,9 @@ export function catalogRoutes(deps: Deps) {
     },
 
     stores: async ({ url, auth }: RouteContext) => {
+      for (const key of ['lat', 'lng']) {
+        if (url.searchParams.getAll(key).length > 1 || url.searchParams.get(key) === '') throw badRequest('invalid store coordinates');
+      }
       const parsed = StoresQuery.safeParse(Object.fromEntries(url.searchParams));
       if (!parsed.success) {
         throw badRequest(
@@ -81,7 +84,7 @@ export function catalogRoutes(deps: Deps) {
         ...parsed.data,
         ...(auth?.uid ? { uid: auth.uid } : {}),
       });
-      return json(page, auth?.uid ? { private: true } : { cacheSeconds: 30 });
+      return json(page, auth?.uid || parsed.data.lat !== undefined || parsed.data.lng !== undefined ? { private: true } : { cacheSeconds: 30 });
     },
 
     store: async (context: RouteContext) =>

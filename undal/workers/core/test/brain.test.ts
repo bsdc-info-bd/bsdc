@@ -267,3 +267,31 @@ describe('scoring one store the way the list does', () => {
     expect(await findStoreForRanking(db(), store.id)).toBeNull();
   });
 });
+
+describe('explanation availability and evidence safety', () => {
+  const closed = { open: false, from: '09:00', to: '22:00' };
+  const store = {
+    id: '00000000-0000-4000-8000-0000000000aa', lat: 24.8949, lng: 91.8687,
+    prep_base_min: 20, avg_rating: '4.5', rating_count: 100, status: 'approved',
+    schedule: { fri: { open: true, from: '20:00', to: '02:00' }, sat: closed },
+  };
+  it('scores the same overnight hours used by the list, including opening soon', async () => {
+    stub([{ match: /rpc\/brain_store_signals/, body: [signalRow()] }, { match: /rpc\/brain_category_stats/, body: [] }]);
+    const open = await scoreStoreById(db(), store, { now: new Date('2026-12-04T19:30:00Z') });
+    const soon = await scoreStoreById(db(), store, { now: new Date('2026-12-04T13:45:00Z') });
+    const shut = await scoreStoreById(db(), store, { now: new Date('2026-12-04T20:00:00Z') });
+    expect(open.stages.availability).toBe(1);
+    expect(soon.stages.availability).toBe(0.3);
+    expect(shut.stages.availability).toBe(0);
+  });
+  it('does not present invented proximity or evidence-based reasons without evidence', () => {
+    const stages = scoreStages();
+    const result = explain('s', 80, null, stages, false);
+    expect(result.distanceKm).toBeNull();
+    expect(result.reasons.map((item) => item.stage)).toEqual(['quality', 'availability']);
+  });
+  function scoreStages() {
+    return { geo: 0.9, quality: 0.9, prep_reliability: 0.9, prep_speed: 0.8, availability: 1,
+      price: 0.8, affinity: 0.8, demand: 0.8, freshness: 1, reliability: 0.4 };
+  }
+});

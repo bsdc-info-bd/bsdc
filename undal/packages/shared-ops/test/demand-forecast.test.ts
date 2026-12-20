@@ -21,9 +21,11 @@ const db = () =>
 
 const slot = (overrides: Record<string, unknown> = {}) => ({
   dow: 6,
+  observed_days: 4,
   hour_of_day: 20,
   orders_per_day: '11.00',
   rider_minutes_per_day: '660.00',
+  avg_order_poisha: '25000',
   riders_needed: '11.00',
   riders_on_shift: '4.00',
   shortfall: '7.00',
@@ -36,7 +38,7 @@ interface RpcCall {
   body: unknown;
 }
 
-function stub(rows: unknown[]) {
+function stub(rows: unknown[], staffing: unknown[] = rows) {
   const calls: RpcCall[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -44,7 +46,7 @@ function stub(rows: unknown[]) {
       fn: url.split('/rpc/')[1]?.split('?')[0] ?? '',
       body: init?.body ? JSON.parse(String(init.body)) : null,
     });
-    return new Response(JSON.stringify(rows), { status: 200 });
+    return new Response(JSON.stringify(url.includes('demand_vs_staffing') ? staffing : rows), { status: 200 });
   });
   return calls;
 }
@@ -99,20 +101,50 @@ describe('reading the forecast', () => {
     const calls = stub([]);
     const zone = '00000000-0000-4000-8000-0000000000a1';
     await demandForecast(db(), { zoneId: zone, days: 3650 });
-    expect(calls[0]!.body).toMatchObject({ p_zone: zone, p_days: 180 });
+    expect(calls.find((call) => call.fn === 'demand_forecast')!.body).toMatchObject({ p_zone: zone, p_days: 180, p_min_days: 3 });
 
     await demandForecast(db(), { days: 1 });
-    expect(calls[1]!.body).toMatchObject({ p_days: 7 });
+    expect(calls.filter((call) => call.fn === 'demand_forecast')[1]!.body).toMatchObject({ p_days: 7 });
   });
 
-  it('sums the day, not the week', async () => {
-    // Two slots at 1.5 orders a day each is 3 orders a day, not 168 x 3 for the week.
+  it('enforces the requested observed-day threshold rather than merely the window length', async () => {
+    const calls = stub([slot({ observed_days: 3 })]);
+    const forecast = await demandForecast(db(), { days: 28, minDays: 4 });
+    expect(forecast.slots.find((s) => s.dow === 6 && s.hourOfDay === 20)?.enoughData).toBe(false);
+    expect(calls.find((c) => c.fn === 'demand_forecast')!.body).toMatchObject({ p_min_days: 4 });
+  });
+
+  it('uses the forecast RPC for rider minutes and average order amount', async () => {
+    stub([slot({ rider_minutes_per_day: '61.50', avg_order_poisha: '12345' })]);
+    const forecast = await demandForecast(db());
+    expect(forecast.slots.find((s) => s.dow === 6 && s.hourOfDay === 20)).toMatchObject({
+      observedDays: 4, riderMinutesPerDay: 61.5, avgOrderPoisha: 12345,
+    });
+  });
+
+  it('joins separate demand and staffing rows and does not treat absent staffing as measured', async () => {
+    stub([slot(), slot({ dow: 1, hour_of_day: 9 })], [slot({ riders_on_shift: '2', shortfall: '9' })]);
+    const forecast = await demandForecast(db());
+    expect(forecast.slots.find((s) => s.dow === 6 && s.hourOfDay === 20)).toMatchObject({
+      observedDays: 4, ridersOnShift: 2, shortfall: 9, enoughData: true,
+    });
+    expect(forecast.slots.find((s) => s.dow === 1 && s.hourOfDay === 9)?.enoughData).toBe(false);
+  });
+
+  it('does not turn malformed staffing data into a confident zero', async () => {
+    stub([slot()], [slot({ riders_on_shift: null, shortfall: null })]);
+    const forecast = await demandForecast(db());
+    expect(forecast.slots.find((s) => s.dow === 6 && s.hourOfDay === 20)?.enoughData).toBe(false);
+  });
+
+  it('averages the seven-day slot totals to estimate daily orders', async () => {
+    // Two slots on one weekday add to three orders per week, not three every day.
     stub([
       slot({ dow: 6, hour_of_day: 20, orders_per_day: '1.50' }),
       slot({ dow: 6, hour_of_day: 21, orders_per_day: '1.50' }),
     ]);
     const forecast = await demandForecast(db());
-    expect(forecast.totalOrdersPerDay).toBe(3);
+    expect(forecast.totalOrdersPerDay).toBe(0.43);
   });
 });
 
@@ -140,7 +172,7 @@ describe('the shortfall headline', () => {
   it('names the slot in words an operator can act on', async () => {
     stub([slot()]);
     expect(staffingAdvice(await demandForecast(db()))).toBe(
-      'Saturday 20:00 needs about 11 rider(s) and had 4',
+      'Saturday 20:00 needs about 11 rider(s); average shift starts in this slot: 4',
     );
   });
 
@@ -148,13 +180,13 @@ describe('the shortfall headline', () => {
     // A marketplace whose slots are all covered must be able to say so; returning the
     // least-bad slot would invent work.
     stub([slot({ shortfall: '0.00', riders_on_shift: '11.00' })]);
-    expect(staffingAdvice(await demandForecast(db()))).toMatch(/enough riders on shift/);
+    expect(staffingAdvice(await demandForecast(db()))).toMatch(/other slots have insufficient data/);
   });
 
   it('says the forecast is empty, rather than calm, when there is no history', async () => {
     // The difference matters: "every slot is covered" on an empty database would let an
     // operator conclude the city is staffed.
     stub([]);
-    expect(staffingAdvice(await demandForecast(db()))).toMatch(/no history yet/);
+    expect(staffingAdvice(await demandForecast(db()))).toMatch(/no usable history yet/);
   });
 });

@@ -1,5 +1,6 @@
 package bd.info.undal.app.vendor.board
 
+import android.os.SystemClock
 import bd.info.undal.app.net.ApiError
 import bd.info.undal.app.net.ApiResult
 import bd.info.undal.app.vendor.data.VendorApiContract
@@ -19,12 +20,12 @@ import kotlinx.coroutines.launch
  * object rather than a scatter of booleans, and two rules shape it:
  *
  *  1. **The countdown is the server's.** `secondsToAccept` arrives computed by `core`
- *     from `accept_by`, and every second the screen subtracts one locally. The phone's
- *     clock is never consulted — a cook with a fast clock would otherwise see an order
+ *     from `accept_by`, and a monotonic elapsed clock measures time since the request.
+ *     The wall clock is never consulted — a cook with a fast clock would otherwise see an order
  *     they had already lost, and one with a slow clock would tap Accept into a 409.
  *  2. **An expired order does not vanish.** §5.1: at 0:00 the order leaves the board
- *     and becomes `cancelled / VENDOR_DEVICE_UNREACHABLE`, and the screen says so
- *     plainly. A row that silently disappears is a cook who thinks the app lost an
+ *     and the screen says to refresh rather than asserting cancellation before the
+ *     watchdog confirms it. A row that silently disappears is a cook who thinks the app lost an
  *     order — which it did — and cannot tell whether the customer or the network was
  *     at fault.
  */
@@ -49,7 +50,7 @@ sealed interface BoardState {
  * One order on the board, with its countdown already resolved.
  *
  * `localSeconds` is the live number the bar renders; it starts at the server's
- * `secondsToAccept` and decrements once a second. `expired` is derived from it, so the
+ * `secondsToAccept` and is recalculated from monotonic elapsed time. `expired` is derived from it, so the
  * row cannot show three seconds while the button refuses — the two come from one number.
  */
 data class BoardRow(
@@ -59,6 +60,8 @@ data class BoardRow(
     val expired: Boolean,
     /** True while a transition on this row is in flight; the row's buttons are disabled. */
     val busy: Boolean = false,
+    val uncertain: Boolean = false,
+    val deadlineElapsedMillis: Long? = null,
     /** A message this row owns: "a rider was offered it", or a refusal. */
     val note: String? = null,
 ) {
@@ -75,11 +78,13 @@ class BoardViewModel(
     private val scope: CoroutineScope,
     private val storeId: () -> String?,
     private val tickMillis: Long = 1_000,
+    private val elapsedMillis: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val _state = MutableStateFlow<BoardState>(BoardState.Loading)
     val state: StateFlow<BoardState> = _state.asStateFlow()
 
     private var ticker: Job? = null
+    private var refreshGeneration = 0
 
     /**
      * Load, then start the clock.
@@ -95,13 +100,25 @@ class BoardViewModel(
         }
 
         val current = _state.value
+        if (current is BoardState.Loaded && current.orders.any { it.busy }) return
+        val generation = ++refreshGeneration
+        val requestedAt = elapsedMillis()
         if (current is BoardState.Loaded) _state.value = current.copy(refreshing = true)
         else _state.value = BoardState.Loading
 
         scope.launch {
             when (val result = api.board(id)) {
                 is ApiResult.Ok -> {
-                    val rows = result.value.map { it.toRow() }
+                    if (generation != refreshGeneration) return@launch
+                    val previous = (_state.value as? BoardState.Loaded)?.orders?.associateBy { it.id }.orEmpty()
+                    val rows = result.value.map { order ->
+                        val prior = previous[order.id]
+                        val stillUncertain = prior?.uncertain == true && prior.order.status == order.status
+                        order.toRow(requestedAt).copy(
+                            uncertain = stillUncertain,
+                            note = if (stillUncertain || prior?.uncertain == false) prior?.note else null,
+                        )
+                    }
                     _state.value = if (rows.isEmpty()) BoardState.Empty else BoardState.Loaded(rows)
                     // Three panels of the brief say the bar is at 0:00 the instant the
                     // window closes, not one second later — so no frame is ever drawn
@@ -110,10 +127,12 @@ class BoardViewModel(
                     startTicker()
                 }
                 is ApiResult.Err -> {
+                    if (generation != refreshGeneration) return@launch
                     // A failed refresh with a good list on screen is a *stale* board, not
                     // a failure: the cook can still work the orders in front of them.
-                    _state.value = if (current is BoardState.Loaded && current.orders.isNotEmpty()) {
-                        current.copy(refreshing = false, staleMessage = result.error.boardCopy())
+                    val latest = _state.value as? BoardState.Loaded
+                    _state.value = if (latest != null && latest.orders.isNotEmpty()) {
+                        latest.copy(refreshing = false, staleMessage = result.error.boardCopy())
                     } else {
                         result.error.toState()
                     }
@@ -125,10 +144,10 @@ class BoardViewModel(
     }
 
     /** Accept the order. The kitchen has two minutes and this is the tap that spends them. */
-    fun accept(orderId: String) = transition(orderId) { api.accept(orderId) }
+    fun accept(orderId: String) = transition(orderId, "placed") { api.accept(orderId) }
 
     /** Confirm the promise and start cooking. The prep time is the confirmed suggestion. */
-    fun start(orderId: String, prepMinutes: Int) = transition(orderId) { api.start(orderId, prepMinutes) }
+    fun start(orderId: String, prepMinutes: Int) = transition(orderId, "confirmed") { api.start(orderId, prepMinutes) }
 
     /**
      * Mark it ready — and keep the platform's answer.
@@ -138,7 +157,7 @@ class BoardViewModel(
      * order is genuinely ready and the sweep will offer it again within a minute.
      */
     fun markReady(orderId: String) {
-        update(orderId) { it.copy(busy = true, note = null) }
+        if (!begin(orderId, "preparing")) return
         scope.launch {
             when (val result = api.ready(orderId)) {
                 is ApiResult.Ok -> {
@@ -153,27 +172,6 @@ class BoardViewModel(
                 is ApiResult.Err -> fail(orderId, result.error)
             }
         }
-    }
-
-    /**
-     * Re-read the board but keep the notes already on screen.
-     *
-     * "A rider has been offered this order" is the sentence a cook needs *after* the
-     * row has been re-fetched, and a naive refresh would wipe it in the same frame it
-     * appeared.
-     */
-    private fun refreshKeepingNotes() {
-        val notes = (_state.value as? BoardState.Loaded)
-            ?.orders
-            ?.mapNotNull { row -> row.note?.let { row.id to it } }
-            ?.toMap()
-            .orEmpty()
-        refresh()
-        if (notes.isEmpty()) return
-        val loaded = _state.value as? BoardState.Loaded ?: return
-        _state.value = loaded.copy(
-            orders = loaded.orders.map { row -> notes[row.id]?.let { row.copy(note = it) } ?: row },
-        )
     }
 
     /**
@@ -195,22 +193,47 @@ class BoardViewModel(
 
     private fun transition(
         orderId: String,
+        expectedStatus: String,
         call: suspend () -> ApiResult<VendorOrderDto>,
     ) {
-        update(orderId) { it.copy(busy = true, note = null) }
+        if (!begin(orderId, expectedStatus)) return
         scope.launch {
             when (val result = call()) {
                 is ApiResult.Ok -> {
-                    update(result.value.id) { it.copy(busy = false) }
-                    refreshKeepingNotes()
+                    update(orderId) { result.value.toRow(elapsedMillis()).copy(note = it.note) }
+                    refresh()
                 }
                 is ApiResult.Err -> fail(orderId, result.error)
             }
         }
     }
 
+    private fun begin(orderId: String, expectedStatus: String): Boolean {
+        val loaded = _state.value as? BoardState.Loaded ?: return false
+        val row = loaded.orders.firstOrNull { it.id == orderId } ?: return false
+        if (loaded.refreshing || row.busy || row.uncertain || row.order.status != expectedStatus) return false
+        if (expectedStatus == "placed" &&
+            (row.expired || row.deadlineElapsedMillis == null || elapsedMillis() >= row.deadlineElapsedMillis)
+        ) {
+            update(orderId) { it.copy(expired = true, localSeconds = 0) }
+            return false
+        }
+        update(orderId) { it.copy(busy = true, note = null) }
+        return true
+    }
+
+    /** Explicit human acknowledgement; a read of the old status alone proves no outcome. */
+    fun acknowledgeUncertain(orderId: String) {
+        update(orderId) { if (it.uncertain) it.copy(uncertain = false, note = null) else it }
+    }
+
     private fun fail(orderId: String, error: ApiError) {
-        update(orderId) { it.copy(busy = false, note = error.boardCopy()) }
+        val uncertain = error is ApiError.Offline || error is ApiError.Transient
+        update(orderId) { it.copy(
+            busy = false,
+            uncertain = uncertain,
+            note = if (uncertain) "Outcome unknown. Refresh and check the order before allowing another attempt." else error.boardCopy(),
+        ) }
     }
 
     private fun update(orderId: String, change: (BoardRow) -> BoardRow) {
@@ -248,7 +271,9 @@ class BoardViewModel(
                     orders = current.orders.map { row ->
                         val seconds = row.localSeconds ?: return@map row
                         if (seconds <= 0) return@map row
-                        val next = seconds - 1
+                        val deadline = row.deadlineElapsedMillis ?: return@map row
+                        val remaining = (deadline - elapsedMillis()).coerceAtLeast(0)
+                        val next = ((remaining + 999) / 1_000).toInt()
                         row.copy(localSeconds = next, expired = next <= 0)
                     },
                 )
@@ -261,11 +286,13 @@ class BoardViewModel(
         ticker = null
     }
 
-    private fun VendorOrderDto.toRow(): BoardRow {
-        val seconds = secondsToAccept
+    private fun VendorOrderDto.toRow(requestedAt: Long): BoardRow {
+        val deadline = secondsToAccept?.let { requestedAt + it.coerceAtLeast(0) * 1_000L }
+        val seconds = deadline?.let { (((it - elapsedMillis()).coerceAtLeast(0) + 999) / 1_000).toInt() }
         return BoardRow(
             order = this,
             localSeconds = seconds,
+            deadlineElapsedMillis = deadline,
             // The server's verdict is authoritative for the *first* frame: an order
             // that arrived already dead must not render as live for one second.
             expired = acceptExpired || seconds == 0,
@@ -274,7 +301,7 @@ class BoardViewModel(
 
     private fun ApiError.toState(): BoardState = when (this) {
         is ApiError.Offline -> BoardState.Failed(
-            "You are offline. Showing the last data we had.",
+            "You are offline. The board could not be loaded.",
             retryable = true,
         )
         is ApiError.Unauthorized -> BoardState.Failed(
@@ -300,7 +327,7 @@ internal fun ApiError.boardCopy(): String = when (this) {
     is ApiError.Transient -> "The platform did not answer. Try again."
     is ApiError.Refused -> when (code) {
         "BUSINESS_RULE" -> message
-        "CONFLICT", "GONE" -> "The accept window closed. This order has gone."
+        "CONFLICT", "GONE" -> message
         "FORBIDDEN" -> "This store is not yours to work."
         else -> message
     }

@@ -241,14 +241,68 @@ a blank banner.
 connection pool) and the shell gained a fifth tab. **Sheet** is a tab where **Deliver** is not:
 Deliver stays a state of the Offer tab because a rider with *one* order is on that order until it is
 delivered, while a rider with a *batch* is on a sequence and has to leave the proof screen to drive
-between doors. The gap is that `RiderApi` still has no `/batch/` call, so the rider app cannot
-*accept* a batch — the tab is reachable and correctly empty until R54's rider kit, or a batch
-accepted elsewhere, gives it one. `GET /me/sheet` opens the sheet if accepting never did, so the
-resume path needs nothing but a session.
+between doors. `GET /me/sheet` opens the sheet if accepting never did, so the resume path needs
+nothing but a session.
+
+The gap this shipped with was that `RiderApi` had no `/batch/` call, so the rider app could not
+*accept* a batch and the tab was reachable and correctly empty. R48 closed it — see §6c.
+
+## 6c. R48: the batch card — taking three orders at once
+
+Three files, and no new route: the Worker had served `GET /batch/current`, `POST /batch/:id/accept`
+and `POST /batch/:id/reject` since R36, and nothing on a phone had ever called them.
+
+### What the card shows (`BatchOfferScreen`)
+
+Money is the headline here and is *not* the headline on the run sheet, which is the opposite of an
+inconsistency: this is the screen where the rider decides, and the sheet is the screen where the
+decision has been made. Three numbers, in the order a rider decides with them — what the batch
+pays, what **one order in it** pays (so it can be compared with the single-order card), and how
+many kilometres the batching saved. The countdown is amber, because `RiderPalette.urgent` is the
+countdown colour and never a brand colour. Every tone carries a leading word — `Accepted`, `Held`,
+`Expired`, `Refused` — for the same reason the sheet's do.
+
+### The state machine (`BatchOfferViewModel`)
+
+Eight states, and the one that earns its place is **`Held`**: a rider taps Accept in a lift, the
+request lands and the response does not. Retrying is wrong (`accept_batch` answers "too late" on a
+batch the rider already owns, so the screen would report a failure for a success); saying "no
+batch" is wrong the other way (the rider walks out of a kitchen with three bags and an app that
+claims they have none). So the tap is held and the next refresh resolves it by reading the run
+sheet — which R47's `myRunSheet` opens on read for an accepted batch. The sheet is the only
+authority on whether the batch is the rider's, and asking it is a read the app was making anyway.
+Three outcomes, three tests: landed, not landed (the offer comes back with a note that says the
+accept did not reach the platform), still offline (the hold stays).
+
+Capacity is refused **before the phone sends anything**: `BatchVehicle` carries motorbike 3 and
+bicycle 2, and a vehicle this build has never heard of has capacity 0 and refuses rather than
+guesses. Guessing high puts three bags on a bicycle; guessing low loses a batch the platform
+already planned. The same two numbers are in `0181`'s `v_capacity` `case` and in
+`shared-math`'s `CAPACITY`, and `undal/test/android-capacity-parity.test.ts` reads all three back
+out of their own sources and compares them — including the `else 0` / `Unknown.capacity = 0`
+agreement, which is the same decision written twice.
+
+### Wired, end to end
+
+`AppContainer` gained `batchApi` on the existing dispatch client (three features, still two OkHttp
+clients). The **Offer** tab shows one card and never both: a batch fills the bag, so a rider who has
+one has no capacity for a single order. The batch card owns the tab whenever there is a batch story
+to tell — live, held, accepted, expired, refused — and the single-order card is what a rider sees
+for the rest of the shift. Accepting hands over to **Sheet**, which re-reads `/me/sheet`, so the
+flow also works when the batch was accepted on another device.
+
+**Not proven:** no HTTP request has reached these three routes from a phone in any environment, and
+no Worker has ever been deployed. There is no JDK here, so the six new Kotlin files have been read
+by `lint-kotlin.mjs` and by nothing that typechecks; CI is the compiler of record. The card has
+never been rendered — no device, no emulator, no screenshot.
 
 ## 7. Test counts
 
-**132 files / 2639 tests**, all green; typecheck clean; 15 lint gates. The Kotlin half of R33
+**133 files / 2644 tests**, all green; typecheck clean; 15 lint gates. The Kotlin half of R33
 is `EarningsTest`, `EarningsParityTest`, `MapsHandoffTest`, `EarningsViewModelTest`,
 `PickupRemitTest` — 67 cases across five files, every one of them about a refusal, a
-rounding boundary, or an offline path.
+rounding boundary, or an offline path. R47 added `RunSheetViewModelTest` (13),
+`RunSheetPresenterTest` (9) and `RunSheetFixtures`; R48 added `BatchOfferViewModelTest` (24),
+`BatchOfferPresenterTest` (10) and `BatchOfferFixtures` — 183 Kotlin files in total, and the
+batch fixtures deliberately reuse the run sheet's, so an accepted offer and the sheet it hands
+over to are the same batch with the same payout.

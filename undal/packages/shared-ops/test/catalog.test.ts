@@ -69,6 +69,20 @@ describe('isOpenAt — Dhaka time, not the viewer timezone', () => {
     expect(isOpenAt('nonsense', 'mon', dhaka(12))).toBe(false);
   });
 
+  it('uses the previous day for an overnight shift, not the current day', () => {
+    const schedule = { fri: day('20:00', '02:00'), sat: day('09:00', '22:00', false) };
+    expect(isOpenAt(schedule, 'sat', new Date('2026-12-04T19:30:00Z'))).toBe(true); // Saturday 01:30
+    expect(isOpenAt(schedule, 'sat', new Date('2026-12-04T20:00:00Z'))).toBe(false); // 02:00
+    expect(isOpenAt({ sat: day('20:00', '02:00') }, 'sat', new Date('2026-12-04T19:30:00Z'))).toBe(false);
+  });
+
+  it('never opens malformed JSON hours or crashes on missing fields', () => {
+    const time = new Date('2026-12-04T06:00:00Z');
+    for (const schedule of [{ fri: { open: true } }, { fri: { open: true, from: '99:00', to: '17:00' } }, { fri: { open: 'true', from: '09:00', to: '22:00' } }]) {
+      expect(isOpenAt(schedule, 'fri', time)).toBe(false);
+    }
+  });
+
   it('reads the Dhaka weekday, not the device clock', () => {
     // 2026-12-04 is a Friday; at 01:00 Dhaka the UTC clock still says Thursday.
     // The caller passes the Dhaka weekday; this asserts the hour maths agrees.
@@ -86,13 +100,13 @@ describe('parseSchedule', () => {
     }
   });
 
-  it('keeps provided hours and defaults a malformed one', () => {
+  it('keeps provided hours but fails closed for malformed hours', () => {
     const parsed = parseSchedule({
       mon: { open: true, from: '10:00', to: '20:00' },
       tue: { open: true, from: 12 as unknown, to: null as unknown },
     });
     expect(parsed.mon).toEqual({ open: true, from: '10:00', to: '20:00' });
-    expect(parsed.tue).toEqual({ open: true, from: '09:00', to: '22:00' });
+    expect(parsed.tue).toEqual({ open: false, from: '09:00', to: '22:00' });
   });
 });
 

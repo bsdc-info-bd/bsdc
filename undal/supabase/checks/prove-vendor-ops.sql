@@ -247,6 +247,31 @@ begin
     '23514',
     'a prep change during cooking bypassed undal.record_prep_change()');
 
+  -- Direct RPC calls run under the granted authenticated role, not the proof owner.
+  perform set_config('role', 'authenticated', true);
+  perform pg_temp.as_vendor('vo-rival');
+  perform pg_temp.expect_denied(
+    $sql$ select undal.record_prep_change('e0b00000-0000-4000-8000-000000000006', 15) $sql$,
+    '42501', 'another vendor changed this kitchen promise');
+  perform pg_temp.as_vendor('vo-customer');
+  perform pg_temp.expect_denied(
+    $sql$ select undal.record_prep_change('e0b00000-0000-4000-8000-000000000006', 15) $sql$,
+    '42501', 'a customer changed a kitchen promise directly');
+  perform pg_temp.as_vendor('vo-vendor');
+  perform pg_temp.expect_denied(
+    $sql$ select undal.record_prep_change('e0b00000-0000-4000-8000-000000000006', 35) $sql$,
+    '23514', 'a vendor extended a promise directly');
+  perform pg_temp.expect_denied(
+    $sql$ select undal.record_prep_change('e0b00000-0000-4000-8000-000000000006', 30) $sql$,
+    '23514', 'a vendor repeated the same promise directly');
+  perform pg_temp.expect_denied(
+    $sql$ select undal.vendor_transition_order('e0b00000-0000-4000-8000-000000000006', 'cancelled', null, 'vendor_closed') $sql$,
+    '42501', 'a vendor cancelled by bypassing the route');
+  perform pg_temp.expect(
+    (select prep_minutes = 30 and status = 'preparing' from undal.undal_orders
+      where id = 'e0b00000-0000-4000-8000-000000000006'),
+    'a denied RPC changed the order');
+
   perform undal.record_prep_change(
     'e0b00000-0000-4000-8000-000000000006', 20, 'second wok on');
 

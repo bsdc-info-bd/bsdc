@@ -224,7 +224,7 @@ export function governanceRoutes(deps: OpsDeps) {
       return json({ payout, refusal: scopeRefusal(member, 'payouts.approve') }, { private: true });
     },
 
-    /** `GET /admin/payouts/balance?payeeKind=&payeeUid=` — what the ledger says is owed. */
+    /** `GET /admin/payouts/balance` — eligible positive rows only; not a net balance. */
     balance: async (context: RouteContext) => {
       const member = await me(context);
       requireScope(member, 'payouts.read');
@@ -239,7 +239,7 @@ export function governanceRoutes(deps: OpsDeps) {
     /** `POST /admin/payouts` — raise one from ledger rows. The amount is the ledger's. */
     raise: async (context: RouteContext) => {
       const member = await me(context);
-      requireScope(member, 'payouts.read');
+      requireScope(member, 'payouts.approve');
       const parsed = RaiseInput.safeParse(await body(context));
       if (!parsed.success) {
         throw badRequest(

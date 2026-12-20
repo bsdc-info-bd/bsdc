@@ -44,6 +44,13 @@ function uidOf(context: RouteContext): string {
   return uid;
 }
 
+/** Forward the verified caller, not the service key, to identity-checking RPCs. */
+function callerDb(deps: Deps, context: RouteContext) {
+  const token = context.auth?.token;
+  if (!token) throw forbidden('sign in first');
+  return deps.as(token);
+}
+
 async function body(context: RouteContext): Promise<unknown> {
   const text = await context.request.text();
   if (text.trim().length === 0) return {};
@@ -189,7 +196,7 @@ export function vendorOrderRoutes(deps: Deps) {
       const order = await vendorTransition(deps.service, uid, {
         orderId: param(context, 'id'),
         to: 'confirmed',
-      });
+      }, callerDb(deps, context));
       return json(order);
     },
 
@@ -209,7 +216,7 @@ export function vendorOrderRoutes(deps: Deps) {
         orderId: param(context, 'id'),
         to: 'preparing',
         prepMinutes: parsed.data.prepMinutes,
-      });
+      }, callerDb(deps, context));
       return json(order);
     },
 
@@ -226,7 +233,7 @@ export function vendorOrderRoutes(deps: Deps) {
       const order = await vendorTransition(deps.service, uid, {
         orderId: param(context, 'id'),
         to: 'ready',
-      });
+      }, callerDb(deps, context));
 
       const dispatched = await assignOrder(deps, { orderId: param(context, 'id') });
       return json({ order, dispatched });
@@ -251,6 +258,7 @@ export function vendorOrderRoutes(deps: Deps) {
           param(context, 'id'),
           parsed.data.minutes,
           parsed.data.reason ?? '',
+          callerDb(deps, context),
         ),
       );
     },

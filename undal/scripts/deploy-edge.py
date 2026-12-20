@@ -65,8 +65,16 @@ def plan(root=ROOT, target='all'):
                 raise ValueError(f'{name}: {binding["binding"]} targets missing {binding["service"]}')
     # Bootstrap resolves cycles. Keep gateway last to put its public targets live first.
     workers = dict(sorted(workers.items(), key=lambda item: item[0] == 'undal-hybrid'))
-    pages = [{'dir': directory, 'name': name} for directory, name in PAGES.items()
-             if (root / 'apps' / directory / 'package.json').is_file()]
+    pages = []
+    for directory, name in PAGES.items():
+        package = root / 'apps' / directory / 'package.json'
+        if not package.is_file():
+            continue
+        # Replacement apps are opt-in until their respective production gates pass.
+        # The existing site retains its established deployment behaviour.
+        if directory in ('web', 'admin') and json.loads(package.read_text()).get('undalPagesDeploy') is not True:
+            continue
+        pages.append({'dir': directory, 'name': name})
     if target == 'hybrid':
         workers = {name: pair for name, pair in workers.items() if name == 'undal-hybrid'}
     if target in ('workers', 'hybrid'):
@@ -76,6 +84,22 @@ def plan(root=ROOT, target='all'):
     if not (workers or pages):
         raise ValueError(f'No deployables selected for {target}')
     return workers, pages
+
+
+# These are code-reviewed release holds, not environment switches. Removing one
+# requires the corresponding implementation and independent proof; an Actions
+# variable or a missing secret must not silently turn a known blocker green.
+WORKER_RELEASE_HOLDS = {
+    'undal-core': 'checkout quote integrity and changed-price confirmation are not enforced',
+    'undal-admin': 'staff MFA is not bound to the authorized backend session',
+}
+
+
+def check_worker_release(workers):
+    blocked = [(name, WORKER_RELEASE_HOLDS[name]) for name in workers if name in WORKER_RELEASE_HOLDS]
+    if blocked:
+        reasons = '; '.join(f'{name}: {reason}' for name, reason in blocked)
+        raise ValueError(f'Worker release is on hold: {reasons}; see docs/undal/11-release-runbook.md')
 
 
 class CloudflareError(RuntimeError):
@@ -265,6 +289,7 @@ def check_health(payload, directory, required):
 
 def deploy_workers(target):
     workers, _ = plan(target=target)
+    check_worker_release(workers)  # before credentials, D1 writes, bootstrap or upload
     cf = Cloudflare(workers=True)
     with tempfile.TemporaryDirectory(prefix='undal-workers-') as work:
         temp = Path(work)
@@ -315,6 +340,10 @@ def deploy_workers(target):
 
 def deploy_pages(directory):
     project = PAGES[directory]
+    if directory in ('web', 'admin'):
+        package = ROOT / 'apps' / directory / 'package.json'
+        if not package.is_file() or json.loads(package.read_text()).get('undalPagesDeploy') is not True:
+            raise ValueError(f'{project}: replacement deployment is not enabled')
     dist = ROOT / 'apps' / directory / 'dist'
     if not (dist / 'index.html').is_file():
         raise ValueError(f'{project}: missing {dist / "index.html"}')
@@ -356,7 +385,7 @@ def check_html(response):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('plan', 'dry-run', 'workers', 'pages'))
+    parser.add_argument('action', choices=('plan', 'gate', 'dry-run', 'workers', 'pages'))
     parser.add_argument('--target', choices=('all', 'workers', 'pages', 'hybrid'), default='all')
     parser.add_argument('--project', choices=PAGES)
     args = parser.parse_args()
@@ -368,7 +397,10 @@ def main():
         deploy_workers(args.target)
     else:
         workers, pages = plan(target=args.target)
-        if args.action == 'dry-run':
+        if args.action == 'gate':
+            check_worker_release(workers)
+            print('No Worker release holds for the selected target')
+        elif args.action == 'dry-run':
             with tempfile.TemporaryDirectory(prefix='undal-dry-run-') as work:
                 for path, _ in workers.values():
                     subprocess.run([*WRANGLER, 'deploy', '--dry-run', '--outdir',

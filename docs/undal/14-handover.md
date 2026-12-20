@@ -41,19 +41,49 @@ for f in supabase/checks/prove*.sql; do psql -v ON_ERROR_STOP=1 --single-transac
 node scripts/launch-check.mjs --dsn "$UNDAL_DB_URL"
 ```
 
-### 1.1 The baselines, as of Response 30
+### 1.1 The baselines, as of Response 57
 
 | Gate | Value | Fails when |
 |---|---|---|
-| Test suite | **132 files, 2639 tests** | any test fails |
-| Database proofs | **43**, on a pristine replay | any proof fails, or a migration does not replay |
-| Source + docs budget | 605 files, **≤700 lines each** | one file crosses 700 |
+| Test suite | **145 files, 2779 tests** | any test fails |
+| Database proofs | **44** files; 26 registered in the sequence | registered proof fails, or a migration does not replay |
+| Source + docs budget | 620 files, **≤700 lines each** | one file crosses 700 |
 | Lint scripts | **15** | see §1 |
-| Route registry | **300 routes, 8 Workers** | the doc and the routers disagree |
+| Route registry | **306 routes, 8 Workers** | the doc and the routers disagree |
+
+Two of those five were stale before R49 and are corrected here rather than in the response that
+made them stale: the route registry has said 300 since R47 took it to 306, and the file budget has
+said 605 since before R46. Only the test-suite row is held by a test
+(`apps/site/test/handover-scripts.test.ts`, equality not a bound), which is exactly why the other
+two could drift — **a baseline nobody asserts is a baseline nobody notices.**
 
 The number that matters most is the one that is not in this table: **how many of those
 tests would fail if the feature were removed.** §4 is the honest accounting of the ones
 where the answer is "not enough".
+
+---
+
+### 1.2 Checkout pricing release blocker (Response 54)
+
+Order placement recomputes the fare but neither verifies the saved quote and its expiry nor
+obtains confirmation of a changed amount. The quote table also permits direct authenticated
+inserts. Do not deploy this pricing increment until server-issued quote integrity, price-change
+confirmation and atomic order placement have been implemented and verified. The legacy
+forecast is not safe for automated pricing; see `04` §2.6b for its sampling, timezone,
+geofence and staffing limitations. Admin MFA remains unenforced on the backend per session.
+
+---
+
+### 1.3 Release and monitoring hold (Response 55)
+
+The deploy script and Worker workflow hold releases containing core or admin; they do not
+stop direct Cloudflare operations, Pages-only or hybrid-only deployments, or the database
+workflow. See `11-release-runbook.md` §4.1. Alert definitions are not an installed monitor.
+The launch signal and CLI proofs now pass against a local scratch PostgreSQL 16;
+the post-fix hosted CI passed. No deployment or alert-delivery proof is claimed. See the governance hold in the runbook:
+MFA is not session-bound, service-role audit attribution is unproven, and payout
+actor binding and net settlement are not production-safe. A database uniqueness guard
+now reserves payout ledger rows; see the migration review in the runbook.
 
 ---
 

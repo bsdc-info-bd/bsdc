@@ -47,7 +47,8 @@
     "./routes/invoices": "./src/routes/invoices.ts",
     "./routes/onboarding": "./src/routes/onboarding.ts",
     "./routes/referrals": "./src/routes/referrals.ts",
-    "./routes/vendor": "./src/routes/vendor.ts"
+    "./routes/vendor": "./src/routes/vendor.ts",
+    "./catalog-ranking": "./src/catalog-ranking.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

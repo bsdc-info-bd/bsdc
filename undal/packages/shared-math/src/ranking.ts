@@ -92,7 +92,7 @@ export function geoStage(distanceKm: number): number {
 
 /** Stage 2 — rating weighted by how much of it there is. */
 export function qualityStage(rating: number, reviewCount: number): number {
-  if (rating < 0 || rating > 5) throw new MoneyError(`invalid rating: ${rating}`);
+  if (!Number.isFinite(rating) || rating < 0 || rating > 5) throw new MoneyError(`invalid rating: ${rating}`);
   if (!Number.isInteger(reviewCount) || reviewCount < 0) {
     throw new MoneyError(`invalid review count: ${reviewCount}`);
   }
@@ -102,7 +102,7 @@ export function qualityStage(rating: number, reviewCount: number): number {
 
 /** Stage 3 — did they hand the food over when they said they would. */
 export function prepReliabilityStage(onTimePreps: number, totalPreps: number): number {
-  if (onTimePreps < 0 || totalPreps < 0 || onTimePreps > totalPreps) {
+  if (!Number.isFinite(onTimePreps) || !Number.isFinite(totalPreps) || onTimePreps < 0 || totalPreps < 0 || onTimePreps > totalPreps) {
     throw new MoneyError('invalid prep counts');
   }
   if (totalPreps < MIN_PREPS_FOR_RELIABILITY) return NEUTRAL.prepReliability;
@@ -111,13 +111,14 @@ export function prepReliabilityStage(onTimePreps: number, totalPreps: number): n
 
 /** Stage 4 — how fast, relative to the category rather than in absolute minutes. */
 export function prepSpeedStage(avgPrepMinutes: number, categoryMedianMinutes: number): number {
-  if (avgPrepMinutes < 0) throw new MoneyError('invalid prep minutes');
+  if (!Number.isFinite(avgPrepMinutes) || !Number.isFinite(categoryMedianMinutes) || avgPrepMinutes < 0) throw new MoneyError('invalid prep minutes');
   if (categoryMedianMinutes <= 0) return 0.5; // no category baseline yet
   return clamp01(1 - Math.min(1, avgPrepMinutes / (2 * categoryMedianMinutes)));
 }
 
 /** Stage 5 — open now, opening soon, or shut. */
 export function availabilityStage(openNow: boolean, opensInMinutes: number | null): number {
+  if (typeof openNow !== 'boolean' || (opensInMinutes !== null && (!Number.isFinite(opensInMinutes) || opensInMinutes < 0))) throw new MoneyError('invalid availability');
   if (openNow) return 1;
   if (opensInMinutes !== null && opensInMinutes >= 0 && opensInMinutes <= OPENING_SOON_MINUTES) {
     return 0.3;
@@ -127,14 +128,14 @@ export function availabilityStage(openNow: boolean, opensInMinutes: number | nul
 
 /** Stage 6 — cheaper than the category median scores higher, gently. */
 export function priceStage(avgPricePoisha: number, categoryMedianPoisha: number): number {
-  if (avgPricePoisha < 0) throw new MoneyError('invalid price');
+  if (!Number.isFinite(avgPricePoisha) || !Number.isFinite(categoryMedianPoisha) || avgPricePoisha < 0) throw new MoneyError('invalid price');
   if (categoryMedianPoisha <= 0) return 0.5;
   return clamp01(1 - Math.min(1, avgPricePoisha / (2 * categoryMedianPoisha)));
 }
 
 /** Stage 7 — the customer's own history, blended with recent interaction. */
 export function affinityStage(pastOrders: number, interactionScore: number): number {
-  if (pastOrders < 0) throw new MoneyError('invalid past order count');
+  if (!Number.isFinite(pastOrders) || !Number.isFinite(interactionScore) || pastOrders < 0) throw new MoneyError('invalid past order count');
   const history = Math.min(1, pastOrders / 10) * 0.6;
   return clamp01(history + clamp01(interactionScore) * 0.4);
 }
@@ -144,7 +145,7 @@ export function affinityStage(pastOrders: number, interactionScore: number): num
  * is steered somewhere that can actually cook, which protects the ETA.
  */
 export function demandStage(activeOrdersInZone: number, activeRidersInZone: number): number {
-  if (activeOrdersInZone < 0 || activeRidersInZone < 0) {
+  if (!Number.isFinite(activeOrdersInZone) || !Number.isFinite(activeRidersInZone) || activeOrdersInZone < 0 || activeRidersInZone < 0) {
     throw new MoneyError('invalid zone counts');
   }
   const capacity = Math.max(1, activeRidersInZone * 3);
@@ -168,7 +169,7 @@ export function reliabilityStage(
   disputedOrders: number,
   totalOrders: number,
 ): number {
-  if (cancelledOrders < 0 || disputedOrders < 0 || totalOrders < 0) {
+  if (!Number.isFinite(cancelledOrders) || !Number.isFinite(disputedOrders) || !Number.isFinite(totalOrders) || cancelledOrders < 0 || disputedOrders < 0 || totalOrders < 0) {
     throw new MoneyError('invalid order counts');
   }
   if (totalOrders === 0) return NEUTRAL.reliability;
@@ -212,8 +213,8 @@ export function scoreStore(signals: StoreSignals): RankedStore {
 /**
  * Rank a page of stores.
  *
- * Ties break on quality, then on distance — never on an id, because an id
- * tiebreak would make the order stable in a way that looks like favouritism.
+ * Ties break on quality, then distance, then a stable opaque store id. The last
+ * tie-break avoids input-order drift and does not encode a paid placement.
  * A store that is closed *and* not opening soon is dropped rather than ranked
  * last: showing a shop nobody can order from is worse than showing nothing.
  */
@@ -229,11 +230,23 @@ export function rankStores(
       if (b.result.stages.quality !== a.result.stages.quality) {
         return b.result.stages.quality - a.result.stages.quality;
       }
-      return a.store.distanceKm - b.store.distanceKm;
+      const distance = a.store.distanceKm - b.store.distanceKm;
+      if (distance !== 0) return distance;
+      return a.store.storeId < b.store.storeId ? -1 : a.store.storeId > b.store.storeId ? 1 : 0;
     })
     .map((entry) => entry.result);
 
   return options.limit === undefined ? ranked : ranked.slice(0, options.limit);
+}
+
+/** Auditable weighted contribution for each stage, in score points, without raw customer data. */
+export function stageContributions(stages: Readonly<Record<RankStage, number>>): Array<{ stage: RankStage; value: number; weight: number; points: number }> {
+  return (Object.keys(STAGE_WEIGHTS) as RankStage[]).map((stage) => {
+    const value = stages[stage];
+    if (!Number.isFinite(value) || value < 0 || value > 1) throw new MoneyError(`invalid ${stage} stage`);
+    const weight = STAGE_WEIGHTS[stage];
+    return { stage, value, weight, points: value * weight * 100 };
+  });
 }
 
 /** The weight table must sum to 1.0, or every score is silently wrong. */

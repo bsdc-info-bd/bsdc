@@ -57,7 +57,7 @@ interface Scripted {
   status?: number;
 }
 
-const seen: Array<{ method: string; url: string }> = [];
+const seen: Array<{ method: string; url: string; authorization: string | null }> = [];
 
 function stub(script: Scripted[]) {
   seen.length = 0;
@@ -66,7 +66,7 @@ function stub(script: Scripted[]) {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = (init?.method ?? 'GET').toUpperCase();
-      seen.push({ method, url });
+      seen.push({ method, url, authorization: new Headers(init?.headers).get('authorization') });
       const hit = script.find(
         (entry) => entry.match.test(url) && (entry.method === undefined || entry.method === method),
       );
@@ -102,12 +102,19 @@ function buildApp(options: { dispatcher?: Env['DISPATCH']; secret?: string | und
   };
   // Drops a key entirely, so "absent" really is absent rather than undefined-valued.
   if (options.secret === null) delete (withEnv as { UNDAL_INTERNAL_SECRET?: string }).UNDAL_INTERNAL_SECRET;
-  const deps = depsFrom(withEnv, service, { verify: verifyAs, loadRole: async () => 'vendor' });
+  const baseDeps = depsFrom(withEnv, service, { verify: verifyAs, loadRole: async () => 'vendor' });
+  const deps = { ...baseDeps, as: (token: string) => new SupabaseClient(
+    { url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_ROLE_KEY },
+    { mode: 'user', bearer: token, schema: 'undal' },
+  ) };
 
   const routes = vendorOrderRoutes(deps);
-  const router = new Router().post('/vendor/orders/:id/ready', routes.ready, {
-    roles: ['vendor', 'admin'],
-  });
+  const roles = { roles: ['vendor', 'admin'] as Array<'vendor' | 'admin'> };
+  const router = new Router()
+    .post('/vendor/orders/:id/ready', routes.ready, roles)
+    .post('/vendor/orders/:id/accept', routes.accept, roles)
+    .post('/vendor/orders/:id/start', routes.start, roles)
+    .patch('/vendor/orders/:id/prep', routes.shortenPrep, roles);
 
   return createWorker({ name: 'core', version: '0.1.0', router, auth: deps.auth });
 }
@@ -150,6 +157,9 @@ describe('a kitchen finishing the food', () => {
 
     expect(response.status).toBe(200);
     expect(body.order.status).toBe('ready');
+    const calls = seen.filter((call) => /rpc\/vendor_transition_order/.test(call.url));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.authorization).toBe('Bearer good');
     // The order number a lock screen can render (R14) survives this response.
     expect(body.order.orderNumber).toBe('UND-2026-000042');
     expect(body.dispatched).toEqual({
@@ -222,5 +232,34 @@ describe('a kitchen finishing the food', () => {
     );
     // Guarded by role at the router, before any dispatch call could happen.
     expect(response.status).not.toBe(500);
+  });
+});
+
+
+describe('vendor RPC identity', () => {
+  it.each([
+    { action: 'accept', verb: 'POST', body: undefined, before: 'placed', after: 'confirmed', rpc: 'vendor_transition_order' },
+    { action: 'start', verb: 'POST', body: { prepMinutes: 20 }, before: 'confirmed', after: 'preparing', rpc: 'vendor_transition_order' },
+    { action: 'ready', verb: 'POST', body: undefined, before: 'preparing', after: 'ready', rpc: 'vendor_transition_order' },
+    { action: 'prep', verb: 'PATCH', body: { minutes: 15 }, before: 'preparing', after: 'preparing', rpc: 'record_prep_change' },
+  ])('$action forwards the verified vendor to $rpc', async ({ action, verb, body, before, after, rpc }) => {
+    stub([
+      { method: 'GET', match: /undal_stores\?/, body: [{ id: STORE }] },
+      { method: 'GET', match: /undal_orders\?/, body: [orderRow(before)] },
+      { method: 'POST', match: new RegExp(`rpc/${rpc}`), body: rpc === 'record_prep_change' ? 15 : orderRow(after) },
+    ]);
+    const request = new Request(`https://core.api.undal.bsdc.info.bd/v1/vendor/orders/${ORDER}/${action}`, {
+      method: verb,
+      headers: { Authorization: 'Bearer good', 'Content-Type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const response = await buildApp({}).fetch(request);
+    expect(response.status).toBe(200);
+    const writes = seen.filter((item) => item.url.includes(`/rpc/${rpc}`));
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.authorization).toBe('Bearer good');
+    const reads = seen.filter((item) => item.method === 'GET' && /undal_orders\?/.test(item.url));
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.every((item) => item.authorization === 'Bearer service-key')).toBe(true);
   });
 });

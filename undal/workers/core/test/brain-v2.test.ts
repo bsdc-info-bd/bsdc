@@ -207,6 +207,27 @@ describe('liveZone — the read', () => {
     expect((await liveZone(db(), STORE_AT.lat, STORE_AT.lng)).weather).toBe('storm');
   });
 
+  it('preserves live zone and supply when weather fails', async () => {
+    stub([{ match: /rpc\/zone_supply_for_point/, body: busyZone() },
+      { match: /rpc\/weather_now/, body: { message: 'down' }, status: 503 }]);
+    const zone = await liveZone(db(), STORE_AT.lat, STORE_AT.lng);
+    expect(zone).toMatchObject({ zoneId: busyZone()[0]!.zone_id, degraded: true, weather: 'clear',
+      supply: { activeOrders: 6, activeRiders: 0.33 } });
+  });
+
+  it('marks malformed supply numbers as degraded rather than a measured quiet zone', async () => {
+    stub([{ match: /rpc\/zone_supply_for_point/, body: busyZone({ active_orders: null }) },
+      { match: /rpc\/weather_now/, body: clearWeather() }]);
+    const zone = await liveZone(db(), STORE_AT.lat, STORE_AT.lng);
+    expect(zone.degraded).toBe(true);
+    expect(zone.note).toContain('supply reading is incomplete');
+  });
+
+  it('marks a missing supply response as degraded', async () => {
+    stub([{ match: /rpc\/zone_supply_for_point/, body: [] }]);
+    expect((await liveZone(db(), STORE_AT.lat, STORE_AT.lng)).degraded).toBe(true);
+  });
+
   it('prices as quiet when the RPC fails, and says why', async () => {
     // A pricing outage must not become a checkout outage.
     stub([{ match: /rpc\/zone_supply_for_point/, body: { message: 'boom' }, status: 500 }]);

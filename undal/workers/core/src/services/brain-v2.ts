@@ -100,59 +100,51 @@ export async function liveZone(
     };
   }
 
+  let row: Record<string, unknown> | undefined;
   try {
-    // One RPC for both: `zone_supply_for_point` resolves the fence and returns its
-    // numbers, because resolving twice is how a point on an edge gets one zone's
-    // orders and another zone's label.
     const rows = await db.rpc<Array<Record<string, unknown>>>('zone_supply_for_point', {
-      p_lat: storeLat,
-      p_lng: storeLng,
+      p_lat: storeLat, p_lng: storeLng,
     });
-    const row = Array.isArray(rows) ? rows[0] : undefined;
-
-    const zoneId = (row?.zone_id as string | null | undefined) ?? null;
-    const supply: ZoneSupply = row
-      ? {
-          zoneId,
-          activeOrders: Math.max(0, Math.round(asNumber(row.active_orders, 0))),
-          activeRiders: Math.max(0, asNumber(row.active_riders, 0)),
-          ridersPresent: Math.max(0, Math.round(asNumber(row.riders_present, 0))),
-          ridersBusy: Math.max(0, Math.round(asNumber(row.riders_busy, 0))),
-          nearestRiderKm: null,
-        }
-      : empty;
-
-    const weatherRows = await db.rpc<Array<Record<string, unknown>>>('weather_now', {
-      p_zone_id: zoneId,
-    });
-    const weatherRow = Array.isArray(weatherRows) ? weatherRows[0] : undefined;
-    const condition = toCondition(weatherRow?.condition);
-    const stale = asBool(weatherRow?.stale);
-
-    return {
-      zoneId,
-      zoneName: (row?.zone_name as string | null | undefined) ?? null,
-      supply,
-      weather: condition,
-      degraded: stale,
-      note: stale
-        ? 'no weather reading inside its lifetime, so the sky is priced as clear'
-        : row
-          ? `zone ${zoneId ?? 'outside every fence'} has ${supply.activeOrders} waiting and ${supply.activeRiders} free rider-equivalents`
-          : 'the zone query returned nothing, so the zone is priced as quiet',
-    };
-  } catch (error) {
-    // A pricing failure must not become a checkout failure. The customer gets the
-    // unsurged fare and the response says why.
-    return {
-      zoneId: null,
-      zoneName: null,
-      supply: empty,
-      weather: 'clear',
-      degraded: true,
-      note: `the zone could not be read (${error instanceof Error ? error.message : String(error)}), so the fare is priced as quiet`,
-    };
+    row = Array.isArray(rows) ? rows[0] : undefined;
+  } catch {
+    return { zoneId: null, zoneName: null, supply: empty, weather: 'clear', degraded: true,
+      note: 'the zone could not be read, so the fare is priced as quiet' };
   }
+  if (!row) return { zoneId: null, zoneName: null, supply: empty, weather: 'clear', degraded: true,
+    note: 'the zone query returned nothing, so the fare is priced as quiet' };
+
+  const zoneId = (row.zone_id as string | null | undefined) ?? null;
+  const supplyValid = ['active_orders', 'active_riders', 'riders_present', 'riders_busy'].every((key) => {
+    const value = row?.[key];
+    if ((typeof value !== 'number' && typeof value !== 'string') || value === '') return false;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed >= 0 && (key === 'active_riders' || Number.isInteger(parsed));
+  });
+  const supply: ZoneSupply = {
+    zoneId,
+    activeOrders: Math.max(0, Math.round(asNumber(row.active_orders, 0))),
+    activeRiders: Math.max(0, asNumber(row.active_riders, 0)),
+    ridersPresent: Math.max(0, Math.round(asNumber(row.riders_present, 0))),
+    ridersBusy: Math.max(0, Math.round(asNumber(row.riders_busy, 0))),
+    nearestRiderKm: null,
+  };
+  // A weather outage must not erase a successfully resolved zone or its live
+  // supply. The price still falls back to clear, with a visible degradation.
+  let weatherRow: Record<string, unknown> | undefined;
+  try {
+    const rows = await db.rpc<Array<Record<string, unknown>>>('weather_now', { p_zone_id: zoneId });
+    weatherRow = Array.isArray(rows) ? rows[0] : undefined;
+  } catch { /* No fresh weather; preserve the independently resolved zone. */ }
+  const validCondition = weatherRow?.condition === 'clear' || weatherRow?.condition === 'rain' ||
+    weatherRow?.condition === 'storm' || weatherRow?.condition === 'extreme_heat';
+  const stale = !weatherRow || asBool(weatherRow.stale) || !validCondition;
+  return {
+    zoneId, zoneName: (row.zone_name as string | null | undefined) ?? null, supply,
+    weather: stale ? 'clear' : toCondition(weatherRow?.condition), degraded: stale || !supplyValid,
+    note: !supplyValid ? 'the zone supply reading is incomplete; fallback counts were used'
+      : stale ? 'no weather reading inside its lifetime, so the sky is priced as clear'
+      : `zone ${zoneId ?? 'outside every fence'} has ${supply.activeOrders} waiting and ${supply.activeRiders} free rider-equivalents`,
+  };
 }
 
 /**

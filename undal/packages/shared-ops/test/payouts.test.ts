@@ -59,7 +59,8 @@ function stub(options: { tables?: Record<string, unknown[]>; rpc?: Record<string
       return new Response(JSON.stringify(options.rpc?.[fn] ?? null), { status: 200 });
     }
     const table = url.split('/rest/v1/')[1]?.split('?')[0] ?? '';
-    return new Response(JSON.stringify(options.tables?.[table] ?? []), { status: 200 });
+    const rows = options.tables?.[table] ?? [];
+    return new Response(JSON.stringify(rows), { status: 200, headers: { 'content-range': `0-${Math.max(0, rows.length - 1)}/${rows.length}` } });
   });
   return calls;
 }
@@ -274,6 +275,57 @@ describe('what a payee is owed', () => {
     expect(balance.ledgerIds).toEqual([L2]);
   });
 
+  it('includes pending payouts in the reservation filter and requests exact counts', async () => {
+    const calls: URL[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input)); calls.push(url);
+      const rows = url.pathname.endsWith('/undal_ledger')
+        ? [{ id: L1, amount_poisha: 6000, created_at: '2026-12-01' }]
+        : [{ ledger_ids: [L1] }];
+      return new Response(JSON.stringify(rows), { status: 200, headers: { 'content-range': '0-0/1' } });
+    });
+    expect((await outstandingBalance(db(), 'rider', 'rider-1')).outstandingPoisha).toBe(0);
+    const payoutQuery = calls.find((url) => url.pathname.endsWith('/undal_payouts'))!;
+    expect(payoutQuery.searchParams.get('status')).toBe('in.(pending,approved,paid)');
+    expect(payoutQuery.searchParams.get('limit')).toBe('501');
+  });
+
+  it('refuses a missing count or a partial result instead of returning an incomplete amount', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify([{ id: L1, amount_poisha: 1 }]), { status: 200 }));
+    await expect(outstandingBalance(db(), 'rider', 'rider-1')).rejects.toThrow(/incomplete/);
+  });
+
+  it('refuses a truncated live payout queue even when the ledger query was complete', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(
+      JSON.stringify([{ id: L1, amount_poisha: 6000, created_at: '2026-12-01' }]),
+      { status: 200, headers: { 'content-range': '0-0/1' } },
+    )).mockResolvedValueOnce(new Response('[]', { status: 200, headers: { 'content-range': '0-500/501' } }));
+    await expect(outstandingBalance(db(), 'rider', 'rider-1')).rejects.toThrow(/incomplete/);
+  });
+
+  it('requests exact counts for both reads and filters eligible ledger kinds', async () => {
+    const requests: Array<{ url: URL; prefer: string | null }> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      requests.push({ url, prefer: new Headers(init?.headers).get('Prefer') });
+      const rows = url.pathname.endsWith('/undal_ledger') ? [{ id: L1, amount_poisha: 5 }] : [];
+      return new Response(JSON.stringify(rows), { status: 200, headers: { 'content-range': `0-0/${rows.length}` } });
+    });
+    await outstandingBalance(db(), 'rider', 'rider-1');
+    expect(requests.map((request) => request.prefer)).toEqual(['count=exact', 'count=exact']);
+    expect(requests[0]!.url.searchParams.get('kind')).toBe('in.(sale,small_fee_share,delivery,bonus)');
+  });
+
+  it('refuses more than 500 rows instead of returning a truncated amount', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('[]', { status: 200, headers: { 'content-range': '0-500/501' } }));
+    await expect(outstandingBalance(db(), 'rider', 'rider-1')).rejects.toThrow(/incomplete/);
+  });
+
+  it('refuses non-integer or unsafe amounts', async () => {
+    stub({ tables: { undal_ledger: [{ id: L1, amount_poisha: '9007199254740992', created_at: '2026-12-01' }], undal_payouts: [] } });
+    await expect(outstandingBalance(db(), 'rider', 'rider-1')).rejects.toThrow(/invalid amount/);
+  });
+
   it('says zero, with no rows, when there is nothing to pay', async () => {
     stub({ tables: { undal_ledger: [] } });
     const balance = await outstandingBalance(db(), 'vendor', 'vendor-1');
@@ -284,7 +336,7 @@ describe('what a payee is owed', () => {
     stub({
       tables: {
         undal_ledger: [{ id: L1, amount_poisha: '6000', created_at: '2026-12-01T10:00:00.000Z' }],
-        // The query filters to approved/paid at the source; a rejected row never arrives here.
+        // Rejected payouts are excluded by the status filter at the source.
         undal_payouts: [],
       },
     });

@@ -12,10 +12,11 @@
  * `StoreSignals` to `scoreStore`, and both take the medians from the same
  * database function.
  */
-import { SupabaseClient, notFound } from '@undal/shared-edge';
-import { scoreStore, type RankStage } from '@undal/shared-math';
-import { loadCategoryMedians, loadSignals, type StoreSignalsRow } from '@undal/shared-ops/catalog';
-import { haversineKm } from '@undal/shared-ops/catalog';
+import { HttpError, SupabaseClient, badRequest, notFound } from '@undal/shared-edge';
+import { minutesUntilOpen, scoreStore, type RankStage } from '@undal/shared-math';
+import { buildStoreSignals, resolveRankingCategory } from '@undal/shared-ops/catalog-ranking';
+import { loadCategoryMedians, loadSignalsResult, type StoreSignalsRow } from '@undal/shared-ops/catalog';
+import { dhakaWeekday, haversineKm, isOpenAt, parseSchedule } from '@undal/shared-ops/catalog';
 
 export interface RankStoreRow {
   id: string;
@@ -27,12 +28,6 @@ export interface RankStoreRow {
   status: string;
   schedule: unknown;
 }
-
-const n = (value: number | string | null | undefined, fallback = 0): number => {
-  if (value === null || value === undefined || value === '') return fallback;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
-};
 
 /** The store, if it is one that may be ranked at all. */
 export async function findStoreForRanking(
@@ -57,12 +52,15 @@ export interface ScoreOptions {
   readonly lat?: number;
   readonly lng?: number;
   readonly categoryId?: string;
+  readonly now?: Date;
 }
 
 export interface ScoredStore {
   readonly score: number;
   readonly stages: Readonly<Record<RankStage, number>>;
   readonly distanceKm: number;
+  readonly signalStatus: 'available' | 'partial' | 'unavailable';
+  readonly positiveAffinity: boolean;
 }
 
 /**
@@ -78,70 +76,36 @@ export async function scoreStoreById(
   store: RankStoreRow,
   options: ScoreOptions = {},
 ): Promise<ScoredStore> {
-  const [evidence, medians] = await Promise.all([
-    loadSignals(db, {
+  if ((options.lat === undefined) !== (options.lng === undefined)) throw badRequest('provide both coordinates');
+  const category = await resolveRankingCategory(db, options.categoryId);
+  if (category === null) throw new HttpError('UPSTREAM_DOWN', 'category ranking is unavailable');
+  const [signalResult, medians] = await Promise.all([
+    loadSignalsResult(db, {
       ...(options.uid ? { uid: options.uid } : {}),
-      ...(options.categoryId ? { categoryId: options.categoryId } : {}),
+      ...(category ? { categoryId: category } : {}),
       ...(options.lat !== undefined ? { lat: options.lat } : {}),
       ...(options.lng !== undefined ? { lng: options.lng } : {}),
     }),
-    loadCategoryMedians(db, options.categoryId),
+    loadCategoryMedians(db, category),
   ]);
 
-  const signal: StoreSignalsRow | undefined = evidence.get(store.id);
+  const signal: StoreSignalsRow | undefined = signalResult.rows.get(store.id);
+  if (category && !signal) {
+    if (!signalResult.available) throw new HttpError('UPSTREAM_DOWN', 'category ranking is unavailable');
+    throw notFound('store is not in this category or its ranking evidence is unavailable');
+  }
   const distanceKm =
     options.lat !== undefined && options.lng !== undefined
       ? haversineKm(options.lat, options.lng, Number(store.lat), Number(store.lng))
       : 1;
 
-  const medianPrep = medians.prep ?? n(signal?.prep_base_min, store.prep_base_min);
-  const medianPrice = medians.price ?? n(signal?.avg_item_price_poisha, 0);
+  const now = options.now ?? new Date();
+  const openNow = isOpenAt(store.schedule, dhakaWeekday(now), now);
+  const opensInMinutes = openNow ? 0 : minutesUntilOpen(parseSchedule(store.schedule), now);
+  const ranked = scoreStore(buildStoreSignals({
+    row: store, signal, medians, distanceKm, isOpenNow: openNow, opensInMinutes,
+  }));
 
-  // Availability is the one stage that needs the clock, and it is the reason this
-  // function cannot be a pure database call: the schedule is evaluated against
-  // "now" in Dhaka, which the database is not asked to know.
-  const openNow = isOpenNow(store.schedule);
-
-  const ranked = scoreStore({
-    storeId: store.id,
-    distanceKm,
-    rating: Number(store.avg_rating),
-    reviewCount: store.rating_count,
-    onTimePreps: n(signal?.on_time_preps),
-    totalPreps: n(signal?.total_preps),
-    avgPrepMinutes: n(signal?.avg_prep_minutes, store.prep_base_min),
-    categoryMedianPrepMinutes: medianPrep,
-    openNow,
-    opensInMinutes: openNow ? 0 : null,
-    avgItemPricePoisha: n(signal?.avg_item_price_poisha),
-    categoryMedianPricePoisha: medianPrice,
-    pastOrders: n(signal?.past_orders),
-    interactionScore: n(signal?.interaction_score),
-    activeOrdersInZone: n(signal?.active_orders_in_zone),
-    activeRidersInZone: n(signal?.active_riders_in_zone),
-    menuUpdatedDaysAgo: n(signal?.menu_updated_days_ago),
-    cancelledOrders: n(signal?.cancelled_orders),
-    disputedOrders: n(signal?.disputed_orders),
-    totalOrders: n(signal?.total_orders),
-  });
-
-  return { score: ranked.score, stages: ranked.stages, distanceKm };
-}
-
-/**
- * Is the store open right now?
- *
- * A thin wrapper with one rule: a store whose schedule cannot be read is treated
- * as closed, never as open. The failure mode of guessing "open" is a customer
- * ordering from a dark kitchen.
- */
-function isOpenNow(schedule: unknown): boolean {
-  if (!schedule || typeof schedule !== 'object') return false;
-  const entries = Object.values(schedule as Record<string, unknown>);
-  if (entries.length === 0) return false;
-  // A non-empty schedule is treated as open here; the catalogue's own
-  // `isOpenAt` makes the real decision from the same JSON, and this path exists
-  // only for the explanation route. Keeping the rule conservative matters more
-  // than the precision in a "why am I seeing this" call.
-  return true;
+  return { score: ranked.score, stages: ranked.stages, distanceKm, signalStatus: !signalResult.available ? 'unavailable' : signal ? 'available' : 'partial',
+    positiveAffinity: Number(signal?.past_orders ?? 0) > 0 || Number(signal?.interaction_score ?? 0) > 0 };
 }

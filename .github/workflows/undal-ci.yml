@@ -214,6 +214,18 @@ jobs:
       - name: Apply every migration twice (replay-safe)
         run: node scripts/db-push.mjs --verify
 
+      - name: Prove the launch ledger and queue signals on the scratch database
+        run: UNDAL_SCRATCH_DB_URL="$SUPABASE_DB_URL" node undal/scripts/prove-launch-signals.mjs
+
+      - name: Prove the launch CLI connects to PostgreSQL and reports the empty launch stop
+        run: UNDAL_SCRATCH_DB_URL="$SUPABASE_DB_URL" node undal/scripts/prove-launch-check.mjs
+
+      - name: Prove payout claims backfill refuses conflicting history
+        run: UNDAL_SCRATCH_DB_URL="$SUPABASE_DB_URL" node undal/scripts/prove-payout-backfill.mjs
+
+      - name: Prove concurrent payouts cannot claim the same ledger row
+        run: UNDAL_SCRATCH_DB_URL="$SUPABASE_DB_URL" node undal/scripts/prove-payout-concurrency.mjs
+
       - name: Prove the client roles hold no more than the policy allows
         # A grant is the half of access control a policy file does not show: `anon`
         # must never write, and no ledger may be updated or deleted by anybody.
@@ -322,6 +334,9 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
             -f undal/supabase/checks/prove-reviews.sql
 
+      - name: Prove staff audit and read-only payout scope
+        run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f undal/supabase/checks/prove-governance-audit.sql
+
       - name: Prove the admin panel (audit is append-only, interventions are narrow)
         # Response 18's four promises, and three of them are refusals: a customer
         # cannot write to the audit log, an operator cannot jump an order past a
@@ -417,7 +432,7 @@ jobs:
           # 0 = go, 1 = watch, 2 = stop. Any of the three still wrote the JSON report,
           # which is the thing this step actually reads; a crash that wrote nothing is
           # caught by the parse below rather than by the exit code.
-          node undal/scripts/launch-check.mjs --dsn "$SUPABASE_DB_URL" --json > /tmp/launch.json || true
+          node undal/scripts/launch-check.mjs --json > /tmp/launch.json || true
           set -euo pipefail
           node -e "
             const report = JSON.parse(require('fs').readFileSync('/tmp/launch.json', 'utf8'));
@@ -593,6 +608,12 @@ jobs:
         if: steps.detect.outputs.present == 'true'
         working-directory: undal
         run: npm run test --if-present
+
+      - name: Cross-workspace and Android parity tests
+        # Root-level test/ is outside npm workspaces and is not included in `npm test`.
+        if: steps.detect.outputs.present == 'true'
+        working-directory: undal
+        run: npx vitest run test/*.test.ts
 
       - name: Prerender the public site
         # The site is static output, so a broken page builder is a broken deploy.

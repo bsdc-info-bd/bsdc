@@ -52,7 +52,9 @@ function stub(script: Scripted[]) {
         (entry) => entry.match.test(url) && (entry.method === undefined || entry.method === method),
       );
       if (!found) return new Response('[]', { status: 200 });
-      return new Response(JSON.stringify(found.body), { status: found.status ?? 200 });
+      const size = Array.isArray(found.body) ? found.body.length : 0;
+      return new Response(JSON.stringify(found.body), { status: found.status ?? 200,
+        headers: { 'content-range': `0-${Math.max(0, size - 1)}/${size}` } });
     }),
   );
 }
@@ -222,6 +224,16 @@ describe('the payout paths', () => {
     const app = buildApp({ script: [{ match: /staff_mfa_ticket/, body: ticket('dispatch') }] });
     const response = await app.fetch(call('/admin/payouts'));
     expect(response.status).toBe(403);
+  });
+
+  it('refuses read-only compliance a payout request before calling the payout RPC', async () => {
+    const app = buildApp({ script: [{ match: /staff_mfa_ticket/, body: ticket('compliance') }] });
+    const response = await app.fetch(call('/admin/payouts', {
+      method: 'POST', body: JSON.stringify({ payeeKind: 'rider', payeeUid: 'rider-1',
+        ledgerIds: ['00000000-0000-4000-8000-000000000001'] }),
+    }));
+    expect(response.status).toBe(403);
+    expect(calls.some((entry) => /raise_payout/.test(entry.url))).toBe(false);
   });
 
   it('draws no approve button for the person who raised it', async () => {
