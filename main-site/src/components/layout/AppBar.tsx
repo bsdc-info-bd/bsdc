@@ -118,7 +118,10 @@ export function AppBar() {
               </span>
             </Link>
           ) : null}
-          <RegionMenu className="hidden sm:block" />
+          {/* Visible from md: at sm (480px in this config) the trigger crowds
+              the header past its width; the hamburger carries the same region
+              block below that. */}
+          <RegionMenu className="hidden md:block" />
           {signedIn ? (
             <div className="hidden min-[360px]:block">
               <MessagesLink />

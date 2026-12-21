@@ -24,9 +24,9 @@ export interface DynamicRoute {
 export const STATIC_ROUTES: readonly StaticRoute[] = [
   {
     path: '/',
-    title: 'BSDC — the open developer community of Bangladesh',
+    title: 'BSDC: A fast, open developer network built in Bangladesh for the world',
     description:
-      'Posts, groups, events, jobs, freelance work, open-source projects, courses and a marketplace, built by and for Bangladeshi software developers.',
+      'Posts, groups, events, jobs, freelance work, open-source projects, courses and a marketplace — a fast, open developer network built in Bangladesh for the world. Free and bilingual.',
     component: 'HomePage',
   },
   {

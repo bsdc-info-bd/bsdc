@@ -711,7 +711,7 @@ private fun ToggleRow(
  * Native bilingual legal/policy route mirroring Web `/about`, `/guidelines`,
  * `/privacy`, `/terms`, `/account-deletion`, and `/contact`.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BsdcLegalInfoScreen(
     slug: String,
