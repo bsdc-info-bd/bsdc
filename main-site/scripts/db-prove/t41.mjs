@@ -315,7 +315,7 @@ check(submitRes.ok, 'staff submits funded campaign for review', submitRes.messag
 const seoWrite = await as(
   'owner-1',
   { bsdc_role: 'owner', staff: true },
-  `select (public.set_seo_override('/about', 'About BSDC', 'Bangladesh Software Development Community overview.')).path as path`,
+  `select (public.set_seo_override('/about', 'About BSDC', 'BSDC Developer Community overview.')).path as path`,
 );
 check(
   seoWrite.ok && seoWrite.rows?.[0]?.path === '/about',

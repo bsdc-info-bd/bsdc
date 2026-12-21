@@ -21,6 +21,7 @@ import {
   SpatialCard3D,
 } from '@/design-system';
 import { FeedRail, TrendingTags } from '@/components/feed/FeedRail';
+import { TagSearch } from '@/components/feed/TagSearch';
 import { ProfileCompletenessCard } from '@/components/suggestions/SmartSuggestionsCard';
 import { useProfileStore } from '@/store/profile-store';
 import { FeedTabs } from '@/components/feed/FeedTabs';
@@ -68,6 +69,7 @@ export default function HomePage() {
                   />
                 </div>
               ) : null}
+              <TagSearch className="mt-6" />
               <TrendingTags className="mt-6" />
               <AdSlot
                 placement="sidebar"
@@ -141,6 +143,7 @@ export default function HomePage() {
         rail={
           <>
             <FeedRail />
+            <TagSearch className="mt-6" />
             <TrendingTags className="mt-6" />
             <AdSlot
               placement="sidebar"

@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -720,45 +721,69 @@ class FeedRepository(
      * than an error - it just cannot cursor, because the id list is not in time order.
      *
      * @param before the `published_at` cursor from the previous page's [FeedListPage.nextCursor].
+     * @param sort `LATEST` is chronological and cursored; `TOP` is likes-then-views and is a
+     * single page, because a like count cannot carry a cursor the way a timestamp can.
      */
     suspend fun fetchPostsByTag(
         tagSlug: String,
         limit: Int = FeedPagination.TAG_PAGE_SIZE,
         before: String? = null,
+        sort: TagSort = TagSort.LATEST,
     ): FeedListPage = withContext(Dispatchers.IO) {
         val clean = tagSlug.trim().lowercase().removePrefix("#")
         if (clean.isEmpty()) return@withContext FeedListPage(emptyList())
         val pageSize = limit.coerceIn(1, 50)
         val cursor = before?.trim()?.takeIf { it.isNotEmpty() }
+        val latest = sort == TagSort.LATEST
         runCatching {
+            // Two orders, two selects: the latest timeline must keep selecting
+            // the column it pages by (the paging contract reads this source),
+            // and the top order pages on nothing - it is a single page.
+            val commonPairs = listOf(
+                "post_tags.tag_slug" to "eq.$clean",
+                "status" to "eq.published",
+                "deleted_at" to "is.null",
+                "limit" to pageSize.toString(),
+            )
+            val queryPairs = if (latest) {
+                listOf(
+                    "select" to "id,published_at,post_tags!inner(tag_slug)",
+                    "order" to "published_at.desc.nullslast",
+                ) + (cursor?.let { listOf("published_at" to "lt.$it") } ?: emptyList()) + commonPairs
+            } else {
+                listOf(
+                    "select" to "id,likes_count,views_count,post_tags!inner(tag_slug)",
+                    "order" to "likes_count.desc,views_count.desc",
+                ) + commonPairs
+            }
             val raw = supabase.getJsonText(
                 table = "posts",
-                queryPairs = listOf(
-                    "select" to "id,published_at,post_tags!inner(tag_slug)",
-                    "post_tags.tag_slug" to "eq.$clean",
-                    "status" to "eq.published",
-                    "deleted_at" to "is.null",
-                    "order" to "published_at.desc.nullslast",
-                    "limit" to pageSize.toString(),
-                ) + (cursor?.let { listOf("published_at" to "lt.$it") } ?: emptyList()),
+                queryPairs = queryPairs,
             )
             val rows = json.parseToJsonElement(raw).jsonArray
             val ids = rows.mapNotNull { el -> el.jsonObject["id"]?.jsonPrimitive?.contentOrNull }
-            FeedListPage(
-                posts = if (ids.isEmpty()) emptyList() else hydratePostsByIds(ids),
-                nextCursor = FeedPagination.nextCursor(
-                    fetchedOnPage = rows.size,
-                    pageSize = pageSize,
-                    orderedTimestamps = rows.mapNotNull { el ->
-                        el.jsonObject["published_at"]?.jsonPrimitive?.contentOrNull
-                    },
-                ),
-            )
+            val hydrated = if (ids.isEmpty()) emptyList() else hydratePostsByIds(ids)
+            if (latest) {
+                FeedListPage(
+                    posts = hydrated,
+                    nextCursor = FeedPagination.nextCursor(
+                        fetchedOnPage = rows.size,
+                        pageSize = pageSize,
+                        orderedTimestamps = rows.mapNotNull { el ->
+                            el.jsonObject["published_at"]?.jsonPrimitive?.contentOrNull
+                        },
+                    ),
+                )
+            } else {
+                // A like count cannot carry a cursor the way a timestamp can:
+                // the top order answers one page and says so.
+                FeedListPage(posts = hydrated, nextCursor = null)
+            }
         }.getOrElse { error ->
             // Cancellation is not a failed query: a screen that went away must not be answered by
             // a second request it can no longer render.
             if (error is CancellationException) throw error
-            fetchTagPageByIds(clean, pageSize)
+            fetchTagPageByIds(clean, pageSize, sort)
         }
     }
 
@@ -769,7 +794,11 @@ class FeedRepository(
      * long enough to cover a busy tag would not fit in a URL. This is the degraded path, and it is
      * still better than the error the inner join replaced.
      */
-    private suspend fun fetchTagPageByIds(cleanTag: String, pageSize: Int): FeedListPage {
+    private suspend fun fetchTagPageByIds(
+        cleanTag: String,
+        pageSize: Int,
+        sort: TagSort = TagSort.LATEST,
+    ): FeedListPage {
         val links = supabase.getJsonText(
             table = "post_tags",
             queryPairs = listOf(
@@ -789,12 +818,98 @@ class FeedRepository(
                 "select" to POST_SELECT,
                 "id" to "in.(${ids.joinToString(",")})",
                 "status" to "eq.published",
-                "order" to "published_at.desc.nullslast",
+                "order" to if (sort == TagSort.LATEST) {
+                    "published_at.desc.nullslast"
+                } else {
+                    "likes_count.desc,views_count.desc"
+                },
                 "limit" to pageSize.toString(),
             ),
         )
         return FeedListPage(decodeJoinedPosts(raw))
     }
+
+    /**
+     * The most-liked comment of each post on a page of the feed, in one query -
+     * mirrors web `fetchTopComments`. Ordered likes-first, so the first row seen
+     * for a post *is* that post's best comment. Removed and deleted comments
+     * never reach a card. A failure yields an empty map: a decorative preview
+     * must never be the reason a feed looks broken.
+     */
+    suspend fun fetchTopComments(postIds: List<String>): Map<String, FeedTopComment> =
+        withContext(Dispatchers.IO) {
+            val ids = postIds.distinct().take(40)
+            if (ids.isEmpty()) return@withContext emptyMap()
+            runCatching {
+                val raw = supabase.getJsonText(
+                    table = "comments",
+                    queryPairs = listOf(
+                        "select" to "id,post_id,body,profiles:author_uid(username,display_name,avatar_url)",
+                        "post_id" to "in.(${ids.joinToString(",")})",
+                        "deleted_at" to "is.null",
+                        "status" to "neq.removed",
+                        "order" to "likes_count.desc,created_at.desc",
+                        "limit" to "100",
+                    ),
+                )
+                val rows = json.parseToJsonElement(raw).jsonArray
+                val top = LinkedHashMap<String, FeedTopComment>()
+                for (element in rows) {
+                    val obj = element.jsonObject
+                    val postId = obj["post_id"]?.jsonPrimitive?.contentOrNull ?: continue
+                    if (top.containsKey(postId)) continue
+                    val profile = obj["profiles"] as? JsonObject
+                    val username = profile?.get("username")?.jsonPrimitive?.contentOrNull
+                    val displayName = profile?.get("display_name")?.jsonPrimitive?.contentOrNull
+                    val avatarUrl = profile?.get("avatar_url")?.jsonPrimitive?.contentOrNull
+                    top[postId] = FeedTopComment(
+                        postId = postId,
+                        id = obj["id"]?.jsonPrimitive?.contentOrNull ?: "",
+                        body = obj["body"]?.jsonPrimitive?.contentOrNull ?: "",
+                        authorName = displayName?.takeIf { it.isNotBlank() }
+                            ?: username?.takeIf { it.isNotBlank() }
+                            ?: "Member",
+                        authorAvatarUrl = avatarUrl.orEmpty(),
+                    )
+                }
+                top
+            }.getOrElse { error ->
+                if (error is CancellationException) throw error
+                emptyMap()
+            }
+        }
+
+    /**
+     * The tags the explorer searches and recommends - mirrors the web rail's
+     * query (`slug,label_en,label_bn,posts_count`, posts_count > 0, ordered by
+     * count), so both platforms rank the same list the same way.
+     */
+    suspend fun fetchTagsForExplorer(limit: Int = 200): List<FeedTagRow> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val raw = supabase.getJsonText(
+                    table = "tags",
+                    queryPairs = listOf(
+                        "select" to "slug,label_en,label_bn,posts_count",
+                        "posts_count" to "gt.0",
+                        "order" to "posts_count.desc",
+                        "limit" to limit.toString(),
+                    ),
+                )
+                json.parseToJsonElement(raw).jsonArray.map { element ->
+                    val obj = element.jsonObject
+                    FeedTagRow(
+                        slug = obj["slug"]?.jsonPrimitive?.contentOrNull ?: "",
+                        labelEn = obj["label_en"]?.jsonPrimitive?.contentOrNull ?: "",
+                        labelBn = obj["label_bn"]?.jsonPrimitive?.contentOrNull ?: "",
+                        postsCount = obj["posts_count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
+                    )
+                }
+            }.getOrElse { error ->
+                if (error is CancellationException) throw error
+                emptyList()
+            }
+        }
 
     /**
      * One page of the signed-in member's bookmark shelf, for the dedicated `/bookmarks` screen.

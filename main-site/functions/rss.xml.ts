@@ -7,6 +7,7 @@ import {
   escapeXml,
   type RpcEnv,
 } from './_rpc';
+import { SITE } from '../src/lib/site';
 
 /**
  * Cloudflare Pages Function — /rss.xml
@@ -72,9 +73,9 @@ export const onRequestGet: PagesFunction<RpcEnv> = async (context) => {
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title>Bangladesh Software Development Community</title>
+    <title>${escapeXml(SITE.name)}</title>
     <link>${escapeXml(`${origin}/`)}</link>
-    <description>The open developer community of Bangladesh</description>
+    <description>${escapeXml(SITE.tagline.en)}</description>
     <language>bn-BD</language>
     <atom:link href="${escapeXml(`${origin}/rss.xml`)}" rel="self" type="application/rss+xml" />
 ${items}

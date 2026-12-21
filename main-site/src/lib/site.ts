@@ -3,11 +3,14 @@
  * branding, SEO and footer links across the main site.
  */
 export const SITE = {
-  name: 'Bangladesh Software Development Community',
+  /** The name the site is known by, everywhere a site name is shown. */
+  name: 'BSDC DEVELOPER COMMUNITY',
+  /** The registered entity behind the brand — used as legalName/alternateName. */
+  fullName: 'Bangladesh Software Development Community',
   shortName: 'BSDC',
   tagline: {
-    en: 'The open developer community of Bangladesh',
-    bn: 'বাংলাদেশের উন্মুক্ত ডেভেলপার কমিউনিটি',
+    en: 'A fast, open developer network built in Bangladesh for the world',
+    bn: 'বাংলাদেশ থেকে বিশ্বের জন্য দ্রুত, উন্মুক্ত ডেভেলপার নেটওয়ার্ক',
   },
   url: 'https://www.bsdc.info.bd',
   altUrl: 'https://bsdc.pages.dev',
@@ -15,7 +18,7 @@ export const SITE = {
   parentOrganization: 'RRC Development',
   emails: {
     primary: 'hello@bsdc.info.bd',
-    secondary: 'bsdc.rrc@gmail.com',
+    secondary: 'rrc@bsdc.info.bd',
   },
   owner: {
     name: 'Rizwan Rahim Chowdhury',
@@ -234,6 +237,26 @@ export function profilePath(username: string, uid = ''): string {
 }
 
 export type RouteKey = keyof typeof ROUTES;
+
+/**
+ * Every official account BSDC publishes under. The list is the single source
+ * for `sameAs` in the structured data, the About page, the footer and the
+ * contact page — when a new channel opens it is added here once.
+ */
+export const SOCIAL_LINKS = [
+  { name: 'Facebook', url: 'https://www.facebook.com/bsdc.rrc/' },
+  { name: 'X', url: 'https://x.com/bsdcrrc' },
+  { name: 'YouTube', url: 'https://youtube.com/@bsdc-rrc' },
+  { name: 'GitHub', url: 'https://github.com/bsdc-info-bd' },
+  { name: 'BSDC', url: 'https://www.bsdc.info.bd/@bsdc_team' },
+  { name: 'Hopenity', url: 'https://hopenity.com/bsdc.info.bd' },
+  { name: 'dev.to', url: 'https://dev.to/bsdc' },
+  { name: 'daily.dev', url: 'https://daily.dev/rrcdev' },
+  { name: 'News', url: 'https://news.bsdc.info.bd' },
+] as const;
+
+/** The bare URLs, for JSON-LD `sameAs` arrays. */
+export const SOCIAL_URLS: readonly string[] = SOCIAL_LINKS.map((link) => link.url);
 
 /** RRC ecosystem properties — link partners, not part of this codebase. */
 export const ECOSYSTEM_LINKS = [

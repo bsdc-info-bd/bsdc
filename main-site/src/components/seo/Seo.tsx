@@ -1,6 +1,6 @@
 import { Helmet } from 'react-helmet-async';
 import { useTranslation } from 'react-i18next';
-import { SITE } from '@/lib/site';
+import { SITE, SOCIAL_URLS } from '@/lib/site';
 import {
   alternateLangUrl,
   canonicalPath,
@@ -116,7 +116,8 @@ export function Seo({
       '@type': 'Organization',
       '@id': `${SITE.url}/#organization`,
       name: SITE.name,
-      alternateName: SITE.shortName,
+      alternateName: [SITE.shortName, SITE.fullName],
+      legalName: SITE.fullName,
       url: SITE.url,
       logo: {
         '@type': 'ImageObject',
@@ -146,12 +147,18 @@ export function Seo({
         },
         {
           '@type': 'ContactPoint',
+          contactType: 'sales',
+          email: SITE.emails.secondary,
+          availableLanguage: ['Bengali', 'English'],
+        },
+        {
+          '@type': 'ContactPoint',
           contactType: 'security',
           email: SITE.emails.primary,
           availableLanguage: ['Bengali', 'English'],
         },
       ],
-      sameAs: [SITE.repository, SITE.altUrl],
+      sameAs: [...SOCIAL_URLS, SITE.repository, SITE.altUrl],
     }),
     pruneJsonLd({
       '@type': 'WebSite',
@@ -224,6 +231,7 @@ export function Seo({
       {type === 'article' && author && <meta property="article:author" content={author} />}
 
       <meta name="twitter:card" content="summary_large_image" />
+      <meta name="twitter:site" content="@bsdcrrc" />
       <meta name="twitter:title" content={clippedTitle} />
       <meta name="twitter:description" content={clippedDescription} />
       <meta name="twitter:image" content={imageUrl} />

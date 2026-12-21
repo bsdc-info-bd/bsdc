@@ -98,6 +98,34 @@ data class FeedListPage(
     val nextCursor: String? = null,
 )
 
+/** Which end of a tag page the reader asked for - mirrors web `TagSort`. */
+enum class TagSort {
+    LATEST,
+    TOP,
+}
+
+/**
+ * The one comment a feed card quotes - mirrors web `FeedTopComment`.
+ *
+ * Enough of the thread to read, never the thread itself: the card links to
+ * the post, exactly as `PostCard.tsx` does.
+ */
+data class FeedTopComment(
+    val postId: String = "",
+    val id: String = "",
+    val body: String = "",
+    val authorName: String = "",
+    val authorAvatarUrl: String = "",
+)
+
+/** A tag as the explorer lists it - search results and recommendations alike. */
+data class FeedTagRow(
+    val slug: String = "",
+    val labelEn: String = "",
+    val labelBn: String = "",
+    val postsCount: Int = 0,
+)
+
 enum class ReportReason(val wireValue: String, val labelEn: String, val labelBn: String) {
     SPAM("spam", "Spam or promotional abuse", "স্প্যাম বা অযাচিত প্রচারণা"),
     HARASSMENT("harassment", "Harassment or abuse", "হয়রানি বা অপব্যবহার"),

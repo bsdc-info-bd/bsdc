@@ -724,8 +724,8 @@ fun BsdcLegalInfoScreen(
     val (title, summary, urlPath) = when (cleanSlug) {
         "about" -> Triple(
             if (bn) "BSDC সম্পর্কে" else "About BSDC",
-            if (bn) "বাংলাদেশ সফটওয়্যার ডেভেলপার কমিউনিটি — বাংলা ও ইংরেজিতে প্রকৌশলীদের নিরাপদ কমিউনিটি, চাকরি, গিগ, ওপেন সোর্স ও ট্রাস্ট প্ল্যাটফর্ম।"
-            else "Bangladesh Software Developer Community — verified developer network, open-source showcase, events, jobs, freelance gigs, COD marketplace, and credential trust hub.",
+            if (bn) "বিএসডিসি ডেভেলপার কমিউনিটি — বাংলাদেশ থেকে বিশ্বের জন্য দ্রুত ও উন্মুক্ত ডেভেলপার নেটওয়ার্ক: যাচাইকৃত প্রোফাইল, ওপেন-সোর্স শোকেস, ইভেন্ট, চাকরি, ফ্রিল্যান্স গিগ ও ট্রাস্ট প্ল্যাটফর্ম।"
+            else "BSDC Developer Community — a fast, open developer network built in Bangladesh for the world: verified profiles, open-source showcase, events, jobs, freelance gigs, and credential trust.",
             "/about",
         )
         "guidelines" -> Triple(
@@ -794,6 +794,34 @@ fun BsdcLegalInfoScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+            }
+
+            if (cleanSlug == "about") {
+                // Mirrors SOCIAL_LINKS in main-site/src/lib/site.ts — keep in sync.
+                val socials = listOf(
+                    "Facebook" to "https://www.facebook.com/bsdc.rrc/",
+                    "X" to "https://x.com/bsdcrrc",
+                    "YouTube" to "https://youtube.com/@bsdc-rrc",
+                    "GitHub" to "https://github.com/bsdc-info-bd",
+                    "BSDC" to "https://www.bsdc.info.bd/@bsdc_team",
+                    "Hopenity" to "https://hopenity.com/bsdc.info.bd",
+                    "dev.to" to "https://dev.to/bsdc",
+                    "daily.dev" to "https://daily.dev/rrcdev",
+                    "News" to "https://news.bsdc.info.bd",
+                )
+                Text(
+                    text = if (bn) "বিএসডিসির অফিসিয়াল অ্যাকাউন্ট" else "Official BSDC accounts",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    socials.forEach { (label, url) ->
+                        TextButton(onClick = { onOpenExternal(url) }) { Text(label) }
+                    }
+                }
+                Text(
+                    text = "hello@bsdc.info.bd · rrc@bsdc.info.bd",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }

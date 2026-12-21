@@ -96,6 +96,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcTone
 import bd.info.bsdc.app.core.designsystem.BsdcVerifiedGlyph
 import bd.info.bsdc.app.core.designsystem.BsdcCodeSnippetBlock
 import bd.info.bsdc.app.core.designsystem.bsdcShimmerPlaceholder
+import bd.info.bsdc.app.core.designsystem.bsdcTagTone
 import bd.info.bsdc.app.core.media.BsdcAdSlot
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.media.BsdcImgbbImage
@@ -154,6 +155,9 @@ fun FeedScreen(
     // Cursor, in-flight flag and end-of-feed for the next page. Same shape as the status strip:
     // the body writes these, only the footer row reads them.
     val paging = rememberFeedPagingState()
+    // The comment each card quotes, fetched once for the whole page of posts -
+    // mirrors web's useTopComments: one request, not one per card.
+    var topComments by remember { mutableStateOf<Map<String, FeedTopComment>>(emptyMap()) }
 
     var lightboxData by remember { mutableStateOf<Pair<String, String>?>(null) }
     var actionSheetPost by remember { mutableStateOf<FeedPost?>(null) }
@@ -355,6 +359,11 @@ fun FeedScreen(
         } finally {
             paging.isLoadingMore = false
         }
+    }
+
+    LaunchedEffect(posts) {
+        val ids = posts.take(40).map { it.id }
+        topComments = if (ids.isEmpty()) emptyMap() else repository.fetchTopComments(ids)
     }
 
     LaunchedEffect(selectedTab, viewerUid) {
@@ -641,6 +650,7 @@ fun FeedScreen(
                                 post = post,
                                 interaction = state,
                                 rankingReasons = reasonsByPostId[post.id].orEmpty(),
+                                topComment = topComments[post.id],
                                 selectedPollOptionId = chosenPollOption,
                                 sensitiveRevealed = revealedSensitiveIds[post.id] == true,
                                 isOwner = viewerUid != null && viewerUid == post.author?.uid,
@@ -1073,6 +1083,8 @@ private fun FeedPostCard(
     post: FeedPost,
     interaction: PostInteractionState,
     rankingReasons: List<String>,
+    /** The thread's opening comment, quoted under the tags when the feed has one. */
+    topComment: FeedTopComment? = null,
     selectedPollOptionId: String?,
     sensitiveRevealed: Boolean,
     isOwner: Boolean,
@@ -1328,7 +1340,63 @@ private fun FeedPostCard(
                                 Modifier
                             },
                         ) {
-                            BsdcBadge(label = "#$tag", tone = BsdcTone.NEUTRAL)
+                            BsdcBadge(label = "#$tag", tone = bsdcTagTone(tag))
+                        }
+                    }
+                }
+            }
+
+            // The thread's opening comment, quoted: the card shows there is a
+            // conversation without becoming one. Present only when the page's
+            // one request supplied it.
+            topComment?.let { quoted ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(tokens.surfaceElevated)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = if (bn) "শীর্ষ মন্তব্য" else "Top comment",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = tokens.mutedText,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            BsdcAvatar(
+                                avatarUrl = quoted.authorAvatarUrl,
+                                displayName = quoted.authorName,
+                                imageLoader = imageLoader,
+                                size = 20.dp,
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = quoted.authorName,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = quoted.body,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = tokens.mutedText,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Text(
+                                text = if (bn) "আলোচনা দেখুন" else "View thread",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = tokens.brandStrong,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onOpenPost() }
+                                    .padding(start = 6.dp, top = 4.dp, bottom = 4.dp),
+                            )
                         }
                     }
                 }

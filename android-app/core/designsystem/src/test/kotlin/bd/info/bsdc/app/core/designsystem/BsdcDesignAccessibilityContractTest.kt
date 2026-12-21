@@ -27,11 +27,15 @@ class BsdcDesignAccessibilityContractTest {
         assertContrast("light blue", LightExtendedColors.accentBlue, LightExtendedColors.accentBlueSoft)
         assertContrast("light danger", LightExtendedColors.danger, LightExtendedColors.dangerSoft)
         assertContrast("light warning", LightExtendedColors.warn, LightExtendedColors.warnSoft)
+        assertContrast("light tag violet", LightExtendedColors.tagViolet, LightExtendedColors.tagVioletSoft)
+        assertContrast("light tag teal", LightExtendedColors.tagTeal, LightExtendedColors.tagTealSoft)
 
         assertContrast("dark brand", DarkExtendedColors.brandStrong, DarkExtendedColors.brandSoft)
         assertContrast("dark blue", DarkExtendedColors.accentBlue, DarkExtendedColors.accentBlueSoft)
         assertContrast("dark danger", DarkExtendedColors.danger, DarkExtendedColors.dangerSoft)
         assertContrast("dark warning", DarkExtendedColors.warn, DarkExtendedColors.warnSoft)
+        assertContrast("dark tag violet", DarkExtendedColors.tagViolet, DarkExtendedColors.tagVioletSoft)
+        assertContrast("dark tag teal", DarkExtendedColors.tagTeal, DarkExtendedColors.tagTealSoft)
 
         assertContrast(
             "high contrast brand",
@@ -55,6 +59,18 @@ class BsdcDesignAccessibilityContractTest {
             "high contrast warning",
             HighContrastExtendedColors.warn,
             HighContrastExtendedColors.warnSoft,
+            minimumRatio = 7.0,
+        )
+        assertContrast(
+            "high contrast tag violet",
+            HighContrastExtendedColors.tagViolet,
+            HighContrastExtendedColors.tagVioletSoft,
+            minimumRatio = 7.0,
+        )
+        assertContrast(
+            "high contrast tag teal",
+            HighContrastExtendedColors.tagTeal,
+            HighContrastExtendedColors.tagTealSoft,
             minimumRatio = 7.0,
         )
     }

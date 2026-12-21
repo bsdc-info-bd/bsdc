@@ -383,14 +383,32 @@ fun DiscoverHubScreen(
                         }
                         FilterChip(
                             selected = false,
-                            onClick = onOpenMarketplace,
-                            label = { Text(if (bn) "মার্কেটপ্লেস" else "Market") },
-                        )
-                        FilterChip(
-                            selected = false,
                             onClick = onOpenNewsReader,
                             label = { Text(if (bn) "নিউজ" else "News") },
                         )
+                    }
+
+                    // Local commerce sits under its region label, never among
+                    // the global sections - the same contract the web's
+                    // RegionMenu keeps in the header.
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = if (bn) {
+                                "বাংলাদেশ · স্থানীয় বাণিজ্য"
+                            } else {
+                                "Bangladesh · Local commerce"
+                            },
+                            style = MaterialTheme.typography.labelMedium
+                                .copy(fontWeight = FontWeight.SemiBold),
+                            color = BsdcThemeTokens.colors.mutedText,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = false,
+                                onClick = onOpenMarketplace,
+                                label = { Text(if (bn) "মার্কেটপ্লেস" else "Market") },
+                            )
+                        }
                     }
                 }
             }

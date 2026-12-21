@@ -230,27 +230,46 @@ export async function fetchPostsByAuthor(
   return (data ?? []).map(toPost);
 }
 
-export async function fetchPostsByTag(tagSlug: string, limit = 20): Promise<Post[]> {
+/**
+ * Which end of a tag page the reader asked for.
+ *
+ * `latest` is chronological; `top` is what the community engaged with most
+ * (likes first, views as the tiebreak). The two live at their own addresses —
+ * `/tag/react` and `/tag/react/top` — so both are crawlable, canonical and
+ * indexable rather than one hidden behind a query parameter.
+ */
+export type TagSort = 'latest' | 'top';
+
+/**
+ * Posts carrying a tag, newest-or-most-loved first.
+ *
+ * The join runs through `post_tags` with the post embedded, because the old
+ * two-step (take twenty link rows, then order those posts) could only ever
+ * rank an arbitrary twenty — a tag with two hundred posts showed twenty
+ * random ones in date order. One query, ordered by the column the sort
+ * actually means, filtered to published posts by the embed itself.
+ */
+export async function fetchPostsByTag(
+  tagSlug: string,
+  options: { sort?: TagSort; limit?: number } = {},
+): Promise<Post[]> {
+  const { sort = 'latest', limit = 20 } = options;
   const supabase = getSupabase();
-  const { data: links, error: linkError } = await supabase
-    .from('post_tags')
-    .select('post_id')
-    .eq('tag_slug', tagSlug.toLowerCase())
-    .limit(limit);
-  if (linkError) throw toDataError(linkError);
-
-  const ids = (links ?? []).map((link) => link.post_id);
-  if (ids.length === 0) return [];
-
   const { data, error } = await supabase
-    .from('posts')
-    .select(POST_SELECT)
-    .in('id', ids)
-    .eq('status', 'published')
-    .order('published_at', { ascending: false })
-    .returns<JoinedPostRow[]>();
+    .from('post_tags')
+    .select(`posts!inner(${POST_SELECT})`)
+    .eq('tag_slug', tagSlug.toLowerCase())
+    .eq('posts.status', 'published')
+    .order(sort === 'top' ? 'posts.likes_count' : 'posts.published_at', {
+      ascending: false,
+    })
+    .order(sort === 'top' ? 'posts.views_count' : 'posts.published_at', {
+      ascending: false,
+    })
+    .limit(limit)
+    .returns<{ posts: JoinedPostRow }[]>();
   if (error) throw toDataError(error);
-  return (data ?? []).map(toPost);
+  return (data ?? []).map((row) => toPost(row.posts));
 }
 
 export async function fetchTag(slug: string): Promise<TagRow | null> {

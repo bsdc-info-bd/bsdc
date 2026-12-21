@@ -1,8 +1,8 @@
-import { Github, Mail, ShieldAlert, User } from 'lucide-react';
+import { Github, Mail, Share2, ShieldAlert, User } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Seo } from '@/components/seo/Seo';
 import { AmbientAurora3D, Card, ExternalLink, Prose } from '@/design-system';
-import { ROUTES, SITE } from '@/lib/site';
+import { ROUTES, SITE, SOCIAL_LINKS, SOCIAL_URLS } from '@/lib/site';
 
 export default function ContactPage() {
   const { t } = useTranslation();
@@ -22,11 +22,18 @@ export default function ContactPage() {
               '@type': 'Organization',
               name: SITE.name,
               email: SITE.emails.primary,
+              sameAs: SOCIAL_URLS,
               contactPoint: [
                 {
                   '@type': 'ContactPoint',
                   contactType: 'customer support',
                   email: SITE.emails.primary,
+                  availableLanguage: ['bn', 'en'],
+                },
+                {
+                  '@type': 'ContactPoint',
+                  contactType: 'sales',
+                  email: SITE.emails.secondary,
                   availableLanguage: ['bn', 'en'],
                 },
               ],
@@ -90,6 +97,22 @@ export default function ContactPage() {
             <p className="mt-2 text-sm">
               <ExternalLink href={SITE.repository}>bsdc-info-bd/bsdc</ExternalLink>
             </p>
+          </Card>
+
+          <Card as="li" className="sm:col-span-2">
+            <h2 className="flex items-center gap-2 text-lg">
+              <Share2 size={18} aria-hidden="true" className="text-green-700" />
+              {t('common.socialAccounts')}
+            </h2>
+            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+              {SOCIAL_LINKS.map((link) => (
+                <li key={link.url}>
+                  <ExternalLink href={link.url} className="text-sm" showIcon={false}>
+                    {link.name}
+                  </ExternalLink>
+                </li>
+              ))}
+            </ul>
           </Card>
 
           <Card as="li" className="sm:col-span-2">

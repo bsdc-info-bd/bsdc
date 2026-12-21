@@ -4,17 +4,17 @@
     {
       "path": "/",
       "component": "HomePage",
-      "title": "BSDC — the open developer community of Bangladesh",
-      "description": "Posts, groups, events, jobs, freelance work, open-source projects, courses and a marketplace, built by and for Bangladeshi software developers.",
+      "title": "BSDC: A fast, open developer network built in Bangladesh for the world",
+      "description": "Posts, groups, events, jobs, freelance work, open-source projects, courses and a marketplace — a fast, open developer network built in Bangladesh for the world. Free and bilingual.",
       "changefreq": "hourly",
       "priority": 1.0,
-      "heading": "Bangladesh Software Development Community",
-      "summary": "A single place for Bangladeshi developers to publish, learn, hire, be hired, sell and build together.",
+      "heading": "BSDC Developer Community",
+      "summary": "One free home for developers worldwide — publish, learn, hire, be hired, sell and build a public reputation. Free and bilingual.",
       "hero": {
         "shape": "home",
-        "eyebrow": "A platform of RRC Development",
-        "title": "The developer community of Bangladesh",
-        "description": "One free home for Bangladeshi and worldwide software developers: write, ask, share code, find work, sell, and build your reputation — in Bangla and in English."
+        "eyebrow": "Built in Bangladesh for the world",
+        "title": "A fast, open developer network built in Bangladesh for the world",
+        "description": "One free home for developers worldwide: write, ask, share code, find work, sell and build your public reputation — in Bangla and in English."
       },
       "type": "website"
     },

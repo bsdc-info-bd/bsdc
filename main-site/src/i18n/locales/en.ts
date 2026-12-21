@@ -38,7 +38,8 @@ export const en = {
   diagnostics: DIAGNOSTICS,
   common: {
     brand: 'BSDC',
-    brandFull: 'Bangladesh Software Development Community',
+    brandFull: 'BSDC DEVELOPER COMMUNITY',
+    socialAccounts: 'Official BSDC accounts',
     save: 'Save',
     edit: 'Edit',
     delete: 'Delete',
@@ -149,11 +150,10 @@ export const en = {
     hint: 'Press Ctrl plus K to open this menu at any time',
   },
   home: {
-    metaTitle:
-      'Bangladesh Software Development Community (BSDC) — The Pride of Bangladesh | Developer Community, Blogs, Jobs, Marketplace',
+    metaTitle: 'BSDC: A fast, open developer network built in Bangladesh for the world',
     metaDescription:
-      'BSDC is the open community platform for Bangladeshi and worldwide software developers: a social feed, developer blogs, questions, jobs, freelancing, a marketplace and a verification system. Free, bilingual and built by RRC Development.',
-    eyebrow: 'A platform of RRC Development',
+      'Posts, groups, events, jobs, freelance work, open-source projects, courses and a marketplace — a fast, open developer network built in Bangladesh for the world. Free and bilingual.',
+    eyebrow: 'Built in Bangladesh for the world',
     feedTitle: 'Live from the community',
     feedBody:
       'The public feed, newest and best first. Read everything without an account — sign in to react, comment, follow and publish.',
@@ -162,9 +162,9 @@ export const en = {
     // calls a non-descriptive link: out of context, in a list of links, it says
     // nothing about where it goes.
     ctaAbout: 'About the community',
-    heading: 'The developer community of Bangladesh',
+    heading: 'A fast, open developer network built in Bangladesh for the world',
     subheading:
-      'One free home for Bangladeshi and worldwide software developers: write, ask, share code, find work, sell, and build your reputation — in Bangla and in English.',
+      'One free home for developers worldwide: write, ask, share code, find work, sell and build your public reputation — in Bangla and in English.',
     countdownTitle: 'Commercial launch countdown',
     countdownNote:
       'The launch date is controlled by the administrator in the configuration app. Until launch, this page shows the live countdown.',
@@ -204,9 +204,11 @@ export const en = {
       'BSDC is part of a wider set of free properties operated by RRC Development for students and developers.',
   },
   about: {
-    metaTitle: 'About BSDC — Bangladesh Software Development Community',
+    metaTitle: 'About BSDC — BSDC Developer Community',
     metaDescription:
-      'BSDC is a free and open community platform for Bangladeshi and worldwide software developers, owned and operated by RRC Development and led by Rizwan Rahim Chowdhury.',
+      'Who runs BSDC, what the community is for, and where to find every official BSDC account. Free, bilingual, built in Bangladesh for the world.',
+    socialBody:
+      'Follow or subscribe where you already spend time — every official account is run by the BSDC team.',
     heading: 'About BSDC',
     missionTitle: 'Our mission',
     missionBody:
@@ -226,7 +228,7 @@ export const en = {
   guidelines: {
     metaTitle: 'Community Guidelines — BSDC',
     metaDescription:
-      'The rules that keep the Bangladesh Software Development Community safe, useful and respectful for every member.',
+      'The rules that keep the BSDC Developer Community safe, useful and respectful for every member.',
     heading: 'Community guidelines',
     intro:
       'These rules apply to every post, comment, message, product listing and profile on BSDC. Moderators enforce them, and every enforcement action can be appealed.',
@@ -462,7 +464,7 @@ export const en = {
   contact: {
     metaTitle: 'Contact BSDC',
     metaDescription:
-      'Reach the Bangladesh Software Development Community team for support, partnerships, press, advertising and security reports.',
+      'Reach the BSDC Developer Community team for support, partnerships, press, advertising and security reports — or find us on any official social account.',
     heading: 'Contact',
     intro: 'Write to us in Bangla or in English. We read every message.',
     generalTitle: 'General and support',
@@ -474,6 +476,7 @@ export const en = {
     ownerTitle: 'Founder',
   },
   footer: {
+    follow: 'Follow BSDC',
     builtBy: 'A platform of RRC Development',
     rights: 'All rights reserved.',
     proprietary:
@@ -525,7 +528,7 @@ export const en = {
     oauthSigningIn: 'Signing you in…',
     rememberMe: 'Keep me signed in on this device',
     lockout: 'Too many attempts. Try again in {{seconds}} seconds.',
-    heroEyebrow: 'Bangladesh Software Development Community',
+    heroEyebrow: 'BSDC DEVELOPER COMMUNITY',
     highlights: {
       bilingual: 'Bilingual in Bangla and English',
       free: 'Free forever for every developer',
@@ -540,7 +543,7 @@ export const en = {
     login: {
       metaTitle: 'Sign in to BSDC',
       metaDescription:
-        'Sign in to the Bangladesh Software Development Community with email, Google, GitHub or Yahoo.',
+        'Sign in to the BSDC Developer Community with email, Google, GitHub or Yahoo.',
       title: 'Welcome back',
       subtitle: 'Sign in to continue to BSDC.',
       forgot: 'Forgot your password?',
@@ -549,7 +552,7 @@ export const en = {
     signup: {
       metaTitle: 'Create your BSDC account',
       metaDescription:
-        'Join the Bangladesh Software Development Community. Free for every developer, in Bangla and English.',
+        'Join the BSDC Developer Community. Free for every developer, in Bangla and English.',
       title: 'Create your account',
       subtitle: 'Free forever. Bangla and English.',
       haveAccount: 'Already have an account?',
@@ -695,7 +698,7 @@ export const en = {
     saved: 'Your profile is ready.',
   },
   profile: {
-    metaDescription: '{{name}} on the Bangladesh Software Development Community.',
+    metaDescription: '{{name}} on the BSDC Developer Community.',
     notFoundTitle: 'No member with that username',
     notFoundBody: 'The handle may have changed, or the account may have been removed.',
     joined: 'Joined {{date}}',
@@ -1521,11 +1524,13 @@ export const en = {
     },
   },
   post: {
-    metaFallback: 'A contribution from the Bangladesh Software Development Community.',
+    metaFallback: 'A contribution from the BSDC Developer Community.',
     notFoundTitle: 'This post is not available',
     notFoundBody: 'It may have been removed, or it may be visible only to its author.',
     draftNotice: 'This is a draft. Only you can see it.',
     readingTime: '{{minutes}} min read',
+    topComment: 'Top comment',
+    viewThread: 'View thread',
     edited: 'edited',
     edit: 'Edit',
     delete: 'Delete',
@@ -1568,10 +1573,18 @@ export const en = {
   },
   tag: {
     metaTitle: '#{{tag}} on BSDC',
-    metaDescription: 'Posts tagged {{tag}} on the Bangladesh Software Development Community.',
+    metaDescription: 'Posts tagged {{tag}} on the BSDC Developer Community.',
     postCount: '{{total}} posts',
     emptyTitle: 'No posts with this tag yet',
     emptyBody: 'Be the first to publish something here.',
+    metaTitleTop: '#{{tag}} — top posts on BSDC',
+    sortLabel: 'Sort posts',
+    sortLatest: 'Latest',
+    sortTop: 'Top',
+    searchLabel: 'Find tags',
+    searchPlaceholder: 'Search tags…',
+    searchEmpty: 'No tags match that.',
+    recommended: 'Recommended tags',
   },
   rail: {
     label: 'Main',
@@ -2585,6 +2598,11 @@ export const en = {
     reviewBody: 'Your review',
     submitReview: 'Submit review',
     reviewSaved: 'Thank you for the review',
+  },
+  region: {
+    label: 'Bangladesh',
+    commerce: 'Local commerce',
+    note: 'Cash on delivery, local vendors — commerce for Bangladesh.',
   },
   cart: {
     metaTitle: 'Cart — BSDC',

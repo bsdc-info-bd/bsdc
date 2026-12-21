@@ -58,7 +58,7 @@ function validate(value: PublicEnv): PublicEnv {
 
 const raw: PublicEnv = {
   siteUrl: import.meta.env.VITE_SITE_URL ?? 'https://www.bsdc.info.bd',
-  siteName: import.meta.env.VITE_SITE_NAME ?? 'Bangladesh Software Development Community',
+  siteName: import.meta.env.VITE_SITE_NAME ?? 'BSDC DEVELOPER COMMUNITY',
   firebase: {
     apiKey: import.meta.env.VITE_FB_API_KEY ?? '',
     authDomain: import.meta.env.VITE_FB_AUTH_DOMAIN ?? '',

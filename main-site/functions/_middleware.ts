@@ -8,6 +8,7 @@ import {
   type HomeFeedPost,
 } from '../src/lib/seo/home-feed';
 import { isEdgeNoindexPath, matchAppRoute } from '../src/lib/seo/app-routes';
+import { SITE, SOCIAL_URLS } from '../src/lib/site';
 import { evaluateEdgeIp, isPreviewOrLocalHost, type EdgeIpEnv } from './_edge-ip-security';
 import {
   fetchWithTimeout,
@@ -235,16 +236,34 @@ function edgeRecordJsonLd(
       {
         '@type': 'Organization',
         '@id': `${base}/#organization`,
-        name: 'Bangladesh Software Development Community',
-        alternateName: 'BSDC',
+        name: SITE.name,
+        alternateName: [SITE.shortName, SITE.fullName],
+        legalName: SITE.fullName,
         url: `${base}/`,
         logo: `${base}/icons/icon-512.png`,
+        sameAs: [...SOCIAL_URLS, SITE.repository, SITE.altUrl],
+        contactPoint: [
+          {
+            '@type': 'ContactPoint',
+            contactType: 'customer support',
+            email: SITE.emails.primary,
+            availableLanguage: ['bn', 'en'],
+          },
+          {
+            '@type': 'ContactPoint',
+            contactType: 'sales',
+            email: SITE.emails.secondary,
+            availableLanguage: ['bn', 'en'],
+          },
+        ],
       },
       {
         '@type': 'WebSite',
         '@id': `${base}/#website`,
         url: `${base}/`,
-        name: 'Bangladesh Software Development Community',
+        name: SITE.name,
+        alternateName: SITE.shortName,
+        description: SITE.tagline.en,
         publisher: { '@id': `${base}/#organization` },
       },
       node,
@@ -358,7 +377,7 @@ function restrictedResponse(
     });
   }
   const title = 'BSDC access restricted';
-  const body = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escapeHtml(title)}</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#7f1018;color:#fff;font:16px/1.65 system-ui,-apple-system,Segoe UI,sans-serif;display:grid;place-items:center;padding:24px}.notice{width:min(100%,760px);border:1px solid #ffffff70;border-radius:18px;padding:clamp(24px,5vw,48px);background:#951a24;box-shadow:0 24px 80px #30080b80}h1{font-size:clamp(2rem,7vw,3.5rem);line-height:1.08;margin:0 0 20px}p{max-width:68ch}.label{font-size:.82rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#ffd7d7}a{color:white;text-decoration:underline}footer{margin-top:28px;border-top:1px solid #ffffff55;padding-top:18px;font-size:.9rem;color:#ffe8e8}</style></head><body><main class="notice" role="main"><p class="label">Bangladesh Software Development Community</p><h1>${escapeHtml(title)}</h1><p>${escapeHtml(legalNotice || 'Access from this network has been restricted under the platform rules.')}</p>${reason ? `<p><strong>Recorded reason:</strong> ${escapeHtml(reason)}</p>` : ''}<footer>This is a platform access notice, not a court judgment. If you believe this restriction is mistaken, contact BSDC support through an unblocked network and include the time you saw this notice.</footer></main></body></html>`;
+  const body = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escapeHtml(title)}</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#7f1018;color:#fff;font:16px/1.65 system-ui,-apple-system,Segoe UI,sans-serif;display:grid;place-items:center;padding:24px}.notice{width:min(100%,760px);border:1px solid #ffffff70;border-radius:18px;padding:clamp(24px,5vw,48px);background:#951a24;box-shadow:0 24px 80px #30080b80}h1{font-size:clamp(2rem,7vw,3.5rem);line-height:1.08;margin:0 0 20px}p{max-width:68ch}.label{font-size:.82rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#ffd7d7}a{color:white;text-decoration:underline}footer{margin-top:28px;border-top:1px solid #ffffff55;padding-top:18px;font-size:.9rem;color:#ffe8e8}</style></head><body><main class="notice" role="main"><p class="label">BSDC DEVELOPER COMMUNITY</p><h1>${escapeHtml(title)}</h1><p>${escapeHtml(legalNotice || 'Access from this network has been restricted under the platform rules.')}</p>${reason ? `<p><strong>Recorded reason:</strong> ${escapeHtml(reason)}</p>` : ''}<footer>This is a platform access notice, not a court judgment. If you believe this restriction is mistaken, contact BSDC support through an unblocked network and include the time you saw this notice.</footer></main></body></html>`;
   return new Response(body, {
     status: 403,
     headers: { ...headers, 'content-type': 'text/html; charset=utf-8' },
@@ -393,7 +412,7 @@ function securityCheckUnavailableResponse(request: Request, reason: string): Res
     );
   }
   return new Response(
-    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>BSDC temporarily unavailable</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1411;color:#ecfdf5;font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif;padding:24px}.card{width:min(100%,520px);border:1px solid #10b98140;border-radius:18px;padding:32px;background:#101f1a;box-shadow:0 24px 64px #00000066}.eyebrow{font-size:.78rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#34d399;margin:0 0 10px}h1{font-size:clamp(1.6rem,4.5vw,2.1rem);line-height:1.18;margin:0 0 12px}p{margin:0 0 20px;color:#d1fae5}a.btn{display:inline-block;padding:10px 20px;border-radius:10px;background:#10b981;color:#052e1c;font-weight:700;text-decoration:none}a.btn:hover{background:#34d399}</style></head><body><main class="card" role="main"><p class="eyebrow">Bangladesh Software Development Community</p><h1>BSDC is temporarily unavailable</h1><p>We cannot verify network access right now. Please try again in a few moments.</p><a class="btn" href="">Try again</a></main></body></html>',
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>BSDC temporarily unavailable</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1411;color:#ecfdf5;font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif;padding:24px}.card{width:min(100%,520px);border:1px solid #10b98140;border-radius:18px;padding:32px;background:#101f1a;box-shadow:0 24px 64px #00000066}.eyebrow{font-size:.78rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#34d399;margin:0 0 10px}h1{font-size:clamp(1.6rem,4.5vw,2.1rem);line-height:1.18;margin:0 0 12px}p{margin:0 0 20px;color:#d1fae5}a.btn{display:inline-block;padding:10px 20px;border-radius:10px;background:#10b981;color:#052e1c;font-weight:700;text-decoration:none}a.btn:hover{background:#34d399}</style></head><body><main class="card" role="main"><p class="eyebrow">BSDC DEVELOPER COMMUNITY</p><h1>BSDC is temporarily unavailable</h1><p>We cannot verify network access right now. Please try again in a few moments.</p><a class="btn" href="">Try again</a></main></body></html>',
     { status: 503, headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } },
   );
 }

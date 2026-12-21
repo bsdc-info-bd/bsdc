@@ -24,8 +24,22 @@ const distDir = resolve(appRoot, 'dist');
 const routesFile = resolve(appRoot, 'src/lib/seo/static-routes.json');
 
 const SITE_URL = process.env.SITE_URL ?? 'https://www.bsdc.info.bd';
-const SITE_NAME = 'Bangladesh Software Development Community';
-const SITE_TAGLINE = 'The open developer community of Bangladesh';
+const SITE_NAME = 'BSDC DEVELOPER COMMUNITY';
+const SITE_TAGLINE = 'A fast, open developer network built in Bangladesh for the world';
+// Keep in sync with SOCIAL_URLS in src/lib/site.ts.
+const SOCIAL_SAME_AS = [
+  'https://www.facebook.com/bsdc.rrc/',
+  'https://x.com/bsdcrrc',
+  'https://youtube.com/@bsdc-rrc',
+  'https://github.com/bsdc-info-bd',
+  'https://www.bsdc.info.bd/@bsdc_team',
+  'https://hopenity.com/bsdc.info.bd',
+  'https://dev.to/bsdc',
+  'https://daily.dev/rrcdev',
+  'https://news.bsdc.info.bd',
+  'https://github.com/bsdc-info-bd/bsdc',
+  'https://github.com/bsdc-info-bd',
+];
 
 export function escapeHtml(value) {
   return String(value)
@@ -91,10 +105,18 @@ export function renderHead(route, origin = SITE_URL) {
     `<meta property="og:description" content="${escapeHtml(route.description)}" />`,
     `<meta property="og:url" content="${escapeHtml(canonical)}" />`,
     `<meta property="og:image" content="${escapeHtml(image)}" />`,
+    `<meta property="og:image:secure_url" content="${escapeHtml(image)}" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta property="og:image:alt" content="BSDC DEVELOPER COMMUNITY — Developer Platform" />`,
+    `<meta property="og:locale" content="bn_BD" />`,
+    `<meta property="og:locale:alternate" content="en_US" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:site" content="@bsdcrrc" />`,
     `<meta name="twitter:title" content="${escapeHtml(route.title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(route.description)}" />`,
     `<meta name="twitter:image" content="${escapeHtml(image)}" />`,
+    `<meta name="twitter:image:alt" content="BSDC DEVELOPER COMMUNITY — Developer Platform" />`,
   ].join('\n    ');
 }
 
@@ -186,16 +208,33 @@ export function renderJsonLd(route, origin = SITE_URL) {
       '@type': 'Organization',
       '@id': `${base}/#organization`,
       name: SITE_NAME,
-      alternateName: 'BSDC',
+      alternateName: ['BSDC', 'Bangladesh Software Development Community'],
+      legalName: 'Bangladesh Software Development Community',
       url: `${base}/`,
       logo: `${base}/icons/icon-512.png`,
       parentOrganization: { '@type': 'Organization', name: 'RRC Development' },
+      sameAs: SOCIAL_SAME_AS,
+      contactPoint: [
+        {
+          '@type': 'ContactPoint',
+          contactType: 'customer support',
+          email: 'hello@bsdc.info.bd',
+          availableLanguage: ['bn', 'en'],
+        },
+        {
+          '@type': 'ContactPoint',
+          contactType: 'sales',
+          email: 'rrc@bsdc.info.bd',
+          availableLanguage: ['bn', 'en'],
+        },
+      ],
     },
     {
       '@type': 'WebSite',
       '@id': `${base}/#website`,
       url: `${base}/`,
       name: SITE_NAME,
+      alternateName: 'BSDC',
       description: SITE_TAGLINE,
       publisher: { '@id': `${base}/#organization` },
       potentialAction: {
@@ -377,6 +416,7 @@ export function stripTemplateHead(template) {
     .replace(/[ \t]*<link\s+rel="canonical"[^>]*>\s*/i, '')
     .replace(/[ \t]*<meta\s+property="og:[\s\S]*?\/>\s*/gi, '')
     .replace(/[ \t]*<meta\s+name="twitter:[\s\S]*?\/>\s*/gi, '')
+    .replace(/[ \t]*<script type="application\/ld\+json">[\s\S]*?<\/script>\s*/i, '')
     .replace(/[ \t]*<!--[\s\S]*?Defaults for the social preview[\s\S]*?-->\s*/i, '');
 }
 
@@ -412,7 +452,7 @@ ${entries}
 export function renderRobots(disallow, origin = SITE_URL) {
   const base = origin.replace(/\/+$/, '');
   return [
-    '# Bangladesh Software Development Community',
+    '# BSDC DEVELOPER COMMUNITY',
     `# ${base}`,
     '',
     'User-agent: *',

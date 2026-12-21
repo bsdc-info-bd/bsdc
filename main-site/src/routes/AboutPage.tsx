@@ -2,13 +2,14 @@ import { useTranslation } from 'react-i18next';
 import { Seo } from '@/components/seo/Seo';
 import {
   AmbientAurora3D,
+  ExternalLink,
   HolographicBadge3D,
   LinkButton,
   Prose,
   SectionHeading,
   SpatialCard3D,
 } from '@/design-system';
-import { ROUTES, SITE } from '@/lib/site';
+import { ROUTES, SITE, SOCIAL_LINKS, SOCIAL_URLS } from '@/lib/site';
 
 const PRINCIPLE_KEYS = ['free', 'bilingual', 'accessible', 'honest'] as const;
 
@@ -27,6 +28,7 @@ export default function AboutPage() {
             name: t('about.heading'),
             description: t('about.metaDescription'),
             url: `${SITE.url}${ROUTES.about}`,
+            sameAs: SOCIAL_URLS,
           },
           {
             '@type': 'Person',
@@ -80,6 +82,28 @@ export default function AboutPage() {
           <LinkButton to={ROUTES.contact} className="mt-4" variant="outline">
             {t('about.contactCta')}
           </LinkButton>
+        </section>
+
+        <section className="mt-8">
+          <SectionHeading title={t('common.socialAccounts')} level={2} />
+          <Prose>
+            <p>{t('about.socialBody')}</p>
+          </Prose>
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {SOCIAL_LINKS.map((link) => (
+              <li key={link.url}>
+                <SpatialCard3D className="flex h-full items-center justify-between gap-2">
+                  <span className="text-sm font-semibold">{link.name}</span>
+                  <ExternalLink href={link.url} className="text-sm" showIcon={false}>
+                    {link.url.replace('https://', '').replace(/\/$/, '')}
+                  </ExternalLink>
+                </SpatialCard3D>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-sm text-muted">
+            {SITE.emails.primary} · {SITE.emails.secondary}
+          </p>
         </section>
       </article>
     </>

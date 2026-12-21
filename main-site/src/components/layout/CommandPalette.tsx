@@ -20,12 +20,14 @@ import {
   MicOff,
   Monitor,
   Moon,
+  Package,
   PenSquare,
   PlusCircle,
   ScrollText,
   Search,
   Settings,
   ShoppingBag,
+  ShoppingCart,
   Sparkles,
   Sun,
   User,
@@ -303,12 +305,6 @@ export function CommandPalette() {
       run: go(ROUTES.freelance, t('freelance.title')),
     },
     {
-      id: 'market',
-      label: t('palette.actions.goMarket'),
-      icon: <ShoppingBag size={16} />,
-      run: go(ROUTES.market, t('nav.shop')),
-    },
-    {
       id: 'projects',
       label: t('palette.actions.goProjects'),
       icon: <FolderGit2 size={16} />,
@@ -497,6 +493,33 @@ export function CommandPalette() {
         }))
       : [];
 
+  // Local commerce in its own group: the marketplace is a Bangladeshi
+  // destination, not a global one, so it never sits beside Home.
+  const regionCommerce: PaletteAction[] = [
+    {
+      id: 'market',
+      label: t('palette.actions.goMarket'),
+      icon: <ShoppingBag size={16} />,
+      run: go(ROUTES.market, t('nav.shop')),
+    },
+    ...(signedIn
+      ? [
+          {
+            id: 'market-cart',
+            label: t('cart.title'),
+            icon: <ShoppingCart size={16} />,
+            run: go(ROUTES.marketCart, t('cart.title')),
+          },
+          {
+            id: 'market-orders',
+            label: t('orders.title'),
+            icon: <Package size={16} />,
+            run: go(ROUTES.marketOrders, t('orders.title')),
+          },
+        ]
+      : []),
+  ];
+
   const groups = [
     ...(found.length > 0
       ? [{ key: 'results', heading: t('palette.groups.results'), items: found }]
@@ -508,6 +531,11 @@ export function CommandPalette() {
       ? [{ key: 'quick-create', heading: t('palette.groups.quickCreate'), items: quickCreate }]
       : []),
     { key: 'navigation', heading: t('palette.groups.navigation'), items: navigation },
+    {
+      key: 'region',
+      heading: `${t('region.label', { defaultValue: 'Bangladesh' })} · ${t('region.commerce', { defaultValue: 'Local commerce' })}`,
+      items: regionCommerce,
+    },
     { key: 'preferences', heading: t('palette.groups.preferences'), items: preferences },
     { key: 'resources', heading: t('palette.groups.resources'), items: resources },
   ];
