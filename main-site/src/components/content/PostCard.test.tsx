@@ -181,4 +181,48 @@ describe('a post in the feed', () => {
     expect(later).not.toHaveAttribute('fetchpriority');
     expect(later).toHaveAttribute('loading', 'lazy');
   });
+
+  it('dresses every tag chip in a declared wash/ink pair, never a raw colour', () => {
+    renderCard(post());
+    const chip = screen.getByRole('link', { name: '#react' });
+    expect(chip.className).toMatch(
+      /bg-(success-soft|blue-soft|warn-soft|danger-soft|tag-violet-bg|tag-teal-bg)/,
+    );
+    expect(chip.className).toMatch(
+      /text-(success|blue-text|warn-text|danger-text|tag-violet-ink|tag-teal-ink)/,
+    );
+  });
+});
+
+describe('the quoted top comment', () => {
+  it('shows the thread’s first voice and a way into the thread', () => {
+    render(
+      <MemoryRouter>
+        <PostCard
+          post={post()}
+          topComment={{
+            id: 'c1',
+            postId: 'post-1',
+            body: 'This fixed my build, thank you!',
+            authorName: 'Grace Hopper',
+            authorUsername: 'grace',
+            authorAvatarUrl: '',
+          }}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Top comment')).toBeInTheDocument();
+    expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
+    expect(screen.getByText('This fixed my build, thank you!')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View thread' })).toHaveAttribute(
+      'href',
+      '/p/hello-bangladesh',
+    );
+  });
+
+  it('stays out of the way when the feed supplied nothing', () => {
+    renderCard(post());
+    expect(screen.queryByText('Top comment')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'View thread' })).toBeNull();
+  });
 });

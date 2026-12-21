@@ -38,6 +38,13 @@ object BsdcPalette {
     val LightOnline = Color(0xFF31A24C)
     val ChatOutgoing = Color(0xFF245D44)
 
+    // Tag chips, violet & teal - wash/ink pairs synced with base.css
+    // (--bsdc-tag-violet-*, --bsdc-tag-teal-*). Every pair clears 4.5:1.
+    val LightTagVioletSoft = Color(0xFFEDE9FE)
+    val LightTagViolet = Color(0xFF5B21B6)
+    val LightTagTealSoft = Color(0xFFD5F5EF)
+    val LightTagTeal = Color(0xFF0F766E)
+
     val DarkBg = Color(0xFF0B1512)
     val DarkSurface = Color(0xFF101E19)
     val DarkSurface2 = Color(0xFF16281F)
@@ -61,6 +68,10 @@ object BsdcPalette {
     val DarkWarnText = Color(0xFFF4C04B)
     val DarkWarnSoft = Color(0xFF2A2410)
     val DarkOnline = Color(0xFF42B72A)
+    val DarkTagVioletSoft = Color(0xFF241A3F)
+    val DarkTagViolet = Color(0xFFC4B5FD)
+    val DarkTagTealSoft = Color(0xFF0D2B27)
+    val DarkTagTeal = Color(0xFF5EEAD4)
 
     // WCAG AAA High-Contrast accessible palette (≥7:1 text contrast)
     val HighContrastBg = Color(0xFF020806)
@@ -81,6 +92,10 @@ object BsdcPalette {
     val HighContrastWarnText = Color(0xFFFFE066)
     val HighContrastWarnSoft = Color(0xFF2E2400)
     val HighContrastOnline = Color(0xFF7AF27A)
+    val HighContrastTagVioletSoft = Color(0xFF1C1233)
+    val HighContrastTagViolet = Color(0xFFDDD0FF)
+    val HighContrastTagTealSoft = Color(0xFF04211D)
+    val HighContrastTagTeal = Color(0xFF99F6E4)
 }
 
 @Immutable
@@ -98,6 +113,12 @@ data class BsdcExtendedColors(
     val warnSoft: Color,
     val online: Color,
     val chatOutgoing: Color,
+    // Tag-chip violet/teal pairs. Defaults are the light theme's, overridden
+    // by the dark and high-contrast constructors below.
+    val tagViolet: Color = BsdcPalette.LightTagViolet,
+    val tagVioletSoft: Color = BsdcPalette.LightTagVioletSoft,
+    val tagTeal: Color = BsdcPalette.LightTagTeal,
+    val tagTealSoft: Color = BsdcPalette.LightTagTealSoft,
     // Spatial Emerald 2.0 extended depth, glass, specular, aurora & foil tokens
     val glassBg: Color = Color(0xCCF8FCFA),
     val glassBorder: Color = Color(0x2E2D6A4F),
@@ -160,6 +181,10 @@ val DarkExtendedColors = BsdcExtendedColors(
     foil1 = Color(0xFF52B788),
     foil2 = Color(0xFFD8F3E6),
     foil3 = Color(0xFF4E9BFF),
+    tagViolet = BsdcPalette.DarkTagViolet,
+    tagVioletSoft = BsdcPalette.DarkTagVioletSoft,
+    tagTeal = BsdcPalette.DarkTagTeal,
+    tagTealSoft = BsdcPalette.DarkTagTealSoft,
     isHighContrast = false,
 )
 
@@ -186,6 +211,10 @@ val HighContrastExtendedColors = BsdcExtendedColors(
     foil1 = BsdcPalette.HighContrastPrimary,
     foil2 = Color.White,
     foil3 = BsdcPalette.HighContrastBlue,
+    tagViolet = BsdcPalette.HighContrastTagViolet,
+    tagVioletSoft = BsdcPalette.HighContrastTagVioletSoft,
+    tagTeal = BsdcPalette.HighContrastTagTeal,
+    tagTealSoft = BsdcPalette.HighContrastTagTealSoft,
     isHighContrast = true,
 )
 

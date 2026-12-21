@@ -423,7 +423,7 @@ describe('deployment cache policy (a cached document must never ask for dead chu
     const head = renderHead({
       path: '/',
       title: 'BSDC',
-      description: 'The open developer community of Bangladesh',
+      description: 'A fast, open developer network built in Bangladesh for the world',
       changefreq: 'daily',
       priority: 1,
       heading: 'Community',

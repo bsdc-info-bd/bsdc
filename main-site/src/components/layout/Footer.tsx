@@ -2,7 +2,7 @@ import { Github } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ExternalLink, Logo } from '@/design-system';
-import { ECOSYSTEM_LINKS, ROUTES, SITE } from '@/lib/site';
+import { ECOSYSTEM_LINKS, ROUTES, SITE, SOCIAL_LINKS } from '@/lib/site';
 
 const PLATFORM_LINKS = [
   { to: ROUTES.about, labelKey: 'nav.about' },
@@ -28,6 +28,7 @@ export function Footer() {
           <Logo variant="full" className="h-9" title={t('common.brandFull')} />
           <p className="mt-3 text-sm text-muted">{t('footer.builtBy')}</p>
           <p className="mt-1 text-sm text-muted">{SITE.emails.primary}</p>
+          <p className="mt-1 text-sm text-muted">{SITE.emails.secondary}</p>
         </div>
 
         <nav aria-label={t('footer.sections.platform')} className="min-w-0">
@@ -87,6 +88,25 @@ export function Footer() {
           </ul>
         </nav>
       </div>
+
+      <nav aria-label={t('footer.follow')} className="border-t border-border">
+        <div className="fab-container flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
+          <h2 className="text-sm font-semibold">{t('footer.follow')}</h2>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1">
+            {SOCIAL_LINKS.map((link) => (
+              <li key={link.url}>
+                <ExternalLink
+                  href={link.url}
+                  className="fab-tap inline-flex items-center text-sm"
+                  showIcon={false}
+                >
+                  {link.name}
+                </ExternalLink>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </nav>
 
       <div className="border-t border-border">
         <div className="fab-container flex flex-col gap-1 py-4 text-xs text-muted">

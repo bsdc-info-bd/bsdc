@@ -97,7 +97,9 @@ class FeedCollectionsPagingContractTest {
         )
         assertTrue("the filter goes to the join, and !inner is what makes it narrow the posts",
             repository.contains("\"post_tags.tag_slug\" to \"eq.\$clean\","))
-        assertEquals(2, occurrences(repository, "post_tags!inner(tag_slug)"))
+        // Three: the doc, the latest select, and the top select - both orders
+        // narrow through the same inner join.
+        assertEquals(3, occurrences(repository, "post_tags!inner(tag_slug)"))
         // If a server ever refuses the inner join, the website's own two-query path still answers.
         assertEquals(1, occurrences(repository, "private suspend fun fetchTagPageByIds("))
         assertEquals(1, occurrences(repository, "table = \"post_tags\","))
@@ -105,8 +107,8 @@ class FeedCollectionsPagingContractTest {
         assertTrue("the id list carried into in.(...) has to stay bounded",
             repository.contains("TAG_FALLBACK_ID_LIMIT"))
         assertEquals(
-            "a cancelled screen must not be answered by the fallback query",
-            1,
+            "a cancelled screen must not be answered by any of the three queries that recover",
+            3,
             occurrences(repository, "if (error is CancellationException) throw error"),
         )
     }
@@ -248,7 +250,7 @@ class FeedCollectionsPagingContractTest {
         assertTrue(collections.contains("val uid = viewerUid"))
         assertTrue(collections.contains("if (uid.isNullOrBlank()) return"))
         assertTrue(collections.contains("repository.fetchMyBookmarks(uid, before = cursor)"))
-        assertTrue(collections.contains("repository.fetchPostsByTag(cleanTag, before = cursor)"))
+        assertTrue(collections.contains("repository.fetchPostsByTag(cleanTag, before = cursor, sort = sort)"))
     }
 
     private fun occurrences(haystack: String, needle: String): Int {

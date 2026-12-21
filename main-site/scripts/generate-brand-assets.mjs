@@ -31,9 +31,9 @@ const BRAND = {
   green700: '#2D6A4F',
   green200: '#52B788',
   white: '#FFFFFF',
-  name: 'Bangladesh Software Development Community',
+  name: 'BSDC DEVELOPER COMMUNITY',
   short: 'BSDC',
-  tagline: 'The open developer community of Bangladesh',
+  tagline: 'A fast, open developer network built in Bangladesh for the world',
   url: 'www.bsdc.info.bd',
 };
 
@@ -96,7 +96,7 @@ function socialCardSvg(width, height) {
     <path d="M32 12 16 20v14c0 11 7.5 17 16 19 8.5-2 16-8 16-19V20L32 12z" fill="none" stroke="${BRAND.green200}" stroke-width="3" stroke-linejoin="round"/>
     <path d="M25 32l5 5 9-10" fill="none" stroke="${BRAND.white}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
-  <text x="${textX}" y="${titleY}" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="${titleSize}" font-weight="800" fill="${BRAND.white}">${escapeXml(BRAND.short)} — ${escapeXml(BRAND.name)}</text>
+  <text x="${textX}" y="${titleY}" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="${titleSize}" font-weight="800" fill="${BRAND.white}">${escapeXml(BRAND.name)}</text>
   <text x="${textX}" y="${titleY + Math.round(taglineSize * 2)}" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="${taglineSize}" font-weight="600" fill="${BRAND.green200}">${escapeXml(BRAND.tagline)}</text>
   <text x="${textX}" y="${height - Math.round(height * 0.07)}" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="${urlSize}" font-weight="600" fill="${BRAND.white}" opacity="0.8">${escapeXml(BRAND.url)}</text>
 </svg>`;

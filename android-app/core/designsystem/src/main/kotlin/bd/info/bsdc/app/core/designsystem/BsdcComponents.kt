@@ -62,6 +62,26 @@ enum class BsdcTone {
     WARN,
     BAD,
     INFO,
+    VIOLET,
+    TEAL,
+}
+
+/**
+ * The tone a tag chip wears: a djb2 hash of the lowercased slug, so the same
+ * tag keeps the same hue everywhere it appears - mirroring `tagTone()` in
+ * `main-site/src/lib/tags/tag-color.ts` (both hash to the same six hues in
+ * the same order).
+ */
+fun bsdcTagTone(slug: String): BsdcTone {
+    val value = slug.lowercase()
+    var hash = 5381
+    for (element in value) {
+        hash = ((hash shl 5) + hash + element.code)
+    }
+    val hues = listOf(BsdcTone.OK, BsdcTone.INFO, BsdcTone.WARN, BsdcTone.BAD, BsdcTone.VIOLET, BsdcTone.TEAL)
+    // toUInt() before the mod: the web does `hash >>> 0` first, and Kotlin's
+    // remainder of a negative Int would index the list below zero.
+    return hues[(hash.toUInt() % hues.size.toUInt()).toInt()]
 }
 
 /** Minimum interactive control dimension required for comfortable touch and motor access. */
@@ -298,6 +318,8 @@ fun BsdcMetricTile(
         BsdcTone.INFO -> ext.accentBlue
         BsdcTone.WARN -> ext.warn
         BsdcTone.BAD -> ext.danger
+        BsdcTone.VIOLET -> ext.tagViolet
+        BsdcTone.TEAL -> ext.tagTeal
         BsdcTone.NEUTRAL -> MaterialTheme.colorScheme.primary
     }
     Surface(
@@ -351,6 +373,8 @@ fun BsdcBadge(
         BsdcTone.WARN -> ext.warnSoft to ext.warn
         BsdcTone.BAD -> ext.dangerSoft to ext.danger
         BsdcTone.INFO -> ext.accentBlueSoft to ext.accentBlue
+        BsdcTone.VIOLET -> ext.tagVioletSoft to ext.tagViolet
+        BsdcTone.TEAL -> ext.tagTealSoft to ext.tagTeal
         BsdcTone.NEUTRAL -> ext.surfaceElevated to ext.mutedText
     }
     Surface(
@@ -384,6 +408,8 @@ fun BsdcStatusBanner(
         BsdcTone.WARN -> Triple(ext.warnSoft, ext.warn.copy(alpha = 0.45f), ext.warn)
         BsdcTone.BAD -> Triple(ext.dangerSoft, ext.danger.copy(alpha = 0.45f), ext.danger)
         BsdcTone.INFO -> Triple(ext.accentBlueSoft, ext.accentBlue.copy(alpha = 0.35f), ext.accentBlue)
+        BsdcTone.VIOLET -> Triple(ext.tagVioletSoft, ext.tagViolet.copy(alpha = 0.35f), ext.tagViolet)
+        BsdcTone.TEAL -> Triple(ext.tagTealSoft, ext.tagTeal.copy(alpha = 0.35f), ext.tagTeal)
         BsdcTone.NEUTRAL -> Triple(ext.surfaceElevated, ext.border, MaterialTheme.colorScheme.onSurface)
     }
     Surface(
@@ -791,6 +817,8 @@ fun BsdcInfoPill(
         BsdcTone.INFO -> ext.accentBlueSoft to ext.accentBlue
         BsdcTone.WARN -> ext.warnSoft to ext.warn
         BsdcTone.BAD -> ext.dangerSoft to ext.danger
+        BsdcTone.VIOLET -> ext.tagVioletSoft to ext.tagViolet
+        BsdcTone.TEAL -> ext.tagTealSoft to ext.tagTeal
         BsdcTone.NEUTRAL -> ext.surfaceElevated.copy(alpha = 0.85f) to MaterialTheme.colorScheme.onSurface
     }
     Surface(
@@ -843,6 +871,8 @@ fun BsdcActionTile(
         BsdcTone.INFO -> ext.accentBlueSoft to ext.accentBlue
         BsdcTone.WARN -> ext.warnSoft to ext.warn
         BsdcTone.BAD -> ext.dangerSoft to ext.danger
+        BsdcTone.VIOLET -> ext.tagVioletSoft to ext.tagViolet
+        BsdcTone.TEAL -> ext.tagTealSoft to ext.tagTeal
         BsdcTone.NEUTRAL -> ext.surfaceElevated to MaterialTheme.colorScheme.primary
     }
     Surface(
@@ -1053,6 +1083,8 @@ fun BsdcActionSheetItem(
         BsdcTone.INFO -> Triple(ext.accentBlueSoft, ext.accentBlue, MaterialTheme.colorScheme.onSurface)
         BsdcTone.WARN -> Triple(ext.warnSoft, ext.warn, MaterialTheme.colorScheme.onSurface)
         BsdcTone.BAD -> Triple(ext.dangerSoft, ext.danger, ext.danger)
+        BsdcTone.VIOLET -> Triple(ext.tagVioletSoft, ext.tagViolet, ext.tagViolet)
+        BsdcTone.TEAL -> Triple(ext.tagTealSoft, ext.tagTeal, ext.tagTeal)
         BsdcTone.NEUTRAL -> Triple(ext.surfaceElevated, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurface)
     }
 

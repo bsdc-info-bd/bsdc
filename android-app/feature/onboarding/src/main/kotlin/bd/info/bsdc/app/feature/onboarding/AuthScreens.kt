@@ -165,9 +165,9 @@ fun BsdcAuthScreen(
                         )
                         Text(
                             text = if (bn) {
-                                "বাংলাদেশ সফটওয়্যার ডেভেলপমেন্ট কমিউনিটি — সদস্য, যাচাই, মেসেঞ্জার ও মার্কেটপ্লেস।"
+                                "বিএসডিসি ডেভেলপার কমিউনিটি — সদস্য, যাচাই, মেসেঞ্জার ও মার্কেটপ্লেস।"
                             } else {
-                                "Bangladesh Software Development Community — member network, verification, messenger & marketplace."
+                                "BSDC Developer Community — member network, verification, messenger & marketplace."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = BsdcThemeTokens.colors.mutedText,

@@ -21,7 +21,7 @@ export function buildReportPdf(summary: SnapshotSummary, payload: SnapshotPayloa
   const totals = payload.totals;
 
   document
-    .text('Bangladesh Software Development Community', { size: 9, grey: 0.45 })
+    .text('BSDC DEVELOPER COMMUNITY', { size: 9, grey: 0.45 })
     .text(summary.title, { size: 20, bold: true })
     .text(`Period ${summary.periodFrom} to ${summary.periodTo}`, { size: 10, grey: 0.4 })
     .text(

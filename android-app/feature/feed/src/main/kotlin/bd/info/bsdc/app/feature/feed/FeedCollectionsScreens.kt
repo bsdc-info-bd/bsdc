@@ -1,7 +1,10 @@
 package bd.info.bsdc.app.feature.feed
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,10 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkRemove
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.RestoreFromTrash
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -40,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +63,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
 import bd.info.bsdc.app.core.designsystem.BsdcVerifiedGlyph
+import bd.info.bsdc.app.core.designsystem.bsdcTagTone
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.FeedPost
 import kotlin.coroutines.cancellation.CancellationException
@@ -74,6 +83,7 @@ fun TagFeedScreen(
     language: AppLanguage,
     onBack: () -> Unit,
     onOpenPost: (FeedPost) -> Unit,
+    onOpenTag: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val bn = language == AppLanguage.BN
@@ -83,14 +93,42 @@ fun TagFeedScreen(
     var loading by remember { mutableStateOf(true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var nonce by remember { mutableIntStateOf(0) }
+    // Latest and top are links in spirit: the sort is state here, but the two
+    // pills are the whole control, exactly as the web's NavLink pair.
+    var sort by remember { mutableStateOf(TagSort.LATEST) }
+    // The tag explorer: one request feeds both the search box and the
+    // recommended chips, the same rows the web's TagSearch widget ranks.
+    var tags by remember { mutableStateOf<List<FeedTagRow>>(emptyList()) }
+    var tagQuery by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val paging = rememberFeedPagingState()
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(cleanTag, nonce) {
+    LaunchedEffect(cleanTag) {
+        tags = repository.fetchTagsForExplorer()
+    }
+
+    val needle = tagQuery.trim()
+    val explorerRows = if (needle.isEmpty()) {
+        // Recommendations: the count ranks them, the slug breaks a tie, the
+        // page you are already on sits out - mirrors web rankTags with the
+        // rail's own (freshness-free) query.
+        tags.filter { it.slug != cleanTag }
+            .sortedWith(compareByDescending<FeedTagRow> { it.postsCount }.thenBy { it.slug })
+            .take(10)
+    } else {
+        val lower = needle.lowercase()
+        tags.filter {
+            it.slug.contains(lower) ||
+                it.labelEn.lowercase().contains(lower) ||
+                it.labelBn.contains(needle)
+        }.take(8)
+    }
+
+    LaunchedEffect(cleanTag, nonce, sort) {
         loading = true
         paging.reset()
-        runCatching { repository.fetchPostsByTag(cleanTag) }
+        runCatching { repository.fetchPostsByTag(cleanTag, sort = sort) }
             .onSuccess { page ->
                 posts = page.posts
                 paging.nextCursor = page.nextCursor
@@ -110,7 +148,7 @@ fun TagFeedScreen(
         if (paging.isLoadingMore || loading) return
         paging.isLoadingMore = true
         try {
-            val page = repository.fetchPostsByTag(cleanTag, before = cursor)
+            val page = repository.fetchPostsByTag(cleanTag, before = cursor, sort = sort)
             posts = FeedPagination.append(posts, page.posts)
             paging.nextCursor = page.nextCursor
             paging.reachedEnd = page.nextCursor == null && posts.isNotEmpty()
@@ -182,6 +220,68 @@ fun TagFeedScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    // Sort pills and the tag explorer sit above the timeline:
+                    // the sort is how the page is read, the explorer is how the
+                    // reader leaves it for a neighbouring tag.
+                    item(contentType = "tag-controls") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TagSortPill(
+                                    label = if (bn) "সর্বশেষ" else "Latest",
+                                    selected = sort == TagSort.LATEST,
+                                    onClick = { sort = TagSort.LATEST },
+                                )
+                                TagSortPill(
+                                    label = if (bn) "জনপ্রিয়" else "Top",
+                                    selected = sort == TagSort.TOP,
+                                    onClick = { sort = TagSort.TOP },
+                                )
+                            }
+                            OutlinedTextField(
+                                value = tagQuery,
+                                onValueChange = { tagQuery = it },
+                                label = { Text(if (bn) "ট্যাগ খুঁজুন" else "Search tags") },
+                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (needle.isNotEmpty() && explorerRows.isEmpty()) {
+                                Text(
+                                    text = if (bn) "মিলে যাওয়া কোনো ট্যাগ নেই" else "No tags match that.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = tokens.mutedText,
+                                )
+                            }
+                            if (explorerRows.isNotEmpty()) {
+                                if (needle.isEmpty()) {
+                                    Text(
+                                        text = if (bn) "সুপারিশকৃত ট্যাগ" else "Recommended tags",
+                                        style = MaterialTheme.typography.titleSmall
+                                            .copy(fontWeight = FontWeight.SemiBold),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    explorerRows.forEach { row ->
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .clickable { onOpenTag(row.slug) },
+                                        ) {
+                                            BsdcBadge(
+                                                label = "#${explorerLabel(row, bn)}",
+                                                tone = bsdcTagTone(row.slug),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     errorMsg?.let { msg ->
                         item {
                             BsdcStatusBanner(
@@ -245,7 +345,7 @@ fun TagFeedScreen(
                                         )
                                         BsdcVerifiedGlyph(verifiedUntil = post.author?.verifiedUntil)
                                     }
-                                    BsdcBadge(label = "#$cleanTag", tone = BsdcTone.OK)
+                                    BsdcBadge(label = "#$cleanTag", tone = bsdcTagTone(cleanTag))
                                 }
                             }
                         }
@@ -732,6 +832,43 @@ fun TrashScreen(
                     Text(if (bn) "বাতিল" else "Cancel")
                 }
             },
+        )
+    }
+}
+
+/** The reader's label for a tag row: their language first, then the other, then the slug. */
+private fun explorerLabel(row: FeedTagRow, bn: Boolean): String = when {
+    bn && row.labelBn.isNotBlank() -> row.labelBn
+    row.labelEn.isNotBlank() -> row.labelEn
+    row.labelBn.isNotBlank() -> row.labelBn
+    else -> row.slug
+}
+
+/**
+ * One of the two sort pills under a tag's title. A pill rather than a menu:
+ * there are exactly two orders, and both are visible at once, which is the
+ * same contract the web's NavLink pair keeps.
+ */
+@Composable
+private fun TagSortPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val tokens = BsdcThemeTokens.colors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) tokens.brandSoft else tokens.surfaceElevated,
+        border = BorderStroke(1.dp, if (selected) tokens.brandStrong else tokens.border),
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = if (selected) tokens.brandStrong else tokens.mutedText,
         )
     }
 }

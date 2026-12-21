@@ -61,6 +61,13 @@
   --bsdc-success-soft: #e4f0e9;
   --bsdc-danger-soft: #fbe9ea;
   --bsdc-warn-soft: #fdf3d9;
+  /* Tag chips, violet & teal. Feed tags are the one place the interface is
+     allowed more than the green and the blue: each hue is a wash/ink pair
+     measured together (≥4.5:1), exactly like the status pairs above. */
+  --bsdc-tag-violet-bg: #ede9fe;
+  --bsdc-tag-violet-ink: #5b21b6;
+  --bsdc-tag-teal-bg: #d5f5ef;
+  --bsdc-tag-teal-ink: #0f766e;
   /* Warn as a word: #e5a50a on white is 2.16:1, so the text token is the same
      hue pushed down until it reads. */
   --bsdc-warn-text: #7a5600;
@@ -145,6 +152,10 @@
   --bsdc-success-soft: #16281f;
   --bsdc-danger-soft: #2a1418;
   --bsdc-warn-soft: #2a2410;
+  --bsdc-tag-violet-bg: #241a3f;
+  --bsdc-tag-violet-ink: #c4b5fd;
+  --bsdc-tag-teal-bg: #0d2b27;
+  --bsdc-tag-teal-ink: #5eead4;
   --bsdc-warn-text: #f4c04b;
   --bsdc-online: #42b72a;
   /* Dark mode runs the hero the other way up: a mint ramp under a dark ink. */
@@ -214,6 +225,10 @@
   --bsdc-success-soft: #0c291d;
   --bsdc-danger-soft: #33080c;
   --bsdc-warn-soft: #2e2400;
+  --bsdc-tag-violet-bg: #1c1233;
+  --bsdc-tag-violet-ink: #ddd0ff;
+  --bsdc-tag-teal-bg: #04211d;
+  --bsdc-tag-teal-ink: #99f6e4;
   --bsdc-warn-text: #ffe066;
   --bsdc-online: #7af27a;
 

@@ -11,6 +11,8 @@ import { placementFor } from '@/lib/media/arrangement';
 import { toGalleryItems } from '@/lib/media/gallery-items';
 import { isRepairableMediaHost } from '@/lib/media/hosts';
 import { channelPath, groupPath, profilePath } from '@/lib/site';
+import { tagTone } from '@/lib/tags/tag-color';
+import type { FeedTopComment } from '@/lib/interactions/interaction-repository';
 
 function safeCoverUrl(raw: string): string {
   const trimmed = raw.trim();
@@ -48,7 +50,16 @@ function safeCoverUrl(raw: string): string {
  *     tags. A card that is one big anchor cannot contain a working avatar link, and
  *     it makes selecting the excerpt text a lottery.
  */
-export function PostCard({ post, priority = false }: { post: Post; priority?: boolean }) {
+export function PostCard({
+  post,
+  priority = false,
+  topComment = null,
+}: {
+  post: Post;
+  priority?: boolean;
+  /** The thread's opening comment, quoted under the tags when the feed has one. */
+  topComment?: FeedTopComment | null;
+}) {
   const { t, i18n } = useTranslation();
   const language = i18n.language === 'en' ? 'en' : 'bn';
   const when = post.publishedAt ?? post.createdAt;
@@ -100,7 +111,7 @@ export function PostCard({ post, priority = false }: { post: Post; priority?: bo
         </div>
       ) : null}
 
-      <div className="p-4 sm:p-5">
+      <div className="p-3.5 sm:p-4">
         <div className="flex items-center gap-2">
           {post.author ? (
             <>
@@ -144,7 +155,7 @@ export function PostCard({ post, priority = false }: { post: Post; priority?: bo
 
         <div className="mt-3">
           {post.title.length > 0 ? (
-            <h2 className="text-xl font-bold leading-snug tracking-tight sm:text-2xl">
+            <h2 className="text-xl font-bold leading-snug tracking-tight">
               <Link
                 to={`/p/${post.slug}`}
                 className="rounded-sm transition-colors duration-150 ease-app hover:text-green-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:hover:text-green-300"
@@ -158,11 +169,11 @@ export function PostCard({ post, priority = false }: { post: Post; priority?: bo
               read the same sentence twice. */}
           {post.excerpt.length > 0 ? (
             post.title.length > 0 ? (
-              <p className="mt-1.5 line-clamp-3 text-sm text-muted">{post.excerpt}</p>
+              <p className="mt-1.5 line-clamp-2 text-sm text-muted">{post.excerpt}</p>
             ) : (
               <Link
                 to={`/p/${post.slug}`}
-                className="mt-1.5 line-clamp-3 block text-sm text-muted hover:text-text"
+                className="mt-1.5 line-clamp-2 block text-sm text-muted hover:text-text"
               >
                 {post.excerpt}
               </Link>
@@ -179,15 +190,20 @@ export function PostCard({ post, priority = false }: { post: Post; priority?: bo
           />
         ) : null}
 
-        {/* Tags below the text, as hashtags, which is how a developer scans for a
-            subject they care about without reading the excerpt. */}
+        {/* Tags below the text, as colourful hashtag chips, which is how a
+            developer scans for a subject they care about without reading the
+            excerpt. The hue is a pure function of the slug, so the same tag
+            wears the same colour everywhere it appears. */}
         {post.tags.length > 0 ? (
-          <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1">
+          <ul className="mt-3 flex flex-wrap gap-1.5">
             {post.tags.slice(0, 4).map((tag) => (
               <li key={tag}>
                 <Link
                   to={`/tag/${tag}`}
-                  className="text-xs font-medium text-muted transition-colors duration-150 ease-app hover:text-green-700 dark:hover:text-green-300"
+                  className={cn(
+                    'inline-block rounded-full px-2.5 py-1 text-2xs font-medium leading-none transition-opacity duration-150 ease-app hover:opacity-80',
+                    tagTone(tag),
+                  )}
                 >
                   #{tag}
                 </Link>
@@ -196,7 +212,47 @@ export function PostCard({ post, priority = false }: { post: Post; priority?: bo
           </ul>
         ) : null}
 
-        <div className="mt-4 flex flex-wrap items-center gap-4 text-2xs text-muted">
+        {/* The thread's opening comment, quoted: the card shows there is a
+            conversation without becoming one. Present only when the feed
+            supplied it — a page of cards is one request, not one per card. */}
+        {topComment ? (
+          <div className="mt-3 rounded-lg border border-border bg-surface-2 px-3 py-2.5">
+            <p className="text-2xs font-semibold uppercase tracking-wide text-muted">
+              {t('post.topComment', { defaultValue: 'Top comment' })}
+            </p>
+            <div className="mt-1.5 flex items-start gap-2">
+              {topComment.authorAvatarUrl.length > 0 ? (
+                <img
+                  src={topComment.authorAvatarUrl}
+                  alt=""
+                  className="size-6 shrink-0 rounded-full object-cover"
+                  loading="lazy"
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="flex size-6 shrink-0 items-center justify-center rounded-full bg-success-soft text-2xs font-bold text-success"
+                >
+                  {(topComment.authorName || '?').slice(0, 1).toUpperCase()}
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-semibold text-text">{topComment.authorName}</p>
+                <p className="mt-0.5 line-clamp-2 text-sm leading-5 text-muted">
+                  {topComment.body}
+                </p>
+              </div>
+              <Link
+                to={`/p/${post.slug}`}
+                className="fab-tap shrink-0 self-center text-2xs font-semibold text-primary hover:underline"
+              >
+                {t('post.viewThread', { defaultValue: 'View thread' })}
+              </Link>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="mt-3 flex flex-wrap items-center gap-4 text-2xs text-muted">
           <span className="inline-flex items-center gap-1">
             <Clock size={13} aria-hidden="true" />
             {t('post.readingTime', { minutes: formatNumber(post.readingTime, language) })}

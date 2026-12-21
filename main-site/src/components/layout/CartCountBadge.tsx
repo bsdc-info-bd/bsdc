@@ -1,6 +1,6 @@
 import { useCartCount } from '@/hooks/use-cart-count';
 
-/** The item-count pill on the cart icon. Loaded lazily; see AppBar CartLink. */
+/** The item-count pill on the cart link. Loaded lazily; see RegionMenu. */
 export function CartCountBadge() {
   const count = useCartCount();
   if (count <= 0) return null;

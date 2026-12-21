@@ -166,6 +166,62 @@ export async function fetchComments(postId: string, viewerUid: string | null): P
   return rows.map((row) => toComment(row, liked.has(row.id)));
 }
 
+/** The one comment a feed card quotes: enough of it to read, never the thread. */
+export interface FeedTopComment {
+  id: string;
+  postId: string;
+  body: string;
+  authorName: string;
+  authorUsername: string;
+  authorAvatarUrl: string;
+}
+
+/**
+ * The most-liked comment of each post on a page of the feed, in one query.
+ *
+ * Ordered likes-first, so the first row seen for a post *is* that post's
+ * best comment — no window functions, no per-card request. The batch is
+ * capped at forty posts and a hundred comments: a feed page is twenty cards,
+ * and the preview is a taste of the thread, not the thread itself. Removed
+ * and deleted comments never reach a card.
+ */
+export async function fetchTopComments(
+  postIds: readonly string[],
+  limit = 100,
+): Promise<Map<string, FeedTopComment>> {
+  const ids = [...new Set(postIds)].slice(0, 40);
+  const top = new Map<string, FeedTopComment>();
+  if (ids.length === 0) return top;
+
+  const { data, error } = await getSupabase()
+    .from('comments')
+    .select(COMMENT_SELECT)
+    .in('post_id', ids)
+    .neq('status', 'removed')
+    // Server-side, not in the loop: COMMENT_SELECT does not carry deleted_at,
+    // so a client-side check would see `undefined` and drop every row.
+    .is('deleted_at', null)
+    .order('likes_count', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(limit)
+    .returns<JoinedCommentRow[]>();
+  if (error) throw toDataError(error);
+
+  for (const row of data ?? []) {
+    if (top.has(row.post_id)) continue;
+    const author = toAuthor(row.profiles);
+    top.set(row.post_id, {
+      id: row.id,
+      postId: row.post_id,
+      body: row.body,
+      authorName: author?.displayName || author?.username || 'Member',
+      authorUsername: author?.username ?? '',
+      authorAvatarUrl: author?.avatarUrl ?? '',
+    });
+  }
+  return top;
+}
+
 /**
  * A comment, with or without a picture.
  *

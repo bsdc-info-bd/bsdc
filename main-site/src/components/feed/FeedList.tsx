@@ -5,6 +5,7 @@ import { AdSlot } from '@/components/ads/AdSlot';
 import { PostCard } from '@/components/content/PostCard';
 import { Alert, Button, EmptyState, LinkButton, PageSkeleton } from '@/design-system';
 import type { UseFeedResult } from '@/hooks/use-feed';
+import { useTopComments } from '@/hooks/use-top-comments';
 import { formatNumber } from '@/lib/format';
 import { ROUTES } from '@/lib/site';
 
@@ -20,6 +21,9 @@ export function FeedList({ feed, emptyTitle, emptyDescription }: FeedListProps) 
   const language = i18n.language === 'en' ? 'en' : 'bn';
   const sentinel = useRef<HTMLDivElement | null>(null);
   const { loadMore, hasNextPage, isFetchingNextPage } = feed;
+  // One request quotes the thread for the whole page of cards; each card
+  // reads its own entry from the map.
+  const topComments = useTopComments(feed.posts.map((post) => post.id));
 
   useEffect(() => {
     const node = sentinel.current;
@@ -124,7 +128,11 @@ export function FeedList({ feed, emptyTitle, emptyDescription }: FeedListProps) 
             <div ref={feed.observe(post.id)}>
               {/* The first card is the page's LCP element, so its picture is the one
                   worth telling the browser not to defer. */}
-              <PostCard post={post} priority={index === 0} />
+              <PostCard
+                post={post}
+                priority={index === 0}
+                topComment={topComments.get(post.id) ?? null}
+              />
             </div>
             {showAdAfter ? (
               <AdSlot

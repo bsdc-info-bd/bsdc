@@ -1,13 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import {
-  Bell,
-  Menu,
-  MessageSquare,
-  PenSquare,
-  PlusCircle,
-  Search,
-  ShoppingCart,
-} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Bell, Menu, MessageSquare, PenSquare, PlusCircle, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { IconButton, LanguageToggle, Logo, Modal, ThemeToggle } from '@/design-system';
@@ -18,6 +10,7 @@ import { cn } from '@/lib/cn';
 import { ROUTES } from '@/lib/site';
 import { useUiStore } from '@/store/ui-store';
 import { AccountMenu } from './AccountMenu';
+import { RegionMenu, RegionMenuSection } from './RegionMenu';
 
 const NAV_ITEMS = [
   { to: ROUTES.home, labelKey: 'nav.home' },
@@ -26,7 +19,8 @@ const NAV_ITEMS = [
   { to: ROUTES.events, labelKey: 'nav.events' },
   { to: ROUTES.learn, labelKey: 'nav.learn' },
   { to: ROUTES.jobs, labelKey: 'nav.jobs' },
-  { to: ROUTES.market, labelKey: 'nav.shop' },
+  // Marketplace is not here: local commerce lives behind the region menu,
+  // so the top level stays global for a reader anywhere in the world.
   { to: ROUTES.projects, labelKey: 'nav.projects' },
   { to: ROUTES.guidelines, labelKey: 'nav.guidelines' },
   { to: ROUTES.contact, labelKey: 'nav.contact' },
@@ -51,7 +45,6 @@ export function AppBar() {
           { to: ROUTES.create, labelKey: 'create.title' },
           { to: ROUTES.messages, labelKey: 'messages.open' },
           { to: ROUTES.notifications, labelKey: 'notifications.open' },
-          { to: ROUTES.marketCart, labelKey: 'cart.title' },
           { to: ROUTES.settingsAccount, labelKey: 'settings.title' },
         ]
       : []),
@@ -125,11 +118,10 @@ export function AppBar() {
               </span>
             </Link>
           ) : null}
-          {signedIn ? (
-            <div className="hidden sm:block">
-              <CartLink />
-            </div>
-          ) : null}
+          {/* Visible from md: at sm (480px in this config) the trigger crowds
+              the header past its width; the hamburger carries the same region
+              block below that. */}
+          <RegionMenu className="hidden md:block" />
           {signedIn ? (
             <div className="hidden min-[360px]:block">
               <MessagesLink />
@@ -176,39 +168,14 @@ export function AppBar() {
               </li>
             ))}
           </ul>
+          {/* Local commerce sits in its own labelled block, never in the
+              flat list: the top level of this menu stays global. */}
+          <RegionMenuSection onNavigate={closeNavigation} />
         </nav>
       </Modal>
     </header>
   );
 }
-
-/**
- * Cart with the number of items currently reserved in it. The count is loaded
- * lazily so the marketplace data layer stays out of the eager entry bundle.
- */
-function CartLink() {
-  const { t } = useTranslation();
-
-  return (
-    <Link
-      to={ROUTES.marketCart}
-      aria-label={t('cart.title')}
-      title={t('cart.title')}
-      className="relative"
-    >
-      <span className="fab-tap inline-flex h-11 w-11 items-center justify-center rounded-full text-text hover:bg-surface-2">
-        <ShoppingCart size={20} aria-hidden="true" />
-      </span>
-      <Suspense fallback={null}>
-        <CartCountBadge />
-      </Suspense>
-    </Link>
-  );
-}
-
-const CartCountBadge = lazy(() =>
-  import('./CartCountBadge').then((module) => ({ default: module.CartCountBadge })),
-);
 
 /** Bell with an unread count; the count polls quietly in the background. */
 function NotificationBell() {

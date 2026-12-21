@@ -390,7 +390,9 @@ describe('the build-time prerender and the application agree', () => {
     expect(html.match(/property="og:title"/g)).toHaveLength(1);
     expect(html.match(/name="robots"/g)).toHaveLength(1);
     expect(html).toContain('application/ld+json');
-    expect(html).toContain('<h1 class="mt-2 text-4xl">The developer community of Bangladesh</h1>');
+    expect(html).toContain(
+      '<h1 class="mt-2 text-4xl">A fast, open developer network built in Bangladesh for the world</h1>',
+    );
   });
 
   it('leaves the real template with exactly one of each head tag', () => {

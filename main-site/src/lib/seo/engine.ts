@@ -168,7 +168,7 @@ export function metaForPath(path: string): PageMeta {
   const private_ = isPrivatePath(canonical);
   return {
     path: canonical,
-    title: clipText(route?.title ?? `${SITE.shortName} — ${SITE.name}`, 70),
+    title: clipText(route?.title ?? SITE.name, 70),
     description: clipText(route?.description ?? SITE.tagline.en, 180),
     image: '/og/og-image.png',
     robots: private_ ? 'noindex,nofollow' : 'index,follow,max-image-preview:large',
@@ -259,7 +259,7 @@ export function staticSitemap(origin: string = SITE.url): string {
 export function robotsTxt(origin: string = SITE.url): string {
   const base = origin.replace(/\/+$/, '');
   return [
-    '# Bangladesh Software Development Community',
+    '# BSDC DEVELOPER COMMUNITY',
     `# ${base}`,
     '',
     'User-agent: *',
@@ -540,9 +540,17 @@ export function headTags(meta: PageMeta, origin: string = SITE.url): string {
     `<meta property="og:description" content="${escapeHtml(meta.description)}" />`,
     `<meta property="og:url" content="${escapeHtml(canonical)}" />`,
     `<meta property="og:image" content="${escapeHtml(image)}" />`,
+    `<meta property="og:image:secure_url" content="${escapeHtml(image)}" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta property="og:image:alt" content="BSDC DEVELOPER COMMUNITY — Developer Platform" />`,
+    `<meta property="og:locale" content="bn_BD" />`,
+    `<meta property="og:locale:alternate" content="en_US" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:site" content="@bsdcrrc" />`,
     `<meta name="twitter:title" content="${escapeHtml(meta.title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(meta.description)}" />`,
     `<meta name="twitter:image" content="${escapeHtml(image)}" />`,
+    `<meta name="twitter:image:alt" content="BSDC DEVELOPER COMMUNITY — Developer Platform" />`,
   ].join('\n    ');
 }

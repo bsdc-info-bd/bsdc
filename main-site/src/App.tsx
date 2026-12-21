@@ -285,6 +285,7 @@ const router = createBrowserRouter([
       // Public content permalinks.
       { path: '/p/:slug', element: withSuspense(<PostPage />) },
       { path: '/tag/:slug', element: withSuspense(<TagPage />) },
+      { path: '/tag/:slug/:sort', element: withSuspense(<TagPage />) },
 
       // Legacy links for members without usernames now resolve to the public UID permalink.
       { path: '/u/:uid', element: <LegacyProfileUidRedirect /> },

@@ -638,10 +638,12 @@ fun BsdcAppShell(
                         TopAppBar(
                             title = {
                                 BsdcBrandWordmark(
+                                    // The one display name, everywhere: web's
+                                    // common.brandFull renders these same words.
                                     subtitle = if (language == AppLanguage.BN) {
-                                        "বাংলাদেশ ডেভেলপার কমিউনিটি"
+                                        "বিএসডিসি ডেভেলপার কমিউনিটি"
                                     } else {
-                                        "BANGLADESH DEVELOPER COMMUNITY"
+                                        "BSDC DEVELOPER COMMUNITY"
                                     },
                                 )
                             },
@@ -1247,6 +1249,7 @@ fun BsdcAppShell(
                         cachedDetailPost = post
                         openRoute(BsdcRoute.PostDetail(post.slug.ifBlank { post.id }))
                     },
+                    onOpenTag = { slug -> openRoute(BsdcRoute.TagFeed(slug)) },
                 )
             }
 

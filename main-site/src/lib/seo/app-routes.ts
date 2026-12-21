@@ -103,6 +103,7 @@ export const APP_ROUTES: readonly string[] = [
   '/verify/:code',
   '/p/:slug',
   '/tag/:slug',
+  '/tag/:slug/:sort',
   '/u/:uid',
 ];
 
