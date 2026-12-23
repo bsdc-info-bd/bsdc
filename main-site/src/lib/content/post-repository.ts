@@ -111,13 +111,26 @@ export interface JoinedPostRow extends PostRow {
     | null;
 }
 
+/** The author profile every card shows beside the title. */
+const POST_PROFILE_JOIN =
+  'profiles:author_uid (uid, username, display_name, avatar_url, verified_until)';
+/** The channel and group a post was written into, or null for a feed post. */
+const POST_CHANNEL_JOIN = 'channels:channel_id (slug, name, groups (slug, name))';
+/** The tags a post carries — `post_tags` is a join table, posts have no tags column. */
+const POST_TAG_JOIN = 'post_tags (tag_slug)';
+/** The options of a poll post, in stored order. */
+const POST_POLL_JOIN = 'poll_options (id, post_id, position, label, votes)';
+/** Attached pictures with the sizes the upload measured, so a card can lay out before they load. */
+const POST_MEDIA_JOIN =
+  'post_media (media_id, position, alt_text, media_assets (url, thumb_url, width, height))';
+
 export const POST_SELECT = `
   *,
-  profiles:author_uid (uid, username, display_name, avatar_url, verified_until),
-  channels:channel_id (slug, name, groups (slug, name)),
-  post_tags (tag_slug),
-  poll_options (id, post_id, position, label, votes),
-  post_media (media_id, position, alt_text, media_assets (url, thumb_url, width, height))
+  ${POST_PROFILE_JOIN},
+  ${POST_CHANNEL_JOIN},
+  ${POST_TAG_JOIN},
+  ${POST_POLL_JOIN},
+  ${POST_MEDIA_JOIN}
 `;
 
 export function assertPostMediaLinked(media: readonly DraftMedia[]): void {
@@ -243,11 +256,28 @@ export type TagSort = 'latest' | 'top';
 /**
  * Posts carrying a tag, newest-or-most-loved first.
  *
- * The join runs through `post_tags` with the post embedded, because the old
- * two-step (take twenty link rows, then order those posts) could only ever
- * rank an arbitrary twenty — a tag with two hundred posts showed twenty
- * random ones in date order. One query, ordered by the column the sort
- * actually means, filtered to published posts by the embed itself.
+ * The query reads `posts`, not `post_tags`, for two reasons that are really the
+ * same reason:
+ *
+ *   * PostgREST parses the `order` parameter itself and only accepts columns of
+ *     the table being read — `order=posts.published_at.desc` (the old join
+ *     query's shape) fails to parse and answers 400. Every `/tag/*` page on the
+ *     site rendered its empty state because of that one string while the
+ *     trending rail, which never orders across a join, kept counting correctly.
+ *     Columns of `posts` — `published_at`, `likes_count`, `views_count` — are
+ *     the only thing this function orders by, which is also what the Android app
+ *     does, so the two tag pages cannot disagree about what "latest" means.
+ *   * Filtering by tag still reaches the posts through
+ *     `tag_filter:post_tags!inner(tag_slug)`: an `!inner` embed turns the tag
+ *     filter into a filter on the top-level rows instead of decorating them.
+ *     The second, plain `post_tags` embed is deliberately left unfiltered —
+ *     a card shows every tag the post carries, not only the one the reader
+ *     arrived on. Two embeds of one relationship, one filtered and one not, is
+ *     the pattern PostgREST documents for exactly this split.
+ *
+ * `deleted_at is null` keeps the author's own trashed posts out of their tag
+ * timeline, which row-level security alone would let through (the author can
+ * read their own trash).
  */
 export async function fetchPostsByTag(
   tagSlug: string,
@@ -256,20 +286,31 @@ export async function fetchPostsByTag(
   const { sort = 'latest', limit = 20 } = options;
   const supabase = getSupabase();
   const { data, error } = await supabase
-    .from('post_tags')
-    .select(`posts!inner(${POST_SELECT})`)
-    .eq('tag_slug', tagSlug.toLowerCase())
-    .eq('posts.status', 'published')
-    .order(sort === 'top' ? 'posts.likes_count' : 'posts.published_at', {
+    .from('posts')
+    .select(
+      `*,
+  ${POST_PROFILE_JOIN},
+  ${POST_CHANNEL_JOIN},
+  tag_filter:post_tags!inner(tag_slug),
+  ${POST_TAG_JOIN},
+  ${POST_POLL_JOIN},
+  ${POST_MEDIA_JOIN}`,
+    )
+    .eq('status', 'published')
+    .is('deleted_at', null)
+    .eq('tag_filter.tag_slug', tagSlug.toLowerCase())
+    .order(sort === 'top' ? 'likes_count' : 'published_at', {
       ascending: false,
+      nullsFirst: false,
     })
-    .order(sort === 'top' ? 'posts.views_count' : 'posts.published_at', {
+    .order(sort === 'top' ? 'views_count' : 'published_at', {
       ascending: false,
+      nullsFirst: false,
     })
     .limit(limit)
-    .returns<{ posts: JoinedPostRow }[]>();
+    .returns<JoinedPostRow[]>();
   if (error) throw toDataError(error);
-  return (data ?? []).map((row) => toPost(row.posts));
+  return (data ?? []).map(toPost);
 }
 
 export async function fetchTag(slug: string): Promise<TagRow | null> {
