@@ -121,6 +121,7 @@ class MarkdownInsertTest {
     fun `table starts clean at the beginning of the text`() {
         val edit = MarkdownInsert.table("", 0, 0, columns = 2, rows = 1)
         assertTrue(edit.text.startsWith("| Column 1 | Column 2 |"))
-        assertEquals("| Column 1 | Column 2 |", edit.text.substring(edit.start, edit.end))
+        // The caret lands on the first header cell, ready to be typed over.
+        assertEquals("Column 1", edit.text.substring(edit.start, edit.end))
     }
 }

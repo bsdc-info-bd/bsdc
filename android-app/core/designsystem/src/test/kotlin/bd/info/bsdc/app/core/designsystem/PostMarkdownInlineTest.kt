@@ -114,7 +114,13 @@ class PostMarkdownInlineTest {
         assertEquals(listOf(InlineSpan("mail ada@example.com")), spans("mail ada@example.com"))
         assertEquals(listOf(InlineSpan("#React")), spans("#React"))
         // A trailing hyphen belongs to the prose, not the tag.
-        assertEquals(listOf(InlineSpan("#tag"), InlineSpan("-")), spans("#tag-"))
+        assertEquals(
+            listOf(
+                InlineSpan("#tag", tag = true, url = "/tag/tag", internal = true),
+                InlineSpan("-"),
+            ),
+            spans("#tag-"),
+        )
     }
 
     @Test
@@ -134,7 +140,13 @@ class PostMarkdownInlineTest {
         assertEquals(listOf(InlineSpan("**")), spans("**"))
         assertEquals(listOf(InlineSpan("~~x")), spans("~~x"))
         assertEquals(listOf(InlineSpan("[broken](text")), spans("[broken](text"))
-        assertEquals(listOf(InlineSpan("_snake_case_name_")), spans("_snake_case_name_"))
+        // An unwrapped snake_case name is prose — intraword underscores never open.
+        assertEquals(listOf(InlineSpan("snake_case_name")), spans("snake_case_name"))
+        // Wrapped, it is emphasis, exactly as CommonMark reads it.
+        assertEquals(
+            listOf(InlineSpan("snake_case_name", italic = true)),
+            spans("_snake_case_name_"),
+        )
     }
 
     @Test
