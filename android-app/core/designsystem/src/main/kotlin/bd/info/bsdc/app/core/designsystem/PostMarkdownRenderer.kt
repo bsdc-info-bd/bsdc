@@ -512,9 +512,11 @@ private fun renderInlineMarkdown(text: String, accentColor: Color): AnnotatedStr
             }
             if (target != null) {
                 withStyle(spanStyle) {
-                    withLink(LinkAnnotation.Url(target)) {
-                        append(span.text)
-                    }
+                    // pushLink is the Builder member since LinkAnnotation landed;
+                    // Text resolves Url links (and site paths) on its own.
+                    pushLink(LinkAnnotation.Url(target))
+                    append(span.text)
+                    pop()
                 }
             } else {
                 withStyle(spanStyle) { append(span.text) }
