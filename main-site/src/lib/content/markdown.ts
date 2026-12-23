@@ -16,6 +16,7 @@ const ALLOWED_TAGS = [
   'strong',
   'em',
   'del',
+  'u',
   'blockquote',
   'ul',
   'ol',

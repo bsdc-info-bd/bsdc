@@ -5,13 +5,14 @@ package bd.info.bsdc.app.core.designsystem
  *
  * Supports:
  *  - Headings H1–H6 (`#` through `######`)
- *  - Blockquotes (`> `)
+ *  - Blockquotes (`> `, consecutive lines merged into one quote)
  *  - Unordered bullets (`- `, `* `, `+ `)
  *  - Ordered lists (`1. `, `1) ` preserving author index)
  *  - GFM task list boxes (`- [ ]`, `- [x]`)
  *  - GFM pipe tables (`| col | col |` with `:---`, `:---:`, `---:` alignment)
  *  - Horizontal rules (`---`, `***`, `___`)
  *  - Fenced code blocks (```` ``` ```` and `~~~`) with 15-language highlighting
+ *  - Standalone image lines (`![alt](url)`) as their own picture block
  *  - Paragraphs
  */
 internal enum class TableAlignment {
@@ -40,6 +41,10 @@ internal sealed interface MarkdownBlock {
 
     data object HorizontalRule : MarkdownBlock
     data class CodeFence(val language: String, val code: String) : MarkdownBlock
+
+    /** A picture alone on its line, so the renderer can show it, not describe it. */
+    data class Image(val url: String, val alt: String) : MarkdownBlock
+
     data class Paragraph(val text: String) : MarkdownBlock
 }
 
@@ -47,6 +52,7 @@ private val HEADING_ITEM = Regex("""^(#{1,6})\s+(.*)$""")
 private val ORDERED_ITEM = Regex("""^(\d{1,9})[.)]\s+(.*)$""")
 private val TASK_ITEM = Regex("""^[-*+]\s*\[([ xX])]\s*(.*)$""")
 private val HR_ITEM = Regex("""^(?:-\s*-\s*-+|\*\s*\*\s*\*+|_\s*_\s*_+)\s*$""")
+private val IMAGE_ITEM = Regex("""^!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)$""")
 private val TABLE_ALIGN_CELL = Regex("""^:?-{1,}:?$""")
 
 private fun splitTableRow(raw: String): List<String> {
@@ -174,9 +180,29 @@ internal fun parseMarkdownBlocks(raw: String): List<MarkdownBlock> {
                 flushPara()
                 out += MarkdownBlock.HorizontalRule
             }
-            trimmed.startsWith("> ") -> {
+            trimmed.startsWith(">") -> {
                 flushPara()
-                out += MarkdownBlock.Quote(trimmed.removePrefix("> ").trim())
+                // Consecutive quoted lines are one quote on the web; collecting
+                // them here keeps `> first\n> second` from rendering as two.
+                val quoted = mutableListOf<String>()
+                var q = i
+                while (q < lines.size && lines[q].trim().startsWith(">")) {
+                    var content = lines[q].trim().removePrefix(">")
+                    if (content.startsWith(" ")) content = content.drop(1)
+                    quoted += content.trim()
+                    q += 1
+                }
+                out += MarkdownBlock.Quote(quoted.joinToString("\n"))
+                i = q
+                continue
+            }
+            IMAGE_ITEM.matches(trimmed) -> {
+                flushPara()
+                val match = IMAGE_ITEM.matchEntire(trimmed)!!
+                out += MarkdownBlock.Image(
+                    url = match.groupValues[2].trim().trim('<', '>'),
+                    alt = match.groupValues[1].trim(),
+                )
             }
             TASK_ITEM.matches(trimmed) -> {
                 flushPara()

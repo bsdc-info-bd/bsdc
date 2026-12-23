@@ -388,6 +388,10 @@ export default function ComposePage() {
         rows={draft.kind === 'article' ? 16 : 9}
         onChange={(value) => update('body', value)}
         uploadImage={uploadBodyImage}
+        // The page's own Write/Preview tab already previews the body beside the
+        // pictures and the code snippet, so the field's inline toggle would be a
+        // second preview of the same text.
+        showPreviewToggle={false}
         // The post's own shelf, so the body can carry a picture this member already
         // hosted — with the caption they wrote for it — instead of a re-upload of the
         // file they posted yesterday.

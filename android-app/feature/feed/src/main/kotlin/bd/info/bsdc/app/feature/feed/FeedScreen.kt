@@ -97,6 +97,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcVerifiedGlyph
 import bd.info.bsdc.app.core.designsystem.BsdcCodeSnippetBlock
 import bd.info.bsdc.app.core.designsystem.bsdcShimmerPlaceholder
 import bd.info.bsdc.app.core.designsystem.bsdcTagTone
+import bd.info.bsdc.app.core.designsystem.markdownExcerpt
 import bd.info.bsdc.app.core.media.BsdcAdSlot
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.media.BsdcImgbbImage
@@ -1273,7 +1274,9 @@ private fun FeedPostCard(
                     )
                 }
 
-                val previewText = post.excerpt.ifBlank { post.body.take(240) }
+                // The fallback reads the body as prose: markers, fences and link
+                // syntax are for the editor, not for a card in the feed.
+                val previewText = post.excerpt.ifBlank { markdownExcerpt(post.body) }
                 if (previewText.isNotBlank()) {
                     Text(
                         text = previewText,

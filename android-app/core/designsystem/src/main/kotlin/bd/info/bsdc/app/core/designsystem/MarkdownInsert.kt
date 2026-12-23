@@ -1,4 +1,4 @@
-package bd.info.bsdc.app.feature.compose
+package bd.info.bsdc.app.core.designsystem
 
 /**
  * The text window a formatting button acts on, and the window it produces.
@@ -97,6 +97,27 @@ object MarkdownInsert {
         val next = text.substring(0, from) + inserted + text.substring(from)
         val caret = from + inserted.length
         return select(next, caret, caret)
+    }
+
+    /**
+     * A table skeleton. The header is where the member's cursor lands, because an
+     * empty table is a grid of pipes and a table with a header is a table — the
+     * same skeleton the web editor inserts.
+     */
+    fun table(text: String, start: Int, end: Int, columns: Int = 3, rows: Int = 2): MarkdownEdit {
+        val (from, _) = clamp(text, start, start)
+        val safeColumns = columns.coerceIn(2, 6)
+        val safeRows = rows.coerceIn(1, 10)
+        val header = "| " + (1..safeColumns).joinToString(" | ") { "Column $it" } + " |"
+        val divider = "| " + (1..safeColumns).joinToString(" | ") { "---" } + " |"
+        val body = (1..safeRows).joinToString("\n") {
+            "| " + (1..safeColumns).joinToString(" | ") { "   " } + " |"
+        }
+        val prefix = if (from == 0 || text[from - 1] == '\n') "" else "\n\n"
+        val inserted = "$prefix$header\n$divider\n$body\n"
+        val next = text.substring(0, from) + inserted + text.substring(from)
+        val headerStart = from + prefix.length + 2
+        return MarkdownEdit(next, headerStart, headerStart + "Column 1".length)
     }
 
     /** Fences the selection as a code block. */

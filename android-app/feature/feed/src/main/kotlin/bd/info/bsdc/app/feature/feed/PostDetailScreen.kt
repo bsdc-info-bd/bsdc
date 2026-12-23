@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
@@ -51,6 +53,7 @@ import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Reply
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -81,7 +84,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextFieldValue
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
@@ -100,6 +107,8 @@ import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
 import bd.info.bsdc.app.core.designsystem.BsdcVerifiedGlyph
 import bd.info.bsdc.app.core.designsystem.BsdcCodeSnippetBlock
+import bd.info.bsdc.app.core.designsystem.MarkdownEdit
+import bd.info.bsdc.app.core.designsystem.MarkdownInsert
 import bd.info.bsdc.app.core.designsystem.PostMarkdownRenderer
 import bd.info.bsdc.app.core.media.BsdcAdSlot
 import bd.info.bsdc.app.core.media.BsdcAvatar
@@ -136,7 +145,8 @@ fun PostDetailScreen(
     val tokens = BsdcThemeTokens.colors
     val context = LocalContext.current
     var editingComment by remember { mutableStateOf<FeedComment?>(null) }
-    var editingCommentText by remember { mutableStateOf("") }
+    var editingCommentText by remember { mutableStateOf(TextFieldValue("")) }
+    var editingCommentPreview by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     var post by remember { mutableStateOf(initialPost) }
@@ -146,7 +156,8 @@ fun PostDetailScreen(
     var comments by remember { mutableStateOf<List<FeedComment>>(emptyList()) }
     var loadingComments by remember { mutableStateOf(true) }
     var replyTarget by remember { mutableStateOf<FeedComment?>(null) }
-    var commentDraft by remember { mutableStateOf("") }
+    var commentDraft by remember { mutableStateOf(TextFieldValue("")) }
+    var commentPreview by remember { mutableStateOf(false) }
     var commentImage by remember { mutableStateOf<CommentImage?>(null) }
     var uploadingImage by remember { mutableStateOf(false) }
     var uploadProgress by remember { mutableStateOf(0) }
@@ -160,6 +171,48 @@ fun PostDetailScreen(
     var doubleTapBurstKind by remember { mutableStateOf(ReactionKind.SUPPORT) }
     val haptic = LocalHapticFeedback.current
     val bn = language == AppLanguage.BN
+
+    /**
+     * A picture standing alone in the body: drawn by the reader's own image
+     * component and opening in the lightbox, the same as a picture in the gallery.
+     * The markdown renderer supplies the address; this supplies the bytes and
+     * the tap, so both stay where they already are.
+     */
+    val bodyImage: @Composable (url: String, alt: String) -> Unit = { pictureUrl, pictureAlt ->
+        BsdcImgbbImage(
+            fullUrl = pictureUrl,
+            thumbUrl = pictureUrl,
+            contentDescription = pictureAlt.ifBlank {
+                if (bn) "পোস্টের ছবি" else "Picture in this post"
+            },
+            imageLoader = imageLoader,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .pointerInput(pictureUrl) {
+                    detectTapGestures(
+                        onTap = {
+                            lightboxData = pictureUrl to pictureAlt.ifBlank { post?.title.orEmpty() }
+                        },
+                    )
+                },
+        )
+    }
+
+    /**
+     * Puts a MarkdownInsert result back into the comment draft, caret included —
+     * the same hand-off the post composer makes, so both fields behave alike.
+     */
+    fun applyCommentDraft(edit: MarkdownEdit?) {
+        if (edit == null) return
+        commentDraft = TextFieldValue(edit.text, TextRange(edit.start, edit.end))
+    }
+
+    /** The same hand-off for the edit dialog's box. */
+    fun applyEditingCommentText(edit: MarkdownEdit?) {
+        if (edit == null) return
+        editingCommentText = TextFieldValue(edit.text, TextRange(edit.start, edit.end))
+    }
 
     LaunchedEffect(bannerMessage) {
         if (bannerMessage != null) {
@@ -460,10 +513,183 @@ fun PostDetailScreen(
                             )
                         }
                     }
+                    // The formatting a comment deserves, with the exact ops the post
+                    // composer uses (MarkdownInsert is pure and JVM-tested), plus a
+                    // preview so a member sees what the thread will render.
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val draftEnabled = viewerUid != null && !submittingComment
+                        TextButton(
+                            enabled = draftEnabled,
+                            onClick = {
+                                commentPreview = false
+                                applyCommentDraft(
+                                    MarkdownInsert.wrap(
+                                        commentDraft.text,
+                                        commentDraft.selection.start,
+                                        commentDraft.selection.end,
+                                        "**",
+                                        "**",
+                                        if (language == AppLanguage.BN) "বোল্ড" else "bold",
+                                    ),
+                                )
+                            },
+                        ) { Text("B", fontWeight = FontWeight.Bold) }
+                        TextButton(
+                            enabled = draftEnabled,
+                            onClick = {
+                                commentPreview = false
+                                applyCommentDraft(
+                                    MarkdownInsert.wrap(
+                                        commentDraft.text,
+                                        commentDraft.selection.start,
+                                        commentDraft.selection.end,
+                                        "*",
+                                        "*",
+                                        if (language == AppLanguage.BN) "ইটালিক" else "italic",
+                                    ),
+                                )
+                            },
+                        ) { Text("I", fontStyle = FontStyle.Italic) }
+                        TextButton(
+                            enabled = draftEnabled,
+                            onClick = {
+                                commentPreview = false
+                                applyCommentDraft(
+                                    MarkdownInsert.wrap(
+                                        commentDraft.text,
+                                        commentDraft.selection.start,
+                                        commentDraft.selection.end,
+                                        "~~",
+                                        "~~",
+                                        "",
+                                    ),
+                                )
+                            },
+                        ) { Text("S", textDecoration = TextDecoration.LineThrough) }
+                        TextButton(
+                            enabled = draftEnabled,
+                            onClick = {
+                                commentPreview = false
+                                applyCommentDraft(
+                                    MarkdownInsert.wrap(
+                                        commentDraft.text,
+                                        commentDraft.selection.start,
+                                        commentDraft.selection.end,
+                                        "`",
+                                        "`",
+                                        if (language == AppLanguage.BN) "কোড" else "code",
+                                    ),
+                                )
+                            },
+                        ) { Text("</>") }
+                        TextButton(
+                            enabled = draftEnabled,
+                            onClick = {
+                                commentPreview = false
+                                applyCommentDraft(
+                                    MarkdownInsert.link(
+                                        commentDraft.text,
+                                        commentDraft.selection.start,
+                                        commentDraft.selection.end,
+                                    ),
+                                )
+                            },
+                        ) { Text("🔗") }
+                        TextButton(
+                            enabled = draftEnabled,
+                            onClick = {
+                                commentPreview = false
+                                applyCommentDraft(
+                                    MarkdownInsert.linePrefix(
+                                        commentDraft.text,
+                                        commentDraft.selection.start,
+                                        commentDraft.selection.end,
+                                        "> ",
+                                    ),
+                                )
+                            },
+                        ) { Text(">") }
+                        TextButton(
+                            enabled = draftEnabled,
+                            onClick = {
+                                commentPreview = false
+                                applyCommentDraft(
+                                    MarkdownInsert.linePrefix(
+                                        commentDraft.text,
+                                        commentDraft.selection.start,
+                                        commentDraft.selection.end,
+                                        "- ",
+                                    ),
+                                )
+                            },
+                        ) { Text("•") }
+                        TextButton(
+                            enabled = draftEnabled,
+                            onClick = {
+                                commentPreview = false
+                                applyCommentDraft(
+                                    MarkdownInsert.linePrefix(
+                                        commentDraft.text,
+                                        commentDraft.selection.start,
+                                        commentDraft.selection.end,
+                                        "1. ",
+                                    ),
+                                )
+                            },
+                        ) { Text("1.") }
+                        TextButton(onClick = { commentPreview = !commentPreview }) {
+                            Icon(
+                                imageVector = if (commentPreview) {
+                                    Icons.Rounded.Edit
+                                } else {
+                                    Icons.Rounded.Visibility
+                                },
+                                contentDescription = if (language == AppLanguage.BN) {
+                                    if (commentPreview) "লিখতে ফিরুন" else "প্রিভিউ"
+                                } else {
+                                    if (commentPreview) "Back to writing" else "Preview"
+                                },
+                                modifier = Modifier.size(18.dp),
+                                tint = tokens.mutedText,
+                            )
+                        }
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        if (commentPreview) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 56.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .border(1.dp, tokens.border, RoundedCornerShape(24.dp))
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                            ) {
+                                if (commentDraft.text.isBlank()) {
+                                    Text(
+                                        text = if (language == AppLanguage.BN) {
+                                            "প্রিভিউ দেখানোর মতো কিছু নেই…"
+                                        } else {
+                                            "Nothing to preview yet."
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = tokens.mutedText,
+                                    )
+                                } else {
+                                    PostMarkdownRenderer(
+                                        markdown = commentDraft.text,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                            }
+                        } else {
                         OutlinedTextField(
                             value = commentDraft,
                             onValueChange = { commentDraft = it },
@@ -483,6 +709,7 @@ fun PostDetailScreen(
                             modifier = Modifier.weight(1f),
                             maxLines = 4,
                         )
+                        }
                         if (mediaRepository != null) {
                             IconButton(
                                 enabled = viewerUid != null && !uploadingImage &&
@@ -508,7 +735,7 @@ fun PostDetailScreen(
                         }
                         IconButton(
                             enabled = viewerUid != null && !uploadingImage && !submittingComment &&
-                                (commentDraft.trim().isNotEmpty() || commentImage != null),
+                                (commentDraft.text.trim().isNotEmpty() || commentImage != null),
                             onClick = {
                                 val uid = viewerUid ?: return@IconButton
                                 submittingComment = true
@@ -517,13 +744,14 @@ fun PostDetailScreen(
                                         repository.createComment(
                                             postId = activePost.id,
                                             authorUid = uid,
-                                            body = commentDraft,
+                                            body = commentDraft.text,
                                             parentId = replyTarget?.id,
                                             image = commentImage,
                                         )
                                     }.onSuccess { created ->
                                         comments = comments + created
-                                        commentDraft = ""
+                                        commentDraft = TextFieldValue("")
+                                        commentPreview = false
                                         commentImage = null
                                         replyTarget = null
                                         post = activePost.copy(comments = activePost.comments + 1)
@@ -729,7 +957,10 @@ fun PostDetailScreen(
                 if (activePost.body.isNotBlank()) {
                     if (inlineSplitIndex > 0) {
                         item("body_part_1") {
-                            PostMarkdownRenderer(markdown = activePost.body.substring(0, inlineSplitIndex))
+                            PostMarkdownRenderer(
+                                markdown = activePost.body.substring(0, inlineSplitIndex),
+                                imageBlock = bodyImage,
+                            )
                         }
                         item("article_inline_ad") {
                             BsdcAdSlot(
@@ -746,11 +977,14 @@ fun PostDetailScreen(
                             )
                         }
                         item("body_part_2") {
-                            PostMarkdownRenderer(markdown = activePost.body.substring(inlineSplitIndex))
+                            PostMarkdownRenderer(
+                                markdown = activePost.body.substring(inlineSplitIndex),
+                                imageBlock = bodyImage,
+                            )
                         }
                     } else {
                         item("body") {
-                            PostMarkdownRenderer(markdown = activePost.body)
+                            PostMarkdownRenderer(markdown = activePost.body, imageBlock = bodyImage)
                         }
                     }
                 }
@@ -941,7 +1175,8 @@ fun PostDetailScreen(
                             },
                             onEdit = {
                                 editingComment = comment
-                                editingCommentText = comment.body
+                                editingCommentText = TextFieldValue(comment.body)
+                                editingCommentPreview = false
                             },
                             onDelete = {
                                 scope.launch {
@@ -1133,20 +1368,119 @@ fun PostDetailScreen(
             onDismissRequest = { editingComment = null },
             title = { Text(if (bn) "মন্তব্য সম্পাদনা" else "Edit comment") },
             text = {
-                androidx.compose.material3.OutlinedTextField(
-                    value = editingCommentText,
-                    onValueChange = { editingCommentText = it },
-                    minLines = 3,
-                    maxLines = 8,
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (bn) "আপনার মন্তব্য" else "Your comment") },
-                )
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    // The same formatting tools as the thread composer: an edit is
+                    // written with the same markdown a new comment is.
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = {
+                            editingCommentPreview = false
+                            applyEditingCommentText(
+                                MarkdownInsert.wrap(
+                                    editingCommentText.text,
+                                    editingCommentText.selection.start,
+                                    editingCommentText.selection.end,
+                                    "**",
+                                    "**",
+                                    if (bn) "বোল্ড" else "bold",
+                                ),
+                            )
+                        }) { Text("B", fontWeight = FontWeight.Bold) }
+                        TextButton(onClick = {
+                            editingCommentPreview = false
+                            applyEditingCommentText(
+                                MarkdownInsert.wrap(
+                                    editingCommentText.text,
+                                    editingCommentText.selection.start,
+                                    editingCommentText.selection.end,
+                                    "*",
+                                    "*",
+                                    if (bn) "ইটালিক" else "italic",
+                                ),
+                            )
+                        }) { Text("I", fontStyle = FontStyle.Italic) }
+                        TextButton(onClick = {
+                            editingCommentPreview = false
+                            applyEditingCommentText(
+                                MarkdownInsert.wrap(
+                                    editingCommentText.text,
+                                    editingCommentText.selection.start,
+                                    editingCommentText.selection.end,
+                                    "`",
+                                    "`",
+                                    if (bn) "কোড" else "code",
+                                ),
+                            )
+                        }) { Text("</>") }
+                        TextButton(onClick = {
+                            editingCommentPreview = false
+                            applyEditingCommentText(
+                                MarkdownInsert.link(
+                                    editingCommentText.text,
+                                    editingCommentText.selection.start,
+                                    editingCommentText.selection.end,
+                                ),
+                            )
+                        }) { Text("🔗") }
+                        TextButton(onClick = { editingCommentPreview = !editingCommentPreview }) {
+                            Icon(
+                                imageVector = if (editingCommentPreview) {
+                                    Icons.Rounded.Edit
+                                } else {
+                                    Icons.Rounded.Visibility
+                                },
+                                contentDescription = if (bn) "প্রিভিউ" else "Preview",
+                                modifier = Modifier.size(18.dp),
+                                tint = tokens.mutedText,
+                            )
+                        }
+                    }
+                    if (editingCommentPreview) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 72.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, tokens.border, RoundedCornerShape(10.dp))
+                                .padding(12.dp),
+                        ) {
+                            if (editingCommentText.text.isBlank()) {
+                                Text(
+                                    text = if (bn) "প্রিভিউ দেখানোর মতো কিছু নেই…" else "Nothing to preview yet.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = tokens.mutedText,
+                                )
+                            } else {
+                                PostMarkdownRenderer(
+                                    markdown = editingCommentText.text,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    } else {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = editingCommentText,
+                            onValueChange = { editingCommentText = it },
+                            minLines = 3,
+                            maxLines = 8,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(if (bn) "আপনার মন্তব্য" else "Your comment") },
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
-                    enabled = editingCommentText.trim().isNotEmpty(),
+                    enabled = editingCommentText.text.trim().isNotEmpty(),
                     onClick = {
-                        val updated = editingCommentText.trim()
+                        val updated = editingCommentText.text.trim()
                         editingComment = null
                         scope.launch {
                             runCatching { repository.updateComment(target.id, updated) }
@@ -1313,9 +1647,34 @@ private fun CommentRow(
             }
 
             if (comment.body.isNotBlank()) {
-                Text(
-                    text = comment.body,
+                // Comments are member markdown like any other: the reader's own
+                // renderer, at comment size, with pictures opening in the lightbox.
+                PostMarkdownRenderer(
+                    markdown = comment.body,
                     style = MaterialTheme.typography.bodyMedium,
+                    imageBlock = { pictureUrl, pictureAlt ->
+                        val description = pictureAlt.ifBlank {
+                            if (language == AppLanguage.BN) {
+                                "মন্তব্যের ছবি"
+                            } else {
+                                "Picture in this comment"
+                            }
+                        }
+                        BsdcImgbbImage(
+                            fullUrl = pictureUrl,
+                            thumbUrl = pictureUrl,
+                            contentDescription = description,
+                            imageLoader = imageLoader,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .pointerInput(pictureUrl) {
+                                    detectTapGestures(
+                                        onTap = { onOpenImage(pictureUrl, description) },
+                                    )
+                                },
+                        )
+                    },
                 )
             }
 

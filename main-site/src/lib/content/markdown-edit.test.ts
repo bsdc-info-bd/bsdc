@@ -4,11 +4,13 @@ import {
   countText,
   imageUrls,
   insertCodeBlock,
+  insertHorizontalRule,
   insertImage,
   insertLink,
   insertTable,
   insertText,
   toggleLinePrefix,
+  toggleTask,
   wrapSelection,
   type EditorWindow,
 } from './markdown-edit';
@@ -147,5 +149,43 @@ describe('counting', () => {
   it('counts words the way a writer does', () => {
     expect(countText('  one  two\nthree ')).toEqual({ words: 3, characters: 17 });
     expect(countText('   ')).toEqual({ words: 0, characters: 3 });
+  });
+});
+
+describe('dividers', () => {
+  it('puts a horizontal rule between two paragraphs', () => {
+    expect(insertHorizontalRule(at('intro|next')).value).toBe('intro\n\n---\n\nnext');
+  });
+
+  it('never glues the rule to the line above — that would be a setext heading', () => {
+    expect(insertHorizontalRule(at('intro\n|')).value).toBe('intro\n\n---\n');
+    expect(insertHorizontalRule(at('|intro')).value).toBe('---\n\nintro');
+  });
+
+  it('lands the caret after the rule', () => {
+    const result = insertHorizontalRule(at('intro|next'));
+    expect(result.value.slice(result.start)).toBe('next');
+  });
+});
+
+describe('task lists', () => {
+  it('cycles a line through unchecked, done and plain', () => {
+    expect(toggleTask(at('ship it|')).value).toBe('- [ ] ship it');
+    expect(toggleTask(at('- [ ] ship it|')).value).toBe('- [x] ship it');
+    expect(toggleTask(at('- [x] ship it|')).value).toBe('- ship it');
+  });
+
+  it('checks every unchecked line of a selection at once', () => {
+    const window: EditorWindow = { value: '- [ ] one\n- [ ] two', start: 0, end: 19 };
+    expect(toggleTask(window).value).toBe('- [x] one\n- [x] two');
+  });
+
+  it('turns ordinary bullets into tasks without doubling the marker', () => {
+    expect(toggleTask(at('- one|')).value).toBe('- [ ] one');
+  });
+
+  it('leaves blank lines in a multi-line selection alone', () => {
+    const window: EditorWindow = { value: 'first\n\nsecond', start: 0, end: 14 };
+    expect(toggleTask(window).value).toBe('- [ ] first\n\n- [ ] second');
   });
 });

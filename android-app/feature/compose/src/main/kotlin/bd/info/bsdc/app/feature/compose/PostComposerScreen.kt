@@ -90,6 +90,8 @@ import bd.info.bsdc.app.core.model.BsdcGalleryImage
 import bd.info.bsdc.app.core.model.MediaPurpose
 import bd.info.bsdc.app.core.model.PostKind
 import bd.info.bsdc.app.core.designsystem.BsdcCodeSnippetBlock
+import bd.info.bsdc.app.core.designsystem.MarkdownEdit
+import bd.info.bsdc.app.core.designsystem.MarkdownInsert
 import bd.info.bsdc.app.core.designsystem.PostMarkdownRenderer
 import coil3.ImageLoader
 
@@ -644,6 +646,30 @@ fun PostComposerScreen(
                         }) { Text("I", fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) }
                         TextButton(onClick = {
                             applyMarkdown(
+                                MarkdownInsert.wrap(
+                                    bodyField.text,
+                                    bodyField.selection.start,
+                                    bodyField.selection.end,
+                                    "~~",
+                                    "~~",
+                                    "",
+                                ),
+                            )
+                        }) { Text("S", textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough) }
+                        TextButton(onClick = {
+                            applyMarkdown(
+                                MarkdownInsert.wrap(
+                                    bodyField.text,
+                                    bodyField.selection.start,
+                                    bodyField.selection.end,
+                                    "`",
+                                    "`",
+                                    if (bn) "কোড" else "code",
+                                ),
+                            )
+                        }) { Text("`") }
+                        TextButton(onClick = {
+                            applyMarkdown(
                                 MarkdownInsert.linePrefix(
                                     bodyField.text,
                                     bodyField.selection.start,
@@ -652,6 +678,16 @@ fun PostComposerScreen(
                                 ),
                             )
                         }) { Text("H2") }
+                        TextButton(onClick = {
+                            applyMarkdown(
+                                MarkdownInsert.linePrefix(
+                                    bodyField.text,
+                                    bodyField.selection.start,
+                                    bodyField.selection.end,
+                                    "> ",
+                                ),
+                            )
+                        }) { Text(">") }
                         TextButton(onClick = {
                             applyMarkdown(
                                 MarkdownInsert.linePrefix(
@@ -690,6 +726,15 @@ fun PostComposerScreen(
                                 ),
                             )
                         }) { Text("🔗") }
+                        TextButton(onClick = {
+                            applyMarkdown(
+                                MarkdownInsert.table(
+                                    bodyField.text,
+                                    bodyField.selection.start,
+                                    bodyField.selection.end,
+                                ),
+                            )
+                        }) { Text("▦") }
                     }
                     OutlinedTextField(
                         value = bodyField,
@@ -824,6 +869,7 @@ fun PostComposerScreen(
                             showCode = draft.kind == PostKind.SNIPPET && draft.code.isNotBlank(),
                             split = mode == MkComposerMode.SPLIT,
                             bn = bn,
+                            imageLoader = imageLoader,
                         )
                     }
                 }
@@ -1352,6 +1398,7 @@ private fun MkComposerPreviewCard(
     showCode: Boolean,
     split: Boolean,
     bn: Boolean,
+    imageLoader: ImageLoader,
 ) {
     val tokens = BsdcThemeTokens.colors
     BsdcCard(
@@ -1370,7 +1417,24 @@ private fun MkComposerPreviewCard(
                 Text(title, style = MaterialTheme.typography.headlineMedium)
             }
             if (body.isNotBlank()) {
-                PostMarkdownRenderer(markdown = body)
+                // The picture as the reader will see it — same loader, same crop,
+                // no tap: the preview is a proof, not the page.
+                PostMarkdownRenderer(
+                    markdown = body,
+                    imageBlock = { pictureUrl, pictureAlt ->
+                        BsdcImgbbImage(
+                            fullUrl = pictureUrl,
+                            thumbUrl = pictureUrl,
+                            contentDescription = pictureAlt.ifBlank {
+                                if (bn) "পোস্টের ছবি" else "Picture in this post"
+                            },
+                            imageLoader = imageLoader,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp)),
+                        )
+                    },
+                )
             } else {
                 Text(
                     text = if (bn) {

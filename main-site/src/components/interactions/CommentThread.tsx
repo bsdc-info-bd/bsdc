@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { VerifiedNameGlyph } from '@/components/badge/VerifiedNameGlyph';
+import { MarkdownView } from '@/components/content/MarkdownView';
 import { toast } from 'sonner';
 import { CommentForm } from '@/components/interactions/CommentForm';
 import { Lightbox } from '@/components/media/Lightbox';
@@ -246,7 +247,14 @@ function CommentItem({ node, thread, postAuthorUid, isQuestion }: CommentItemPro
           ) : (
             <>
               {node.body.trim().length > 0 ? (
-                <p className="mt-1 whitespace-pre-wrap break-words text-sm">{node.body}</p>
+                // Comments are member markdown like any other: rendered through
+                // the same sanitised pipeline as posts, with mentions and tags
+                // linked. Highlighting stays off — a comment is rarely code.
+                <MarkdownView
+                  markdown={node.body}
+                  className="mt-1 break-words text-sm"
+                  highlight={false}
+                />
               ) : null}
               {node.image === null ? null : <CommentPicture image={node.image} />}
             </>
