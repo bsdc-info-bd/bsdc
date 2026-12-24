@@ -2596,6 +2596,7 @@ export const bn: Translation = {
       mythic: 'মিথিক',
     },
     holdersCount: '{{count}} জন বহনকারী',
+    memberCountUnavailable: 'সদস্য সংখ্যা পাওয়া যায়নি',
     earned: 'অর্জিত',
     notFoundTitle: 'ব্যাজ পাওয়া যায়নি',
     notFoundBody: 'এই ব্যাজটি নেই। এটি হয়তো নাম পরিবর্তন বা প্রত্যাহার করা হয়েছে।',

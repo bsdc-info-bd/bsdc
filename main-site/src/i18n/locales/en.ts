@@ -2625,6 +2625,7 @@ export const en = {
       mythic: 'Mythic',
     },
     holdersCount: '{{count}} holders',
+    memberCountUnavailable: 'Member count unavailable',
     earned: 'Earned',
     notFoundTitle: 'Badge not found',
     notFoundBody: 'This badge does not exist. It may have been renamed or retired.',

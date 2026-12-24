@@ -1581,11 +1581,11 @@ end $backfill$;
 
 -- ---------------------------------------------------------------------------
 -- 7. SEO: seo_for_path, sitemap_urls and sitemap_sections re-emitted from
---    0106_marketplace_pages_are_indexable.sql with achievement branches added
---    (the latest definition wins; these replace the 0106 bodies verbatim
---    plus the badge/leaderboard/digest handling).
+--    the current 0129/0106 definitions with achievement branches added. Keep
+--    the channel section from 0129 and the marketplace/privacy branches from
+--    0106 and 0084; replacing a function must not silently remove them.
 -- ---------------------------------------------------------------------------
--- --- seo_for_path: re-emitted from 0106 + /badge/* and achievements pages ---
+-- --- seo_for_path: current privacy/marketplace rules + /badge/* and achievements pages ---
 create or replace function public.seo_for_path(p_path text)
 returns table(
   path text,
@@ -1996,7 +1996,7 @@ begin
 end;
 $function$;
 
--- --- sitemap_urls: re-emitted from 0106 + badges section ---
+-- --- sitemap_urls: current channel/marketplace rules + badges section ---
 create or replace function public.sitemap_urls(
   p_section text,
   p_page integer default 1,
@@ -2027,6 +2027,12 @@ as $function$
            where ch.id = p.channel_id and grp.privacy = 'public' and not grp.is_archived
          )
        )
+    union all
+    select '/g/' || g.slug || '/c/' || c.slug, c.created_at, 'weekly', 0.6
+      from public.channels c
+      join public.groups g on g.id = c.group_id
+     where p_section = 'channels'
+       and g.privacy = 'public' and not g.is_archived
     union all
     select '/marketplace/product/' || pr.id::text, pr.updated_at, 'daily', 0.8
       from public.mk_products pr
@@ -2101,7 +2107,7 @@ as $function$
    limit (select size from page);
 $function$;
 
--- --- sitemap_sections: re-emitted from 0106 + badges section ---
+-- --- sitemap_sections: current channel/marketplace rules + badges section ---
 create or replace function public.sitemap_sections(p_size integer default 1000)
 returns table(section text, urls integer, pages integer, lastmod timestamptz)
 language sql
@@ -2125,6 +2131,11 @@ as $function$
            where ch.id = p.channel_id and grp.privacy = 'public' and not grp.is_archived
          )
        )
+    union all
+    select 'channels', count(*)::integer, max(c.created_at)
+      from public.channels c
+      join public.groups g on g.id = c.group_id
+     where g.privacy = 'public' and not g.is_archived
     union all
     select 'marketproducts', count(*)::integer, max(pr.updated_at)
       from public.mk_products pr
@@ -2181,4 +2192,3 @@ $function$;
 grant execute on function public.seo_for_path(text) to anon, authenticated;
 grant execute on function public.sitemap_urls(text, integer, integer) to anon, authenticated;
 grant execute on function public.sitemap_sections(integer) to anon, authenticated;
-

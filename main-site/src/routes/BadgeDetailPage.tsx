@@ -130,9 +130,14 @@ export default function BadgeDetailPage() {
     ? t(BADGE_CATEGORY_LABEL_KEYS[badge.category])
     : badge.category;
   const tierLabel = isBadgeTier(badge.tier) ? t(BADGE_TIER_LABEL_KEYS[badge.tier]) : badge.tier;
-  const memberCount = memberCountQuery.data ?? 0;
+  const memberCount = memberCountQuery.data ?? null;
+  const memberCountLabel = memberCountQuery.isPending
+    ? t('common.loading')
+    : memberCount === null
+      ? t('badges.memberCountUnavailable')
+      : formatNumber(memberCount, language);
   const rarityPercent =
-    memberCount > 0 && badge.holdersCount > 0
+    memberCount !== null && memberCount > 0 && badge.holdersCount > 0
       ? Math.max(0.1, Math.round((badge.holdersCount / memberCount) * 1000) / 10)
       : null;
 
@@ -226,9 +231,7 @@ export default function BadgeDetailPage() {
         </div>
         <div className="rounded-card border border-border bg-surface p-3">
           <p className="text-xs uppercase tracking-wide text-muted">{t('badges.stat.members')}</p>
-          <p className="mt-1 text-xl font-semibold">
-            {memberCount > 0 ? formatNumber(memberCount, language) : '—'}
-          </p>
+          <p className="mt-1 text-xl font-semibold">{memberCountLabel}</p>
           <p className="text-xs text-muted">{t('badges.stat.membersHint')}</p>
         </div>
         <div className="rounded-card border border-border bg-surface p-3 col-span-2 sm:col-span-1">
