@@ -296,5 +296,10 @@ export async function fetchMemberCount(): Promise<number> {
     .select('uid', { count: 'exact', head: true })
     .eq('status', 'active');
   if (error) throw toDataError(error);
-  return count ?? 0;
+  // A missing exact count is not an empty community. Surface the failed
+  // request instead of presenting a misleading 0% rarity to members.
+  if (count === null || !Number.isInteger(count) || count < 0) {
+    throw new Error('PostgREST did not return an exact active-member count');
+  }
+  return count;
 }

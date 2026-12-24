@@ -382,4 +382,9 @@ describe('fetchMemberCount', () => {
     expect(chain.select).toHaveBeenCalledWith('uid', { count: 'exact', head: true });
     expect(chain.eq).toHaveBeenCalledWith('status', 'active');
   });
+
+  it('fails instead of turning a missing exact count into zero members', async () => {
+    mocks.from.mockReturnValue(selectChain({ data: null, error: null, count: null }));
+    await expect(fetchMemberCount()).rejects.toThrow('exact active-member count');
+  });
 });
