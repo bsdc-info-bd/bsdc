@@ -177,7 +177,7 @@ export default function BadgeDetailPage() {
 
       <Link
         to={ROUTES.badges}
-        className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-foreground"
+        className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-text"
       >
         <ArrowLeft size={14} aria-hidden="true" />
         {t('badges.backToCatalog')}
@@ -199,7 +199,7 @@ export default function BadgeDetailPage() {
               {tierLabel}
             </span>
             {earned ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              <span className="inline-flex items-center gap-1 rounded-full border border-green-300/40 bg-success-soft px-2 py-0.5 text-xs font-medium text-green-700">
                 <CheckCircle2 size={12} aria-hidden="true" />
                 {t('badges.earnedOn', {
                   date: new Date(earned.awardedAt).toLocaleDateString(

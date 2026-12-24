@@ -1060,15 +1060,20 @@ begin
          pf.reputation,
          pf.bio is not null and pf.bio <> '',
          pf.avatar_url is not null and pf.avatar_url <> '',
-         pf.username is not null,
-         pf.followers_count,
-         pf.following_count
-    into v_age, v_year, v_rep, v_bio, v_avatar, v_username, v_followers, v_following
+         pf.username is not null
+    into v_age, v_year, v_rep, v_bio, v_avatar, v_username
     from public.profiles pf
    where pf.uid = p_uid;
   if not found then
     return;
   end if;
+
+  -- Read the social graph directly rather than relying on cached counters.
+  -- Trigger execution order is not a contract: the achievement trigger can run
+  -- before the older counter trigger, and a lazy sync must not be required just
+  -- to award the first follow.
+  select count(*) into v_followers from public.follows where followee_uid = p_uid;
+  select count(*) into v_following from public.follows where follower_uid = p_uid;
 
   select count(*),
          coalesce(sum(likes_count), 0),

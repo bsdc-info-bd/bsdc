@@ -138,15 +138,15 @@ export default function LeaderboardPage() {
               key={row.uid}
               className={
                 index === 0
-                  ? 'rounded-card border border-amber-500/40 bg-surface p-4 text-center sm:-translate-y-1'
+                  ? 'rounded-card border border-rating/40 bg-surface p-4 text-center sm:-translate-y-1'
                   : 'rounded-card border border-border bg-surface p-4 text-center'
               }
             >
               <span aria-hidden="true" className="mx-auto mb-2 block w-fit">
                 {index === 0 ? (
-                  <Crown size={22} className="text-amber-500" />
+                  <Crown size={22} className="text-rating" />
                 ) : (
-                  <Medal size={20} className={index === 1 ? 'text-slate-400' : 'text-orange-400'} />
+                  <Medal size={20} className={index === 1 ? 'text-muted' : 'text-warn-text'} />
                 )}
               </span>
               <Avatar

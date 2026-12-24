@@ -150,7 +150,7 @@ export default function DigestPage() {
                     })}
                   </p>
                 </div>
-                <TrendingUp size={16} aria-hidden="true" className="shrink-0 text-emerald-500" />
+                <TrendingUp size={16} aria-hidden="true" className="shrink-0 text-green-700" />
               </li>
             ))}
           </ol>
@@ -217,7 +217,7 @@ export default function DigestPage() {
                   to={row.username ? `/@${row.username}` : ROUTES.home}
                   className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-sm hover:bg-surface-2"
                 >
-                  <Trophy size={14} aria-hidden="true" className="text-amber-500" />
+                  <Trophy size={14} aria-hidden="true" className="text-rating" />
                   <span className="font-medium">
                     {row.username ? `@${row.username}` : row.displayName}
                   </span>
@@ -258,13 +258,13 @@ export default function DigestPage() {
       <section className="rounded-card border border-border bg-surface p-5">
         <SectionHeading title={t('digest.section.own')} level={2} />
         <p className="mt-2 flex items-start gap-2 text-sm leading-relaxed text-muted">
-          <Flame size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-orange-500" />
+          <Flame size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-text" />
           {t('digest.ownBody')}
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Link
             to={ROUTES.badges}
-            className="rounded-card bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
+            className="rounded-card bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:opacity-90"
           >
             {t('digest.ctaBadges')}
           </Link>

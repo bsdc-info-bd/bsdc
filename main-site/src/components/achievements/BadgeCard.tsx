@@ -9,33 +9,28 @@ import { BADGE_TIER_LABEL_KEYS } from '@/lib/achievements/achievement-types';
  * every one of them — a computed `from-${key}-500` produces no CSS at all.
  */
 const GRADIENT_SKINS: Record<string, string> = {
-  emerald:
-    'from-emerald-500/25 via-emerald-500/10 to-transparent text-emerald-600 dark:text-emerald-400 ring-emerald-500/30',
-  sky: 'from-sky-500/25 via-sky-500/10 to-transparent text-sky-600 dark:text-sky-400 ring-sky-500/30',
+  emerald: 'from-green-500/25 via-green-500/10 to-transparent text-green-700 ring-green-500/30',
+  sky: 'from-blue/25 via-blue/10 to-transparent text-blue-text ring-blue/30',
   violet:
-    'from-violet-500/25 via-violet-500/10 to-transparent text-violet-600 dark:text-violet-400 ring-violet-500/30',
-  amber:
-    'from-amber-500/25 via-amber-500/10 to-transparent text-amber-600 dark:text-amber-400 ring-amber-500/30',
-  rose: 'from-rose-500/25 via-rose-500/10 to-transparent text-rose-600 dark:text-rose-400 ring-rose-500/30',
-  indigo:
-    'from-indigo-500/25 via-indigo-500/10 to-transparent text-indigo-600 dark:text-indigo-400 ring-indigo-500/30',
-  teal: 'from-teal-500/25 via-teal-500/10 to-transparent text-teal-600 dark:text-teal-400 ring-teal-500/30',
+    'from-tag-violet-bg via-tag-violet-bg/50 to-transparent text-tag-violet-ink ring-tag-violet-ink/30',
+  amber: 'from-warn/25 via-warn/10 to-transparent text-warn-text ring-warn/30',
+  rose: 'from-danger/25 via-danger/10 to-transparent text-danger-text ring-danger/30',
+  indigo: 'from-blue/25 via-blue/10 to-transparent text-blue-text ring-blue/30',
+  teal: 'from-tag-teal-bg via-tag-teal-bg/50 to-transparent text-tag-teal-ink ring-tag-teal-ink/30',
   fuchsia:
-    'from-fuchsia-500/25 via-fuchsia-500/10 to-transparent text-fuchsia-600 dark:text-fuchsia-400 ring-fuchsia-500/30',
-  cyan: 'from-cyan-500/25 via-cyan-500/10 to-transparent text-cyan-600 dark:text-cyan-400 ring-cyan-500/30',
-  orange:
-    'from-orange-500/25 via-orange-500/10 to-transparent text-orange-600 dark:text-orange-400 ring-orange-500/30',
-  lime: 'from-lime-500/25 via-lime-500/10 to-transparent text-lime-600 dark:text-lime-400 ring-lime-500/30',
-  slate:
-    'from-slate-500/25 via-slate-500/10 to-transparent text-slate-600 dark:text-slate-400 ring-slate-500/30',
+    'from-tag-violet-bg via-tag-violet-bg/50 to-transparent text-tag-violet-ink ring-tag-violet-ink/30',
+  cyan: 'from-blue/25 via-blue/10 to-transparent text-blue-text ring-blue/30',
+  orange: 'from-warn/25 via-warn/10 to-transparent text-warn-text ring-warn/30',
+  lime: 'from-green-500/25 via-green-500/10 to-transparent text-green-700 ring-green-500/30',
+  slate: 'from-surface-2 via-surface-2/50 to-transparent text-muted ring-border',
 };
 
 const TIER_CHIP: Record<BadgeTier, string> = {
   common: 'bg-surface-2 text-muted border-border',
   rare: 'bg-blue-soft text-blue-text border-blue/20',
-  epic: 'bg-violet-soft text-violet-text border-violet/20',
-  legendary: 'bg-amber-soft text-amber-text border-amber/20',
-  mythic: 'bg-rose-soft text-rose-text border-rose/20',
+  epic: 'bg-tag-violet-bg text-tag-violet-ink border-tag-violet-ink/20',
+  legendary: 'bg-warn-soft text-warn-text border-warn/20',
+  mythic: 'bg-danger-soft text-danger-text border-danger/20',
 };
 
 export interface BadgeCardProps {
@@ -62,8 +57,8 @@ export function BadgeCard({ badge, earned = false, className }: BadgeCardProps) 
     <Link
       to={`/badge/${badge.slug}`}
       className={cn(
-        'group flex flex-col gap-3 rounded-card border border-border bg-surface p-4 transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-        earned && 'border-emerald-500/40',
+        'group flex flex-col gap-3 rounded-card border border-border bg-surface p-4 transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+        earned && 'border-green-300/40',
         className,
       )}
     >
@@ -90,9 +85,7 @@ export function BadgeCard({ badge, earned = false, className }: BadgeCardProps) 
           {t('badges.holdersCount', { count: badge.holdersCount })}
         </span>
         {earned ? (
-          <span className="ml-auto font-medium text-emerald-600 dark:text-emerald-400">
-            ✓ {t('badges.earned')}
-          </span>
+          <span className="ml-auto font-medium text-green-700">✓ {t('badges.earned')}</span>
         ) : null}
       </div>
     </Link>
