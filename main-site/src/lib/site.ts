@@ -125,6 +125,11 @@ export const ROUTES = {
    * bookmark their renewal, send a reviewer the exact request, and use the back
    * button, which a `useState` inside one route silently breaks.
    */
+  // The automatic achievement system (migration 0213): a public catalog,
+  // one document per badge, the ranking board and the weekly digest.
+  badges: '/badges',
+  leaderboard: '/leaderboard',
+  digest: '/digest',
   badge: '/verified',
   badgeApply: '/verified/apply',
   badgeStatus: '/verified/status',

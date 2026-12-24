@@ -63,6 +63,9 @@ interface RedirectRow {
  * not there. Member permalinks (/@name, and the bare /name form) are looked up
  * through the route match, not this list.
  */
+/** Static SPA destinations whose metadata still comes from Postgres. */
+const DATABASE_SEO_PAGES = new Set(['/badges', '/leaderboard', '/digest']);
+
 const RECORD_PAGES = [
   /^\/p\/[^/]+$/,
   /^\/shop\/[^/]+$/,
@@ -77,6 +80,7 @@ const RECORD_PAGES = [
   /^\/events\/[^/]+$/,
   /^\/freelance\/[^/]+$/,
   /^\/tag\/[^/]+$/,
+  /^\/badge\/[^/]+$/,
   /^\/notices(?:\/[^/]+)?$/,
   /^\/news(?:\/[^/]+)?$/,
   /^\/c\/[^/]+$/,
@@ -189,8 +193,14 @@ function edgeRecordJsonLd(
   let entityType = 'WebPage';
   if (seoPath.startsWith('/p/')) entityType = 'Article';
   else if (seoPath.startsWith('/projects/')) entityType = 'SoftwareSourceCode';
-  else if (seoPath.startsWith('/tag/') || seoPath.startsWith('/g/')) entityType = 'CollectionPage';
-  else if (seoPath.startsWith('/@')) entityType = 'ProfilePage';
+  else if (seoPath.startsWith('/badge/')) entityType = 'Achievement';
+  else if (
+    seoPath.startsWith('/tag/') ||
+    seoPath.startsWith('/g/') ||
+    DATABASE_SEO_PAGES.has(seoPath)
+  ) {
+    entityType = 'CollectionPage';
+  } else if (seoPath.startsWith('/@')) entityType = 'ProfilePage';
 
   const modified =
     typeof meta.updated_at === 'string' && meta.updated_at.trim().length > 0
@@ -643,7 +653,12 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
   // 3. Does the page it is about to serve know what it is about?
   let seoPath: string | null = null;
   if (route.kind === 'handle') seoPath = `/@${route.handle}`;
-  else if (route.kind === 'param' && isRecordPage(pathname)) seoPath = pathname;
+  else if ((route.kind === 'param' && isRecordPage(pathname)) || DATABASE_SEO_PAGES.has(pathname)) {
+    // The three achievement hub pages are static SPA routes, but their titles,
+    // descriptions, robots directives and JSON-LD are database-backed just like
+    // a badge detail. Without this branch they would inherit the home metadata.
+    seoPath = pathname;
+  }
   if (seoPath === null) return attachResponseHeaders(response, extraHeaders);
 
   try {

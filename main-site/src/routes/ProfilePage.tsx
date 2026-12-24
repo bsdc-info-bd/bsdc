@@ -15,6 +15,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useBadgeNudge } from '@/hooks/use-badge';
 import { BadgeNudgeCard } from '@/components/badge/BadgeNudgeCard';
+import { BadgeCard } from '@/components/achievements/BadgeCard';
 import { Seo } from '@/components/seo/Seo';
 import {
   Alert,
@@ -420,6 +421,23 @@ export default function ProfilePage() {
   // "not yet" rather than as "no cover", so nobody sees a nudge mid-load.
   const nudge = useBadgeNudge(data?.verifiedUntil);
 
+  // Keep this hook above every early return: the profile query can resolve on
+  // any render, and badges must follow the same hook order in all of them.
+  const profileUid = data?.uid ?? '';
+  const isSelf = Boolean(profileUid && currentUser?.uid === profileUid);
+  const memberBadges = useQuery({
+    queryKey: ['profile', 'badges', profileUid, isSelf],
+    queryFn: async () => {
+      if (!profileUid) return [];
+      const module = await import('@/lib/achievements/achievement-repository');
+      if (isSelf) await module.syncMyBadges();
+      return module.fetchMemberBadges(profileUid);
+    },
+    enabled: isConfigured.supabase && profileUid.length > 0,
+    staleTime: 60_000,
+    retry: 1,
+  });
+
   if (!isConfigured.firebase) {
     return (
       <>
@@ -462,7 +480,6 @@ export default function ProfilePage() {
   }
 
   const profile = data;
-  const isSelf = currentUser?.uid === profile.uid;
   const joined = formatAbsoluteDate(new Date(profile.createdAt), language);
   const profileIdentifier = profile.username.trim() || profile.uid;
   const profilePermalink = profilePath(profile.username, profile.uid);
@@ -506,7 +523,19 @@ export default function ProfilePage() {
     {
       id: 'badges',
       label: t('profile.tabs.badges'),
-      content: (
+      content: memberBadges.isPending ? (
+        <PageSkeleton label={t('common.loading')} />
+      ) : memberBadges.isError ? (
+        <Alert tone="danger" title={t('profile.empty.badgesLoadErrorTitle')}>
+          {t('profile.empty.badgesLoadError')}
+        </Alert>
+      ) : memberBadges.data && memberBadges.data.length > 0 ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {memberBadges.data.map((award) => (
+            <BadgeCard key={award.slug} badge={award.badge} earned />
+          ))}
+        </div>
+      ) : (
         <EmptyState
           icon={<Award size={28} />}
           title={t('profile.empty.badgesTitle')}

@@ -19,6 +19,7 @@ const SECTIONS = [
   'projects',
   'tags',
   'profiles',
+  'badges',
 ];
 const PAGE_SIZE = 1000;
 

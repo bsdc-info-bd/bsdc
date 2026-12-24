@@ -19,6 +19,7 @@ const NAV_ITEMS = [
   { to: ROUTES.events, labelKey: 'nav.events' },
   { to: ROUTES.learn, labelKey: 'nav.learn' },
   { to: ROUTES.jobs, labelKey: 'nav.jobs' },
+  { to: ROUTES.badges, labelKey: 'nav.badges' },
   // Marketplace is not here: local commerce lives behind the region menu,
   // so the top level stays global for a reader anywhere in the world.
   { to: ROUTES.projects, labelKey: 'nav.projects' },

@@ -2566,6 +2566,90 @@ export type Database = {
         };
         Relationships: [];
       };
+      achievement_badges: {
+        Row: {
+          slug: string;
+          name: string;
+          tagline: string;
+          category: string;
+          tier: string;
+          glyph: string;
+          gradient: string;
+          criteria: string;
+          description: string;
+          how_to_earn: Json;
+          trivia: Json;
+          related: string[];
+          requirement_key: string | null;
+          requirement_value: number | null;
+          requirement_tags: string[];
+          holders_count: number;
+          is_active: boolean;
+          sort_order: number;
+          created_at: string;
+        };
+        Insert: {
+          slug: string;
+          name: string;
+          tagline: string;
+          category: string;
+          tier: string;
+          criteria: string;
+          description: string;
+          glyph?: string;
+          gradient?: string;
+          how_to_earn?: Json;
+          trivia?: Json;
+          related?: string[];
+          requirement_key?: string | null;
+          requirement_value?: number | null;
+          requirement_tags?: string[];
+          holders_count?: number;
+          is_active?: boolean;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Update: {
+          slug?: string;
+          name?: string;
+          tagline?: string;
+          category?: string;
+          tier?: string;
+          glyph?: string;
+          gradient?: string;
+          criteria?: string;
+          description?: string;
+          how_to_earn?: Json;
+          trivia?: Json;
+          related?: string[];
+          requirement_key?: string | null;
+          requirement_value?: number | null;
+          requirement_tags?: string[];
+          holders_count?: number;
+          is_active?: boolean;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      member_badges: {
+        Row: {
+          uid: string;
+          badge_slug: string;
+          awarded_at: string;
+        };
+        Insert: {
+          uid: string;
+          badge_slug: string;
+          awarded_at?: string;
+        };
+        Update: {
+          uid?: string;
+          badge_slug?: string;
+          awarded_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<never, never>;
     Functions: {
@@ -3597,6 +3681,22 @@ export type Database = {
         Returns: Json;
       };
       badge_admin_stats: { Args: never; Returns: Json };
+      sync_my_badges: { Args: never; Returns: number };
+      leaderboard: {
+        Args: { p_sort?: string; p_window?: string; p_limit?: number };
+        Returns: {
+          rank: number;
+          uid: string;
+          username: string | null;
+          display_name: string;
+          avatar_url: string;
+          reputation: number;
+          badge_count: number;
+          posts_count: number;
+          comments_count: number;
+          followers_count: number;
+        }[];
+      };
     };
     Enums: {
       bsdc_role: DbRole;

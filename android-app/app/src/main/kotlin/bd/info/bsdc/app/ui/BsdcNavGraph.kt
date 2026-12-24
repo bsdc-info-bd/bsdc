@@ -148,6 +148,19 @@ sealed interface BsdcRoute {
 
     @Serializable
     data object BadgeHistory : BsdcRoute
+
+    /** Automatic achievement catalog, detail, ranking and public digest. */
+    @Serializable
+    data object Badges : BsdcRoute
+
+    @Serializable
+    data class BadgeDetail(val slug: String) : BsdcRoute
+
+    @Serializable
+    data object Leaderboard : BsdcRoute
+
+    @Serializable
+    data object Digest : BsdcRoute
 }
 
 /**
@@ -384,6 +397,25 @@ internal fun resolveNativePath(rawPath: String): ResolvedDeepLink {
                 allowGuest = true,
                 stack = listOf(BsdcRoute.NewsReader(BsdcHosts.NEWS_ORIGIN)),
             )
+        }
+        // Automatic achievements are public and must be claimed before the
+        // web's bare `/:handle` fallback turns /badges into a profile.
+        pathOnly(p).trimEnd('/') == "/badges" -> {
+            ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.Badges))
+        }
+        pathOnly(p).startsWith("/badge/") -> {
+            val slug = singlePathSegment(p, "/badge/")
+            if (!slug.isNullOrBlank()) {
+                ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.BadgeDetail(slug)))
+            } else {
+                ResolvedDeepLink(allowGuest = true, tab = MainTab.HOME)
+            }
+        }
+        pathOnly(p).trimEnd('/') == "/leaderboard" -> {
+            ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.Leaderboard))
+        }
+        pathOnly(p).trimEnd('/') == "/digest" -> {
+            ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.Digest))
         }
         pathOnly(p).trimEnd('/') == "/about" || pathOnly(p).trimEnd('/') == "/guidelines" ||
             pathOnly(p).trimEnd('/') == "/privacy" || pathOnly(p).trimEnd('/') == "/terms" ||

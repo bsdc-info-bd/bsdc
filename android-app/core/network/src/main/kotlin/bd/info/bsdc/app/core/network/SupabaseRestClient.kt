@@ -45,6 +45,12 @@ class SupabaseApiException(
     override val message: String,
 ) : Exception(message), BsdcHttpStatusFailure
 
+/** A PostgREST response with the exact count requested through Prefer. */
+data class PostgrestCountedResponse(
+    val body: String,
+    val count: Int,
+)
+
 @Serializable
 private data class PostgrestErrorBody(
     val code: String? = null,
@@ -124,6 +130,41 @@ class SupabaseRestClient(
             }
         }
         return unwrapBody(response)
+    }
+
+    /**
+     * GET with `Prefer: count=exact`, returning both the body and the total from
+     * Content-Range. This is used for public denominators such as member count;
+     * reading a page of rows and counting that page would silently undercount.
+     */
+    suspend fun getJsonTextWithCount(
+        table: String,
+        queryPairs: List<Pair<String, String>> = emptyList(),
+        requireAuth: Boolean = false,
+    ): PostgrestCountedResponse {
+        ensureConfigured()
+        val token = tokenProvider()
+        if (requireAuth && token.isNullOrBlank()) {
+            throw SupabaseApiException(401, null, "auth/required")
+        }
+        val response = httpClient.get("$baseRestUrl/$table") {
+            applySupabaseHeaders(token)
+            header("Prefer", "count=exact")
+            url {
+                queryPairs.forEach { (k, v) -> parameters.append(k, v) }
+            }
+        }
+        val body = unwrapBody(response)
+        val count = response.headers["Content-Range"]
+            ?.substringAfterLast('/', "")
+            ?.toIntOrNull()
+            ?.takeIf { it >= 0 }
+            ?: throw SupabaseApiException(
+                statusCode = 502,
+                pgCode = null,
+                message = "PostgREST did not return an exact Content-Range count",
+            )
+        return PostgrestCountedResponse(body = body, count = count)
     }
 
     suspend fun postJson(

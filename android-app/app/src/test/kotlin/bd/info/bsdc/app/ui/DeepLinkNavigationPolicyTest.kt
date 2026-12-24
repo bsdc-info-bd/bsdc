@@ -370,6 +370,31 @@ class DeepLinkNavigationPolicyTest {
     }
 
     @Test
+    fun `automatic achievement paths are public and never become profile handles`() {
+        assertEquals(BsdcRoute.Badges, resolveNativePath("/badges").stack.single())
+        assertEquals(BsdcRoute.Leaderboard, resolveNativePath("/leaderboard?from=share").stack.single())
+        assertEquals(BsdcRoute.Digest, resolveNativePath("/digest/").stack.single())
+        assertEquals(
+            BsdcRoute.BadgeDetail("first-post"),
+            resolveNativePath("/badge/first-post").stack.single(),
+        )
+        listOf("/badges", "/leaderboard", "/digest", "/badge/first-post").forEach { path ->
+            assertTrue("$path should be guest safe", resolveNativePath(path).allowGuest)
+        }
+        listOf(
+            "/badges/unknown",
+            "/leaderboard/unknown",
+            "/digest/unknown",
+            "/badge/bad%2fslug",
+            "/badge/first-post/extra",
+        ).forEach { path ->
+            val fallback = resolveNativePath(path)
+            assertEquals("$path should fall back to Home", MainTab.HOME, fallback.tab)
+            assertTrue("$path should not open a partial screen", fallback.stack.isEmpty())
+        }
+    }
+
+    @Test
     fun `known public directory search and content links retain their intended destinations`() {
         val groups = resolveNativePath("/groups")
         assertTrue(groups.allowGuest)

@@ -102,9 +102,13 @@ import bd.info.bsdc.app.di.BsdcAppContainer
 import bd.info.bsdc.app.feature.compose.ComposerUploadStaging
 import bd.info.bsdc.app.feature.compose.CreateHubMode
 import bd.info.bsdc.app.feature.compose.CreateHubScreen
+import bd.info.bsdc.app.feature.discover.BadgesScreen
+import bd.info.bsdc.app.feature.discover.BadgeDetailScreen
+import bd.info.bsdc.app.feature.discover.DigestScreen
 import bd.info.bsdc.app.feature.discover.DiscoverHubScreen
 import bd.info.bsdc.app.feature.discover.DiscoverSection
 import bd.info.bsdc.app.feature.discover.EventDetailScreen
+import bd.info.bsdc.app.feature.discover.LeaderboardScreen
 import bd.info.bsdc.app.feature.discover.GigDetailScreen
 import bd.info.bsdc.app.feature.discover.GroupDetailScreen
 import bd.info.bsdc.app.feature.discover.JobDetailScreen
@@ -931,6 +935,7 @@ fun BsdcAppShell(
                                             openRoute(BsdcRoute.NewsReader(BsdcHosts.NEWS_ORIGIN))
                                         },
                                         onOpenCreateHub = { selectedTab = MainTab.CREATE },
+                                        onOpenAchievements = { openRoute(BsdcRoute.Badges) },
                                     )
                                 }
                             }
@@ -1114,6 +1119,8 @@ fun BsdcAppShell(
                         scope.launch { container.authRepository.refreshSessionAndProfile() }
                     },
                     onOpenBadgeOffer = { openRoute(BsdcRoute.BadgeOffer) },
+                    achievementRepository = container.achievementRepository,
+                    onOpenAchievementBadge = { slug -> openRoute(BsdcRoute.BadgeDetail(slug)) },
                 )
             }
 
@@ -1540,6 +1547,62 @@ fun BsdcAppShell(
                     initialPanel = bd.info.bsdc.app.feature.staff.StaffPanelId.fromSlug(route.panel),
                     onBack = { safeNavigateBack() },
                     onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
+                )
+            }
+
+            composable<BsdcRoute.Badges> {
+                BadgesScreen(
+                    repository = container.achievementRepository,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onOpenBadge = { slug -> openRoute(BsdcRoute.BadgeDetail(slug)) },
+                    onOpenLeaderboard = { openRoute(BsdcRoute.Leaderboard) },
+                    onOpenDigest = { openRoute(BsdcRoute.Digest) },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.BadgeDetail> { entry ->
+                val route = entry.toRoute<BsdcRoute.BadgeDetail>()
+                BadgeDetailScreen(
+                    slug = route.slug,
+                    viewerUid = authState.session?.uid,
+                    repository = container.achievementRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onOpenBadge = { slug -> openRoute(BsdcRoute.BadgeDetail(slug)) },
+                    onOpenProfile = { target -> openRoute(BsdcRoute.MemberProfile(target)) },
+                    onOpenLeaderboard = { openRoute(BsdcRoute.Leaderboard) },
+                    onOpenCatalog = { openRoute(BsdcRoute.Badges) },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.Leaderboard> {
+                LeaderboardScreen(
+                    repository = container.achievementRepository,
+                    viewerUid = authState.session?.uid,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onOpenProfile = { target -> openRoute(BsdcRoute.MemberProfile(target)) },
+                    onOpenBadges = { openRoute(BsdcRoute.Badges) },
+                )
+            }
+
+            composable<BsdcRoute.Digest> {
+                DigestScreen(
+                    repository = container.achievementRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onOpenBadge = { slug -> openRoute(BsdcRoute.BadgeDetail(slug)) },
+                    onOpenProfile = { target -> openRoute(BsdcRoute.MemberProfile(target)) },
+                    onOpenTag = { slug -> openRoute(BsdcRoute.TagFeed(slug)) },
+                    onOpenLeaderboard = { openRoute(BsdcRoute.Leaderboard) },
+                    onOpenBadges = { openRoute(BsdcRoute.Badges) },
                 )
             }
 

@@ -104,6 +104,12 @@ export const APP_ROUTES: readonly string[] = [
   '/p/:slug',
   '/tag/:slug',
   '/tag/:slug/:sort',
+  // The automatic achievement system: catalog, one document per badge,
+  // the ranking board and the weekly digest — all public and indexed.
+  '/badges',
+  '/badge/:slug',
+  '/leaderboard',
+  '/digest',
   '/u/:uid',
 ];
 
