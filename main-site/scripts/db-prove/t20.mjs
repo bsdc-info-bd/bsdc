@@ -112,8 +112,8 @@ const restore = (db, uid, table, id) =>
 // new: it widens search, and the body it widens is 0050's - including
 // `p.deleted_at is null`, the filter this harness exists to prove. A history with
 // no trash column cannot carry it, and a 0209 written without it would be the
-// regression the "After" half below catches. Migration 0213 also reads the
-// trash and channel columns, so it belongs to the same intentionally later
+// regression the "After" half below catches. Migrations 0213–0215 also read the
+// trash and channel columns, so they belong to the same intentionally later
 // history; the complete migration is exercised by the other proofs and CI.
 const before = await makeDb({
   skip: [
@@ -130,6 +130,7 @@ const before = await makeDb({
     '0209_',
     '0213_',
     '0214_',
+    '0215_',
   ],
 });
 await before.exec(`

@@ -36,6 +36,7 @@ enum class AppLanguage(val tag: String, val speechLocale: String, val nativeLabe
     EN("en", "en-US", "English"),
 }
 
+/** Legacy preference values remain deserializable; only LIGHT is rendered. */
 @Serializable
 enum class ThemeMode {
     @SerialName("system")

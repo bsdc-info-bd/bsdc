@@ -43,9 +43,6 @@ public final class AppLinkUriRouter {
 
         // Bare relative paths only permitted when strictly clean internal app paths.
         if (value.startsWith("/")) {
-            if (value.startsWith("//") || value.contains("\\") || value.contains("..")) {
-                return new LinkDestination.Ignored("Protocol-relative or traversal paths are refused.");
-            }
             return routeNativePath(value);
         }
 
@@ -248,6 +245,9 @@ public final class AppLinkUriRouter {
     }
 
     private static LinkDestination routeNativePath(String normalizedPath) {
+        if (!RelativePathGuard.isSafe(normalizedPath)) {
+            return new LinkDestination.Ignored("Protocol-relative, malformed, or traversal paths are refused.");
+        }
         String lower = normalizedPath.toLowerCase(Locale.ROOT);
         if (lower.equals("/admin") || lower.startsWith("/admin/") || lower.startsWith("/admin?")) {
             return new LinkDestination.AdminWebOnly(normalizedPath);

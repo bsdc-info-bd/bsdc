@@ -10,10 +10,8 @@ export interface LogoProps {
 /**
  * The official BSDC logo, inlined as SVG so it renders instantly and scales from
  * favicon size to large displays. The shield is painted from the same tokens the
- * rest of the interface uses, which is what "follows the current theme" means
- * here: in light mode they resolve to the brand's own greens, and in dark mode
- * the ramp inverts under the mark exactly as it does under everything else.
- * The check takes --bsdc-on-primary, so it stays legible on the shield in both.
+ * rest of the fixed light interface uses. The check takes --bsdc-on-primary,
+ * so the mark stays legible on the shield.
  */
 export function Logo({ variant = 'full', className, title = 'BSDC' }: LogoProps) {
   if (variant === 'mark') {

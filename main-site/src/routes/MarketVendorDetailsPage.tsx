@@ -176,7 +176,7 @@ export default function MarketVendorDetailsPage() {
                 </span>
               ) : null}
               <span
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold ${isOpen ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300' : 'bg-danger-soft text-danger-text'}`}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold ${isOpen ? 'bg-emerald-50 text-emerald-700' : 'bg-danger-soft text-danger-text'}`}
               >
                 <Clock size={11} aria-hidden />
                 {scheduleText}

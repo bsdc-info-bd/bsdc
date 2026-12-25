@@ -33,6 +33,7 @@ class PushEventBusTest {
         assertFalse(PushEventBus.shouldSuppressNotification("call_missed", "conversation-1"))
         assertFalse(PushEventBus.shouldSuppressNotification("typing", "conversation-1"))
         assertFalse(PushEventBus.shouldSuppressNotification("comment", "conversation-1"))
+        assertFalse(PushEventBus.shouldSuppressNotification("notice_reminder", "conversation-1"))
     }
 
     @Test

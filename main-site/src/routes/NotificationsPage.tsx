@@ -12,6 +12,7 @@ import { Alert, Avatar, Button, EmptyState, PageSkeleton, SectionHeading } from 
 import { useNotifications } from '@/hooks/use-interactions';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime } from '@/lib/format';
+import { localizedNotificationBody } from '@/lib/notifications/copy';
 import { useRealtimeStatusStore } from '@/lib/realtime/realtime-status-store';
 import { profilePath, ROUTES } from '@/lib/site';
 
@@ -54,7 +55,14 @@ function matchesInboxFilter(
       url.startsWith('/settings')
     );
   }
-  return k === 'comment' || k === 'reply' || k === 'mention' || k === 'follow' || k === 'reaction';
+  return (
+    k === 'comment' ||
+    k === 'reply' ||
+    k === 'mention' ||
+    k === 'follow' ||
+    k === 'reaction' ||
+    k === 'notice_reminder'
+  );
 }
 
 /**
@@ -229,7 +237,9 @@ export default function NotificationsPage() {
                     ) : null}
                   </p>
                   {item.body.length > 0 ? (
-                    <p className="fab-truncate mt-0.5 text-xs text-muted">{item.body}</p>
+                    <p className="fab-truncate mt-0.5 text-xs text-muted">
+                      {localizedNotificationBody(item.body, language)}
+                    </p>
                   ) : null}
                   <p className="mt-0.5 text-2xs text-muted">
                     {formatRelativeTime(new Date(item.lastAt), language)}

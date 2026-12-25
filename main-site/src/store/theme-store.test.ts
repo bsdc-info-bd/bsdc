@@ -7,21 +7,23 @@ describe('theme store', () => {
     useThemeStore.getState().setPreference('light');
   });
 
-  it('resolves explicit preferences directly', () => {
-    expect(resolveTheme('dark')).toBe('dark');
+  it('normalizes every legacy preference to the fixed light theme', () => {
+    expect(resolveTheme('dark')).toBe('light');
+    expect(resolveTheme('high-contrast')).toBe('light');
+    expect(resolveTheme('system')).toBe('light');
     expect(resolveTheme('light')).toBe('light');
   });
 
-  it('persists the preference and updates the document', () => {
+  it('normalizes a legacy saved preference and updates the document', () => {
     useThemeStore.getState().setPreference('dark');
-    expect(useThemeStore.getState().resolved).toBe('dark');
-    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
-    expect(document.documentElement.dataset['theme']).toBe('dark');
+    expect(useThemeStore.getState().resolved).toBe('light');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+    expect(document.documentElement.dataset['theme']).toBe('light');
   });
 
-  it('toggles between light and dark', () => {
+  it('never toggles into a dark or high-contrast theme', () => {
     useThemeStore.getState().toggle();
-    expect(useThemeStore.getState().resolved).toBe('dark');
+    expect(useThemeStore.getState().resolved).toBe('light');
     useThemeStore.getState().toggle();
     expect(useThemeStore.getState().resolved).toBe('light');
   });

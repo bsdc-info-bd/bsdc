@@ -76,6 +76,7 @@ import {
 import { verifyMeshRequest } from './mesh-http';
 import { handleMessengerRequest, isMessengerRow } from './msg';
 import { reportDelivery, type TelemetryContext } from './telemetry';
+import { createDueStreakReminders } from './reminders';
 import { bearerOf, jsonResponse, readJsonBody, runLimit, sameSecret } from './support';
 
 export interface PushMessage {
@@ -186,7 +187,8 @@ export default {
       return;
     }
     ctx.waitUntil(
-      armDigestAlarm(env)
+      createDueStreakReminders(env, controller.scheduledTime)
+        .then(() => armDigestAlarm(env))
         .then(() => runHub(env))
         .then((stats) => {
           reportDelivery(env, ctx, stats, { gate: 'instant', source: 'cron' });

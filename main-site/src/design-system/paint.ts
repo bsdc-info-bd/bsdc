@@ -20,8 +20,8 @@ import { tokenColor } from './color';
  *
  * These are not our brand and may not be restyled — a recoloured Google button
  * is a policy violation on Google's side and a trust signal broken on ours. The
- * same is true in both themes by requirement, which is exactly why they are not
- * tokens: a token that swapped would be a breach.
+ * same is true in the fixed light interface by requirement, which is exactly
+ * why they are not tokens: a token that changed would be a breach.
  */
 export const GOOGLE_MARK_COLOURS = {
   blue: '#4285f4',
@@ -38,8 +38,8 @@ export const YAHOO_MARK_COLOUR = '#6001d2';
  *
  * A JPEG has no alpha channel, so a transparent PNG flattened into one takes on
  * whatever the canvas was painted with first. White is not a design decision
- * here: it is what the format expects, and it is the same in both themes for the
- * same reason a brand mark is.
+ * here: it is what the format expects, and it stays white in the fixed light
+ * interface for the same reason a brand mark is.
  */
 export const JPEG_BACKDROP = '#ffffff';
 
@@ -47,23 +47,21 @@ export const JPEG_BACKDROP = '#ffffff';
  * The browser-chrome colour behind the theme-colour meta tag.
  *
  * The meta tag wants a literal, and the value it should show is a palette token.
- * So the token is read from the document, and these two strings are what paints
- * when there is no document to read from — prerender, and a test environment.
- * Naming them here rather than at the call site keeps the tokens the only source
+ * So the token is read from the document, and this string is what paints when
+ * there is no document to read from — prerender, and a test environment.
+ * Naming it here rather than at the call site keeps the tokens the only source
  * of truth, and keeps the count of literals in the app a number one file owns.
  */
 export const THEME_CHROME_FALLBACK = {
-  dark: '#0b1512',
   light: '#1b4332',
-  highContrast: '#020806',
 } as const;
 
 /** Canvas/WebGL2 emerald 3D shield fallback colors used when DOM tokens are absent (SSR/tests). */
 export const SHIELD_CANVAS_FALLBACK = {
-  emeraldBright: '#52b788',
-  emeraldDeep: '#1b4332',
-  accentBlue: '#4e9bff',
-  highlight: '#d8f3e6',
+  emeraldBright: '#40916c',
+  emeraldDeep: '#2d6a4f',
+  accentBlue: '#1877f2',
+  highlight: '#52b788',
 } as const;
 
 /** The delivery-radius ring, for Leaflet, which writes its colour into an SVG attribute. */

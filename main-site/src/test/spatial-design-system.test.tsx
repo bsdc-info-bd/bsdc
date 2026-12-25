@@ -19,12 +19,13 @@ describe('Spatial Emerald 2.0 theme & motion stores', () => {
     useMotionStore.getState().setPreference('full3d');
   });
 
-  it('supports WCAG AAA high-contrast theme preference and persists it', () => {
-    expect(resolveTheme('high-contrast')).toBe('high-contrast');
+  it('keeps the global interface light-only and normalizes legacy preferences', () => {
+    expect(resolveTheme('high-contrast')).toBe('light');
+    expect(resolveTheme('dark')).toBe('light');
     useThemeStore.getState().setPreference('high-contrast');
-    expect(useThemeStore.getState().resolved).toBe('high-contrast');
-    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('high-contrast');
-    expect(document.documentElement.dataset['theme']).toBe('high-contrast');
+    expect(useThemeStore.getState().resolved).toBe('light');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+    expect(document.documentElement.dataset['theme']).toBe('light');
   });
 
   it('persists and applies full3d, balanced, and reduced motion tiers', () => {

@@ -661,7 +661,7 @@ begin
        'Lesson Learner ' || v_n,
        'Complete ' || v_n || ' lessons in the Learn hub.',
        'learning', v_tier, '🎓', v_palette[((v_i * 6) % 12) + 1],
-       'Complete at least ' || v_n || ' lessons (lesson_progress rows).',
+       'Complete at least ' || v_n || ' lessons (rows with a completion timestamp).',
        'The Learn hub is where BSDC members turn curiosity into skill, and this badge records the work. '
          || 'Complete ' || v_n || ' lessons across any courses and the badge unlocks automatically from your lesson progress. '
          || 'Progress is shared across the whole catalogue, so course-hoppers and course-finishers both climb — '
@@ -1122,7 +1122,8 @@ begin
   select count(*) into v_groups from public.group_members where uid = p_uid;
   select count(*) into v_poll_votes from public.poll_votes where voter_uid = p_uid;
   select count(*) into v_shares from public.post_shares where uid = p_uid;
-  select count(*) into v_lessons from public.lesson_progress where uid = p_uid;
+  select count(*) into v_lessons
+    from public.lesson_progress where uid = p_uid and completed_at is not null;
 
   -- Generic ladders (age, years, counts, reputation, profile booleans, variety).
   insert into public.member_badges (uid, badge_slug)
@@ -1445,6 +1446,40 @@ drop trigger if exists follows_achievements on public.follows;
 create trigger follows_achievements
   after insert or delete on public.follows
   for each row execute function bsdc.achievements_on_follow();
+
+-- Learning badges use the same completion fact as enrollment progress and
+-- streaks. Sync on the completion transition (and on a move between members),
+-- rather than waiting for a client to call sync_my_badges() later.
+create or replace function bsdc.achievements_on_lesson_progress()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, bsdc, extensions, pg_temp
+as $$
+begin
+  if tg_op = 'INSERT' then
+    if new.completed_at is not null then
+      perform bsdc.sync_member_badges(new.uid);
+    end if;
+  elsif tg_op = 'UPDATE' then
+    if old.completed_at is not null or new.completed_at is not null then
+      perform bsdc.sync_member_badges(old.uid);
+      if new.uid is distinct from old.uid then
+        perform bsdc.sync_member_badges(new.uid);
+      end if;
+    end if;
+  elsif tg_op = 'DELETE' and old.completed_at is not null then
+    perform bsdc.sync_member_badges(old.uid);
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists lesson_progress_achievements on public.lesson_progress;
+create trigger lesson_progress_achievements
+  after insert or update of completed_at, course_id, uid, lesson_id or delete
+  on public.lesson_progress
+  for each row execute function bsdc.achievements_on_lesson_progress();
 
 -- ---------------------------------------------------------------------------
 -- 5. Public RPCs (invoked from main-site AND android-app — parity ratchet)

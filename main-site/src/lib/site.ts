@@ -128,6 +128,8 @@ export const ROUTES = {
   // The automatic achievement system (migration 0213): a public catalog,
   // one document per badge, the ranking board and the weekly digest.
   badges: '/badges',
+  miniAi: '/mini-ai',
+  streak: '/streak',
   leaderboard: '/leaderboard',
   digest: '/digest',
   badge: '/verified',

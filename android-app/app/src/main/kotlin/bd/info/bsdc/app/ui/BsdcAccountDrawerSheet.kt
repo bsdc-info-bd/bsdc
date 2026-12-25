@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.DevicesOther
+import androidx.compose.material.icons.rounded.Fireplace
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Newspaper
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -55,9 +57,9 @@ import coil3.ImageLoader
 /**
  * Spatial Emerald 2.0 account, quick-settings, and ecosystem drawer sheet.
  * Declutters the `TopAppBar` from 6 crowded icons to 3 clean targets while
- * keeping Language, Theme (including AAA High-Contrast), Spatial 3D Motion,
- * Permissions, Settings, Marketplace, Ads, News, and Sign-Out (incl. global
- * session revocation) one tap away.
+ * keeping Language, the fixed light Appearance, Spatial 3D Motion,
+ * Permissions, Settings, Marketplace, Ads, News, Mini AI, Streak, and
+ * Sign-Out (incl. global session revocation) one tap away.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -79,6 +81,8 @@ fun BsdcAccountDrawerSheet(
     onOpenNews: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenMiniAi: () -> Unit = {},
+    onOpenStreak: () -> Unit = {},
     onChangeLanguage: (AppLanguage) -> Unit,
     onChangeTheme: (ThemeMode) -> Unit,
     onChangeMotion: (MotionPreference) -> Unit,
@@ -164,6 +168,16 @@ fun BsdcAccountDrawerSheet(
                     )
                 }
                 AccountSheetRow(
+                    icon = Icons.Rounded.SmartToy,
+                    label = if (bn) "Mini AI-কে জিজ্ঞাসা করুন" else "Ask Mini AI",
+                    onClick = { onDismiss(); onOpenMiniAi() },
+                )
+                AccountSheetRow(
+                    icon = Icons.Rounded.Fireplace,
+                    label = if (bn) "আমার দৈনিক স্ট্রীক" else "My daily streak",
+                    onClick = { onDismiss(); onOpenStreak() },
+                )
+                AccountSheetRow(
                     icon = Icons.Rounded.ShoppingBag,
                     label = if (bn) "মার্কেটপ্লেস ও শপ" else "Marketplace & Shop",
                     onClick = { onDismiss(); onOpenMarketplace() },
@@ -208,7 +222,7 @@ fun BsdcAccountDrawerSheet(
             HorizontalDivider(color = colors.border)
 
             Text(
-                text = if (bn) "ভাষা ও থিম" else "Language & Theme",
+                text = if (bn) "ভাষা ও চেহারা" else "Language & Appearance",
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 color = colors.mutedText,
             )
@@ -221,22 +235,6 @@ fun BsdcAccountDrawerSheet(
                         selected = language == lang,
                         onClick = { onChangeLanguage(lang) },
                         label = { Text(lang.nativeLabel) },
-                    )
-                }
-                ThemeMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = themeMode == mode,
-                        onClick = { onChangeTheme(mode) },
-                        label = {
-                            Text(
-                                when (mode) {
-                                    ThemeMode.SYSTEM -> if (bn) "সিস্টেম" else "System"
-                                    ThemeMode.LIGHT -> if (bn) "হালকা" else "Light"
-                                    ThemeMode.DARK -> if (bn) "গাঢ়" else "Dark"
-                                    ThemeMode.HIGH_CONTRAST -> if (bn) "হাই কনট্রাস্ট" else "High Contrast"
-                                },
-                            )
-                        },
                     )
                 }
             }

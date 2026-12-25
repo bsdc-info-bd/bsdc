@@ -24,6 +24,7 @@ import bd.info.bsdc.app.feature.badge.BadgeRepository
 import bd.info.bsdc.app.feature.compose.ComposeRepository
 import bd.info.bsdc.app.feature.discover.AchievementRepository
 import bd.info.bsdc.app.feature.discover.DiscoverRepository
+import bd.info.bsdc.app.feature.discover.MemberInsightsRepository
 import bd.info.bsdc.app.feature.feed.FeedRepository
 import bd.info.bsdc.app.feature.market.AdsRepository
 import bd.info.bsdc.app.feature.market.MkRepository
@@ -201,6 +202,11 @@ class BsdcAppContainer(appContext: Context) {
             platformApi = platformApi,
             database = database,
         )
+    }
+
+    /** Member-owned streaks, deterministic Mini AI and local reminder preferences. */
+    val memberInsightsRepository: MemberInsightsRepository by lazy {
+        MemberInsightsRepository(supabase = supabaseRestClient)
     }
 
     /** Automatic achievements (migration 0213), separate from paid verification. */

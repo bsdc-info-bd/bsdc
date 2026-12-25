@@ -7,23 +7,24 @@ const palettePath = resolve(
   '../android-app/core/designsystem/src/main/kotlin/bd/info/bsdc/app/core/designsystem/BsdcColorPalette.kt',
 );
 const cssPath = resolve(process.cwd(), 'src/styles/base.css');
+const componentsCssPath = resolve(process.cwd(), 'src/styles/components.css');
 const palette = readFileSync(palettePath, 'utf8');
 const styles = readFileSync(cssPath, 'utf8');
+const componentsStyles = readFileSync(componentsCssPath, 'utf8');
 
-function cssThemeBlock(selector: string): string {
-  const start = styles.indexOf(selector);
-  if (start < 0) throw new Error(`Missing CSS theme selector: ${selector}`);
+function lightTokens(): string {
+  const start = styles.indexOf(':root,');
+  if (start < 0) throw new Error('Missing CSS light token selector');
   const openBrace = styles.indexOf('{', start);
   const closeBrace = styles.indexOf('}', openBrace);
-  if (openBrace < 0 || closeBrace < 0) throw new Error(`Malformed CSS theme block: ${selector}`);
+  if (openBrace < 0 || closeBrace < 0) throw new Error('Malformed CSS light token block');
   return styles.slice(openBrace + 1, closeBrace);
 }
 
-function cssColor(theme: string, token: string): string {
-  const block = cssThemeBlock(theme);
-  const match = block.match(new RegExp(`--bsdc-${token}:\\s*(#[0-9a-fA-F]{6})\\s*;`));
+function cssColor(token: string): string {
+  const match = lightTokens().match(new RegExp(`--bsdc-${token}:\\s*(#[0-9a-fA-F]{6})\\s*;`));
   const value = match?.[1];
-  if (value === undefined) throw new Error(`Missing --bsdc-${token} in ${theme}`);
+  if (value === undefined) throw new Error(`Missing --bsdc-${token} in light tokens`);
   return value.toUpperCase();
 }
 
@@ -35,59 +36,30 @@ function androidColor(name: string): string {
 }
 
 const semanticPairs = [
-  {
-    theme: ":root,\n[data-theme='light']",
-    colors: [
-      ['LightBlue', 'blue'],
-      ['LightBlueText', 'blue-text'],
-      ['LightBlueFill', 'blue-fill'],
-      ['LightDanger', 'danger'],
-      ['LightDangerText', 'danger-text'],
-      ['LightDangerSoft', 'danger-soft'],
-      ['LightWarn', 'warn'],
-      ['LightWarnText', 'warn-text'],
-      ['LightWarnSoft', 'warn-soft'],
-    ],
-  },
-  {
-    theme: "[data-theme='dark']",
-    colors: [
-      ['DarkBlue', 'blue'],
-      ['DarkBlueText', 'blue-text'],
-      ['DarkBlueSoft', 'blue-soft'],
-      ['DarkDanger', 'danger'],
-      ['DarkDangerText', 'danger-text'],
-      ['DarkDangerSoft', 'danger-soft'],
-      ['DarkWarn', 'warn'],
-      ['DarkWarnText', 'warn-text'],
-      ['DarkWarnSoft', 'warn-soft'],
-    ],
-  },
-  {
-    theme: "[data-theme='high-contrast']",
-    colors: [
-      ['HighContrastBlue', 'blue'],
-      ['HighContrastBlueText', 'blue-text'],
-      ['HighContrastBlueSoft', 'blue-soft'],
-      ['HighContrastDanger', 'danger'],
-      ['HighContrastDangerText', 'danger-text'],
-      ['HighContrastDangerSoft', 'danger-soft'],
-      ['HighContrastWarn', 'warn'],
-      ['HighContrastWarnText', 'warn-text'],
-      ['HighContrastWarnSoft', 'warn-soft'],
-    ],
-  },
+  ['LightBlue', 'blue'],
+  ['LightBlueText', 'blue-text'],
+  ['LightBlueFill', 'blue-fill'],
+  ['LightDanger', 'danger'],
+  ['LightDangerText', 'danger-text'],
+  ['LightDangerSoft', 'danger-soft'],
+  ['LightWarn', 'warn'],
+  ['LightWarnText', 'warn-text'],
+  ['LightWarnSoft', 'warn-soft'],
 ] as const;
 
 describe('Android design tokens — Web parity', () => {
-  it('keeps accessible semantic colors aligned across light, dark, and high-contrast themes', () => {
-    for (const { theme, colors } of semanticPairs) {
-      for (const [androidToken, webToken] of colors) {
-        expect(
-          androidColor(androidToken),
-          `${androidToken} should match --bsdc-${webToken} in ${theme}`,
-        ).toBe(cssColor(theme, webToken));
-      }
+  it('keeps accessible semantic colors aligned on the single light theme', () => {
+    for (const [androidToken, webToken] of semanticPairs) {
+      expect(androidColor(androidToken), `${androidToken} should match --bsdc-${webToken}`).toBe(
+        cssColor(webToken),
+      );
+    }
+  });
+
+  it('does not ship a separate dark or high-contrast token block', () => {
+    for (const css of [styles, componentsStyles]) {
+      expect(css).not.toContain("[data-theme='dark']");
+      expect(css).not.toContain("[data-theme='high-contrast']");
     }
   });
 });

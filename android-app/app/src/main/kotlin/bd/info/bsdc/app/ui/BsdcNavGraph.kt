@@ -161,6 +161,13 @@ sealed interface BsdcRoute {
 
     @Serializable
     data object Digest : BsdcRoute
+
+    /** Member-owned deterministic Mini AI and daily activity streak. */
+    @Serializable
+    data object MiniAi : BsdcRoute
+
+    @Serializable
+    data object Streak : BsdcRoute
 }
 
 /**
@@ -343,6 +350,12 @@ internal fun resolveNativePath(rawPath: String): ResolvedDeepLink {
         }
         pathOnly(p).trimEnd('/') == "/notifications" -> {
             ResolvedDeepLink(stack = listOf(BsdcRoute.Notifications))
+        }
+        pathOnly(p).trimEnd('/') == "/mini-ai" -> {
+            ResolvedDeepLink(stack = listOf(BsdcRoute.MiniAi))
+        }
+        pathOnly(p).trimEnd('/') == "/streak" -> {
+            ResolvedDeepLink(stack = listOf(BsdcRoute.Streak))
         }
         pathOnly(p).trimEnd('/') == "/moderation" -> {
             // The website's legacy `/admin/moderation` route redirects here. Keep this

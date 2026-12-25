@@ -125,6 +125,46 @@ export function normaliseReportReceiptId(raw: string): string {
   return match ? match[0].toLowerCase() : '';
 }
 
+export type VerificationQueryTarget =
+  | { readonly kind: 'doc'; readonly value: string }
+  | { readonly kind: 'report'; readonly value: string }
+  | { readonly kind: 'invalid' };
+
+/**
+ * Parse the query aliases emitted by the verification hosts. A link must name
+ * exactly one non-empty target: duplicates, mixed aliases, and malformed report
+ * IDs are invalid rather than an invitation to choose whichever value comes first.
+ * `null` means that this is the ordinary, parameter-free verification hub.
+ */
+export function parseVerificationQuery(params: URLSearchParams): VerificationQueryTarget | null {
+  const targets: Array<{ key: string; value: string }> = [];
+  params.forEach((value, key) => {
+    const normalizedKey = key.toLowerCase();
+    if (
+      normalizedKey === 'code' ||
+      normalizedKey === 'c' ||
+      normalizedKey === 'report' ||
+      normalizedKey === 'id'
+    ) {
+      targets.push({ key: normalizedKey, value });
+    }
+  });
+  if (targets.length === 0) return null;
+  if (targets.length !== 1) return { kind: 'invalid' };
+
+  const target = targets[0];
+  if (!target || !target.value.trim()) return { kind: 'invalid' };
+  if (target.key === 'report' || target.key === 'id') {
+    const clean = target.value.trim();
+    const report = normaliseReportReceiptId(clean);
+    // Query values are a single UUID, not a whole QR URL with another target
+    // hidden inside it. The broader QR extractor remains available elsewhere.
+    if (!report || report !== clean.toLowerCase()) return { kind: 'invalid' };
+    return { kind: 'report', value: report };
+  }
+  return { kind: 'doc', value: normaliseDocCode(target.value) };
+}
+
 /**
  * Extracts a BSDC document code, legacy course certificate code, or report UUID
  * from raw scanned QR text or a `bsdc.info.bd` / `vf.bsdc.info.bd` URL.

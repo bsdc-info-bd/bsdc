@@ -139,13 +139,25 @@ describe('quiet hours', () => {
 });
 
 describe('urgent notifications', () => {
-  it('passes order alarms, moderation and security notices, and only those', () => {
+  it('passes order alarms, security notices and explicit daily reminders', () => {
     expect(isUrgentNotification({ kind: 'order', url: '/vendor/console?alarm=new' })).toBe(true);
     expect(isUrgentNotification({ kind: 'moderation', url: '/moderation' })).toBe(true);
     expect(isUrgentNotification({ kind: 'comment', url: '/u/moderation/1' })).toBe(true);
     expect(isUrgentNotification({ kind: 'comment', url: '/settings/security' })).toBe(true);
     expect(isUrgentNotification({ kind: 'comment', url: '/p/hello' })).toBe(false);
     expect(isUrgentNotification({ kind: 'message', url: '/messages/1' })).toBe(false);
+    expect(isUrgentNotification({ kind: 'notice_reminder', url: '/streak' })).toBe(true);
+    expect(isUrgentNotification({ kind: 'notice_reminder', url: '/streak?source=push' })).toBe(
+      true,
+    );
+    expect(isUrgentNotification({ kind: 'notice_reminder', url: '/streak#week' })).toBe(true);
+  });
+
+  it('keeps reminder urgency scoped to the streak route', () => {
+    for (const url of ['/streakish', '/streak-old', '/notifications', 'https://evil.test/streak']) {
+      expect(isUrgentNotification({ kind: 'notice_reminder', url })).toBe(false);
+    }
+    expect(isUrgentNotification({ kind: 'comment', url: '/streak' })).toBe(false);
   });
 });
 

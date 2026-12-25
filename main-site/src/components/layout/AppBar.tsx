@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Bell, Menu, MessageSquare, PenSquare, PlusCircle, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { IconButton, LanguageToggle, Logo, Modal, ThemeToggle } from '@/design-system';
+import { IconButton, LanguageToggle, Logo, Modal } from '@/design-system';
 import { useUnreadNotificationCount } from '@/hooks/use-interactions';
 import { useUnreadMessageCount } from '@/hooks/use-unread-message-count';
 import { useAuthStore } from '@/store/auth-store';
@@ -45,6 +45,8 @@ export function AppBar() {
           { to: ROUTES.compose, labelKey: 'compose.title' },
           { to: ROUTES.create, labelKey: 'create.title' },
           { to: ROUTES.messages, labelKey: 'messages.open' },
+          { to: ROUTES.miniAi, labelKey: 'nav.miniAi' },
+          { to: ROUTES.streak, labelKey: 'nav.streak' },
           { to: ROUTES.notifications, labelKey: 'notifications.open' },
           { to: ROUTES.settingsAccount, labelKey: 'settings.title' },
         ]
@@ -134,7 +136,6 @@ export function AppBar() {
             icon={<Search size={20} />}
             onClick={() => setCommandPaletteOpen(true)}
           />
-          <ThemeToggle className="hidden sm:inline-flex" />
           <LanguageToggle className="hidden sm:inline-flex" />
           <AccountMenu />
         </div>
@@ -146,7 +147,6 @@ export function AppBar() {
         closeLabel={t('common.close')}
       >
         <div className="mb-2 flex items-center gap-2 sm:hidden">
-          <ThemeToggle />
           <LanguageToggle />
         </div>
         <nav aria-label={t('a11y.primaryNavigation')}>

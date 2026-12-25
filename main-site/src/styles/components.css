@@ -264,11 +264,6 @@
   .bsdc-page-enter {
     animation: bsdc-page-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
-
-  [data-theme='high-contrast'] .bsdc-holo-foil::after,
-  [data-theme='high-contrast'] .bsdc-aurora-mesh {
-    display: none;
-  }
 }
 
 @keyframes bsdc-aurora-drift {
@@ -502,7 +497,7 @@
   }
 }
 
-/* highlight.js tokens, mapped onto BSDC tokens so both themes stay readable */
+/* highlight.js tokens, mapped onto BSDC tokens for the fixed light UI */
 .bsdc-markdown .hljs-comment,
 .bsdc-markdown .hljs-quote {
   color: var(--bsdc-text-muted);

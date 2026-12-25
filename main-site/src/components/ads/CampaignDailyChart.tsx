@@ -17,7 +17,7 @@ export interface CampaignDailyChartProps {
 
 /**
  * Accessible animated daily analytics bar chart for Self-Service Ads (`campaign_daily`).
- * Uses purely semantic design tokens (zero raw hex literals) for Light/Dark/High-Contrast parity.
+ * Uses purely semantic design tokens (zero raw hex literals) for the fixed light interface.
  */
 export function CampaignDailyChart({ days }: CampaignDailyChartProps) {
   const { i18n } = useTranslation();

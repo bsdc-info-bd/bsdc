@@ -11,14 +11,8 @@ import org.junit.Test
 
 class BsdcDesignAccessibilityContractTest {
     @Test
-    fun `light and dark Material text roles meet WCAG AA contrast`() {
+    fun `light Material text roles meet WCAG AA contrast`() {
         assertMaterialTextContrast("light", BsdcLightColorScheme, minimumRatio = 4.5)
-        assertMaterialTextContrast("dark", BsdcDarkColorScheme, minimumRatio = 4.5)
-    }
-
-    @Test
-    fun `high contrast Material text roles meet WCAG AAA contrast`() {
-        assertMaterialTextContrast("high contrast", BsdcHighContrastColorScheme, minimumRatio = 7.0)
     }
 
     @Test
@@ -29,50 +23,6 @@ class BsdcDesignAccessibilityContractTest {
         assertContrast("light warning", LightExtendedColors.warn, LightExtendedColors.warnSoft)
         assertContrast("light tag violet", LightExtendedColors.tagViolet, LightExtendedColors.tagVioletSoft)
         assertContrast("light tag teal", LightExtendedColors.tagTeal, LightExtendedColors.tagTealSoft)
-
-        assertContrast("dark brand", DarkExtendedColors.brandStrong, DarkExtendedColors.brandSoft)
-        assertContrast("dark blue", DarkExtendedColors.accentBlue, DarkExtendedColors.accentBlueSoft)
-        assertContrast("dark danger", DarkExtendedColors.danger, DarkExtendedColors.dangerSoft)
-        assertContrast("dark warning", DarkExtendedColors.warn, DarkExtendedColors.warnSoft)
-        assertContrast("dark tag violet", DarkExtendedColors.tagViolet, DarkExtendedColors.tagVioletSoft)
-        assertContrast("dark tag teal", DarkExtendedColors.tagTeal, DarkExtendedColors.tagTealSoft)
-
-        assertContrast(
-            "high contrast brand",
-            HighContrastExtendedColors.brandStrong,
-            HighContrastExtendedColors.brandSoft,
-            minimumRatio = 7.0,
-        )
-        assertContrast(
-            "high contrast blue",
-            HighContrastExtendedColors.accentBlue,
-            HighContrastExtendedColors.accentBlueSoft,
-            minimumRatio = 7.0,
-        )
-        assertContrast(
-            "high contrast danger",
-            HighContrastExtendedColors.danger,
-            HighContrastExtendedColors.dangerSoft,
-            minimumRatio = 7.0,
-        )
-        assertContrast(
-            "high contrast warning",
-            HighContrastExtendedColors.warn,
-            HighContrastExtendedColors.warnSoft,
-            minimumRatio = 7.0,
-        )
-        assertContrast(
-            "high contrast tag violet",
-            HighContrastExtendedColors.tagViolet,
-            HighContrastExtendedColors.tagVioletSoft,
-            minimumRatio = 7.0,
-        )
-        assertContrast(
-            "high contrast tag teal",
-            HighContrastExtendedColors.tagTeal,
-            HighContrastExtendedColors.tagTealSoft,
-            minimumRatio = 7.0,
-        )
     }
 
     @Test

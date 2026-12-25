@@ -200,6 +200,23 @@ public class AppLinkUriRouterTest {
     }
 
     @Test
+    public void encodedTraversalCannotBecomeANativeDestination() {
+        for (String hostile : new String[] {
+            "/../admin", "/%2e%2e/admin", "/%252e%252e/admin",
+            "/streak/../admin", "/p/foo%2Fbar", "/p/foo%3Fbar"
+        }) {
+            assertTrue(
+                "hostile native path must be ignored: " + hostile,
+                AppLinkUriRouter.resolveLink(hostile) instanceof LinkDestination.Ignored
+            );
+        }
+        assertEquals(
+            new LinkDestination.NativeRoute("/streak?source=reminder"),
+            AppLinkUriRouter.resolveLink("/streak?source=reminder")
+        );
+    }
+
+    @Test
     public void aPushUrlIsHeldToTheSameRulesAsATappedLink() {
         // `url` is the field an attacker would reach for first, because it looks like it
         // bypasses the id switch entirely. It does not: it is handed to resolveLink, so

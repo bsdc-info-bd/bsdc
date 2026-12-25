@@ -370,18 +370,14 @@ fun SettingsHubScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Text(
-                                    text = if (bn) "রঙের থিম" else "Color theme",
+                                    text = if (bn) "সাদা পটভূমি ও emerald অ্যাকসেন্ট" else "White background + emerald accents",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 )
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    ThemeMode.entries.forEach { mode ->
-                                        FilterChip(
-                                            selected = themeMode == mode,
-                                            onClick = { onChangeTheme(mode) },
-                                            label = { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) },
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = if (bn) "BSDC সবসময় হালকা ইন্টারফেস ব্যবহার করে।" else "BSDC always uses the light interface.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = BsdcThemeTokens.colors.mutedText,
+                                )
                                 Text(
                                     text = if (bn) "৩ডি মোশন মোড" else "3D Motion Mode",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),

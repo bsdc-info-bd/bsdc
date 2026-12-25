@@ -261,7 +261,9 @@ export function inferKindFromTag(tag: string): string {
 }
 
 /** Maps push tag & topic to the exact Android O+ NotificationChannel the app creates. */
-export function resolveAndroidChannelId(words: Pick<PushWords, 'tag' | 'url'>): AndroidChannelId {
+export function resolveAndroidChannelId(
+  words: Pick<PushWords, 'tag' | 'url' | 'kind'>,
+): AndroidChannelId {
   const tag = words.tag.toLowerCase();
   if (
     tag.startsWith('bsdc-message-') ||
@@ -271,6 +273,11 @@ export function resolveAndroidChannelId(words: Pick<PushWords, 'tag' | 'url'>): 
     words.url.startsWith('/messages')
   ) {
     return 'bsdc_messenger';
+  }
+  // Daily insights reminders deliberately stay on the general channel. The
+  // path-based messenger rule above remains authoritative for legacy rows.
+  if (words.kind === 'notice_reminder' || tag.startsWith('bsdc-notice_reminder-')) {
+    return 'bsdc_general';
   }
   if (
     tag.startsWith('bsdc-order-') ||

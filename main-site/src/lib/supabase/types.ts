@@ -1124,7 +1124,7 @@ export type LessonProgressRow = {
   course_id: string;
   uid: string;
   seconds_spent: number;
-  completed_at: string;
+  completed_at: string | null;
 };
 
 export type QuizRow = {
@@ -3658,6 +3658,22 @@ export type Database = {
           bypass_security: boolean;
           notification_digest_mode: string;
         }>;
+      };
+      my_member_insights: {
+        Args: { p_timezone?: string | null };
+        Returns: Json;
+      };
+      sync_member_timezone: {
+        Args: { p_timezone: string };
+        Returns: undefined;
+      };
+      update_member_reminder_preferences: {
+        Args: {
+          p_streak_reminders_enabled?: boolean | null;
+          p_reminder_time?: string | null;
+          p_mini_ai_enabled?: boolean | null;
+        };
+        Returns: undefined;
       };
       record_vitals_batch: {
         Args: { p_vitals?: Json; p_errors?: Json };

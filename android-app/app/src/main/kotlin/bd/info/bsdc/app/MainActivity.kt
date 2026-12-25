@@ -30,7 +30,7 @@ class MainActivity : AppCompatActivity() {
     private var destinationNonce by mutableLongStateOf(0L)
     private var pendingDeepLink by mutableStateOf<PendingDeepLink?>(null)
     private var appLanguage by mutableStateOf(AppLanguage.BN)
-    private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
+    private var themeMode by mutableStateOf(ThemeMode.LIGHT)
     private var motionPreference by mutableStateOf(MotionPreference.FULL_3D)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,9 +73,11 @@ class MainActivity : AppCompatActivity() {
                             LocaleListCompat.forLanguageTags(next.tag),
                         )
                     },
-                    onChangeTheme = { next ->
-                        AppUiPreferences.setThemeMode(this, next)
-                        themeMode = next
+                    onChangeTheme = {
+                        // Keep the public callback source-compatible, but never
+                        // restore a legacy non-light preference as the fixed light theme.
+                        AppUiPreferences.setThemeMode(this, ThemeMode.LIGHT)
+                        themeMode = ThemeMode.LIGHT
                     },
                     onChangeMotion = { next ->
                         AppUiPreferences.setMotionPreference(this, next)

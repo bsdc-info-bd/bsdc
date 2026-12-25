@@ -89,6 +89,8 @@ const BadgeHistoryPage = lazy(() => import('@/routes/BadgeHistoryPage'));
 const BadgeRenewPage = lazy(() => import('@/routes/BadgeRenewPage'));
 const BadgeAnalyticsPage = lazy(() => import('@/routes/BadgeAnalyticsPage'));
 const BadgesPage = lazy(() => import('@/routes/BadgesPage'));
+const MiniAIPage = lazy(() => import('@/routes/MiniAIPage'));
+const StreakPage = lazy(() => import('@/routes/StreakPage'));
 const BadgeDetailPage = lazy(() => import('@/routes/BadgeDetailPage'));
 const LeaderboardPage = lazy(() => import('@/routes/LeaderboardPage'));
 const DigestPage = lazy(() => import('@/routes/DigestPage'));
@@ -170,6 +172,8 @@ const router = createBrowserRouter([
           // database refuses the write besides.
           { path: `${ROUTES.compose}/:postId`, element: withSuspense(<ComposePage />) },
           { path: ROUTES.notifications, element: withSuspense(<NotificationsPage />) },
+          { path: ROUTES.miniAi, element: withSuspense(<MiniAIPage />) },
+          { path: ROUTES.streak, element: withSuspense(<StreakPage />) },
           { path: ROUTES.userModeration, element: withSuspense(<UserModerationPage />) },
           {
             path: `${ROUTES.userModeration}/:date/:id`,

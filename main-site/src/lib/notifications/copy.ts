@@ -33,7 +33,8 @@ export type PushKind =
   | 'event'
   | 'certificate'
   | 'group_invite'
-  | 'feedback';
+  | 'feedback'
+  | 'notice_reminder';
 
 export interface PushContent {
   id: string;
@@ -79,6 +80,7 @@ const KINDS: readonly PushKind[] = [
   'certificate',
   'group_invite',
   'feedback',
+  'notice_reminder',
 ];
 
 function isKind(value: string): value is PushKind {
@@ -141,6 +143,7 @@ const TITLES: Record<PushKind, { bn: string; en: string }> = {
   certificate: { bn: 'সার্টিফিকেট প্রস্তুত', en: 'Certificate ready' },
   group_invite: { bn: 'গ্রুপ আমন্ত্রণ', en: 'Group invitation' },
   feedback: { bn: 'মতামত আপডেট', en: 'Feedback update' },
+  notice_reminder: { bn: 'দৈনিক মনে করিয়ে দেওয়া', en: 'Daily reminder' },
 };
 
 export function notificationTitle(content: PushContent): string {
@@ -149,12 +152,25 @@ export function notificationTitle(content: PushContent): string {
 }
 
 /**
+ * Migration 0139 stores a bilingual body as `English | Bangla`. Keep the
+ * separator convention in one pure helper so inbox and push clients agree.
+ */
+export function localizedNotificationBody(body: string, language: 'bn' | 'en'): string {
+  const separator = body.indexOf(' | ');
+  if (separator <= 0) return body;
+  const english = body.slice(0, separator).trim();
+  const bangla = body.slice(separator + 3).trim();
+  if (!english || !bangla) return body;
+  return language === 'en' ? english : bangla;
+}
+
+/**
  * The line under the title. The row's own text wins — it was written by the
  * person who caused the notification — and the actor's name is what is left to
  * say when it was not.
  */
 export function notificationBody(content: PushContent): string {
-  const body = content.body.trim();
+  const body = localizedNotificationBody(content.body.trim(), content.language);
   if (body.length > 0) return body;
   const name = content.actorName.trim();
   if (name.length > 0) return name;

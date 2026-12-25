@@ -457,6 +457,13 @@ class DeepLinkNavigationPolicyTest {
     }
 
     @Test
+    fun `Mini AI and streak reminder destinations open native routes`() {
+        assertEquals(BsdcRoute.MiniAi, resolveNativePath("/mini-ai").stack.single())
+        assertEquals(BsdcRoute.Streak, resolveNativePath("/streak?source=reminder").stack.single())
+        assertFalse(DeepLinkNavigationPolicy.allowsGuest(LinkDestination.NativeRoute("/streak")))
+    }
+
+    @Test
     fun `admin aliases use the staff route while user moderation remains separate`() {
         assertEquals(BsdcRoute.StaffConsole("overview"), resolveAdminRoute("/admin"))
         assertEquals(BsdcRoute.StaffConsole("people"), resolveAdminRoute("/admin/people?tab=all"))

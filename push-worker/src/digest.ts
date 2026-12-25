@@ -93,6 +93,10 @@ export function isUrgentNotification(target: { kind: string; url: string }): boo
   const kind = (target.kind ?? '').trim().toLowerCase();
   const url = target.url ?? '';
   if (URGENT_KINDS.has(kind)) return true;
+  // The database preference gate remains authoritative. This URL-scoped check
+  // only prevents an explicitly enabled daily reminder waiting for a digest;
+  // lookalike paths and other kinds retain the normal digest behavior.
+  if (kind === 'notice_reminder' && /^\/streak([/?#]|$)/.test(url)) return true;
   if (/[?&]alarm=new(?:&|#|$)/.test(url)) return true;
   if (url.startsWith('/u/moderation') || url.startsWith('/settings/security')) return true;
   return false;

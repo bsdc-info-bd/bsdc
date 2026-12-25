@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react';
 import { paintToken, SHIELD_CANVAS_FALLBACK } from './paint';
 import { cn } from '@/lib/cn';
 import { useMotionStore } from '@/store/motion-store';
-import { useThemeStore } from '@/store/theme-store';
 
 export interface EmeraldShieldCanvas3DProps {
   /** Logical canvas size in CSS pixels. */
@@ -109,7 +108,6 @@ function rotatePoint(point: Vec3, yaw: number, pitch: number): Vec3 {
 export function EmeraldShieldCanvas3D({ size = 220, className }: EmeraldShieldCanvas3DProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const motionTier = useMotionStore((state) => state.resolved);
-  const theme = useThemeStore((state) => state.resolved);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -149,7 +147,7 @@ export function EmeraldShieldCanvas3D({ size = 220, className }: EmeraldShieldCa
       halo.addColorStop(0, bright);
       halo.addColorStop(1, 'transparent');
       ctx.save();
-      ctx.globalAlpha = theme === 'high-contrast' ? 0.08 : 0.16;
+      ctx.globalAlpha = 0.16;
       ctx.fillStyle = halo;
       ctx.beginPath();
       ctx.arc(cx, cy, size * 0.46, 0, Math.PI * 2);
@@ -242,7 +240,7 @@ export function EmeraldShieldCanvas3D({ size = 220, className }: EmeraldShieldCa
       document.removeEventListener('visibilitychange', onVisibility);
       observer?.disconnect();
     };
-  }, [motionTier, size, theme]);
+  }, [motionTier, size]);
 
   return (
     <canvas

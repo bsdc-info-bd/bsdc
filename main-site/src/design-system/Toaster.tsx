@@ -1,12 +1,10 @@
 import { Toaster as SonnerToaster } from 'sonner';
-import { useThemeStore } from '@/store/theme-store';
 
-/** App-wide toast surface, theme aware and screen-reader friendly. */
+/** App-wide toast surface uses the fixed light white + emerald theme. */
 export function Toaster() {
-  const resolved = useThemeStore((state) => state.resolved);
   return (
     <SonnerToaster
-      theme={resolved === 'light' ? 'light' : 'dark'}
+      theme="light"
       position="bottom-center"
       richColors={false}
       closeButton

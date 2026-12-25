@@ -52,81 +52,128 @@ public final class VerificationInputEngine {
      */
     public static ParsedVerificationInput classifyInput(String raw) {
         if (raw == null) {
-            return new ParsedVerificationInput(InputKind.UNRECOGNIZED, "", false);
+            return unrecognizedInput("");
         }
         String trimmed = raw.trim();
         if (trimmed.isEmpty()) {
-            return new ParsedVerificationInput(InputKind.UNRECOGNIZED, "", false);
+            return unrecognizedInput("");
         }
 
-        // Check bare report UUID first
+        // A bare UUID is unambiguous. Link targets are handled below so a URL
+        // cannot bypass duplicate or mixed-parameter checks by containing one.
         String directUuid = PdfSha256Verifier.normaliseReportReceiptId(trimmed);
         if (!directUuid.isEmpty()) {
             return new ParsedVerificationInput(InputKind.REPORT_RECEIPT, directUuid, true);
         }
 
-        // Parse URI query parameters or path tails if input looks like a link
         if (trimmed.contains("://") || trimmed.startsWith("/verify")) {
             try {
                 URI uri = URI.create(trimmed.startsWith("/") ? "https://vf.main.bsdc.info.bd" + trimmed : trimmed);
                 String query = uri.getRawQuery();
+                String queryKind = null;
+                String queryValue = null;
                 if (query != null && !query.isEmpty()) {
-                    for (String pair : query.split("&")) {
+                    for (String pair : query.split("&", -1)) {
                         int eq = pair.indexOf('=');
-                        if (eq <= 0) continue;
-                        String key = URLDecoder.decode(pair.substring(0, eq), StandardCharsets.UTF_8)
+                        String rawKey = eq < 0 ? pair : pair.substring(0, eq);
+                        String rawValue = eq < 0 ? "" : pair.substring(eq + 1);
+                        String key = URLDecoder.decode(rawKey, StandardCharsets.UTF_8)
                             .toLowerCase(Locale.ROOT);
-                        String val = URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
-                        if ("report".equals(key)) {
-                            String uuid = PdfSha256Verifier.normaliseReportReceiptId(val);
-                            if (!uuid.isEmpty()) {
-                                return new ParsedVerificationInput(InputKind.REPORT_RECEIPT, uuid, true);
-                            }
+                        String value = URLDecoder.decode(rawValue, StandardCharsets.UTF_8);
+                        String kind = null;
+                        if ("report".equals(key) || "id".equals(key)) {
+                            kind = "report";
                         } else if ("code".equals(key) || "c".equals(key)) {
-                            String norm = DocCodeChecksum.normaliseDocCode(val);
-                            return new ParsedVerificationInput(
-                                InputKind.DOC_CODE,
-                                norm,
-                                DocCodeChecksum.isValidDocCode(norm)
-                            );
+                            kind = "code";
                         }
+                        if (kind == null) continue;
+                        // More than one recognized target, including two aliases
+                        // for the same kind, is ambiguous and must not be resolved
+                        // by query order. Empty targets fail closed as well.
+                        if (queryKind != null || value.trim().isEmpty()) {
+                            return unrecognizedInput(trimmed);
+                        }
+                        queryKind = kind;
+                        queryValue = value;
                     }
                 }
+
+                String pathKind = null;
+                String pathValue = null;
                 String path = uri.getPath();
                 if (path != null) {
                     String[] segments = path.split("/");
-                    for (int i = segments.length - 1; i >= 0; i--) {
-                        String seg = segments[i].trim();
+                    for (String segment : segments) {
+                        String seg = segment.trim();
                         if (seg.isEmpty() || "verify".equalsIgnoreCase(seg)) continue;
+                        String kind = null;
+                        String value = null;
                         String uuid = PdfSha256Verifier.normaliseReportReceiptId(seg);
                         if (!uuid.isEmpty()) {
-                            return new ParsedVerificationInput(InputKind.REPORT_RECEIPT, uuid, true);
+                            kind = "report";
+                            value = uuid;
+                        } else if (seg.toUpperCase(Locale.ROOT).startsWith("BSDC-")) {
+                            kind = "code";
+                            value = seg;
                         }
-                        if (seg.toUpperCase(Locale.ROOT).startsWith("BSDC-")) {
-                            String norm = DocCodeChecksum.normaliseDocCode(seg);
-                            return new ParsedVerificationInput(
-                                InputKind.DOC_CODE,
-                                norm,
-                                DocCodeChecksum.isValidDocCode(norm)
-                            );
+                        if (kind == null) continue;
+                        if (pathKind != null) {
+                            return unrecognizedInput(trimmed);
                         }
+                        pathKind = kind;
+                        pathValue = value;
                     }
                 }
-            } catch (IllegalArgumentException ignored) {
-                // Fall back to direct doc-code parsing below
+
+                // Inspect both locations before choosing either one. Otherwise a
+                // query target could hide an ambiguous path such as
+                // /verify/BSDC-...?...report=... and select the wrong credential.
+                if (pathKind != null && queryKind != null) {
+                    return unrecognizedInput(trimmed);
+                }
+                if (queryKind != null) {
+                    if ("report".equals(queryKind)) {
+                        return reportInput(queryValue, trimmed);
+                    }
+                    return documentInput(queryValue);
+                }
+                if ("report".equals(pathKind)) {
+                    return reportInput(pathValue, trimmed);
+                }
+                if ("code".equals(pathKind)) {
+                    return documentInput(pathValue);
+                }
+            } catch (IllegalArgumentException malformed) {
+                // A malformed link must not fall through to a different parser
+                // and accidentally select another embedded value.
+                return unrecognizedInput(trimmed);
             }
         }
 
         String norm = DocCodeChecksum.normaliseDocCode(trimmed);
         if (norm.startsWith("BSDC-") || DocCodeChecksum.isValidDocCode(norm)) {
-            return new ParsedVerificationInput(
-                InputKind.DOC_CODE,
-                norm,
-                DocCodeChecksum.isValidDocCode(norm)
-            );
+            return documentInput(norm);
         }
+        return unrecognizedInput(trimmed);
+    }
 
-        return new ParsedVerificationInput(InputKind.UNRECOGNIZED, trimmed, false);
+    private static ParsedVerificationInput reportInput(String value, String fallback) {
+        String uuid = PdfSha256Verifier.normaliseReportReceiptId(value);
+        if (uuid.isEmpty()) return unrecognizedInput(fallback);
+        return new ParsedVerificationInput(InputKind.REPORT_RECEIPT, uuid, true);
+    }
+
+    private static ParsedVerificationInput documentInput(String value) {
+        String norm = DocCodeChecksum.normaliseDocCode(value);
+        return new ParsedVerificationInput(
+            InputKind.DOC_CODE,
+            norm,
+            DocCodeChecksum.isValidDocCode(norm)
+        );
+    }
+
+    private static ParsedVerificationInput unrecognizedInput(String raw) {
+        return new ParsedVerificationInput(InputKind.UNRECOGNIZED, raw, false);
     }
 
     public static String stateHeadline(VerificationState state, boolean bn) {

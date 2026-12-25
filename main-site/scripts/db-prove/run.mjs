@@ -270,6 +270,7 @@ const HARNESSES = [
   ['t119.mjs', '0209: the verified name check in search — additive column, anon-readable'],
   ['t213.mjs', '0213: automatic achievements, public grants, leaderboard and achievement SEO'],
   ['t214.mjs', '0214: cross-platform comment permalinks and channel privacy'],
+  ['t215.mjs', '0215: deterministic Mini AI, meaningful streaks and local reminders'],
   ['rls-proof-run.mjs', "the repository's own scripts/rls-proof.sql, the CI gate"],
 ];
 

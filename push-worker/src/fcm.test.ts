@@ -218,6 +218,12 @@ describe('FCM HTTP v1 delivery', () => {
     expect(resolveAndroidChannelId({ tag: 'bsdc-summary', url: '/notifications' })).toBe(
       'bsdc_general',
     );
+    expect(resolveAndroidChannelId({ tag: 'bsdc-notice_reminder-n1', url: '/streak' })).toBe(
+      'bsdc_general',
+    );
+    expect(
+      resolveAndroidChannelId({ kind: 'notice_reminder', tag: 'legacy', url: '/streak' }),
+    ).toBe('bsdc_general');
   });
 
   it.each(['message', 'group_message', 'reaction_message', 'read_receipt'])(

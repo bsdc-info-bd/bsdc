@@ -102,7 +102,7 @@ export function PostCard({
     <article
       className={cn(
         'group relative rounded-card border border-border bg-surface transition-colors duration-150 ease-app',
-        'hover:border-green-300 dark:hover:border-green-800',
+        'hover:border-green-300',
       )}
     >
       {placement === 'header' ? (
@@ -121,7 +121,7 @@ export function PostCard({
               <div className="min-w-0">
                 <Link
                   to={profilePath(post.author.username, post.author.uid)}
-                  className="block truncate text-sm font-semibold hover:text-green-700 hover:underline dark:hover:text-green-300"
+                  className="block truncate text-sm font-semibold hover:text-green-700 hover:underline"
                 >
                   {post.author.displayName}{' '}
                   <VerifiedNameGlyph
@@ -158,7 +158,7 @@ export function PostCard({
             <h2 className="text-xl font-bold leading-snug tracking-tight">
               <Link
                 to={`/p/${post.slug}`}
-                className="rounded-sm transition-colors duration-150 ease-app hover:text-green-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:hover:text-green-300"
+                className="rounded-sm transition-colors duration-150 ease-app hover:text-green-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 {post.title}
               </Link>

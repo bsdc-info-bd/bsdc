@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -113,7 +114,9 @@ import bd.info.bsdc.app.feature.discover.GigDetailScreen
 import bd.info.bsdc.app.feature.discover.GroupDetailScreen
 import bd.info.bsdc.app.feature.discover.JobDetailScreen
 import bd.info.bsdc.app.feature.discover.MemberProfileScreen
+import bd.info.bsdc.app.feature.discover.MiniAiScreen
 import bd.info.bsdc.app.feature.discover.ProjectDetailScreen
+import bd.info.bsdc.app.feature.discover.StreakScreen
 import bd.info.bsdc.app.feature.feed.ChannelFeedScreen
 import bd.info.bsdc.app.feature.feed.FeedScreen
 import bd.info.bsdc.app.feature.feed.FeedSuggestionRailData
@@ -241,6 +244,14 @@ fun BsdcAppShell(
     fun openRoute(route: BsdcRoute) {
         navController.navigate(route) {
             launchSingleTop = true
+        }
+    }
+
+    fun openMemberInsightPath(path: String) {
+        when (path) {
+            "/streak" -> openRoute(BsdcRoute.Streak)
+            "/mini-ai" -> openRoute(BsdcRoute.MiniAi)
+            else -> onRouteEvaluated(LinkDestination.NativeRoute(path))
         }
     }
 
@@ -994,6 +1005,37 @@ fun BsdcAppShell(
                 )
             }
 
+            composable<BsdcRoute.Streak> {
+                // Keep one insight state per signed-in member. A sign-out or
+                // account switch must not reveal the previous member's draft,
+                // history, or suggested next actions on the next account's page.
+                key(authState.session?.uid) {
+                    StreakScreen(
+                        repository = container.memberInsightsRepository,
+                        language = language,
+                        signedIn = !authState.session?.uid.isNullOrBlank(),
+                        onBack = { safeNavigateBack() },
+                        onOpenMiniAi = { openRoute(BsdcRoute.MiniAi) },
+                        onSignInRequired = { showAuthModal = true },
+                        onNavigatePath = ::openMemberInsightPath,
+                    )
+                }
+            }
+
+            composable<BsdcRoute.MiniAi> {
+                key(authState.session?.uid) {
+                    MiniAiScreen(
+                        repository = container.memberInsightsRepository,
+                        language = language,
+                        signedIn = !authState.session?.uid.isNullOrBlank(),
+                        onBack = { safeNavigateBack() },
+                        onOpenStreak = { openRoute(BsdcRoute.Streak) },
+                        onSignInRequired = { showAuthModal = true },
+                        onNavigatePath = ::openMemberInsightPath,
+                    )
+                }
+            }
+
             composable<BsdcRoute.ChannelFeed> { entry ->
                 val route = entry.toRoute<BsdcRoute.ChannelFeed>()
                 ChannelFeedScreen(
@@ -1730,6 +1772,8 @@ fun BsdcAppShell(
             onOpenNews = { openRoute(BsdcRoute.NewsReader(BsdcHosts.NEWS_ORIGIN)) },
             onOpenPermissions = { showPermissionSheet = true },
             onOpenSettings = { openRoute(BsdcRoute.SettingsPanel("account")) },
+            onOpenMiniAi = { openRoute(BsdcRoute.MiniAi) },
+            onOpenStreak = { openRoute(BsdcRoute.Streak) },
             onChangeLanguage = onChangeLanguage,
             onChangeTheme = onChangeTheme,
             onChangeMotion = onChangeMotion,

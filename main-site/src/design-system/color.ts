@@ -1,13 +1,12 @@
 /**
  * Colour arithmetic for the places a CSS custom property cannot reach.
  *
- * The palette lives in `src/styles/base.css` as tokens that swap with the
- * theme, and components are expected to name those tokens and never a hex
+ * The palette lives in `src/styles/base.css` as tokens for the fixed light
+ * interface, and components are expected to name those tokens and never a hex
  * value. This module is imported by path rather than through the
- * `@/design-system` barrel on purpose: the barrel re-exports `ThemeToggle`,
- * which reads the theme store, and the store is one of this module's callers,
- * so a barrel import here would close a cycle. Checkpoint F-25 asserts that
- * stays true. Four surfaces sit outside that reach: a Canvas 2D context, an SVG
+ * `@/design-system` barrel on purpose: the store is one of this module's
+ * callers, so a barrel import here would close a cycle. Four surfaces sit
+ * outside that reach: a Canvas 2D context, an SVG
  * string handed to a third party, a browser chrome colour, and a colour an
  * advertiser typed into a form. The first three are fixed by reading the token
  * back out of the document. The fourth is fixed here, by asking which of two

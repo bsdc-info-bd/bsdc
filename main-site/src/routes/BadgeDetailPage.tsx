@@ -257,7 +257,7 @@ export default function BadgeDetailPage() {
         </Alert>
       ) : null}
 
-      <article className="prose-neutral dark:prose-invert max-w-none">
+      <article className="prose-neutral max-w-none">
         <section className="mb-8">
           <SectionHeading title={t('badges.section.story')} level={2} />
           <p className="mt-3 whitespace-pre-line leading-relaxed text-muted">{badge.description}</p>

@@ -2,14 +2,10 @@ package bd.info.bsdc.app.core.designsystem
 
 import android.database.ContentObserver
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
@@ -57,36 +53,24 @@ private fun readAnimationScale(context: android.content.Context): Float =
         1f,
     )
 
+/**
+ * BSDC ships one global white + emerald interface. The themeMode and
+ * dynamicColor parameters remain source-compatible with older callers, but
+ * legacy non-light values can never select another palette.
+ */
 @Composable
 fun BsdcTheme(
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    themeMode: ThemeMode = ThemeMode.LIGHT,
     dynamicColor: Boolean = false,
     language: AppLanguage = AppLanguage.BN,
     motionPreference: MotionPreference = MotionPreference.FULL_3D,
     content: @Composable () -> Unit,
 ) {
-    val isHighContrast = themeMode == ThemeMode.HIGH_CONTRAST
-    val darkTheme = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK, ThemeMode.HIGH_CONTRAST -> true
-    }
-
-    val context = LocalContext.current
-    val colorScheme = when {
-        isHighContrast -> BsdcHighContrastColorScheme
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> BsdcDarkColorScheme
-        else -> BsdcLightColorScheme
-    }
-
-    val extendedColors = when {
-        isHighContrast -> HighContrastExtendedColors
-        darkTheme -> DarkExtendedColors
-        else -> LightExtendedColors
-    }
+    // Keep the arguments in the public API while deliberately ignoring them.
+    @Suppress("UNUSED_VARIABLE")
+    val legacyThemeRequest = themeMode to dynamicColor
+    val colorScheme = BsdcLightColorScheme
+    val extendedColors = LightExtendedColors
 
     val systemReduced = rememberPrefersReducedMotion()
     val effectiveMotion = if (systemReduced) MotionPreference.REDUCED else motionPreference
