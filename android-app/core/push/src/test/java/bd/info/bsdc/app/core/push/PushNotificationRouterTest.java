@@ -17,6 +17,12 @@ public final class PushNotificationRouterTest {
             PushNotificationRouter.CHANNEL_MESSENGER,
             PushNotificationRouter.resolveChannelId("message", "/messages/c1", null)
         );
+        for (String kind : new String[]{"message", "group_message", "reaction_message", "read_receipt"}) {
+            assertEquals(
+                PushNotificationRouter.CHANNEL_MESSENGER,
+                PushNotificationRouter.resolveChannelId(kind, "/notifications", null)
+            );
+        }
         assertEquals(
             PushNotificationRouter.CHANNEL_SOCIAL,
             PushNotificationRouter.resolveChannelId("comment", "/p/slug-1", null)

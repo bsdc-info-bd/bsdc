@@ -220,6 +220,15 @@ describe('FCM HTTP v1 delivery', () => {
     );
   });
 
+  it.each(['message', 'group_message', 'reaction_message', 'read_receipt'])(
+    'routes the %s kind to the messenger channel even without a messenger URL',
+    (kind) => {
+      expect(resolveAndroidChannelId({ tag: `bsdc-${kind}-c1`, url: '/notifications' })).toBe(
+        'bsdc_messenger',
+      );
+    },
+  );
+
   it('marks only a brand-new order for the Android looping alarm', async () => {
     const sent: Record<string, unknown>[] = [];
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {

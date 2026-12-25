@@ -518,6 +518,45 @@ describe('direct delivery preferences and messenger rows', () => {
     expect(stats.marked).toBe(1);
   });
 
+  it('accepts a legacy all-zero messenger answer without a redundant fallback', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const env = await baseEnv({
+      PUSH_INTERNAL_SECRET: 's'.repeat(40),
+      PUSH_MSG: binding(
+        () =>
+          new Response(
+            JSON.stringify({
+              waiting: 0,
+              devices: 0,
+              sent: 0,
+              dead: 0,
+              invalid: 0,
+              unauthorized: 0,
+              retry: 0,
+              failed: 0,
+              marked: 0,
+              skipped: 0,
+            }),
+            { status: 200 },
+          ),
+      ),
+      PUSH_WEB: binding((_url, init) => {
+        bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        return new Response(JSON.stringify({ waiting: 0, marked: 0, complete: true }), {
+          status: 200,
+        });
+      }),
+      PUSH_DIGEST: binding(
+        () => new Response(JSON.stringify({ waiting: 0, due: 0, complete: true }), { status: 200 }),
+      ),
+    });
+
+    await runMesh(env);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]?.['skipMessenger']).toBe(true);
+    expect(bodies[0]?.['onlyMessenger']).toBeUndefined();
+  });
+
   it('uses a messenger-only fallback when the delegate is incomplete', async () => {
     const bodies: Record<string, unknown>[] = [];
     const env = await baseEnv({

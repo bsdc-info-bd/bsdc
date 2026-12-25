@@ -368,7 +368,15 @@ const NAMES_BN: Record<string, string> = {
 };
 
 function channelIdFor(kind: string, url: string): string {
-  if (kind === 'message' || url.startsWith('/messages')) return 'bsdc_messenger';
+  if (
+    kind === 'message' ||
+    kind === 'group_message' ||
+    kind === 'reaction_message' ||
+    kind === 'read_receipt' ||
+    url.startsWith('/messages')
+  ) {
+    return 'bsdc_messenger';
+  }
   if (kind === 'order' || kind === 'review' || kind === 'payout') return 'bsdc_orders';
   if (
     kind === 'moderation' ||

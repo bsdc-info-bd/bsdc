@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { filterLocalPushRows, isLocalImmediatePush, type LocalPushRow } from './_fcm';
+import {
+  buildWordsForGroup,
+  filterLocalPushRows,
+  isLocalImmediatePush,
+  type FcmPendingRow,
+  type LocalPushRow,
+} from './_fcm';
 
 const env = {
   SUPABASE_URL: 'https://proj.supabase.co',
@@ -87,4 +93,26 @@ describe('Pages local push preference gate', () => {
     expect(result.rows).toHaveLength(1);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it.each(['message', 'group_message', 'reaction_message', 'read_receipt'])(
+    'uses the messenger Android channel for %s even with a legacy fallback URL',
+    (kind) => {
+      const pending: FcmPendingRow = {
+        notification_id: 'n1',
+        uid: 'u1',
+        token: 'token',
+        platform: 'android',
+        language: 'en',
+        kind,
+        body: 'Hello',
+        actor_name: 'Ada',
+        actor_avatar: '',
+        url: '/notifications',
+        post_id: null,
+        conversation_id: 'c1',
+        created_at: new Date().toISOString(),
+      };
+      expect(buildWordsForGroup([pending]).channelId).toBe('bsdc_messenger');
+    },
+  );
 });

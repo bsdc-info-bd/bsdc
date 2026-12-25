@@ -263,7 +263,13 @@ export function inferKindFromTag(tag: string): string {
 /** Maps push tag & topic to the exact Android O+ NotificationChannel the app creates. */
 export function resolveAndroidChannelId(words: Pick<PushWords, 'tag' | 'url'>): AndroidChannelId {
   const tag = words.tag.toLowerCase();
-  if (tag.startsWith('bsdc-message-') || words.url.startsWith('/messages')) {
+  if (
+    tag.startsWith('bsdc-message-') ||
+    tag.startsWith('bsdc-group_message-') ||
+    tag.startsWith('bsdc-reaction_message-') ||
+    tag.startsWith('bsdc-read_receipt-') ||
+    words.url.startsWith('/messages')
+  ) {
     return 'bsdc_messenger';
   }
   if (

@@ -173,7 +173,10 @@ public final class PushNotificationRouter {
         }
         String k = kind == null ? "" : kind.trim().toLowerCase(Locale.ROOT);
         String u = url == null ? "" : url.trim().toLowerCase(Locale.ROOT);
-        if ("message".equals(k) || k.startsWith("c-") || k.startsWith("bsdc-message-") || u.startsWith("/messages")) {
+        if ("message".equals(k) || "group_message".equals(k) || "reaction_message".equals(k)
+            || "read_receipt".equals(k) || k.startsWith("c-") || k.startsWith("bsdc-message-")
+            || k.startsWith("bsdc-group_message-") || k.startsWith("bsdc-reaction_message-")
+            || k.startsWith("bsdc-read_receipt-") || u.startsWith("/messages")) {
             return CHANNEL_MESSENGER;
         }
         if ("order".equals(k) || "review".equals(k) || "payout".equals(k)
