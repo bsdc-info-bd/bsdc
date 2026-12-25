@@ -23,11 +23,7 @@
       "test_refs": [
         {
           "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/BsdcDesignAccessibilityContractTest.kt",
-          "case": "light and dark Material text roles meet WCAG AA contrast"
-        },
-        {
-          "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/BsdcDesignAccessibilityContractTest.kt",
-          "case": "high contrast Material text roles meet WCAG AAA contrast"
+          "case": "light Material text roles meet WCAG AA contrast"
         },
         {
           "path": "android-app/core/designsystem/src/test/kotlin/bd/info/bsdc/app/core/designsystem/BsdcDesignAccessibilityContractTest.kt",
@@ -35,7 +31,7 @@
         },
         {
           "path": "main-site/src/test/android-design-token-parity.test.ts",
-          "case": "keeps accessible semantic colors aligned across light, dark, and high-contrast themes"
+          "case": "keeps accessible semantic colors aligned on the single light theme"
         }
       ],
       "acceptance_ids": [
