@@ -225,6 +225,11 @@ create table if not exists public.member_reminder_ledger (
 
 alter table public.member_reminder_ledger enable row level security;
 revoke all on public.member_reminder_ledger from public, anon, authenticated;
+-- The ledger is written only by definer-side reminder routines. Make the
+-- default-deny intent explicit for the schema's every-table-policy invariant.
+drop policy if exists member_reminder_ledger_deny_direct_access on public.member_reminder_ledger;
+create policy member_reminder_ledger_deny_direct_access on public.member_reminder_ledger
+  for all to public using (false) with check (false);
 
 -- Rules live on BSDC infrastructure. They are not readable or writable by a
 -- member through PostgREST; the member-facing RPC evaluates them definer-side.
@@ -246,6 +251,12 @@ create table if not exists public.mini_ai_rules (
 
 alter table public.mini_ai_rules enable row level security;
 revoke all on public.mini_ai_rules from public, anon, authenticated;
+-- Like the reminder ledger, rule rows are infrastructure-only. An explicit
+-- deny policy keeps direct PostgREST access closed and satisfies the schema
+-- invariant without granting a new client read or write path.
+drop policy if exists mini_ai_rules_deny_direct_access on public.mini_ai_rules;
+create policy mini_ai_rules_deny_direct_access on public.mini_ai_rules
+  for all to public using (false) with check (false);
 
 insert into public.mini_ai_rules
   (rule_key, priority, condition_key, title_en, title_bn, body_en, body_bn, target_url)
