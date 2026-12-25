@@ -134,7 +134,7 @@ fun StreakScreen(
             language,
             copy(bn, "My daily streak", "আমার দৈনিক স্ট্রীক"),
             copy(bn, "One meaningful action a day", "প্রতিদিন একটি অর্থপূর্ণ কাজ"),
-            onBack,
+            onBack = onBack,
         )
         BsdcResponsiveContainer(modifier = Modifier.weight(1f), maxWidth = 900.dp) {
             if (!signedIn) {
@@ -398,7 +398,7 @@ fun MiniAiScreen(
             language,
             copy(bn, "Mini AI", "Mini AI"),
             copy(bn, "Deterministic · BSDC hosted", "নির্ধারিত · বিএসডিসি হোস্টেড"),
-            onBack,
+            onBack = onBack,
         )
         BsdcResponsiveContainer(modifier = Modifier.weight(1f), maxWidth = 900.dp) {
             if (!signedIn) {
