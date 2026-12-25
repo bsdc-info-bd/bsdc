@@ -162,7 +162,9 @@ export default function StreakPage() {
                   </p>
                   <p className="mt-2 text-sm font-semibold text-green-800">
                     {insights.lastActiveDate
-                      ? t('streak.lastActive', { date: longDate(insights.lastActiveDate, language) })
+                      ? t('streak.lastActive', {
+                          date: longDate(insights.lastActiveDate, language),
+                        })
                       : t('streak.empty')}
                   </p>
                 </div>
@@ -190,9 +192,13 @@ export default function StreakPage() {
                     className={`flex min-h-24 flex-col items-center justify-center rounded-xl border px-2 py-3 text-center transition ${day.active ? 'border-green-700 bg-green-700 text-white shadow-sm' : 'border-border bg-surface text-muted'}`}
                     aria-label={`${dayLabelForA11y(day.key, language, timezone)}: ${day.active ? t('streak.active') : t('streak.inactive')}`}
                   >
-                    <span className="text-xs font-semibold">{dateLabel(day.key, language, timezone).split(' ').slice(0, 2).join(' ')}</span>
+                    <span className="text-xs font-semibold">
+                      {dateLabel(day.key, language, timezone).split(' ').slice(0, 2).join(' ')}
+                    </span>
                     <span className="mt-2 text-lg font-bold tabular-nums">{day.key.slice(-2)}</span>
-                    <span className="mt-1 text-2xs">{day.active ? t('streak.active') : t('streak.inactive')}</span>
+                    <span className="mt-1 text-2xs">
+                      {day.active ? t('streak.active') : t('streak.inactive')}
+                    </span>
                   </time>
                 </li>
               ))}
@@ -229,7 +235,9 @@ export default function StreakPage() {
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1.5 block text-sm font-medium">{t('streak.reminderTime')}</span>
+                  <span className="mb-1.5 block text-sm font-medium">
+                    {t('streak.reminderTime')}
+                  </span>
                   <input
                     type="time"
                     required
@@ -260,7 +268,9 @@ export default function StreakPage() {
                   />
                 </label>
                 <div className="rounded-xl bg-surface-2 p-3 text-sm">
-                  <p className="font-medium">{t('streak.timezone')}: {timezone}</p>
+                  <p className="font-medium">
+                    {t('streak.timezone')}: {timezone}
+                  </p>
                   <p className="mt-1 text-xs leading-5 text-muted">{t('streak.timezoneHint')}</p>
                 </div>
                 <Button block loading={saving} onClick={() => void savePreferences()}>
@@ -290,13 +300,20 @@ export default function StreakPage() {
                 </div>
               </div>
               <p className="text-xs leading-5 text-muted">{t('miniAi.localDescription')}</p>
-              <Link to={ROUTES.miniAi} className="mt-auto inline-flex items-center gap-2 text-sm font-semibold text-green-700 underline underline-offset-4">
+              <Link
+                to={ROUTES.miniAi}
+                className="mt-auto inline-flex items-center gap-2 text-sm font-semibold text-green-700 underline underline-offset-4"
+              >
                 {t('streak.openMiniAi')}
               </Link>
             </Card>
           </div>
 
-          <SuggestionCards insights={insights} language={language} title={t('miniAi.guidanceTitle')} />
+          <SuggestionCards
+            insights={insights}
+            language={language}
+            title={t('miniAi.guidanceTitle')}
+          />
         </div>
       ) : null}
     </div>

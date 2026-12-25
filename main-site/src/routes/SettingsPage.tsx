@@ -213,7 +213,9 @@ function AppearancePanel() {
     <Card className="space-y-5">
       <div className="rounded-xl border border-green-700/20 bg-green-700/5 p-3">
         <p className="text-sm font-semibold text-green-800">{t('settings.appearance.title')}</p>
-        <p className="mt-1 text-sm leading-6 text-green-900">{t('settings.appearance.description')}</p>
+        <p className="mt-1 text-sm leading-6 text-green-900">
+          {t('settings.appearance.description')}
+        </p>
       </div>
       <div className="border-t border-border pt-4">
         <p className="mb-3 text-sm text-muted">{t('motion.description')}</p>

@@ -30,9 +30,7 @@ export async function syncDeviceTimezone(timezone = detectDeviceTimezone()): Pro
   return timezone;
 }
 
-export async function saveReminderPreferences(
-  patch: Partial<ReminderPreferences>,
-): Promise<void> {
+export async function saveReminderPreferences(patch: Partial<ReminderPreferences>): Promise<void> {
   if (!isConfigured.supabase) return;
   const { error } = await getSupabase().rpc('update_member_reminder_preferences', {
     ...(patch.reminderEnabled !== undefined

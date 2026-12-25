@@ -52,6 +52,7 @@ import kotlinx.coroutines.launch
 
 private fun copy(bn: Boolean, english: String, bangla: String): String = if (bn) bangla else english
 
+@Composable
 private fun insightHeader(
     language: AppLanguage,
     title: String,
