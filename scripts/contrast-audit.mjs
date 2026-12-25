@@ -523,6 +523,13 @@ const NOT_A_COLOR = new Set([
 
 /** `border-t-white` sets the top border to `white`; the side is not the colour. */
 function colourNameOf(property, raw) {
+  if (property === 'ring') {
+    // `ring-offset-2` is a width, but `ring-offset-bg` is a colour. Treat the
+    // numeric form as layout and resolve the named form against the palette;
+    // otherwise the audit invents a nonexistent `offset-bg` colour.
+    const offset = /^offset-(.+)$/.exec(raw);
+    if (offset) return /^\d+$/.test(offset[1]) ? null : offset[1];
+  }
   if (
     property === 'border' ||
     property === 'divide' ||
