@@ -120,6 +120,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
 import bd.info.bsdc.app.core.designsystem.BsdcBackButton
@@ -140,6 +143,7 @@ import bd.info.bsdc.app.core.media.GalleryFilter
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.BsdcGalleryImage
 import bd.info.bsdc.app.core.model.MediaPurpose
+import bd.info.bsdc.app.core.push.PushEventBus
 import coil3.ImageLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -809,6 +813,30 @@ private fun ConversationThreadScreen(
     var errorBanner by remember(conversationId) { mutableStateOf<String?>(null) }
     var showLibrary by remember(conversationId) { mutableStateOf(false) }
     val library = GalleryCopy.forLanguage(bn)
+
+    // Suppress only duplicate system alerts for this visible thread. The observer
+    // also handles a thread composed while the activity is already resumed, and
+    // the matching clear prevents an old thread from clearing a newer one.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(conversationId, lifecycleOwner) {
+        val lifecycle = lifecycleOwner.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> PushEventBus.setActiveConversation(conversationId)
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP ->
+                    PushEventBus.clearActiveConversation(conversationId)
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            PushEventBus.setActiveConversation(conversationId)
+        }
+        onDispose {
+            lifecycle.removeObserver(observer)
+            PushEventBus.clearActiveConversation(conversationId)
+        }
+    }
 
     var searchingInThread by remember(conversationId) { mutableStateOf(false) }
     var searchQuery by remember(conversationId) { mutableStateOf("") }

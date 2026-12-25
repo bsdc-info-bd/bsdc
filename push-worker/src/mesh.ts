@@ -39,6 +39,8 @@ import {
 import { fcmCredentials } from './env';
 import {
   callWorker,
+  deliveryRunIncomplete,
+  digestRunIncomplete,
   meshSecret,
   numericFields,
   TRANSPORT_COUNTER_KEYS,
@@ -75,7 +77,14 @@ export function meshBindings(env: Env): MeshBindings {
 export function directMode(env: Env): boolean {
   if ((env.MESH_DIRECT ?? '').trim() === '1') return true;
   const bindings = meshBindings(env);
-  return !bindings.web && !bindings.fcm && !bindings.digest && !bindings.load1 && !bindings.load2;
+  return (
+    !bindings.web &&
+    !bindings.fcm &&
+    !bindings.digest &&
+    !bindings.msg &&
+    !bindings.load1 &&
+    !bindings.load2
+  );
 }
 
 function addTransportCounters(target: RunStats, source: Partial<WorkerCounters>): void {
@@ -157,6 +166,7 @@ export async function runLoadShards(
   limit: number,
   secret: string,
   stats: RunStats,
+  skipMessenger = env.PUSH_MSG !== undefined,
 ): Promise<number> {
   const targets = shardTargets(env);
   if (targets.length === 0) return 0;
@@ -178,7 +188,7 @@ export async function runLoadShards(
           gate: 'instant',
           shard: target.name,
           of: SHARD_COUNT,
-          skipMessenger: env.PUSH_MSG !== undefined,
+          skipMessenger,
         }),
       }),
     ),
@@ -189,10 +199,18 @@ export async function runLoadShards(
   let survivor: ShardTarget | null = null;
   for (const round of rounds) {
     if (round.body !== null) {
-      recordSuccess(`shard:${round.target.name}`);
       addTransportCounters(stats, numericFields(round.body, TRANSPORT_COUNTER_KEYS));
-      coverage |= 1 << round.target.index;
-      survivor = round.target;
+      if (!deliveryRunIncomplete(round.body)) {
+        recordSuccess(`shard:${round.target.name}`);
+        coverage |= 1 << round.target.index;
+        survivor = round.target;
+      } else {
+        // The shard answered, but did not finish its slice. Its successful
+        // per-device marks remain in the database; the sibling/hub fallback
+        // will read only rows that are still pending.
+        recordFailure(`shard:${round.target.name}`);
+        failed.push(round.target);
+      }
     } else {
       recordFailure(`shard:${round.target.name}`);
       failed.push(round.target);
@@ -207,12 +225,16 @@ export async function runLoadShards(
       gate: 'instant',
       shard: 'all',
       of: SHARD_COUNT,
-      skipMessenger: env.PUSH_MSG !== undefined,
+      skipMessenger,
     });
     if (body !== null) {
-      recordSuccess(`shard:${survivor.name}`);
       addTransportCounters(stats, numericFields(body, TRANSPORT_COUNTER_KEYS));
-      coverage = (1 << SHARD_COUNT) - 1;
+      if (!deliveryRunIncomplete(body)) {
+        recordSuccess(`shard:${survivor.name}`);
+        coverage = (1 << SHARD_COUNT) - 1;
+      } else {
+        recordFailure(`shard:${survivor.name}`);
+      }
     } else {
       recordFailure(`shard:${survivor.name}`);
     }
@@ -226,6 +248,13 @@ export async function runLoadShards(
  * uid space; when messenger rows belong to `msg-worker` the shard skips them so
  * a message is never delivered twice.
  */
+export interface ShardRunStats extends RunStats {
+  /** Whether this shard had at least one usable local transport. */
+  configured: boolean;
+  /** False when a configured transport failed or left rows retryable. */
+  complete: boolean;
+}
+
 export async function runShardThrough(
   env: Env,
   shard: string,
@@ -233,7 +262,7 @@ export async function runShardThrough(
   gate: 'off' | 'instant' | 'digest',
   limit: number,
   skipMessenger: boolean,
-): Promise<RunStats> {
+): Promise<ShardRunStats> {
   const size = Math.max(1, Math.trunc(of));
   const all = shard === 'all';
   const index = shard === 'load-2' || shard === '1' ? 1 : 0;
@@ -242,18 +271,33 @@ export async function runShardThrough(
     if (all) return true;
     return typeof row.uid === 'string' && shardOf(row.uid, size) === index;
   };
-  const stats = emptyStats();
-  for (const run of [runWebPush, runFcm]) {
+  const stats: ShardRunStats = { ...emptyStats(), configured: false, complete: true };
+  const transports: Array<{
+    available: boolean;
+    run: typeof runWebPush | typeof runFcm;
+  }> = [
+    { available: deliveryKeys(env) !== null, run: runWebPush },
+    { available: fcmCredentials(env) !== null, run: runFcm },
+  ];
+  for (const transport of transports) {
+    if (!transport.available) continue;
+    stats.configured = true;
     try {
-      const result = await run(env, { limit, gate, filter: { keep } });
+      const result = await transport.run(env, { limit, gate, filter: { keep } });
       for (const key of TRANSPORT_COUNTER_KEYS) {
         const value = result[key];
-        if (typeof value === 'number' && Number.isFinite(value)) stats[key] = value;
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          stats[key] = (stats[key] ?? 0) + value;
+        }
       }
+      if (deliveryRunIncomplete({ ...result })) stats.complete = false;
     } catch {
-      // A transport missing its credentials contributes nothing.
+      // Do not report a shard as covered when its only configured transport
+      // could not run. The hub will use its transports instead.
+      stats.complete = false;
     }
   }
+  if (!stats.configured) stats.complete = false;
   return stats;
 }
 
@@ -287,7 +331,21 @@ export async function runMesh(env: Env, options: MeshRunOptions = {}): Promise<R
     throw error;
   }
   const limit = runLimit(options.limit);
-  if (directMode(env)) return runPush(env, { limit, gate: 'off' });
+  if (directMode(env)) {
+    // A single-worker deployment still has to honour digest preferences. The
+    // instant gate lets messenger rows through immediately, holds ordinary
+    // digest rows, and the digest pass releases only rows whose boundary is due.
+    const stats = await runPush(env, { limit, gate: 'instant' });
+    if (stats.skipped > 0) {
+      try {
+        addDigestResult(stats, await runDigestPass(env, { now: Date.now() }));
+      } catch {
+        // Instant delivery still answers if the digest half is unavailable.
+      }
+    }
+    stats.milliseconds = Date.now() - started;
+    return stats;
+  }
 
   const stats = emptyStats();
   const mesh = meshSecret(env);
@@ -305,27 +363,42 @@ export async function runMesh(env: Env, options: MeshRunOptions = {}): Promise<R
       ? Promise.resolve()
       : callWorker(digestBinding, '/digest', mesh, { now: Date.now() }).then((call) => {
           if (call.ok && call.body !== null) {
-            answeredDigest = true;
+            answeredDigest = !digestRunIncomplete(call.body);
             addDigestResult(stats, call.body as Partial<DigestPassResult>);
           }
         });
 
-  // Messenger first: a chat message or call ring never waits for anything.
+  // Start the messenger and digest halves together. Instant passes always
+  // exclude messenger rows when a delegate is configured; if that delegate
+  // fails or is incomplete, the messenger-only fallback below retries the rows
+  // which are still pending. Successful rows are already marked per device.
   const messenger = (): Promise<boolean> =>
     msgBinding === undefined
       ? Promise.resolve(false)
-      : delegateMessenger(env, limit).then((result) => {
-          if (result === null) return false;
-          addTransportCounters(stats, result as Partial<WorkerCounters>);
-          return true;
-        });
-
+      : delegateMessenger(env, limit)
+          .then((result) => {
+            if (result === null) return false;
+            addTransportCounters(stats, result as Partial<WorkerCounters>);
+            return result.complete !== false;
+          })
+          .catch(() => false);
+  let messengerAnswered = false;
+  const messengerPromise = messenger().then((answered) => {
+    messengerAnswered = answered;
+    return answered;
+  });
   const digestPromise = digestCall();
+  const skipMessenger = msgBinding !== undefined;
+  const instantBody = {
+    limit,
+    gate: 'instant' as const,
+    ...(skipMessenger ? { skipMessenger: true } : {}),
+  };
 
   if (hasShards) {
-    const [messengerAnswered, coverage] = await Promise.all([
-      messenger(),
-      runLoadShards(env, limit, mesh, stats),
+    const [, coverage] = await Promise.all([
+      messengerPromise,
+      runLoadShards(env, limit, mesh, stats, skipMessenger),
     ]);
     const allCovered = coverage === (1 << SHARD_COUNT) - 1;
     if (!allCovered) {
@@ -336,7 +409,7 @@ export async function runMesh(env: Env, options: MeshRunOptions = {}): Promise<R
         limit,
         mesh,
         stats,
-        skipMessenger: messengerAnswered,
+        skipMessenger,
         webBinding,
         fcmBinding,
       });
@@ -345,28 +418,24 @@ export async function runMesh(env: Env, options: MeshRunOptions = {}): Promise<R
     const webAnswered =
       webBinding === undefined
         ? Promise.resolve(false)
-        : callWorker(webBinding, '/internal/run', mesh, { limit, gate: 'instant' }).then((call) => {
+        : callWorker(webBinding, '/internal/run', mesh, instantBody).then((call) => {
             if (call.ok && call.body !== null) {
               addTransportCounters(stats, numericFields(call.body, TRANSPORT_COUNTER_KEYS));
-              return true;
+              return !deliveryRunIncomplete(call.body);
             }
             return false;
           });
     const fcmAnswered =
       fcmBinding === undefined
         ? Promise.resolve(false)
-        : callWorker(fcmBinding, '/internal/run', mesh, { limit, gate: 'instant' }).then((call) => {
+        : callWorker(fcmBinding, '/internal/run', mesh, instantBody).then((call) => {
             if (call.ok && call.body !== null) {
               addTransportCounters(stats, numericFields(call.body, TRANSPORT_COUNTER_KEYS));
-              return true;
+              return !deliveryRunIncomplete(call.body);
             }
             return false;
           });
-    const [messengerAnswered, webOk, fcmOk] = await Promise.all([
-      messenger(),
-      webAnswered,
-      fcmAnswered,
-    ]);
+    const [, webOk, fcmOk] = await Promise.all([messengerPromise, webAnswered, fcmAnswered]);
     if (!webOk && deliveryKeys(env) !== null) {
       try {
         addDigestResult(
@@ -374,7 +443,7 @@ export async function runMesh(env: Env, options: MeshRunOptions = {}): Promise<R
           await runWebPush(env, {
             limit,
             gate: 'instant',
-            ...(messengerAnswered ? { filter: { keep: (row) => !isMessengerRow(row) } } : {}),
+            ...(skipMessenger ? { filter: { keep: (row) => !isMessengerRow(row) } } : {}),
           }),
         );
       } catch {
@@ -388,13 +457,29 @@ export async function runMesh(env: Env, options: MeshRunOptions = {}): Promise<R
           await runFcm(env, {
             limit,
             gate: 'instant',
-            ...(messengerAnswered ? { filter: { keep: (row) => !isMessengerRow(row) } } : {}),
+            ...(skipMessenger ? { filter: { keep: (row) => !isMessengerRow(row) } } : {}),
           }),
         );
       } catch {
         // Same.
       }
     }
+  }
+
+  await messengerPromise;
+  if (msgBinding !== undefined && !messengerAnswered) {
+    // The delegate did not finish every pending messenger row. Retry only
+    // those rows through the transports; the instant pass above deliberately
+    // excluded them, so this cannot duplicate a successful delegate send.
+    await runInstantFallback(env, {
+      limit,
+      mesh,
+      stats,
+      skipMessenger: false,
+      onlyMessenger: true,
+      webBinding,
+      fcmBinding,
+    });
   }
 
   await digestPromise;
@@ -420,18 +505,29 @@ async function runInstantFallback(
     mesh: string;
     stats: RunStats;
     skipMessenger: boolean;
+    onlyMessenger?: boolean;
     webBinding: Fetcher | undefined;
     fcmBinding: Fetcher | undefined;
   },
 ): Promise<void> {
-  const { limit, mesh, stats, skipMessenger, webBinding, fcmBinding } = options;
-  const keep = skipMessenger
-    ? { keep: (row: { kind: string; url?: string | null }) => !isMessengerRow(row) }
-    : undefined;
+  const {
+    limit,
+    mesh,
+    stats,
+    skipMessenger,
+    onlyMessenger = false,
+    webBinding,
+    fcmBinding,
+  } = options;
+  const keep = onlyMessenger
+    ? { keep: isMessengerRow }
+    : skipMessenger
+      ? { keep: (row: { kind: string; url?: string | null }) => !isMessengerRow(row) }
+      : undefined;
   const body = {
     limit,
     gate: 'instant',
-    ...(skipMessenger ? { skipMessenger: true } : {}),
+    ...(onlyMessenger ? { onlyMessenger: true } : skipMessenger ? { skipMessenger: true } : {}),
   };
   const [webOk, fcmOk] = await Promise.all([
     webBinding === undefined
@@ -439,7 +535,7 @@ async function runInstantFallback(
       : callWorker(webBinding, '/internal/run', mesh, body).then((call) => {
           if (call.ok && call.body !== null) {
             addTransportCounters(stats, numericFields(call.body, TRANSPORT_COUNTER_KEYS));
-            return true;
+            return !deliveryRunIncomplete(call.body);
           }
           return false;
         }),
@@ -448,7 +544,7 @@ async function runInstantFallback(
       : callWorker(fcmBinding, '/internal/run', mesh, body).then((call) => {
           if (call.ok && call.body !== null) {
             addTransportCounters(stats, numericFields(call.body, TRANSPORT_COUNTER_KEYS));
-            return true;
+            return !deliveryRunIncomplete(call.body);
           }
           return false;
         }),
@@ -515,6 +611,8 @@ export interface InternalRunContext {
   digestWords?: NonNullable<ReturnType<typeof parseDigestWords>>;
   /** Skip messenger rows: the `msg-worker` already delivered them this tick. */
   skipMessenger?: boolean;
+  /** Retry only messenger rows after a failed or incomplete messenger delegate. */
+  onlyMessenger?: boolean;
 }
 
 export type InternalRunRunner = (env: Env, context: InternalRunContext) => Promise<RunStats>;
@@ -538,7 +636,7 @@ export async function handleInternalRun(
   const gate = GATES.has(requested) ? (requested as 'off' | 'instant' | 'digest') : configured;
   try {
     const stats = await run(env, readInternalRunContext(body, gate, limit));
-    return jsonResponse(stats, 200);
+    return jsonResponse({ ...stats, complete: !deliveryRunIncomplete({ ...stats }) }, 200);
   } catch (error) {
     const status =
       error !== null && typeof error === 'object' && 'status' in error
@@ -562,12 +660,14 @@ export function readInternalRunContext(
         .slice(0, 50)
     : undefined;
   const digestWords = parseDigestWords(body['digestWords']);
-  const skipMessenger = body['skipMessenger'] === true;
+  const onlyMessenger = body['onlyMessenger'] === true;
+  const skipMessenger = !onlyMessenger && body['skipMessenger'] === true;
   return {
     gate,
     limit,
     ...(uids !== undefined && uids.length > 0 ? { uids } : {}),
     ...(digestWords !== null ? { digestWords } : {}),
     ...(skipMessenger ? { skipMessenger } : {}),
+    ...(onlyMessenger ? { onlyMessenger } : {}),
   };
 }

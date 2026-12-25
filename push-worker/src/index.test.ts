@@ -86,6 +86,10 @@ function stub(rows: DeviceRow[] | null, pushStatus = 201): Harness {
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/rest/v1/profiles?')) {
+        // Preference reads are database traffic, not push-service deliveries.
+        return new Response('[]', { status: 200 });
+      }
       if (url.includes('/rest/v1/rpc/')) {
         const name = url.split('/rest/v1/rpc/')[1] ?? '';
         let args: Record<string, unknown> = {};

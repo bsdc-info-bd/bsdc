@@ -112,18 +112,25 @@ async function runTransportFor(
   role: 'web' | 'fcm' | 'hub',
   context: InternalRunContext,
 ): Promise<RunStats> {
+  const filter =
+    context.onlyMessenger === true
+      ? { keep: isMessengerRow }
+      : context.skipMessenger === true
+        ? { keep: (row: { kind: string; url?: string | null }) => !isMessengerRow(row) }
+        : undefined;
   const options: EngineOptions = {
     limit: context.limit,
     gate: context.gate,
     ...(context.uids !== undefined ? { uids: context.uids } : {}),
     ...(context.digestWords !== undefined ? { digestWords: context.digestWords } : {}),
-    ...(context.skipMessenger === true
-      ? { filter: { keep: (row: { kind: string; url?: string | null }) => !isMessengerRow(row) } }
-      : {}),
+    ...(filter !== undefined ? { filter } : {}),
   };
   if (role === 'web') return runWebPush(env, options);
   if (role === 'fcm') return runFcm(env, options);
-  return runMesh(env, { limit: context.limit });
+  // A hub can also receive an internal fallback call. Run the two local
+  // transports for this exact gate/filter instead of recursively starting a
+  // new mesh pass, which could otherwise send the same rows a second time.
+  return runPush(env, options);
 }
 
 /** A load shard's `/shard/run` pass: the rows whose uid hashes to this shard. */
@@ -246,7 +253,14 @@ export default {
     // `MESH_ROLE` selects which surface it answers, and the hub is the default.
     const role = (env.MESH_ROLE ?? 'hub').trim().toLowerCase();
     if (role === 'mail') return handleMailRequest(request, env);
-    if (role === 'digest') return handleDigestRequest(request, env);
+    if (
+      role === 'digest' &&
+      (url.pathname === '/health' ||
+        url.pathname === '/digest' ||
+        url.pathname === '/internal/digest')
+    ) {
+      return handleDigestRequest(request, env);
+    }
     if (role === 'msg') return handleMessengerRequest(request, env);
     if ((role === 'load-1' || role === 'load-2') && url.pathname === '/shard/run') {
       if (request.method !== 'POST') return jsonResponse({ error: 'method not allowed' }, 405);
@@ -254,7 +268,7 @@ export default {
     }
 
     // An internal call from a sibling Worker to a transport or the hub.
-    if (url.pathname === '/internal/run') {
+    if (url.pathname === '/internal/run' && (role === 'hub' || role === 'web' || role === 'fcm')) {
       const roleKind = role === 'web' ? 'web' : role === 'fcm' ? 'fcm' : 'hub';
       const handled = await handleInternalRun(request, env, (targetEnv, context) =>
         runTransportFor(targetEnv, roleKind, context),
@@ -286,9 +300,14 @@ export default {
           ? keys !== null
           : role === 'fcm'
             ? fcm !== null
-            : role === 'load-1' || role === 'load-2'
-              ? keys !== null || fcm !== null
-              : keys !== null || fcm !== null;
+            : role === 'digest'
+              ? keys !== null ||
+                fcm !== null ||
+                env.PUSH_WEB !== undefined ||
+                env.PUSH_FCM !== undefined
+              : role === 'load-1' || role === 'load-2'
+                ? keys !== null || fcm !== null
+                : keys !== null || fcm !== null;
       return json(
         {
           worker: roleName,
@@ -322,13 +341,16 @@ export default {
         return json({ error: 'forbidden' }, 403);
       }
       try {
-        const stats = await runHub(env, {
-          ...(url.searchParams.get('limit')
-            ? { limit: Number(url.searchParams.get('limit')) }
-            : {}),
-        });
+        const stats =
+          role === 'digest'
+            ? await runDigestPass(env)
+            : await runHub(env, {
+                ...(url.searchParams.get('limit')
+                  ? { limit: Number(url.searchParams.get('limit')) }
+                  : {}),
+              });
         reportDelivery(env, ctx as TelemetryContext | undefined, stats, {
-          gate: 'off',
+          gate: role === 'digest' ? 'digest' : 'off',
           source: 'http',
         });
         return new Response(JSON.stringify(stats), {

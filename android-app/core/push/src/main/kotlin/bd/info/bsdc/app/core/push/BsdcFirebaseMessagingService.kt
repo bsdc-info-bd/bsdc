@@ -125,6 +125,17 @@ class BsdcFirebaseMessagingService : FirebaseMessagingService() {
 
         val notifId = PushNotificationRouter.stableNotificationId(tag, channelId, conversationId)
 
+        // The open thread receives this arrival through PushEventBus/realtime. Avoid
+        // a second sound and vibration for passive messages in that exact thread;
+        // calls, missed calls, typing, and other conversations still alert normally.
+        if (
+            channelId == PushNotificationRouter.CHANNEL_MESSENGER &&
+            PushEventBus.shouldSuppressNotification(kind, conversationId)
+        ) {
+            NotificationManagerCompat.from(this).cancel(notifId)
+            return
+        }
+
         val launchIntent = (packageManager.getLaunchIntentForPackage(packageName) ?: Intent()).apply {
             action = PushNotificationRouter.ACTION_OPEN_URL
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

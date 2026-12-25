@@ -13,6 +13,31 @@ function installNodeWebCrypto(): void {
   vi.stubGlobal('ArrayBuffer', Buffer.alloc(0).buffer.constructor);
 }
 
+async function makeVapidPair(): Promise<{ privateKey: string; publicKey: string }> {
+  const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
+    'sign',
+    'verify',
+  ]);
+  const publicRaw = new Uint8Array(await webcrypto.subtle.exportKey('raw', pair.publicKey));
+  const privateJwk = await webcrypto.subtle.exportKey('jwk', pair.privateKey);
+  return {
+    publicKey: Buffer.from(publicRaw).toString('base64url'),
+    privateKey: privateJwk.d ?? '',
+  };
+}
+
+async function makeSubscriptionKeys(): Promise<{ p256dh: string; auth: string }> {
+  const pair = await webcrypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, [
+    'deriveBits',
+  ]);
+  const publicRaw = new Uint8Array(await webcrypto.subtle.exportKey('raw', pair.publicKey));
+  const auth = webcrypto.getRandomValues(new Uint8Array(16));
+  return {
+    p256dh: Buffer.from(publicRaw).toString('base64url'),
+    auth: Buffer.from(auth).toString('base64url'),
+  };
+}
+
 describe('where the push worker is', () => {
   it('is nothing when the deployment has not set one', () => {
     expect(workerUrl(undefined)).toBeNull();
@@ -450,95 +475,104 @@ describe('POST /api/push/wake and FCM fallback', () => {
     expect(fcm['failed']).toBe(0);
   });
 
-  it('uses per-device FCM marking when one device succeeds and a sibling fails transiently', async () => {
-    installNodeWebCrypto();
-    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-    const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
-    const rpcCalls: { name: string; body: Record<string, unknown> }[] = [];
+  it.each([
+    { markResponse: '1', expectedFailed: 1, expectedMarked: 1 },
+    { markResponse: 'null', expectedFailed: 2, expectedMarked: 0 },
+  ])(
+    'uses per-device FCM marking when a sibling fails (mark response $markResponse)',
+    async ({ markResponse, expectedFailed, expectedMarked }) => {
+      installNodeWebCrypto();
+      const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+      const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+      const rpcCalls: { name: string; body: Record<string, unknown> }[] = [];
 
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (url === 'https://oauth2.googleapis.com/token') {
-          return new Response(JSON.stringify({ access_token: 'oauth-token' }), { status: 200 });
-        }
-        if (url.includes('/rest/v1/rpc/')) {
-          const name = url.split('/rest/v1/rpc/')[1] ?? '';
-          const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-          rpcCalls.push({ name, body });
-          if (name === 'fcm_pending_devices') {
-            return new Response(
-              JSON.stringify([
-                {
-                  notification_id: 'n-multi-1',
-                  uid: 'u1',
-                  token: 'android-fcm-token-ok-1234567890',
-                  platform: 'android',
-                  language: 'en',
-                  kind: 'message',
-                  body: 'Hi',
-                  actor_name: 'Nadia',
-                  actor_avatar: '',
-                  url: '/messages/c-99',
-                  post_id: null,
-                  conversation_id: 'c-99',
-                  created_at: new Date().toISOString(),
-                },
-                {
-                  notification_id: 'n-multi-1',
-                  uid: 'u1',
-                  token: 'android-fcm-token-retry-123456',
-                  platform: 'android',
-                  language: 'en',
-                  kind: 'message',
-                  body: 'Hi',
-                  actor_name: 'Nadia',
-                  actor_avatar: '',
-                  url: '/messages/c-99',
-                  post_id: null,
-                  conversation_id: 'c-99',
-                  created_at: new Date().toISOString(),
-                },
-              ]),
-              { status: 200 },
-            );
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (url === 'https://oauth2.googleapis.com/token') {
+            return new Response(JSON.stringify({ access_token: 'oauth-token' }), { status: 200 });
           }
-          if (name === 'fcm_mark_device_deliveries') return new Response('1', { status: 200 });
-          return new Response('null', { status: 200 });
-        }
-        if (url.includes('fcm.googleapis.com/v1/')) {
-          const bodyText = String(init?.body ?? '');
-          if (bodyText.includes('android-fcm-token-retry-123456')) {
-            return new Response('{"error":{"status":"UNAVAILABLE"}}', { status: 503 });
+          if (url.includes('/rest/v1/rpc/')) {
+            const name = url.split('/rest/v1/rpc/')[1] ?? '';
+            const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+            rpcCalls.push({ name, body });
+            if (name === 'fcm_pending_devices') {
+              return new Response(
+                JSON.stringify([
+                  {
+                    notification_id: 'n-multi-1',
+                    uid: 'u1',
+                    token: 'android-fcm-token-ok-1234567890',
+                    platform: 'android',
+                    language: 'en',
+                    kind: 'message',
+                    body: 'Hi',
+                    actor_name: 'Nadia',
+                    actor_avatar: '',
+                    url: '/messages/c-99',
+                    post_id: null,
+                    conversation_id: 'c-99',
+                    created_at: new Date().toISOString(),
+                  },
+                  {
+                    notification_id: 'n-multi-1',
+                    uid: 'u1',
+                    token: 'android-fcm-token-retry-123456',
+                    platform: 'android',
+                    language: 'en',
+                    kind: 'message',
+                    body: 'Hi',
+                    actor_name: 'Nadia',
+                    actor_avatar: '',
+                    url: '/messages/c-99',
+                    post_id: null,
+                    conversation_id: 'c-99',
+                    created_at: new Date().toISOString(),
+                  },
+                ]),
+                { status: 200 },
+              );
+            }
+            if (name === 'fcm_mark_device_deliveries') {
+              return new Response(markResponse, { status: 200 });
+            }
+            return new Response('null', { status: 200 });
           }
-          return new Response(JSON.stringify({ name: 'msg-ok' }), { status: 200 });
-        }
-        return new Response('', { status: 404 });
-      }),
-    );
+          if (url.includes('fcm.googleapis.com/v1/')) {
+            const bodyText = String(init?.body ?? '');
+            if (bodyText.includes('android-fcm-token-retry-123456')) {
+              return new Response('{"error":{"status":"UNAVAILABLE"}}', { status: 503 });
+            }
+            return new Response(JSON.stringify({ name: 'msg-ok' }), { status: 200 });
+          }
+          return new Response('', { status: 404 });
+        }),
+      );
 
-    const outcome = await executePushRun(
-      {
-        SUPABASE_URL: 'https://proj.supabase.co',
-        SUPABASE_ANON_KEY: 'sb_publishable_key',
-        PUSH_FLUSH_SECRET: 's'.repeat(48),
-        FB_PROJECT_ID: 'bsdc-bd',
-        FB_CLIENT_EMAIL: 'fcm@bsdc-bd.iam.gserviceaccount.com',
-        FB_PRIVATE_KEY: pem,
-      },
-      { limit: 50 },
-    );
+      const outcome = await executePushRun(
+        {
+          SUPABASE_URL: 'https://proj.supabase.co',
+          SUPABASE_ANON_KEY: 'sb_publishable_key',
+          PUSH_FLUSH_SECRET: 's'.repeat(48),
+          FB_PROJECT_ID: 'bsdc-bd',
+          FB_CLIENT_EMAIL: 'fcm@bsdc-bd.iam.gserviceaccount.com',
+          FB_PRIVATE_KEY: pem,
+        },
+        { limit: 50 },
+      );
 
-    expect(outcome.status).toBe(200);
-    expect(outcome.body['sent']).toBe(1);
-    expect(outcome.body['failed']).toBe(1);
-    expect(rpcCalls.some((c) => c.name === 'fcm_mark_devices')).toBe(false);
-    const pairCall = rpcCalls.find((c) => c.name === 'fcm_mark_device_deliveries');
-    expect(pairCall?.body['p_pairs']).toEqual([
-      { id: 'n-multi-1', token: 'android-fcm-token-ok-1234567890' },
-    ]);
-  });
+      expect(outcome.status).toBe(200);
+      expect(outcome.body['sent']).toBe(1);
+      expect(outcome.body['failed']).toBe(expectedFailed);
+      expect(outcome.body['marked']).toBe(expectedMarked);
+      expect(rpcCalls.some((c) => c.name === 'fcm_mark_devices')).toBe(false);
+      const pairCall = rpcCalls.find((c) => c.name === 'fcm_mark_device_deliveries');
+      expect(pairCall?.body['p_pairs']).toEqual([
+        { id: 'n-multi-1', token: 'android-fcm-token-ok-1234567890' },
+      ]);
+    },
+  );
 
   it('parses FIREBASE_SERVICE_ACCOUNT_BSDC_BD JSON and isolates ?alarm=new order alarms from summary digests', async () => {
     installNodeWebCrypto();
@@ -622,6 +656,223 @@ describe('POST /api/push/wake and FCM fallback', () => {
     expect(alarmMsg?.data?.['kind']).toBe('order');
     expect(alarmMsg?.data?.['url']).toBe('/vendor/console?tab=orders&alarm=new');
   });
+
+  it('holds a digest FCM row before OAuth and never sends or marks it', async () => {
+    installNodeWebCrypto();
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    let oauthCalls = 0;
+    let sends = 0;
+    let marks = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/rest/v1/profiles?')) {
+          return new Response(
+            JSON.stringify([{ uid: 'u-held', notification_digest_mode: 'daily' }]),
+            { status: 200 },
+          );
+        }
+        if (url.includes('/rest/v1/rpc/fcm_pending_devices')) {
+          return new Response(
+            JSON.stringify([
+              {
+                notification_id: 'n-held-fcm',
+                uid: 'u-held',
+                token: 'android-held-token-1234567890',
+                platform: 'android',
+                language: 'en',
+                kind: 'comment',
+                body: 'Hold this for the daily digest',
+                actor_name: 'Rafiq',
+                actor_avatar: '',
+                url: '/p/hello',
+                post_id: null,
+                conversation_id: null,
+                created_at: new Date().toISOString(),
+              },
+            ]),
+            { status: 200 },
+          );
+        }
+        if (url.includes('/rest/v1/rpc/')) {
+          if (url.includes('mark')) marks += 1;
+          return new Response('1', { status: 200 });
+        }
+        if (url === 'https://oauth2.googleapis.com/token') {
+          oauthCalls += 1;
+          return new Response('{"access_token":"should-not-be-used"}', { status: 200 });
+        }
+        if (url.includes('fcm.googleapis.com/v1/')) {
+          sends += 1;
+          return new Response('{"name":"should-not-send"}', { status: 200 });
+        }
+        return new Response('null', { status: 200 });
+      }),
+    );
+    const outcome = await executePushRun(
+      {
+        SUPABASE_URL: 'https://proj.supabase.co',
+        SUPABASE_ANON_KEY: 'sb_publishable_key',
+        PUSH_FLUSH_SECRET: 's'.repeat(48),
+        FB_PROJECT_ID: 'bsdc-bd',
+        FB_CLIENT_EMAIL: 'fcm@bsdc-bd.iam.gserviceaccount.com',
+        FB_PRIVATE_KEY: pem,
+      },
+      { limit: 20 },
+    );
+    expect(outcome.body).toMatchObject({ waiting: 1, held: 1, sent: 0, marked: 0 });
+    expect({ oauthCalls, sends, marks }).toEqual({ oauthCalls: 0, sends: 0, marks: 0 });
+  });
+
+  it('holds a digest Web Push row and never sends or marks it', async () => {
+    installNodeWebCrypto();
+    const vapid = await makeVapidPair();
+    const subscription = await makeSubscriptionKeys();
+    let sends = 0;
+    let marks = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/rest/v1/profiles?')) {
+          return new Response(
+            JSON.stringify([{ uid: 'u-held-web', notification_digest_mode: 'weekly' }]),
+            { status: 200 },
+          );
+        }
+        if (url.includes('/rest/v1/rpc/push_pending_devices')) {
+          return new Response(
+            JSON.stringify([
+              {
+                notification_id: 'n-held-web',
+                uid: 'u-held-web',
+                endpoint: 'https://fcm.googleapis.com/wp/held-web',
+                ...subscription,
+                language: 'en',
+                kind: 'comment',
+                body: 'Hold this for the weekly digest',
+                actor_name: 'Rafiq',
+                actor_avatar: '',
+                url: '/p/hello',
+                post_id: null,
+                conversation_id: null,
+                created_at: new Date().toISOString(),
+              },
+            ]),
+            { status: 200 },
+          );
+        }
+        if (url.includes('/rest/v1/rpc/')) {
+          if (url.includes('mark')) marks += 1;
+          return new Response('1', { status: 200 });
+        }
+        if (url.startsWith('https://fcm.googleapis.com/')) {
+          sends += 1;
+          return new Response('', { status: 201 });
+        }
+        return new Response('null', { status: 200 });
+      }),
+    );
+    const outcome = await executePushRun(
+      {
+        SUPABASE_URL: 'https://proj.supabase.co',
+        SUPABASE_ANON_KEY: 'sb_publishable_key',
+        PUSH_FLUSH_SECRET: 's'.repeat(48),
+        PUSH_VAPID_PRIVATE_KEY: vapid.privateKey,
+        PUSH_VAPID_PUBLIC_KEY: vapid.publicKey,
+        PUSH_VAPID_SUBJECT: 'mailto:hello@bsdc.info.bd',
+      },
+      { limit: 20 },
+    );
+    expect(outcome.body).toMatchObject({ waiting: 1, held: 1, sent: 0, marked: 0 });
+    expect({ sends, marks }).toEqual({ sends: 0, marks: 0 });
+  });
+
+  it.each([
+    { markResponse: '1', expectedFailed: 0, expectedMarked: 1 },
+    { markResponse: 'null', expectedFailed: 1, expectedMarked: 0 },
+  ])(
+    'uses per-device marking for a full legacy batch after digest rows are held (mark response $markResponse)',
+    async ({ markResponse, expectedFailed, expectedMarked }) => {
+      installNodeWebCrypto();
+      const vapid = await makeVapidPair();
+      const rpcNames: string[] = [];
+      const sentEndpoints: string[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.includes('/rest/v1/profiles?')) {
+            return new Response(
+              JSON.stringify([
+                { uid: 'u-instant', notification_digest_mode: 'instant' },
+                { uid: 'u-digest', notification_digest_mode: 'daily' },
+              ]),
+              { status: 200 },
+            );
+          }
+          if (url.includes('/rest/v1/rpc/')) {
+            const name = url.split('/rest/v1/rpc/')[1] ?? '';
+            rpcNames.push(name);
+            if (name === 'push_pending_devices') return new Response('null', { status: 200 });
+            if (name === 'push_pending') {
+              return new Response(
+                JSON.stringify([
+                  {
+                    notification_id: '00000000-0000-0000-0000-000000000001',
+                    uid: 'u-instant',
+                    endpoint: 'https://fcm.googleapis.com/wp/sent',
+                    created_at: new Date().toISOString(),
+                  },
+                  {
+                    notification_id: '00000000-0000-0000-0000-000000000002',
+                    uid: 'u-digest',
+                    endpoint: 'https://fcm.googleapis.com/wp/held',
+                    created_at: new Date().toISOString(),
+                  },
+                ]),
+                { status: 200 },
+              );
+            }
+            if (name === 'push_mark_device_deliveries') {
+              return new Response(markResponse, { status: 200 });
+            }
+            return new Response('0', { status: 200 });
+          }
+          if (url.startsWith('https://fcm.googleapis.com/wp/')) {
+            sentEndpoints.push(url);
+            return new Response('', { status: 201 });
+          }
+          return new Response('null', { status: 200 });
+        }),
+      );
+
+      const outcome = await executePushRun(
+        {
+          SUPABASE_URL: 'https://proj.supabase.co',
+          SUPABASE_ANON_KEY: 'sb_publishable_key',
+          PUSH_FLUSH_SECRET: 's'.repeat(48),
+          PUSH_VAPID_PRIVATE_KEY: vapid.privateKey,
+          PUSH_VAPID_PUBLIC_KEY: vapid.publicKey,
+          PUSH_VAPID_SUBJECT: 'mailto:hello@bsdc.info.bd',
+        },
+        { limit: 2 },
+      );
+
+      expect(outcome.body).toMatchObject({
+        waiting: 2,
+        held: 1,
+        sent: 1,
+        failed: expectedFailed,
+        marked: expectedMarked,
+      });
+      expect(sentEndpoints).toEqual(['https://fcm.googleapis.com/wp/sent']);
+      expect(rpcNames).toContain('push_mark_device_deliveries');
+      expect(rpcNames).not.toContain('push_mark');
+    },
+  );
 
   it('sends RFC 8291 aes128gcm encrypted Web Push payloads in local fallback', async () => {
     installNodeWebCrypto();
@@ -710,5 +961,53 @@ describe('POST /api/push/wake and FCM fallback', () => {
     expect(pushedHeaders['urgency']).toBe('high');
     expect(Number(pushedHeaders['ttl'])).toBeGreaterThan(0);
     expect(pushedBodyLength).toBeGreaterThan(86);
+  });
+});
+
+describe('the Pages-to-Worker handoff', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['non-JSON', 'not json'],
+    ['an array', JSON.stringify([])],
+    ['an explicit error', JSON.stringify({ error: 'worker failed' })],
+    ['an empty object', '{}'],
+  ])('falls back locally instead of accepting %s as a successful run', async (_label, body) => {
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const outcome = await executePushRun({
+      PUSH_FLUSH_SECRET: 's'.repeat(48),
+      PUSH_WORKER_URL: 'https://push.example.com',
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(outcome.path).toBe('local');
+    expect(outcome.status).toBe(503);
+    expect(outcome.workerUnavailable).toBe(true);
+  });
+
+  it('continues to accept the partial statistics returned by older Workers', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ waiting: 2, sent: 2 }), {
+            status: 200,
+          }),
+      ),
+    );
+
+    const outcome = await executePushRun({
+      PUSH_FLUSH_SECRET: 's'.repeat(48),
+      PUSH_WORKER_URL: 'https://push.example.com',
+    });
+
+    expect(outcome.path).toBe('worker');
+    expect(outcome.status).toBe(200);
+    expect(outcome.body).toMatchObject({ waiting: 2, sent: 2 });
   });
 });

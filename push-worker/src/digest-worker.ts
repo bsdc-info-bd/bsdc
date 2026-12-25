@@ -38,9 +38,12 @@ import {
   type DigestPrefs,
 } from './digest';
 import { buildDigestWords, type DigestCadence, type DigestCount } from './notifications';
+import { isMessengerRow } from './notification-rows';
 import { callRpc, type DeviceRow, type FcmDeviceRow } from './api';
 import {
   callWorker,
+  deliveryRunIncomplete,
+  digestRunIncomplete,
   meshSecret,
   numericFields,
   TRANSPORT_COUNTER_KEYS,
@@ -134,7 +137,11 @@ export async function dueMembers(env: Env, now: number): Promise<DueCandidates> 
       if (seen.has(key)) continue;
       seen.add(key);
       waiting += 1;
-      if (isUrgentNotification({ kind: row.kind, url: row.url ?? '' })) continue;
+      // Messenger traffic is immediate and has its own per-conversation
+      // collapse key. It must never become part of a daily/weekly summary.
+      if (isUrgentNotification({ kind: row.kind, url: row.url ?? '' }) || isMessengerRow(row)) {
+        continue;
+      }
       const list = rowsByUid.get(row.uid);
       if (list === undefined) rowsByUid.set(row.uid, [row]);
       else list.push(row);
@@ -228,14 +235,14 @@ async function deliverForMember(
   if (webBinding !== undefined) {
     const call = await callWorker(webBinding, '/internal/run', meshSecret(env), payload);
     if (call.ok && call.body !== null) {
-      webAnswered = true;
+      webAnswered = !deliveryRunIncomplete(call.body);
       addTransportCounters(result, numericFields(call.body, TRANSPORT_COUNTER_KEYS));
     }
   }
   if (fcmBinding !== undefined) {
     const call = await callWorker(fcmBinding, '/internal/run', meshSecret(env), payload);
     if (call.ok && call.body !== null) {
-      fcmAnswered = true;
+      fcmAnswered = !deliveryRunIncomplete(call.body);
       addTransportCounters(result, numericFields(call.body, TRANSPORT_COUNTER_KEYS));
     }
   }
@@ -426,7 +433,7 @@ export async function handleDigestRequest(request: Request, env: Env): Promise<R
       typeof requestedNow === 'number' && Number.isFinite(requestedNow) ? requestedNow : Date.now();
     try {
       const result = await runDigestPass(env, { now });
-      return jsonResponse(result, 200);
+      return jsonResponse({ ...result, complete: !digestRunIncomplete({ ...result }) }, 200);
     } catch (error) {
       const status =
         error !== null && typeof error === 'object' && 'status' in error

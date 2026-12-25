@@ -25,38 +25,11 @@
  */
 import { addInto, deliveryKeys, emptyStats, runFcm, runWebPush, type RunStats } from './engine';
 import { fcmCredentials, type Env } from './env';
-import { callWorker, meshSecret, verifyMeshRequest } from './mesh-http';
+import { isMessengerRow } from './notification-rows';
+import { callWorker, deliveryRunIncomplete, meshSecret, verifyMeshRequest } from './mesh-http';
 import { jsonResponse, readJsonBody, runLimit } from './support';
 
-/** The notification kinds that belong to the messenger pipeline. */
-export const MESSENGER_KINDS: ReadonlySet<string> = new Set([
-  'message',
-  'group_message',
-  'call',
-  'call_missed',
-  'reaction_message',
-  'read_receipt',
-]);
-
-/** Whether a row is messenger traffic this Worker owns. */
-export function isMessengerRow(row: { kind: string; url?: string | null }): boolean {
-  const kind = (row.kind ?? '').trim().toLowerCase();
-  if (MESSENGER_KINDS.has(kind)) return true;
-  return typeof row.url === 'string' && row.url.startsWith('/messages');
-}
-
-/** Splits pending rows into messenger rows and the rest. */
-export function partitionMessengerRows<T extends { kind: string; url?: string | null }>(
-  rows: readonly T[],
-): { messenger: T[]; rest: T[] } {
-  const messenger: T[] = [];
-  const rest: T[] = [];
-  for (const row of rows) {
-    if (isMessengerRow(row)) messenger.push(row);
-    else rest.push(row);
-  }
-  return { messenger, rest };
-}
+export { MESSENGER_KINDS, isMessengerRow, partitionMessengerRows } from './notification-rows';
 
 /**
  * The messenger pass.
@@ -87,7 +60,9 @@ export async function runMessengerPass(
         }),
       );
     } catch {
-      // One transport failing must not stop the other half of the pipeline.
+      // One transport failing must not stop the other half of the pipeline, but
+      // the caller must not mistake this partial pass for complete coverage.
+      stats.failed += 1;
     }
   }
   if (fcmCredentials(env) !== null) {
@@ -102,7 +77,9 @@ export async function runMessengerPass(
         }),
       );
     } catch {
-      // Reported by the caller as the counters it did get.
+      // Keep the partial counters and make the incomplete pass visible to the
+      // hub, which can then retry only the rows still pending.
+      stats.failed += 1;
     }
   }
   stats.milliseconds = Date.now() - started;
@@ -158,7 +135,9 @@ export async function handleMessengerRequest(request: Request, env: Env): Promis
         limit: parsed.limit,
         ...(parsed.now !== undefined ? { now: parsed.now } : {}),
       });
-      return jsonResponse(stats, 200);
+      const configured = messengerConfigured(env);
+      const complete = configured && !deliveryRunIncomplete({ ...stats, configured });
+      return jsonResponse({ ...stats, configured, complete }, 200);
     } catch (error) {
       const status =
         error !== null && typeof error === 'object' && 'status' in error
@@ -175,7 +154,12 @@ export async function handleMessengerRequest(request: Request, env: Env): Promis
  * reports whether it answered. A silent messenger Worker falls back to the
  * hub's own messenger pass.
  */
-export async function delegateMessenger(env: Env, limit: number): Promise<RunStats | null> {
+export type MessengerDelegateResult = RunStats & { complete?: boolean };
+
+export async function delegateMessenger(
+  env: Env,
+  limit: number,
+): Promise<MessengerDelegateResult | null> {
   const binding = env.PUSH_MSG;
   if (binding === undefined) return null;
   const call = await callWorker(binding, '/msg/run', meshSecret(env), { limit });
@@ -196,5 +180,10 @@ export async function delegateMessenger(env: Env, limit: number): Promise<RunSta
     const value = call.body[key];
     if (typeof value === 'number' && Number.isFinite(value)) stats[key] = value;
   }
-  return stats;
+  // Keep partial counters for telemetry, but tell the hub that its
+  // messenger-only fallback is needed. Do not infer incompleteness from
+  // `waiting` versus `marked`: a grouped push can mark several rows with one
+  // send, and an already-completed concurrent pass can leave nothing pending.
+  const incomplete = deliveryRunIncomplete(call.body);
+  return { ...stats, complete: !incomplete };
 }
