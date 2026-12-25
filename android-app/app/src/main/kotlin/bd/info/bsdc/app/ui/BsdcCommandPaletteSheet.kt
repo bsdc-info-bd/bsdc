@@ -20,8 +20,6 @@ import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Contrast
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
@@ -77,7 +75,7 @@ private data class CommandPaletteItem(
 /**
  * Native Android Spotlight Quick-Jump Command Palette matching Web's `CommandPalette.tsx`.
  * Provides bilingual fuzzy search across navigation, directories, quick-create,
- * theme (including High-Contrast AAA), Spatial 3D motion tiers, and language switching.
+ * the fixed light theme, Spatial 3D motion tiers, and language switching.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -274,30 +272,6 @@ fun BsdcCommandPaletteSheet(
                     keywords = "theme light mode appearance",
                     icon = Icons.Rounded.LightMode,
                     onRun = { onChangeTheme(ThemeMode.LIGHT); onDismiss() },
-                ),
-            )
-            add(
-                CommandPaletteItem(
-                    id = "theme-dark",
-                    groupEn = "Preferences",
-                    groupBn = "পছন্দসমূহ",
-                    labelEn = "Theme: Dark",
-                    labelBn = "থিম: গাঢ়",
-                    keywords = "theme dark night mode appearance",
-                    icon = Icons.Rounded.DarkMode,
-                    onRun = { onChangeTheme(ThemeMode.DARK); onDismiss() },
-                ),
-            )
-            add(
-                CommandPaletteItem(
-                    id = "theme-hc",
-                    groupEn = "Preferences",
-                    groupBn = "পছন্দসমূহ",
-                    labelEn = "Theme: High Contrast (AAA)",
-                    labelBn = "থিম: হাই কনট্রাস্ট (AAA)",
-                    keywords = "theme high contrast accessibility aaa",
-                    icon = Icons.Rounded.Contrast,
-                    onRun = { onChangeTheme(ThemeMode.HIGH_CONTRAST); onDismiss() },
                 ),
             )
             add(

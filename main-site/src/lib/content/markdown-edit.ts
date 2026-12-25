@@ -155,6 +155,68 @@ export function imageUrls(markdown: string): string[] {
   return urls;
 }
 
+/**
+ * A horizontal rule on its own lines — the divider between sections every
+ * markdown reader understands. The caret lands after it, ready for the next
+ * paragraph.
+ */
+export function insertHorizontalRule(window: EditorWindow): EditorWindow {
+  const { value } = window;
+  const { start, end } = clamp(value, window.start, window.end);
+  // Blank lines both sides, always: `text\n---` is a setext heading in every
+  // markdown reader, and a divider that silently promotes the line above it
+  // is a divider nobody will press twice.
+  const before = start === 0 ? '' : value[start - 1] === '\n' ? '\n' : '\n\n';
+  const after = end >= value.length || value[end] === '\n' ? '\n' : '\n\n';
+  const text = `${before}---${after}`;
+  const next = value.slice(0, start) + text + value.slice(end);
+  const caret = start + text.length;
+  return select(next, caret, caret);
+}
+
+/**
+ * Makes the touched lines task-list items, and cycles them:
+ * no marker → `- [ ] ` → `- [x] ` → no marker. One button, three states,
+ * which is how every task list anyone has used behaves.
+ */
+export function toggleTask(window: EditorWindow): EditorWindow {
+  const { value } = window;
+  const { start, end } = clamp(value, window.start, window.end);
+  const { from, to } = lineBounds(value, start, end);
+  const lines = value.slice(from, to).split('\n');
+
+  const markerOf = (line: string): 'none' | 'unchecked' | 'checked' => {
+    if (line.startsWith('- [x] ') || line.startsWith('- [X] ') || line.startsWith('* [x] ')) {
+      return 'checked';
+    }
+    if (line.startsWith('- [ ] ') || line.startsWith('* [ ] ')) return 'unchecked';
+    return 'none';
+  };
+
+  const states = lines.map((line) => (line.trim().length > 0 ? markerOf(line) : null));
+  const present = states.filter(
+    (state): state is 'none' | 'unchecked' | 'checked' => state !== null,
+  );
+  // Everything already a task → the next state is "done" for unchecked lines
+  // and "plain" once every line is done; mixed states collapse to done.
+  const allTasks = present.length > 0 && present.every((state) => state !== 'none');
+  const allDone = allTasks && present.every((state) => state === 'checked');
+
+  const strip = (line: string) => line.replace(/^([-*]) \[[ xX]\] /, '$1 ');
+  const nextLines = lines.map((line) => {
+    if (line.trim().length === 0) return line;
+    if (allDone) return strip(line);
+    const state = markerOf(line);
+    if (state === 'none') return `- [ ] ${line.replace(/^([-*]) /, '')}`;
+    if (state === 'unchecked') return line.replace(/^([-*]) \[ \] /, '$1 [x] ');
+    return line;
+  });
+
+  const nextBlock = nextLines.join('\n');
+  const next = value.slice(0, from) + nextBlock + value.slice(to);
+  return select(next, from, from + nextBlock.length);
+}
+
 /** A fenced code block, with the selection as its body. */
 export function insertCodeBlock(window: EditorWindow, language = ''): EditorWindow {
   const { value } = window;

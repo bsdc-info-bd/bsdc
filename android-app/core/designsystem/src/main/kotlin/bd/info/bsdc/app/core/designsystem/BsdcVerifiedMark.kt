@@ -47,7 +47,7 @@ import java.time.Instant
  *   TalkBack member hears the mark once, in the language of the screen, instead
  *   of hearing nothing beside a name that sighted readers see annotated.
  * - **It is the house green.** `brandStrong` is the palette's per-theme brand
- *   colour, already chosen for contrast in light, dark and high-contrast; the
+ *   colour, already chosen for contrast in the fixed light theme; the
  *   web draws the same mark green-700 against green-300.
  * - **It sizes to the name it sits beside.** 14dp beside body text, 20dp beside
  *   a heading: the caller passes the size, the glyph keeps the proportions.

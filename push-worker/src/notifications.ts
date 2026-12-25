@@ -34,6 +34,7 @@ export type NotificationKind =
   | 'mention_group'
   | 'group_invite'
   | 'feedback'
+  | 'notice_reminder'
   // Messenger pipeline (msg-worker): calls, group chats, in-thread reactions
   // and read receipts never wait for a digest.
   | 'call'
@@ -108,6 +109,16 @@ export function cleanName(raw: string, fallback: string): string {
 }
 
 /** A preview, cut on a word boundary so it does not end mid-syllable. */
+/** Select one half of the database's `English | Bangla` reminder body. */
+export function localizedNotificationPreview(raw: string, language: 'bn' | 'en'): string {
+  const separator = raw.indexOf(' | ');
+  if (separator <= 0) return raw;
+  const english = raw.slice(0, separator).trim();
+  const bangla = raw.slice(separator + 3).trim();
+  if (!english || !bangla) return raw;
+  return language === 'en' ? english : bangla;
+}
+
 export function cleanPreview(raw: string, max = 110): string {
   // eslint-disable-next-line no-control-regex
   const cleaned = raw
@@ -127,11 +138,68 @@ export function cleanPreview(raw: string, max = 110): string {
  * is a phishing vector wearing this platform's icon. Only a path on this site is
  * ever accepted, and a path that tries to escape loses its dots.
  */
+const INTERNAL_PATH_ORIGIN = 'https://internal.invalid';
+// Control characters are deliberately rejected in untrusted link destinations.
+// eslint-disable-next-line no-control-regex
+const UNSAFE_PATH_CHARACTERS = /[\\\s\u0000-\u001f\u007f]/;
+
+function fullyDecodedPath(path: string): string | null {
+  let decoded = path;
+  for (let round = 0; round < 4; round += 1) {
+    try {
+      const next = decodeURIComponent(decoded);
+      if (next === decoded) return decoded;
+      decoded = next;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export function safePath(raw: string, fallback = '/notifications'): string {
   const trimmed = raw.trim();
-  if (!trimmed.startsWith('/')) return fallback;
-  if (trimmed.startsWith('//')) return fallback;
-  return trimmed.replace(/\\/g, '').slice(0, 300);
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > 300 ||
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//') ||
+    UNSAFE_PATH_CHARACTERS.test(trimmed)
+  ) {
+    return fallback;
+  }
+  const rawPath = trimmed.split(/[?#]/, 1)[0] ?? '';
+  const decodedPath = fullyDecodedPath(rawPath);
+  const rawSlashes = rawPath.split('/').length - 1;
+  if (
+    decodedPath === null ||
+    decodedPath.split('/').length - 1 !== rawSlashes ||
+    !decodedPath.startsWith('/') ||
+    decodedPath.startsWith('//') ||
+    decodedPath.includes('//') ||
+    decodedPath.includes('..') ||
+    decodedPath.includes('/./') ||
+    decodedPath.endsWith('/.') ||
+    decodedPath.includes('?') ||
+    decodedPath.includes('#') ||
+    UNSAFE_PATH_CHARACTERS.test(decodedPath)
+  ) {
+    return fallback;
+  }
+  try {
+    const parsed = new URL(decodedPath, INTERNAL_PATH_ORIGIN);
+    if (
+      parsed.origin !== INTERNAL_PATH_ORIGIN ||
+      parsed.search.length > 0 ||
+      parsed.hash.length > 0 ||
+      decodeURIComponent(parsed.pathname) !== decodedPath
+    ) {
+      return fallback;
+    }
+  } catch {
+    return fallback;
+  }
+  return trimmed;
 }
 
 const NAMES: Record<NotificationKind, { bn: string; en: string }> = {
@@ -155,6 +223,7 @@ const NAMES: Record<NotificationKind, { bn: string; en: string }> = {
   mention_group: { bn: 'গ্রুপে উল্লেখ', en: 'Group mention' },
   group_invite: { bn: 'গ্রুপ আমন্ত্রণ', en: 'Group invitation' },
   feedback: { bn: 'মতামত', en: 'Feedback' },
+  notice_reminder: { bn: 'দৈনিক মনে করিয়ে দেওয়া', en: 'Daily reminder' },
   call: { bn: 'ইনকামিং কল', en: 'Incoming call' },
   call_missed: { bn: 'মিসড কল', en: 'Missed call' },
   group_message: { bn: 'গ্রুপ বার্তা', en: 'Group message' },
@@ -171,7 +240,11 @@ const NAMES: Record<NotificationKind, { bn: string; en: string }> = {
 /** The words for one notification, in one language. */
 export function wordsFor(source: NotificationSource): PushWords {
   const name = cleanName(source.actorName, source.language === 'en' ? 'Someone' : 'কেউ একজন');
-  const preview = cleanPreview(source.preview);
+  const preview = cleanPreview(
+    source.kind === 'notice_reminder'
+      ? localizedNotificationPreview(source.preview, source.language)
+      : source.preview,
+  );
   const url = safePath(source.url);
   const meta = NAMES[source.kind] ?? NAMES.moderation;
   const label = meta[source.language];

@@ -2,7 +2,8 @@ import { ImagePlus, Loader2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Button, ProgressBar, TextField, TextareaField } from '@/design-system';
+import { Button, ProgressBar, TextField } from '@/design-system';
+import { MarkdownEditor } from '@/components/content/MarkdownEditor';
 import { MediaSourcePicker } from '@/components/media/MediaSourcePicker';
 import type { CommentImage } from '@/lib/interactions/interaction-types';
 import { cn } from '@/lib/cn';
@@ -177,15 +178,15 @@ export function CommentForm({
         void submit();
       }}
     >
-      <TextareaField
+      {/* The same markdown field the post composer uses: a comment gets the
+          formatting toolbar, the Write/Preview toggle and the counter, so a
+          member can write `code` or a list without leaving the thread. */}
+      <MarkdownEditor
         label={placeholder}
         rows={3}
         value={body}
         maxLength={MAX_LENGTH}
-        counterMax={MAX_LENGTH}
-        onChange={(event) => {
-          setBody(event.target.value);
-        }}
+        onChange={setBody}
         hint={t('interactions.commentHint')}
         error={tooLong ? t('interactions.commentTooLong') : undefined}
       />
@@ -237,7 +238,7 @@ export function CommentForm({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" disabled={disabled}>
+        <Button type="submit" size="sm" className="shrink-0" disabled={disabled}>
           {saving ? <Loader2 size={14} className="animate-spin" /> : null}
           {submitLabel}
         </Button>
@@ -260,6 +261,7 @@ export function CommentForm({
               type="button"
               variant="ghost"
               size="sm"
+              className="shrink-0"
               disabled={uploading || saving}
               onClick={() => {
                 fileRef.current?.click();
@@ -271,6 +273,7 @@ export function CommentForm({
             <MediaSourcePicker
               purpose="comment-image"
               showUpload={false}
+              compact
               max={1}
               disabled={uploading || saving}
               onFiles={(files) => {

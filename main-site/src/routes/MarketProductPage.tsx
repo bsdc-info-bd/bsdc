@@ -185,7 +185,7 @@ export default function MarketProductPage() {
           </p>
 
           {!shopOpen ? (
-            <p className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-sm font-medium text-danger-text dark:text-danger-text">
+            <p className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-sm font-medium text-danger-text">
               {copy.schedule.closedBanner}
             </p>
           ) : null}

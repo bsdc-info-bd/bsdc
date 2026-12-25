@@ -26,7 +26,7 @@ sealed interface BsdcRoute {
     data object TabRoot : BsdcRoute
 
     @Serializable
-    data class PostDetail(val slugOrId: String) : BsdcRoute
+    data class PostDetail(val slugOrId: String, val commentId: String? = null) : BsdcRoute
 
     @Serializable
     data object Notifications : BsdcRoute
@@ -148,6 +148,26 @@ sealed interface BsdcRoute {
 
     @Serializable
     data object BadgeHistory : BsdcRoute
+
+    /** Automatic achievement catalog, detail, ranking and public digest. */
+    @Serializable
+    data object Badges : BsdcRoute
+
+    @Serializable
+    data class BadgeDetail(val slug: String) : BsdcRoute
+
+    @Serializable
+    data object Leaderboard : BsdcRoute
+
+    @Serializable
+    data object Digest : BsdcRoute
+
+    /** Member-owned deterministic Mini AI and daily activity streak. */
+    @Serializable
+    data object MiniAi : BsdcRoute
+
+    @Serializable
+    data object Streak : BsdcRoute
 }
 
 /**
@@ -296,12 +316,22 @@ internal fun resolveNativePath(rawPath: String): ResolvedDeepLink {
     val p = rawPath.trim().ifBlank { "/" }
     return when {
         p.startsWith("/p/") -> {
-            val slug = singlePathSegment(p, "/p/")
-            if (!slug.isNullOrBlank()) {
+            val parts = pathOnly(p).trimEnd('/').removePrefix("/p/")
+                .split('/').filter { it.isNotBlank() }
+            val slug = parts.getOrNull(0)?.let(::decodeSafePathSegment)
+            val commentId = if (parts.size == 3 && parts[1] == "comments") {
+                parts.getOrNull(2)?.let(::decodeSafePathSegment)
+            } else {
+                null
+            }
+            val validShape = parts.size == 1 || (parts.size == 3 && parts[1] == "comments")
+            if (validShape && !slug.isNullOrBlank() &&
+                (parts.size == 1 || !commentId.isNullOrBlank())
+            ) {
                 ResolvedDeepLink(
                     allowGuest = true,
                     tab = MainTab.HOME,
-                    stack = listOf(BsdcRoute.PostDetail(slug)),
+                    stack = listOf(BsdcRoute.PostDetail(slug, commentId)),
                 )
             } else {
                 ResolvedDeepLink(allowGuest = true, tab = MainTab.HOME)
@@ -320,6 +350,12 @@ internal fun resolveNativePath(rawPath: String): ResolvedDeepLink {
         }
         pathOnly(p).trimEnd('/') == "/notifications" -> {
             ResolvedDeepLink(stack = listOf(BsdcRoute.Notifications))
+        }
+        pathOnly(p).trimEnd('/') == "/mini-ai" -> {
+            ResolvedDeepLink(stack = listOf(BsdcRoute.MiniAi))
+        }
+        pathOnly(p).trimEnd('/') == "/streak" -> {
+            ResolvedDeepLink(stack = listOf(BsdcRoute.Streak))
         }
         pathOnly(p).trimEnd('/') == "/moderation" -> {
             // The website's legacy `/admin/moderation` route redirects here. Keep this
@@ -384,6 +420,25 @@ internal fun resolveNativePath(rawPath: String): ResolvedDeepLink {
                 allowGuest = true,
                 stack = listOf(BsdcRoute.NewsReader(BsdcHosts.NEWS_ORIGIN)),
             )
+        }
+        // Automatic achievements are public and must be claimed before the
+        // web's bare `/:handle` fallback turns /badges into a profile.
+        pathOnly(p).trimEnd('/') == "/badges" -> {
+            ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.Badges))
+        }
+        pathOnly(p).startsWith("/badge/") -> {
+            val slug = singlePathSegment(p, "/badge/")
+            if (!slug.isNullOrBlank()) {
+                ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.BadgeDetail(slug)))
+            } else {
+                ResolvedDeepLink(allowGuest = true, tab = MainTab.HOME)
+            }
+        }
+        pathOnly(p).trimEnd('/') == "/leaderboard" -> {
+            ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.Leaderboard))
+        }
+        pathOnly(p).trimEnd('/') == "/digest" -> {
+            ResolvedDeepLink(allowGuest = true, stack = listOf(BsdcRoute.Digest))
         }
         pathOnly(p).trimEnd('/') == "/about" || pathOnly(p).trimEnd('/') == "/guidelines" ||
             pathOnly(p).trimEnd('/') == "/privacy" || pathOnly(p).trimEnd('/') == "/terms" ||

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
@@ -34,8 +35,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -44,11 +48,23 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.model.AppLanguage
+import bd.info.bsdc.app.core.model.BsdcHosts
 
+/**
+ * Renders member markdown: block structure from [parseMarkdownBlocks], inline
+ * styling from [parseInlineMarkdown].
+ *
+ * [imageBlock] lets a host draw a standalone picture with its own loader and tap
+ * handling (the feed's Coil image and lightbox); without one, a picture renders as
+ * a tappable card that opens the address. [style] is the body text style — posts
+ * use the default bodyLarge, comments their smaller bodyMedium.
+ */
 @Composable
 fun PostMarkdownRenderer(
     markdown: String,
     modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.bodyLarge,
+    imageBlock: (@Composable (url: String, alt: String) -> Unit)? = null,
 ) {
     val tokens = BsdcThemeTokens.colors
     val primaryText = MaterialTheme.colorScheme.onSurface
@@ -117,13 +133,13 @@ fun PostMarkdownRenderer(
                     ) {
                         Text(
                             text = "•",
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = style,
                             color = tokens.brandStrong,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
                             text = renderInlineMarkdown(block.text, tokens.brandStrong),
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = style,
                             color = primaryText,
                         )
                     }
@@ -136,13 +152,13 @@ fun PostMarkdownRenderer(
                     ) {
                         Text(
                             text = "${block.index}.",
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = style,
                             color = tokens.brandStrong,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
                             text = renderInlineMarkdown(block.text, tokens.brandStrong),
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = style,
                             color = primaryText,
                         )
                     }
@@ -175,7 +191,7 @@ fun PostMarkdownRenderer(
                         }
                         Text(
                             text = renderInlineMarkdown(block.text, tokens.brandStrong),
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = style,
                             color = if (block.checked) tokens.mutedText else primaryText,
                             textDecoration = if (block.checked) TextDecoration.LineThrough else TextDecoration.None,
                         )
@@ -189,10 +205,72 @@ fun PostMarkdownRenderer(
                     )
                 }
 
+                is MarkdownBlock.Image -> {
+                    if (imageBlock != null) {
+                        imageBlock(block.url, block.alt)
+                    } else {
+                        // Without a host loader the picture still reads as a picture:
+                        // a tappable card that opens the address, never raw markdown.
+                        val uriHandler = LocalUriHandler.current
+                        val target = resolveMarkdownUrl(block.url)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(tokens.surfaceElevated)
+                                .border(1.dp, tokens.border, RoundedCornerShape(12.dp))
+                                .then(
+                                    if (target != null) {
+                                        Modifier.clickable { uriHandler.openUri(target) }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .padding(14.dp),
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Image,
+                                    contentDescription = null,
+                                    tint = tokens.brandStrong,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Column {
+                                    Text(
+                                        text = block.alt.ifBlank {
+                                            if (BsdcThemeTokens.language == AppLanguage.BN) {
+                                                "ছবি"
+                                            } else {
+                                                "Picture"
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = primaryText,
+                                    )
+                                    if (target != null) {
+                                        Text(
+                                            text = if (BsdcThemeTokens.language == AppLanguage.BN) {
+                                                "ছবি খুলুন"
+                                            } else {
+                                                "Open picture"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = tokens.brandStrong,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 is MarkdownBlock.Paragraph -> {
                     Text(
                         text = renderInlineMarkdown(block.text, tokens.brandStrong),
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = style,
                         color = primaryText,
                     )
                 }
@@ -385,36 +463,63 @@ fun BsdcCodeSnippetBlock(
 }
 
 
-private fun renderInlineMarkdown(text: String, accentColor: Color): AnnotatedString = buildAnnotatedString {
-    var i = 0
-    while (i < text.length) {
-        if (text.startsWith("**", i)) {
-            val end = text.indexOf("**", i + 2)
-            if (end > i + 2) {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                    append(text.substring(i + 2, end))
-                }
-                i = end + 2
-                continue
-            }
-        }
-        if (text[i] == '`') {
-            val end = text.indexOf('`', i + 1)
-            if (end > i + 1) {
-                withStyle(
-                    SpanStyle(
-                        fontFamily = FontFamily.Monospace,
-                        color = accentColor,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                ) {
-                    append(text.substring(i + 1, end))
-                }
-                i = end + 1
-                continue
-            }
-        }
-        append(text[i])
-        i += 1
-    }
+/**
+ * The absolute address a markdown url opens, or null when it must not open at
+ * all. Site-absolute paths (`/@name`, `/tag/x`) are resolved against the site,
+ * so a mention behaves on Android exactly where it behaves on the web — and
+ * `javascript:` and friends are never given to the browser.
+ */
+private fun resolveMarkdownUrl(url: String): String? = when {
+    url.isEmpty() -> null
+    url.startsWith("/") -> BsdcHosts.SITE_ORIGIN.trimEnd('/') + url
+    url.startsWith("https://") || url.startsWith("http://") || url.startsWith("mailto:") -> url
+    else -> null
 }
+
+/**
+ * Paints the runs [parseInlineMarkdown] decided: emphasis, strike, underline,
+ * code, links and the mention/tag colour — the grammar the web shows, which this
+ * function used to reduce to bold and code while printing the rest as source.
+ */
+private fun renderInlineMarkdown(text: String, accentColor: Color): AnnotatedString =
+    buildAnnotatedString {
+        for (span in parseInlineMarkdown(text)) {
+            val target = resolveMarkdownUrl(span.url)
+            var spanStyle = SpanStyle()
+            if (span.bold) spanStyle = spanStyle.copy(fontWeight = FontWeight.Bold)
+            if (span.italic) spanStyle = spanStyle.copy(fontStyle = FontStyle.Italic)
+            val decorations = buildList {
+                if (span.strike) add(TextDecoration.LineThrough)
+                if (span.underline || target != null) add(TextDecoration.Underline)
+            }
+            if (decorations.isNotEmpty()) {
+                spanStyle = spanStyle.copy(textDecoration = TextDecoration.combine(decorations))
+            }
+            if (span.code) {
+                spanStyle = spanStyle.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    color = accentColor,
+                    background = accentColor.copy(alpha = 0.10f),
+                )
+            } else {
+                if (span.mention || span.tag) {
+                    spanStyle = spanStyle.copy(color = accentColor, fontWeight = FontWeight.Medium)
+                }
+                if (target != null) {
+                    spanStyle = spanStyle.copy(color = accentColor)
+                }
+            }
+            if (target != null) {
+                withStyle(spanStyle) {
+                    // pushLink is the Builder member since LinkAnnotation landed;
+                    // Text resolves Url links (and site paths) on its own.
+                    pushLink(LinkAnnotation.Url(target))
+                    append(span.text)
+                    pop()
+                }
+            } else {
+                withStyle(spanStyle) { append(span.text) }
+            }
+        }
+    }

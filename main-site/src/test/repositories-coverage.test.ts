@@ -106,6 +106,7 @@ import {
   updateEvent,
   updateGroup,
 } from '@/lib/communities/community-repository';
+import { fetchPostsByTag, type JoinedPostRow } from '@/lib/content/post-repository';
 import { liveProbes } from '@/lib/diagnostics/live-probes';
 import {
   clearInbox,
@@ -113,9 +114,11 @@ import {
   deleteComment,
   deleteCommentForever,
   fetchBookmarkedPosts,
+  fetchCommentById,
   fetchComments,
   fetchInteractionState,
   fetchNotifications,
+  fetchProfileComments,
   fetchUnreadCount,
   markAnswer,
   markNotificationsRead,
@@ -169,8 +172,10 @@ function queryChain<T>(result: { data?: T; error: unknown }) {
     'select',
     'order',
     'limit',
+    'range',
     'eq',
     'in',
+    'is',
     'delete',
     'upsert',
     'update',
@@ -556,7 +561,8 @@ describe('interaction repository (reactions, comments, inbox, bookmarks)', () =>
     root_id: 'c1',
     depth: 0,
     body: 'Hello world',
-    status: 'visible',
+    status: 'published',
+    deleted_at: null,
     likes_count: 2,
     replies_count: 0,
     is_answer: false,
@@ -570,6 +576,45 @@ describe('interaction repository (reactions, comments, inbox, bookmarks)', () =>
     image_height: 480,
     profiles: { uid: 'u1', username: 'ada', display_name: 'Ada', avatar_url: '' },
   };
+
+  it('pages past private profile rows without hiding older public comments', async () => {
+    const publicPost = {
+      id: 'p1',
+      slug: 'public-post',
+      title: 'Public discussion',
+      status: 'published',
+      visibility: 'public',
+      deleted_at: null,
+      channel_id: null,
+      channels: null,
+    };
+    const privatePost = {
+      ...publicPost,
+      id: 'p2',
+      slug: 'private-post',
+      channel_id: 'channel-1',
+      channels: { groups: { privacy: 'private', is_archived: false } },
+    };
+    const row = (id: string, posts: typeof publicPost | typeof privatePost) => ({
+      ...sampleComment,
+      id,
+      status: 'published',
+      deleted_at: null,
+      posts,
+    });
+    const privateRows = Array.from({ length: 100 }, (_, index) =>
+      row(`private-${index}`, privatePost),
+    );
+
+    mocks.from
+      .mockReturnValueOnce(queryChain({ data: privateRows, error: null }))
+      .mockReturnValueOnce(queryChain({ data: [row('public-1', publicPost)], error: null }));
+
+    const result = await fetchProfileComments('u1', 1);
+    expect(result).toHaveLength(1);
+    expect(result[0]?.postSlug).toBe('public-post');
+    expect(mocks.from).toHaveBeenCalledTimes(2);
+  });
 
   it('handles reaction state, toggles, bookmarks, shares, comments, and inbox', async () => {
     expect((await fetchInteractionState([])).size).toBe(0);
@@ -613,6 +658,16 @@ describe('interaction repository (reactions, comments, inbox, bookmarks)', () =>
     expect(authedComments[0]?.liked).toBe(true);
     expect(authedComments[0]?.image).toBeNull();
     expect(authedComments[0]?.author).toBeNull();
+
+    mocks.from
+      .mockReturnValueOnce(queryChain({ data: sampleComment, error: null }))
+      .mockReturnValueOnce(queryChain({ data: { comment_id: 'c1' }, error: null }));
+    const permalinkComment = await fetchCommentById('p1', 'c1', 'u2');
+    expect(permalinkComment?.id).toBe('c1');
+    expect(permalinkComment?.liked).toBe(true);
+
+    mocks.from.mockReturnValueOnce(queryChain({ data: null, error: null }));
+    expect(await fetchCommentById('p1', 'missing', null)).toBeNull();
 
     mocks.from.mockReturnValueOnce(queryChain({ data: sampleComment, error: null }));
     const created = await createComment('p1', 'u1', '  Hi  ', null, {
@@ -1134,5 +1189,100 @@ describe('community repository (groups, channels, events, pages)', () => {
       mocks.rpc.mockReturnValueOnce(rpcErr('denied'));
       await expect(fn()).rejects.toThrow('db:denied');
     }
+  });
+});
+
+describe('tag timeline repository (fetchPostsByTag)', () => {
+  function tagRow(overrides: Partial<JoinedPostRow> = {}): JoinedPostRow {
+    return {
+      id: 'post-1',
+      slug: 'hello-react',
+      kind: 'post',
+      status: 'published',
+      visibility: 'public',
+      title: 'Hello React',
+      body: 'A post about React.',
+      excerpt: 'A post about React.',
+      cover_url: '',
+      code: '',
+      code_language: '',
+      language: 'en',
+      reading_time: 1,
+      views_count: 10,
+      likes_count: 5,
+      comments_count: 0,
+      is_sensitive: false,
+      allow_comments: true,
+      published_at: '2026-12-01T00:00:00.000Z',
+      edited_at: null,
+      deleted_at: null,
+      created_at: '2026-12-01T00:00:00.000Z',
+      updated_at: '2026-12-01T00:00:00.000Z',
+      author_uid: 'member-1',
+      post_tags: [{ tag_slug: 'react' }, { tag_slug: 'javascript' }],
+      ...overrides,
+    } as JoinedPostRow;
+  }
+
+  it('reads posts, not link rows, and orders only by columns of posts', async () => {
+    const chain = queryChain<JoinedPostRow[]>({ data: [tagRow()], error: null });
+    mocks.from.mockReturnValueOnce(chain);
+
+    const posts = await fetchPostsByTag('React');
+
+    expect(mocks.from).toHaveBeenCalledWith('posts');
+
+    // The select carries two embeds of post_tags on purpose: the inner one
+    // narrows the posts to the tag, the plain one keeps every tag on the card.
+    const select = chain.select as ReturnType<typeof vi.fn>;
+    const selectSql = String(select.mock.calls[0]?.[0]);
+    expect(selectSql).toContain('tag_filter:post_tags!inner(tag_slug)');
+    expect(selectSql).toContain('post_tags (tag_slug)');
+
+    const eq = chain.eq as ReturnType<typeof vi.fn>;
+    expect(eq).toHaveBeenCalledWith('status', 'published');
+    // The tag filter lowercases, so /tag/React and /tag/react hit one row set.
+    expect(eq).toHaveBeenCalledWith('tag_filter.tag_slug', 'react');
+    const isMethod = chain.is as ReturnType<typeof vi.fn>;
+    expect(isMethod).toHaveBeenCalledWith('deleted_at', null);
+
+    // The regression that emptied every tag page: PostgREST rejects a dotted
+    // column in `order` (`order=posts.published_at.desc`) with a 400, which
+    // failed the whole query and rendered the empty state. Order must only
+    // ever name a column of the table being read.
+    const order = chain.order as ReturnType<typeof vi.fn>;
+    for (const [column] of order.mock.calls) {
+      expect(String(column)).not.toContain('.');
+    }
+    expect(order.mock.calls[0]?.[0]).toBe('published_at');
+    expect(order.mock.calls[0]?.[1]).toMatchObject({ ascending: false });
+
+    // The card still shows the full tag list from the unfiltered embed.
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.title).toBe('Hello React');
+    expect(posts[0]?.tags).toEqual(['react', 'javascript']);
+  });
+
+  it('ranks the top sort by likes, then views, still without crossing a join', async () => {
+    const chain = queryChain<JoinedPostRow[]>({ data: [tagRow()], error: null });
+    mocks.from.mockReturnValueOnce(chain);
+
+    await fetchPostsByTag('react', { sort: 'top', limit: 5 });
+
+    const order = chain.order as ReturnType<typeof vi.fn>;
+    expect(order.mock.calls.map((call: unknown[]) => String(call[0]))).toEqual([
+      'likes_count',
+      'views_count',
+    ]);
+    for (const [column] of order.mock.calls) {
+      expect(String(column)).not.toContain('.');
+    }
+    const limit = chain.limit as ReturnType<typeof vi.fn>;
+    expect(limit).toHaveBeenCalledWith(5);
+  });
+
+  it('propagates the query failure instead of answering with an empty page', async () => {
+    mocks.from.mockReturnValueOnce(queryChain({ data: null, error: new Error('400 order parse') }));
+    await expect(fetchPostsByTag('react')).rejects.toThrow('400 order parse');
   });
 });

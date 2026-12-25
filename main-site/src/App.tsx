@@ -88,6 +88,12 @@ const BadgeStatusPage = lazy(() => import('@/routes/BadgeStatusPage'));
 const BadgeHistoryPage = lazy(() => import('@/routes/BadgeHistoryPage'));
 const BadgeRenewPage = lazy(() => import('@/routes/BadgeRenewPage'));
 const BadgeAnalyticsPage = lazy(() => import('@/routes/BadgeAnalyticsPage'));
+const BadgesPage = lazy(() => import('@/routes/BadgesPage'));
+const MiniAIPage = lazy(() => import('@/routes/MiniAIPage'));
+const StreakPage = lazy(() => import('@/routes/StreakPage'));
+const BadgeDetailPage = lazy(() => import('@/routes/BadgeDetailPage'));
+const LeaderboardPage = lazy(() => import('@/routes/LeaderboardPage'));
+const DigestPage = lazy(() => import('@/routes/DigestPage'));
 const AdminBadgePage = lazy(() => import('@/routes/AdminBadgePage'));
 const AdminBadgeReviewPage = lazy(() => import('@/routes/AdminBadgeReviewPage'));
 const AdminBadgeStatsPage = lazy(() => import('@/routes/AdminBadgeStatsPage'));
@@ -166,6 +172,8 @@ const router = createBrowserRouter([
           // database refuses the write besides.
           { path: `${ROUTES.compose}/:postId`, element: withSuspense(<ComposePage />) },
           { path: ROUTES.notifications, element: withSuspense(<NotificationsPage />) },
+          { path: ROUTES.miniAi, element: withSuspense(<MiniAIPage />) },
+          { path: ROUTES.streak, element: withSuspense(<StreakPage />) },
           { path: ROUTES.userModeration, element: withSuspense(<UserModerationPage />) },
           {
             path: `${ROUTES.userModeration}/:date/:id`,
@@ -282,10 +290,20 @@ const router = createBrowserRouter([
       { path: ROUTES.badge, element: withSuspense(<BadgeOfferPage />) },
       { path: ROUTES.badgeHelp, element: withSuspense(<BadgeHelpPage />) },
 
-      // Public content permalinks.
+      // Public content permalinks. The nested comment address is registered
+      // before the post address so React Router resolves the extra segments.
+      { path: '/p/:slug/comments/:commentId', element: withSuspense(<PostPage />) },
       { path: '/p/:slug', element: withSuspense(<PostPage />) },
       { path: '/tag/:slug', element: withSuspense(<TagPage />) },
       { path: '/tag/:slug/:sort', element: withSuspense(<TagPage />) },
+
+      // The automatic achievement system (migration 0213). These sit above
+      // `:handle` on purpose: `/badges` would otherwise be read as a member
+      // whose handle happens to be "badges".
+      { path: ROUTES.badges, element: withSuspense(<BadgesPage />) },
+      { path: '/badge/:slug', element: withSuspense(<BadgeDetailPage />) },
+      { path: ROUTES.leaderboard, element: withSuspense(<LeaderboardPage />) },
+      { path: ROUTES.digest, element: withSuspense(<DigestPage />) },
 
       // Legacy links for members without usernames now resolve to the public UID permalink.
       { path: '/u/:uid', element: <LegacyProfileUidRedirect /> },

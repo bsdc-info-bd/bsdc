@@ -3,9 +3,9 @@ import plugin from 'tailwindcss/plugin';
 
 /**
  * BSDC design system — Tailwind theme.
- * Colors are declared as CSS custom properties in src/styles/base.css so that
- * light and dark themes swap without re-rendering. Components must only use the
- * semantic token names below, never raw hex values.
+ * Colors are declared as CSS custom properties in src/styles/base.css for the
+ * fixed light interface. Components must only use the semantic token names
+ * below, never raw hex values.
  *
  * Every token is therefore a *whole* colour behind a var(), which Tailwind's
  * `<alpha-value>` pattern has no channel to inject into. Declaring the colours
@@ -79,7 +79,7 @@ type ThemeColors = NonNullable<Config['theme']>['extend'] extends infer E
  * `ThemeConfig['colors']` is declared as strings and nested maps only, so a
  * per-colour function, which the runtime calls with `opacityValue`, is rejected
  * on paper. `scripts/contrast-audit.mjs` is what actually guarantees every name
- * below resolves to a token that exists in both themes, and it is a CI gate.
+ * below resolves to a token that exists in the light palette, and it is a CI gate.
  */
 const themeColors = {
   bg: token('bg'),
@@ -89,10 +89,8 @@ const themeColors = {
   text: token('text'),
   muted: token('text-muted'),
 
-  /* A brand fill, and the ink that stays legible on it in both themes.
-           White on --bsdc-green-700 is 6.4:1 in light and 2.0:1 in dark,
-           because the green ramp inverts with the theme. A fill that carries
-           words has to carry its own ink; that is what these are for. */
+  /* A brand fill and its own legible ink. A fill that carries words must carry
+     its own ink rather than relying on an inverted theme palette. */
   primary: token('primary'),
   'primary-hover': token('primary-hover'),
   'primary-active': token('primary-active'),
@@ -145,7 +143,6 @@ const themeColors = {
 
 const config: Config = {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
-  darkMode: ['class', '[data-theme="dark"]'],
   theme: {
     screens: {
       nano: '250px',
@@ -311,7 +308,7 @@ const config: Config = {
         for (const [alias, source] of Object.entries(colourAliases)) {
           base[alias] = `var(${source})`;
         }
-        api.addBase({ ':root, [data-theme="dark"]': base });
+        api.addBase({ ':root': base });
       },
     ),
   ],

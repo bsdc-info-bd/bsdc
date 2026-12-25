@@ -53,7 +53,7 @@ import bd.info.bsdc.app.core.model.AppLanguage
  *   more specific than "back" passes [contentLabel] and keeps saying it.
  * - **Contrast.** The disc is the design system's glass token: an 80%-opaque
  *   surface with a hairline border, which holds its contrast over a plain bar
- *   and over a cover photograph alike, in light, dark and high-contrast themes.
+ *   and over a cover photograph alike in the fixed light theme.
  *   A bare glyph over an image is a contrast gamble; a surface under it is not.
  * - **Feedback.** Press runs the same [pressBounceScale] the rest of the app
  *   bounces with - a house spring, deeper than the default here because this

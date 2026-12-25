@@ -109,7 +109,6 @@ data class ReactionVisualMeta(
     val deepColor: Color,
     val tintColor: Color,
     val softBgLight: Color,
-    val softBgDark: Color,
 ) {
     fun label(language: AppLanguage): String = if (language == AppLanguage.BN) labelBn else labelEn
 }
@@ -127,7 +126,6 @@ val BSDC_REACTION_VISUALS: List<ReactionVisualMeta> = listOf(
         deepColor = Color(0xFF0E5E3C),
         tintColor = Color(0xFF1F9D68),
         softBgLight = Color(0xFFE5F7EE),
-        softBgDark = Color(0xFF133325),
     ),
     ReactionVisualMeta(
         kind = ReactionKind.SUPPORT,
@@ -138,7 +136,6 @@ val BSDC_REACTION_VISUALS: List<ReactionVisualMeta> = listOf(
         deepColor = Color(0xFFB31441),
         tintColor = Color(0xFFF43F6E),
         softBgLight = Color(0xFFFEE8EE),
-        softBgDark = Color(0xFF3A1522),
     ),
     ReactionVisualMeta(
         kind = ReactionKind.CELEBRATE,
@@ -149,7 +146,6 @@ val BSDC_REACTION_VISUALS: List<ReactionVisualMeta> = listOf(
         deepColor = Color(0xFF0D4EA6),
         tintColor = Color(0xFF1D8FF2),
         softBgLight = Color(0xFFE5F2FE),
-        softBgDark = Color(0xFF112944),
     ),
     ReactionVisualMeta(
         kind = ReactionKind.INSIGHTFUL,
@@ -160,7 +156,6 @@ val BSDC_REACTION_VISUALS: List<ReactionVisualMeta> = listOf(
         deepColor = Color(0xFFC25E00),
         tintColor = Color(0xFFD97706),
         softBgLight = Color(0xFFFEF4DF),
-        softBgDark = Color(0xFF38270B),
     ),
     ReactionVisualMeta(
         kind = ReactionKind.CURIOUS,
@@ -171,7 +166,6 @@ val BSDC_REACTION_VISUALS: List<ReactionVisualMeta> = listOf(
         deepColor = Color(0xFF5327BA),
         tintColor = Color(0xFF7C4DFF),
         softBgLight = Color(0xFFF0EAFF),
-        softBgDark = Color(0xFF261945),
     ),
 )
 
@@ -606,7 +600,6 @@ fun ReactionButtonWithDock(
     val reduced = BsdcThemeTokens.reducedMotion
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val isDark = MaterialTheme.colorScheme.surface.red < 0.3f
 
     var showDock by remember { mutableStateOf(false) }
     var dockPinnedOpen by remember { mutableStateOf(false) }
@@ -647,7 +640,7 @@ fun ReactionButtonWithDock(
 
     val pillBg by animateColorAsState(
         targetValue = when {
-            activeMeta != null -> if (isDark) activeMeta.softBgDark else activeMeta.softBgLight
+            activeMeta != null -> activeMeta.softBgLight
             showDock -> tokens.brandSoft
             else -> Color.Transparent
         },
@@ -908,10 +901,10 @@ private fun FloatingReactionGlassDock(
             shape = dockShape,
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
             tonalElevation = 8.dp,
-            shadowElevation = if (tokens.isHighContrast) 0.dp else 14.dp,
+            shadowElevation = 14.dp,
             border = BorderStroke(
-                width = if (tokens.isHighContrast) 1.5.dp else 1.dp,
-                color = if (tokens.isHighContrast) tokens.border else tokens.glassBorder,
+                width = 1.dp,
+                color = tokens.glassBorder,
             ),
         ) {
             Spacer(

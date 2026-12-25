@@ -31,7 +31,7 @@ export function BadgeNudgeCard({ language, onDismiss, className }: BadgeNudgeCar
       lang={language}
     >
       <p className="flex items-center gap-2 text-sm font-semibold">
-        <BadgeCheck size={16} aria-hidden="true" className="text-green-700 dark:text-green-300" />
+        <BadgeCheck size={16} aria-hidden="true" className="text-green-700" />
         {t('badge.nudge.title')}
       </p>
       <p className="mt-1 text-sm text-muted">{t('badge.nudge.body')}</p>

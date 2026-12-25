@@ -3,7 +3,13 @@
  * Underscore-prefixed so Cloudflare Pages never exposes it as an HTTP endpoint.
  */
 import { verifyFirebaseJwt } from './_jwt';
-import { fetchWithTimeout, rpc, type RpcEnv } from './_rpc';
+import {
+  fetchWithTimeout,
+  resolveSupabasePublic,
+  rpc,
+  supabaseAnonHeaders,
+  type RpcEnv,
+} from './_rpc';
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
@@ -39,6 +45,8 @@ export interface FcmPendingRow {
 export interface FcmFallbackResult {
   configured: boolean;
   waiting: number;
+  /** Ordinary rows deferred to the digest Worker rather than sent individually. */
+  held: number;
   devices: number;
   sent: number;
   dead: number;
@@ -47,6 +55,150 @@ export interface FcmFallbackResult {
   unauthorized: number;
   failed: number;
   marked: number;
+}
+
+export interface LocalPushRow {
+  uid: string;
+  /** Legacy pending rows do not carry this field; they are gated as ordinary. */
+  kind?: string;
+  url?: string | null;
+}
+
+export interface LocalPushGateResult<T> {
+  rows: T[];
+  held: number;
+}
+
+export interface LocalPushGateOptions {
+  /**
+   * Rich pending rows use the Worker's fail-open availability rule. The legacy
+   * `push_pending` shape has no kind or URL, so its caller opts into fail-closed
+   * gating instead of risking an individual push for an unknown digest row.
+   */
+  failOpen?: boolean;
+}
+
+const LOCAL_MESSENGER_KINDS = new Set([
+  'message',
+  'group_message',
+  'call',
+  'call_missed',
+  'reaction_message',
+  'read_receipt',
+]);
+const LOCAL_URGENT_KINDS = new Set([
+  'security',
+  'moderation',
+  'account_warning',
+  'system_alert',
+  'report',
+  'order_alarm',
+  'mk_vendor_order',
+  'vendor_order_new',
+]);
+const LOCAL_DIGEST_MODES = new Set(['hourly', 'daily', 'weekly', 'off']);
+
+/** The same immediate-row boundary as the push Worker's messenger pipeline. */
+export function isLocalImmediatePush(row: LocalPushRow): boolean {
+  const kind = (typeof row.kind === 'string' ? row.kind : '').trim().toLowerCase();
+  const url = typeof row.url === 'string' ? row.url : '';
+  if (LOCAL_MESSENGER_KINDS.has(kind) || url.startsWith('/messages')) return true;
+  return (
+    LOCAL_URGENT_KINDS.has(kind) ||
+    /[?&]alarm=new(?:&|#|$)/.test(url) ||
+    url.startsWith('/u/moderation') ||
+    url.startsWith('/settings/security')
+  );
+}
+
+/**
+ * Applies notification preferences before the Pages-only delivery fallback.
+ *
+ * The Worker remains the canonical digest scheduler. This fallback can send
+ * instant/urgent/messenger rows, but must not turn a daily or weekly row into
+ * an individual push. If the profile read is unavailable, follow the Worker's
+ * availability rule and treat the preference as unknown/instant; a known
+ * digest or off choice always wins and leaves the row pending.
+ */
+export async function filterLocalPushRows<T extends LocalPushRow>(
+  env: RpcEnv,
+  rows: readonly T[],
+  options: LocalPushGateOptions = {},
+): Promise<LocalPushGateResult<T>> {
+  const failOpen = options.failOpen !== false;
+  const ordinary = rows
+    .map((row, index) => ({ row, index }))
+    .filter(({ row }) => !isLocalImmediatePush(row));
+  if (ordinary.length === 0) return { rows: [...rows], held: 0 };
+
+  const ordinaryIndexes = new Set(ordinary.map(({ index }) => index));
+  const unavailable = (): LocalPushGateResult<T> =>
+    failOpen
+      ? { rows: [...rows], held: 0 }
+      : {
+          rows: rows.filter((_, index) => !ordinaryIndexes.has(index)),
+          held: ordinary.length,
+        };
+
+  const target = resolveSupabasePublic(env);
+  if (target === null) return unavailable();
+  const uids = [
+    ...new Set(
+      ordinary
+        .map(({ row }) => row.uid)
+        .filter((uid): uid is string => typeof uid === 'string' && uid.length > 0),
+    ),
+  ];
+  if (uids.length === 0) return unavailable();
+
+  const modes = new Map<string, string>();
+  for (let start = 0; start < uids.length; start += 100) {
+    const chunk = uids.slice(start, start + 100);
+    const filter = encodeURIComponent(`in.(${chunk.map((uid) => `"${uid}"`).join(',')})`);
+    const url = `${target.base}/rest/v1/profiles?select=${encodeURIComponent('uid,notification_digest_mode')}&uid=${filter}`;
+    try {
+      const response = await fetchWithTimeout(url, {
+        headers: supabaseAnonHeaders(target.key),
+      });
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => undefined);
+        // Rich rows follow the Worker's fail-open availability behavior. A
+        // legacy row has no eligibility metadata, so fail closed instead.
+        if (!failOpen) return unavailable();
+        continue;
+      }
+      const parsed = (await response.json()) as unknown;
+      if (!Array.isArray(parsed)) {
+        if (!failOpen) return unavailable();
+        continue;
+      }
+      for (const value of parsed) {
+        if (value === null || typeof value !== 'object') continue;
+        const record = value as Record<string, unknown>;
+        const uid = typeof record['uid'] === 'string' ? record['uid'] : '';
+        const mode =
+          typeof record['notification_digest_mode'] === 'string'
+            ? record['notification_digest_mode'].trim().toLowerCase()
+            : '';
+        if (uid.length > 0) modes.set(uid, mode);
+      }
+    } catch {
+      if (!failOpen) return unavailable();
+      // Match fetchDigestPrefs: a failed chunk contributes no preferences;
+      // other successfully read chunks still enforce their known modes.
+      continue;
+    }
+  }
+
+  const heldIndexes = new Set<number>();
+  for (const { row, index } of ordinary) {
+    const mode = modes.get(row.uid) ?? '';
+    if (LOCAL_DIGEST_MODES.has(mode) || (!failOpen && mode === '')) heldIndexes.add(index);
+  }
+  return {
+    rows: rows.filter((_, index) => !heldIndexes.has(index)),
+    held: heldIndexes.size,
+  };
 }
 
 function base64UrlToBytes(value: string): Uint8Array {
@@ -216,7 +368,15 @@ const NAMES_BN: Record<string, string> = {
 };
 
 function channelIdFor(kind: string, url: string): string {
-  if (kind === 'message' || url.startsWith('/messages')) return 'bsdc_messenger';
+  if (
+    kind === 'message' ||
+    kind === 'group_message' ||
+    kind === 'reaction_message' ||
+    kind === 'read_receipt' ||
+    url.startsWith('/messages')
+  ) {
+    return 'bsdc_messenger';
+  }
   if (kind === 'order' || kind === 'review' || kind === 'payout') return 'bsdc_orders';
   if (
     kind === 'moderation' ||
@@ -488,6 +648,7 @@ export async function fcmFallbackDispatch(
     return {
       configured: false,
       waiting: 0,
+      held: 0,
       devices: 0,
       sent: 0,
       dead: 0,
@@ -503,11 +664,16 @@ export async function fcmFallbackDispatch(
     p_limit: limit,
     p_lookback_hours: 72,
   });
-  const rows = Array.isArray(pending) ? pending : [];
+  const pendingRows = Array.isArray(pending) ? pending : [];
+  const gated = await filterLocalPushRows(env, pendingRows);
+  const rows = gated.rows;
+  const waiting = pendingRows.length;
+  const held = gated.held;
   if (rows.length === 0) {
     return {
       configured: true,
-      waiting: 0,
+      waiting,
+      held,
       devices: 0,
       sent: 0,
       dead: 0,
@@ -524,7 +690,8 @@ export async function fcmFallbackDispatch(
   } catch {
     return {
       configured: true,
-      waiting: rows.length,
+      waiting,
+      held,
       devices: 0,
       sent: 0,
       dead: 0,
@@ -694,15 +861,17 @@ export async function fcmFallbackDispatch(
   const reachedIds = [...reached];
   let marked: number | null = 0;
   if (reachedIds.length > 0) {
-    if (hasPartialFailure || rows.length >= limit) {
+    if (hasPartialFailure || pendingRows.length >= limit) {
       const perDeviceMarked = await rpc<number>(env, 'fcm_mark_device_deliveries', {
         p_secret: secret,
         p_pairs: reachedPairs,
       });
-      marked =
-        typeof perDeviceMarked === 'number'
-          ? perDeviceMarked
-          : await rpc<number>(env, 'fcm_mark_devices', { p_secret: secret, p_ids: reachedIds });
+      if (typeof perDeviceMarked === 'number') {
+        marked = perDeviceMarked;
+      } else {
+        // Do not hide undelivered sibling devices behind a whole-batch mark.
+        failed += 1;
+      }
     } else {
       marked = await rpc<number>(env, 'fcm_mark_devices', { p_secret: secret, p_ids: reachedIds });
     }
@@ -710,7 +879,8 @@ export async function fcmFallbackDispatch(
 
   return {
     configured: true,
-    waiting: rows.length,
+    waiting,
+    held,
     devices: byToken.size,
     sent,
     dead: dead.size,

@@ -3,7 +3,7 @@ import type { Post } from '@/lib/content/post-repository';
 import type { Comment } from '@/lib/interactions/interaction-types';
 import { isEdgeNoindexPath } from './app-routes';
 import { alternateLangUrl, pruneJsonLd } from './engine';
-import { buildPostJsonLd } from './post-schema';
+import { buildCommentJsonLd, buildPostJsonLd } from './post-schema';
 
 function samplePost(overrides: Partial<Post> = {}): Post {
   return {
@@ -74,6 +74,40 @@ function sampleComment(overrides: Partial<Comment> = {}): Comment {
   };
 }
 
+describe('buildCommentJsonLd', () => {
+  it('emits the comment permalink as a Comment entity linked to its parent post', () => {
+    const comment = sampleComment({
+      id: 'c-9',
+      body: 'A standalone comment with its own public address.',
+      likes: 7,
+      replies: 2,
+      editedAt: '2026-10-03T12:00:00.000Z',
+      image: {
+        url: 'https://i.ibb.co/comment.webp',
+        thumbUrl: 'https://i.ibb.co/comment-thumb.webp',
+        alt: 'Comment picture',
+        width: 640,
+        height: 480,
+      },
+    });
+    const node = buildCommentJsonLd(samplePost({ kind: 'question' }), comment);
+
+    expect(node['@type']).toBe('Comment');
+    expect(node['url']).toBe('https://www.bsdc.info.bd/p/why-typescript-matters/comments/c-9');
+    expect(node['text']).toBe(comment.body);
+    expect(node['dateModified']).toBe(comment.editedAt);
+    expect(node['image']).toEqual(['https://i.ibb.co/comment.webp']);
+    expect((node['about'] as Record<string, unknown>)['@type']).toBe('Question');
+    expect((node['about'] as Record<string, unknown>)['@id']).toBe(
+      'https://www.bsdc.info.bd/p/why-typescript-matters#question',
+    );
+    expect((node['about'] as Record<string, unknown>)['url']).toBe(
+      'https://www.bsdc.info.bd/p/why-typescript-matters',
+    );
+    expect(node['interactionStatistic']).toHaveLength(2);
+  });
+});
+
 describe('buildPostJsonLd', () => {
   it('emits valid QAPage schema with mainEntity Question, acceptedAnswer, and suggestedAnswer', () => {
     const post = samplePost({
@@ -106,12 +140,12 @@ describe('buildPostJsonLd', () => {
     expect(question['answerCount']).toBe(2);
     expect((question['acceptedAnswer'] as Record<string, unknown>)['@type']).toBe('Answer');
     expect((question['acceptedAnswer'] as Record<string, unknown>)['url']).toBe(
-      'https://www.bsdc.info.bd/p/how-to-avoid-n-plus-one#comment-ans-1',
+      'https://www.bsdc.info.bd/p/how-to-avoid-n-plus-one/comments/ans-1',
     );
     const suggested = question['suggestedAnswer'] as Array<Record<string, unknown>>;
     expect(suggested).toHaveLength(1);
     expect(suggested[0]?.['url']).toBe(
-      'https://www.bsdc.info.bd/p/how-to-avoid-n-plus-one#comment-ans-2',
+      'https://www.bsdc.info.bd/p/how-to-avoid-n-plus-one/comments/ans-2',
     );
   });
 

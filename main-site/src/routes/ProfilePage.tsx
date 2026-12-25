@@ -15,6 +15,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useBadgeNudge } from '@/hooks/use-badge';
 import { BadgeNudgeCard } from '@/components/badge/BadgeNudgeCard';
+import { BadgeCard } from '@/components/achievements/BadgeCard';
 import { Seo } from '@/components/seo/Seo';
 import {
   Alert,
@@ -32,6 +33,7 @@ import {
 } from '@/design-system';
 import { VerifiedBadgePill } from '@/components/badge/VerifiedBadgePill';
 import { PostCard } from '@/components/content/PostCard';
+import { MarkdownView } from '@/components/content/MarkdownView';
 import { Lightbox } from '@/components/media/Lightbox';
 import { MediaImage } from '@/components/media/MediaImage';
 import type { GalleryItem } from '@/components/media/MediaGallery';
@@ -43,7 +45,7 @@ import {
   isPrivateSocialListError,
   type SocialProfileItem,
 } from '@/lib/data/follow-repository';
-import { formatAbsoluteDate, formatNumber } from '@/lib/format';
+import { formatAbsoluteDate, formatNumber, formatRelativeTime } from '@/lib/format';
 import {
   fetchProfileByIdentifier,
   fetchProfileStats,
@@ -420,6 +422,33 @@ export default function ProfilePage() {
   // "not yet" rather than as "no cover", so nobody sees a nudge mid-load.
   const nudge = useBadgeNudge(data?.verifiedUntil);
 
+  // Keep this hook above every early return: the profile query can resolve on
+  // any render, and badges must follow the same hook order in all of them.
+  const profileUid = data?.uid ?? '';
+  const isSelf = Boolean(profileUid && currentUser?.uid === profileUid);
+  const memberBadges = useQuery({
+    queryKey: ['profile', 'badges', profileUid, isSelf],
+    queryFn: async () => {
+      if (!profileUid) return [];
+      const module = await import('@/lib/achievements/achievement-repository');
+      if (isSelf) await module.syncMyBadges();
+      return module.fetchMemberBadges(profileUid);
+    },
+    enabled: isConfigured.supabase && profileUid.length > 0,
+    staleTime: 60_000,
+    retry: 1,
+  });
+
+  const profileComments = useQuery({
+    queryKey: ['profile-comments', profileUid, currentUser?.uid ?? 'anon'],
+    queryFn: async () => {
+      const module = await import('@/lib/interactions/interaction-repository');
+      return module.fetchProfileComments(profileUid, 50);
+    },
+    enabled: isConfigured.supabase && profileUid.length > 0,
+    staleTime: 30_000,
+    retry: 1,
+  });
   if (!isConfigured.firebase) {
     return (
       <>
@@ -462,7 +491,6 @@ export default function ProfilePage() {
   }
 
   const profile = data;
-  const isSelf = currentUser?.uid === profile.uid;
   const joined = formatAbsoluteDate(new Date(profile.createdAt), language);
   const profileIdentifier = profile.username.trim() || profile.uid;
   const profilePermalink = profilePath(profile.username, profile.uid);
@@ -494,7 +522,57 @@ export default function ProfilePage() {
     {
       id: 'comments',
       label: t('profile.tabs.comments'),
-      content: (
+      content: profileComments.isPending ? (
+        <PageSkeleton label={t('common.loading')} />
+      ) : profileComments.isError ? (
+        <Alert tone="danger" title={t('interactions.commentsFailed')} />
+      ) : profileComments.data && profileComments.data.length > 0 ? (
+        <ul className="grid gap-3">
+          {profileComments.data.map((comment) => (
+            <li key={comment.id}>
+              <Card className="gap-3">
+                <div>
+                  <Link
+                    to={`/p/${comment.postSlug}/comments/${comment.id}`}
+                    className="fab-truncate block text-sm font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    {comment.postTitle ||
+                      t('interactions.discussionOn', { title: comment.postSlug })}
+                  </Link>
+                  <p className="mt-1 text-xs text-muted">
+                    {formatRelativeTime(new Date(comment.createdAt), language)}
+                  </p>
+                </div>
+                <MarkdownView
+                  markdown={comment.body}
+                  highlight={false}
+                  className="break-words text-sm"
+                />
+                {comment.image ? (
+                  <MediaImage
+                    src={comment.image.url}
+                    variantSrc={comment.image.thumbUrl}
+                    alt={comment.image.alt}
+                    width={comment.image.width ?? undefined}
+                    height={comment.image.height ?? undefined}
+                    className="max-h-72 w-full rounded-xl object-cover"
+                  />
+                ) : null}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs text-muted">
+                    {formatNumber(comment.likes, language)} · {t('interactions.comment')}
+                  </span>
+                  <Link to={`/p/${comment.postSlug}/comments/${comment.id}`}>
+                    <Button variant="secondary" size="sm">
+                      {t('interactions.viewPost')}
+                    </Button>
+                  </Link>
+                </div>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      ) : (
         <EmptyState
           icon={<MessageSquare size={28} />}
           title={t('profile.empty.commentsTitle')}
@@ -506,7 +584,19 @@ export default function ProfilePage() {
     {
       id: 'badges',
       label: t('profile.tabs.badges'),
-      content: (
+      content: memberBadges.isPending ? (
+        <PageSkeleton label={t('common.loading')} />
+      ) : memberBadges.isError ? (
+        <Alert tone="danger" title={t('profile.empty.badgesLoadErrorTitle')}>
+          {t('profile.empty.badgesLoadError')}
+        </Alert>
+      ) : memberBadges.data && memberBadges.data.length > 0 ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {memberBadges.data.map((award) => (
+            <BadgeCard key={award.slug} badge={award.badge} earned />
+          ))}
+        </div>
+      ) : (
         <EmptyState
           icon={<Award size={28} />}
           title={t('profile.empty.badgesTitle')}

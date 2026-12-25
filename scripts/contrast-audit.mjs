@@ -155,14 +155,9 @@ function tokensFor(marker) {
 }
 
 const lightTokens = tokensFor(':root,');
-// CSS custom properties cascade: a token the dark block does not redefine —
-// --bsdc-chat-outgoing, --bsdc-scrim — keeps the value declared on :root. A
-// theme map holding only the block's own declarations would report those as
-// missing and fail a palette that is in fact correct.
-const darkTokens = new Map(lightTokens);
-for (const [name, value] of tokensFor("[data-theme='dark']")) darkTokens.set(name, value);
-
-const themes = { light: lightTokens, dark: darkTokens };
+// BSDC is intentionally light-only. Keep one explicit token map so the audit
+// cannot silently pass by reusing a removed dark palette.
+const themes = { light: lightTokens };
 
 /* ------------------------------------------------------------------ *
  * 2. Tailwind colour name -> token
@@ -282,7 +277,7 @@ if (tokenOfColorName.size < MINIMUM_TOKENS) {
   );
   process.exit(2);
 }
-if (!themes.light.size || !themes.dark.size) {
+if (!themes.light.size) {
   console.error(
     'contrast audit: no colour tokens parsed from base.css — refusing to report a pass.',
   );
@@ -523,6 +518,13 @@ const NOT_A_COLOR = new Set([
 
 /** `border-t-white` sets the top border to `white`; the side is not the colour. */
 function colourNameOf(property, raw) {
+  if (property === 'ring') {
+    // `ring-offset-2` is a width, but `ring-offset-bg` is a colour. Treat the
+    // numeric form as layout and resolve the named form against the palette;
+    // otherwise the audit invents a nonexistent `offset-bg` colour.
+    const offset = /^offset-(.+)$/.exec(raw);
+    if (offset) return /^\d+$/.test(offset[1]) ? null : offset[1];
+  }
   if (
     property === 'border' ||
     property === 'divide' ||
@@ -693,7 +695,7 @@ for (const file of tsxFiles(join(site, 'src'))) {
       // unmeasurable for the same reason — a name from a palette that does not
       // swap with the theme.
       if (name && !NOT_A_COLOR.has(name) && !name.startsWith('[')) {
-        const found = resolveColor(name, 'light') ?? resolveColor(name, 'dark');
+        const found = resolveColor(name, 'light');
         if (found && !found.onToken) noteOffToken(rel, line, `${property}-${name}`, found.hex);
       }
     }
@@ -703,7 +705,7 @@ for (const file of tsxFiles(join(site, 'src'))) {
     const backgrounds = tokens.filter((t) => t.property === 'bg');
     if (!foregrounds.length) continue;
 
-    for (const theme of ['light', 'dark']) {
+    for (const theme of Object.keys(themes)) {
       const pageBg = themes[theme].get('bsdc-bg');
       for (const state of new Set(tokens.map((t) => t.state))) {
         const fgs = painting(
@@ -835,7 +837,7 @@ const SEMANTIC_PAIRS = [
 const tokenFails = [];
 const colourOf = (theme, ref) => (ref.startsWith('#') ? ref : themes[theme].get(ref));
 for (const [label, fgName, bgName, floor] of SEMANTIC_PAIRS) {
-  for (const theme of ['light', 'dark']) {
+  for (const theme of Object.keys(themes)) {
     const fg = colourOf(theme, fgName);
     const bg = colourOf(theme, bgName);
     if (!fg || !bg) {
@@ -883,7 +885,7 @@ if (JSON_OUT) {
         dead,
         deadAlpha,
         emitted: builtCss ? emitted : null,
-        tokens: { light: Object.fromEntries(themes.light), dark: Object.fromEntries(themes.dark) },
+        tokens: { light: Object.fromEntries(themes.light) },
         certain,
         advisory,
         tokenFails,
@@ -896,7 +898,9 @@ if (JSON_OUT) {
   process.exit(fails === 0 ? 0 : 1);
 }
 
-console.log(`contrast audit — ${measured} pair(s) measured across 2 theme(s)`);
+console.log(
+  `contrast audit — ${measured} pair(s) measured across ${Object.keys(themes).length} theme(s)`,
+);
 
 if (tokenFails.length) {
   console.log('\nToken floors:');
@@ -965,7 +969,7 @@ if (deadAlpha.length) {
 
 console.log(
   fails === 0
-    ? '\nPASS — every certain pair, and every token floor, clears WCAG 2.2 AA in both themes.'
+    ? '\nPASS — every certain pair, and every token floor, clears WCAG 2.2 AA in the light-only interface.'
     : `\nFAIL — ${certain.length} certain pair(s), ${tokenFails.length} token floor(s) below the floor, ${dead.length} undefined colour utility name(s), ${deadAlpha.length} off-scale alpha modifier(s)${STRICT ? `, ${advisory.length} advisory` : ''}.`,
 );
 if (!STRICT && advisory.length)

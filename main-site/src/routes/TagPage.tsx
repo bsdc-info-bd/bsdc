@@ -34,7 +34,7 @@ export default function TagPage() {
   const sort = rawSort === 'top' ? 'top' : 'latest';
   const basePath = `/tag/${slug}`;
 
-  const { data, isPending } = useQuery({
+  const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['tag', uid ?? 'anon', slug, sort],
     queryFn: async () => {
       const module = await import('@/lib/content/post-repository');
@@ -46,6 +46,11 @@ export default function TagPage() {
     },
     enabled: slug.length > 0 && isConfigured.supabase,
     staleTime: 60_000,
+    // A failed tag query used to fall through to the empty state — the page
+    // told the reader (and every crawler) that the tag had no posts, and
+    // noindexed itself on top of that. Retrying is the reader's answer, so
+    // the error is kept and rendered instead of swallowed.
+    retry: 1,
   });
 
   const topComments = useTopComments((data?.posts ?? []).map((post) => post.id));
@@ -82,6 +87,11 @@ export default function TagPage() {
         : data.tag.label_en;
   const hasPosts = (data?.tag?.posts_count ?? 0) > 0 || (data?.posts.length ?? 0) > 0;
   const pagePath = sort === 'top' ? `${basePath}/top` : basePath;
+  // Only a *successful* answer may deindex the page. An empty tag deserves
+  // `noindex` — there is nothing to read — but a network failure says nothing
+  // about the tag, and noindexing on a transient error would drop a good page
+  // out of the index for weeks over one bad request.
+  const withhold = !isError && !hasPosts;
 
   return (
     <>
@@ -97,7 +107,12 @@ export default function TagPage() {
             : t('tag.metaDescription', { tag: label })
         }
         path={pagePath}
-        noindex={!hasPosts}
+        noindex={withhold}
+        keywords={[label, 'tags', 'programming']}
+        breadcrumbs={[
+          { name: t('nav.home', { defaultValue: 'Home' }), path: '/' },
+          { name: `#${label}`, path: pagePath },
+        ]}
         jsonLd={
           hasPosts
             ? [
@@ -155,7 +170,20 @@ export default function TagPage() {
                 {t('tag.sortTop', { defaultValue: 'Top' })}
               </NavLink>
             </nav>
-            {data && data.posts.length > 0 ? (
+            {isError ? (
+              // A query that failed is not a tag with no posts. The reader gets
+              // the real sentence and a retry, and the page keeps its index
+              // eligibility (see `withhold` above).
+              <Alert tone="danger" title={t('errors.generic')} className="mt-4">
+                <button
+                  type="button"
+                  onClick={() => void refetch()}
+                  className="fab-tap font-semibold underline"
+                >
+                  {t('common.retry', { defaultValue: 'Try again' })}
+                </button>
+              </Alert>
+            ) : data && data.posts.length > 0 ? (
               <ul className="mt-4 grid gap-3">
                 {data.posts.map((post) => (
                   <li key={post.id}>

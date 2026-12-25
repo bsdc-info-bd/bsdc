@@ -20,7 +20,7 @@ export interface AmbientAurora3DProps {
 /**
  * Spatial Emerald 2.0 ambient aurora mesh layer with optional lazy-loaded
  * rotating 3D emerald node-shield accent. GPU-composited and zero-cost when
- * `reduced` motion or `high-contrast` theme is selected.
+ * `reduced` motion is selected in the fixed light interface.
  */
 export function AmbientAurora3D({
   showShield = false,

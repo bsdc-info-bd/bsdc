@@ -35,7 +35,6 @@ export { Stepper, type StepperProps } from './Stepper';
 export { TagInput, type TagInputProps } from './TagInput';
 export { TextField, type TextFieldProps } from './TextField';
 export { TextareaField, type TextareaFieldProps } from './TextareaField';
-export { ThemeToggle } from './ThemeToggle';
 export { TimeAgo, type TimeAgoProps } from './TimeAgo';
 export { Toaster } from './Toaster';
 export { SpatialCard3D, type SpatialCard3DProps } from './SpatialCard3D';

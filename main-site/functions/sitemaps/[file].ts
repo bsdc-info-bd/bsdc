@@ -19,6 +19,8 @@ const SECTIONS = [
   'projects',
   'tags',
   'profiles',
+  'badges',
+  'comments',
 ];
 const PAGE_SIZE = 1000;
 
@@ -39,11 +41,16 @@ export const onRequestGet: PagesFunction<RpcEnv, 'file'> = async (context) => {
 
   const origin = siteOrigin(context.env, context.request);
   const urls =
-    (await rpc<Url[]>(context.env, 'sitemap_urls', {
-      p_section: section,
-      p_page: Number(page),
-      p_size: PAGE_SIZE,
-    })) ?? [];
+    section === 'comments'
+      ? ((await rpc<Url[]>(context.env, 'comment_sitemap_urls', {
+          p_page: Number(page),
+          p_size: PAGE_SIZE,
+        })) ?? [])
+      : ((await rpc<Url[]>(context.env, 'sitemap_urls', {
+          p_section: section,
+          p_page: Number(page),
+          p_size: PAGE_SIZE,
+        })) ?? []);
 
   if (urls.length === 0) return new Response('Not found', { status: 404 });
 

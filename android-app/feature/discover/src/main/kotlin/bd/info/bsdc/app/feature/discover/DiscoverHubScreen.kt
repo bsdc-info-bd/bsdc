@@ -120,6 +120,7 @@ fun DiscoverHubScreen(
     onOpenMarketplace: () -> Unit = {},
     onOpenNewsReader: () -> Unit = {},
     onOpenCreateHub: () -> Unit = {},
+    onOpenAchievements: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val bn = language == AppLanguage.BN
@@ -385,6 +386,11 @@ fun DiscoverHubScreen(
                             selected = false,
                             onClick = onOpenNewsReader,
                             label = { Text(if (bn) "নিউজ" else "News") },
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = onOpenAchievements,
+                            label = { Text(if (bn) "ব্যাজ" else "Badges") },
                         )
                     }
 

@@ -186,7 +186,7 @@ fun MkOsmViewMap(
  * - **Responsive** — phone = full-screen with bottom sheet; tablet/landscape =
  *   split rail with map + details side-by-side; foldable = adaptive.
  * - **Beautiful** — Material 3 motion, rounded 20 dp, elevation, backdrop blur
- *   via surface tints, and a branded header that survives dark mode.
+ *   via surface tints, and a branded header for the fixed light interface.
  * - **Interactive** — live coordinate chip, scale bar via osmdroid, and a
  *   re-centre action so a vendor who panned to Sylhet can get back to the pin
  *   in one tap.

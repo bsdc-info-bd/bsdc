@@ -28,11 +28,7 @@ export function VerifiedNameGlyph({ verifiedUntil, language, className }: Verifi
   if (!isCoverActive(verifiedUntil)) return null;
   return (
     <span className={className} lang={language}>
-      <BadgeCheck
-        size={14}
-        aria-hidden="true"
-        className="inline-block text-green-700 dark:text-green-300"
-      />
+      <BadgeCheck size={14} aria-hidden="true" className="inline-block text-green-700" />
       <span className="fab-sr-only">{t('badge.pill.verified')}</span>
     </span>
   );

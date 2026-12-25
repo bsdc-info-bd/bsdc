@@ -11,6 +11,7 @@ import {
 } from './_edge-ip-security';
 import {
   applyCachePolicy,
+  edgeRecordJsonLd,
   isPublicBuildAssetPath,
   onRequest,
   seoLookupPathFor,
@@ -279,6 +280,36 @@ describe('_middleware onRequest availability & security invariants', () => {
     expect(isPublicBuildAssetPath('/audio/bsdc-order-alert-loop.wav')).toBe(true);
     expect(isPublicBuildAssetPath('/api/auth/claims')).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('emits a Comment entity in edge JSON-LD with the parent post as about', () => {
+    const canonical = 'https://www.bsdc.info.bd/p/hello-world/comments/c-1';
+    const html = edgeRecordJsonLd(
+      '/p/hello-world/comments/c-1',
+      {
+        path: '/p/hello-world/comments/c-1',
+        title: 'Ada on Hello — BSDC',
+        description: 'A comment body',
+        image_url: '/og/og-image.png',
+        canonical: '/p/hello-world/comments/c-1',
+        robots: 'index',
+        source: 'comment',
+        updated_at: '2026-12-01T10:00:00.000Z',
+      },
+      canonical,
+      'https://www.bsdc.info.bd/og/og-image.png',
+      'https://www.bsdc.info.bd',
+    );
+    const json = html.slice(html.indexOf('>') + 1, html.lastIndexOf('</script>'));
+    const graph = JSON.parse(json)['@graph'] as Array<Record<string, unknown>>;
+    const comment = graph.find((node) => node['@type'] === 'Comment') as Record<string, unknown>;
+
+    expect(comment['url']).toBe(canonical);
+    expect(comment['text']).toBe('A comment body');
+    expect(comment['dateModified']).toBe('2026-12-01T10:00:00.000Z');
+    expect((comment['about'] as Record<string, unknown>)['url']).toBe(
+      'https://www.bsdc.info.bd/p/hello-world',
+    );
   });
 
   it('maps group channel and marketplace vendor paths to valid seo_for_path keys (prevents false 404)', () => {

@@ -39,25 +39,12 @@ object AppUiPreferences {
         prefs.edit().putString(KEY_LANGUAGE, language.tag).apply()
     }
 
-    fun getThemeMode(context: Context): ThemeMode {
-        val prefs = BsdcSecurePrefs.open(context, PREFS_NAME)
-        return when (prefs.getString(KEY_THEME_MODE, null)?.lowercase()) {
-            "light" -> ThemeMode.LIGHT
-            "dark" -> ThemeMode.DARK
-            "high-contrast", "high_contrast" -> ThemeMode.HIGH_CONTRAST
-            else -> ThemeMode.SYSTEM
-        }
-    }
+    /** Legacy non-light values are normalized to the single light interface. */
+    fun getThemeMode(context: Context): ThemeMode = ThemeMode.LIGHT
 
     fun setThemeMode(context: Context, mode: ThemeMode) {
         val prefs = BsdcSecurePrefs.open(context, PREFS_NAME)
-        val raw = when (mode) {
-            ThemeMode.SYSTEM -> "system"
-            ThemeMode.LIGHT -> "light"
-            ThemeMode.DARK -> "dark"
-            ThemeMode.HIGH_CONTRAST -> "high-contrast"
-        }
-        prefs.edit().putString(KEY_THEME_MODE, raw).apply()
+        prefs.edit().putString(KEY_THEME_MODE, "light").apply()
     }
 
     fun getMotionPreference(context: Context): MotionPreference {

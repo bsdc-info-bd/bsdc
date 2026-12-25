@@ -50,7 +50,7 @@ Unify every screen under one token-driven Material 3 system with BN/EN, accessib
 
 ## Current branch progress — in progress
 
-- Added contrast-specific text/fill tokens for blue, danger, and warning in light/dark/high-contrast themes, aligned with the existing web semantic palette. Authored Material role WCAG AA/AAA contrast contract tests.
+- Added contrast-specific text/fill tokens for blue, danger, and warning in the fixed light theme, aligned with the existing web semantic palette. Authored Material role WCAG AA contrast contract tests; forced-colors remains a browser accessibility override rather than a separate application theme.
 - Raised the shared icon-pill control and Markdown code-copy/line-number actions to accessible 48dp targets. The line-number toggle has an explicit accessible label, and copy feedback is Bengali/English.
 - The theme now observes system animator-scale changes while composed; added a pure reduced-motion policy test.
 - Centralized compact/medium/expanded width classes and the 600dp navigation-rail policy with boundary tests.
@@ -60,7 +60,7 @@ Unify every screen under one token-driven Material 3 system with BN/EN, accessib
 
 ## Acceptance criteria
 
-- [ ] **R03-AC-01:** New/revised UI uses semantic theme tokens, and relevant text/fill pairs meet WCAG AA in light/dark and AAA in high contrast.
+- [ ] **R03-AC-01:** New/revised UI uses semantic tokens, and relevant text/fill pairs meet WCAG AA in the fixed light theme.
 - [ ] **R03-AC-02:** Interactive actions have 48dp touch targets and accurate TalkBack labels.
 - [ ] **R03-AC-03:** System reduced-motion changes take effect while the app is active and motion remains disabled where required.
 - [ ] **R03-AC-04:** All five tabs pass the loading/empty/error/offline/unauthorized state matrix.

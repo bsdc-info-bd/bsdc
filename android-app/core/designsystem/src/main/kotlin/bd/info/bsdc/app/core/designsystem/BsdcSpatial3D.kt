@@ -111,7 +111,7 @@ object BsdcSpatialSprings {
 /**
  * Tactile 3D tilt card with hardware-accelerated `graphicsLayer` perspective,
  * specular emerald rim lighting, and multi-tier elevation. Automatically
- * flattens cleanly under `MotionPreference.REDUCED` or High-Contrast mode.
+ * flattens cleanly under `MotionPreference.REDUCED`.
  */
 @Composable
 fun BsdcSpatialCard3D(
@@ -130,25 +130,17 @@ fun BsdcSpatialCard3D(
     val isInteractive = onClick != null
     val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
-    val borderBrush = remember(colors.glassBorder, colors.specular, colors.isHighContrast) {
-        if (colors.isHighContrast) {
-            Brush.linearGradient(listOf(colors.border, colors.border))
-        } else {
-            Brush.linearGradient(
-                listOf(
-                    colors.specular.copy(alpha = 0.45f),
-                    colors.glassBorder,
-                    colors.border,
-                ),
-            )
-        }
+    val borderBrush = remember(colors.glassBorder, colors.specular, colors.border) {
+        Brush.linearGradient(
+            listOf(
+                colors.specular.copy(alpha = 0.45f),
+                colors.glassBorder,
+                colors.border,
+            ),
+        )
     }
 
-    val elevationDp = when {
-        colors.isHighContrast -> 0.dp
-        elevated -> 6.dp
-        else -> 2.dp
-    }
+    val elevationDp = if (elevated) 6.dp else 2.dp
 
     // Fast path for non-clickable display cards inside LazyColumn: zero pointerInput,
     // zero animateFloatAsState nodes, and zero graphicsLayer camera matrices during scroll.
@@ -156,7 +148,7 @@ fun BsdcSpatialCard3D(
         Surface(
             modifier = modifier
                 .border(
-                    width = if (colors.isHighContrast) 1.5.dp else 1.dp,
+                    width = 1.dp,
                     brush = borderBrush,
                     shape = shape,
                 )
@@ -235,7 +227,7 @@ fun BsdcSpatialCard3D(
             }
             .shadow(elevation = elevationDp, shape = shape, clip = false)
             .border(
-                width = if (colors.isHighContrast) 1.5.dp else 1.dp,
+                width = 1.dp,
                 brush = borderBrush,
                 shape = shape,
             )
@@ -265,7 +257,7 @@ fun BsdcHolographicShield3D(
     icon: ImageVector = Icons.Rounded.VerifiedUser,
 ) {
     val colors = BsdcThemeTokens.colors
-    val reduced = BsdcThemeTokens.reducedMotion || colors.isHighContrast
+    val reduced = BsdcThemeTokens.reducedMotion
     val sweep = if (reduced) {
         0.5f
     } else {
@@ -283,12 +275,12 @@ fun BsdcHolographicShield3D(
     }
 
     val shape = remember { RoundedCornerShape(14.dp) }
-    val bgBrush = remember(colors.foil1, colors.foil2, colors.foil3, colors.isHighContrast) {
+    val bgBrush = remember(colors.foil1, colors.foil2, colors.foil3) {
         Brush.linearGradient(
             colors = listOf(
-                colors.foil1.copy(alpha = if (colors.isHighContrast) 0.14f else 0.18f),
-                colors.foil2.copy(alpha = if (colors.isHighContrast) 0.22f else 0.30f),
-                colors.foil3.copy(alpha = if (colors.isHighContrast) 0.14f else 0.18f),
+                colors.foil1.copy(alpha = 0.18f),
+                colors.foil2.copy(alpha = 0.30f),
+                colors.foil3.copy(alpha = 0.18f),
             ),
             start = Offset(0f, 0f),
             end = Offset(260f, 140f),
@@ -310,7 +302,7 @@ fun BsdcHolographicShield3D(
             }
             .border(
                 width = 1.dp,
-                color = colors.foil2.copy(alpha = if (colors.isHighContrast) 1f else 0.55f),
+                color = colors.foil2.copy(alpha = 0.55f),
                 shape = shape,
             )
             .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -374,7 +366,7 @@ private fun rememberAuroraShader(): RuntimeShader? = remember {
  * Spatial Emerald 2.0 ambient aurora mesh container.
  * Uses a real AGSL `RuntimeShader` on Android 13+ (API 33+) and automatically
  * falls back to layered GPU radial gradients on Android 8–12 (API 26–32).
- * Completely static / zero-cost under `MotionPreference.REDUCED` or High-Contrast.
+ * Completely static / zero-cost under `MotionPreference.REDUCED`.
  */
 @Composable
 fun BsdcAuroraSurface(
@@ -387,7 +379,7 @@ fun BsdcAuroraSurface(
     val colors = BsdcThemeTokens.colors
     val motion = BsdcThemeTokens.motionPreference
     val shape = RoundedCornerShape(cornerRadius)
-    val animate = motion != MotionPreference.REDUCED && !colors.isHighContrast
+    val animate = motion != MotionPreference.REDUCED
 
     val phase = if (animate) {
         val transition = rememberInfiniteTransition(label = "bsdcAurora")
@@ -408,7 +400,7 @@ fun BsdcAuroraSurface(
         0.4f
     }
 
-    val shader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !colors.isHighContrast) {
+    val shader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         rememberAuroraShader()
     } else {
         null
@@ -426,7 +418,7 @@ fun BsdcAuroraSurface(
             .clip(shape)
             .background(containerColor)
             .drawBehind {
-                if (colors.isHighContrast || size.width <= 0f || size.height <= 0f) return@drawBehind
+                if (size.width <= 0f || size.height <= 0f) return@drawBehind
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null && cachedShaderBrush != null) {
                     shader.setFloatUniform("uResolution", size.width, size.height)
                     shader.setFloatUniform("uTime", phase)
@@ -476,7 +468,7 @@ fun BsdcAuroraSurface(
             .then(
                 if (showBorder) {
                     Modifier.border(
-                        width = if (colors.isHighContrast) 1.5.dp else 1.dp,
+                        width = 1.dp,
                         color = colors.glassBorder,
                         shape = shape,
                     )
@@ -515,17 +507,13 @@ fun <T> BsdcFloatingNavCapsule(
     val haptic = LocalHapticFeedback.current
     val capsuleShape = remember { RoundedCornerShape(30.dp) }
     val selectedIndex = items.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
-    val rimBrush = remember(colors.specular, colors.glassBorder, colors.isHighContrast) {
-        if (colors.isHighContrast) {
-            Brush.verticalGradient(listOf(colors.border, colors.border))
-        } else {
-            Brush.verticalGradient(
-                listOf(
-                    colors.specular.copy(alpha = 0.65f),
-                    colors.glassBorder,
-                ),
-            )
-        }
+    val rimBrush = remember(colors.specular, colors.glassBorder) {
+        Brush.verticalGradient(
+            listOf(
+                colors.specular.copy(alpha = 0.65f),
+                colors.glassBorder,
+            ),
+        )
     }
 
     Box(
@@ -538,14 +526,14 @@ fun <T> BsdcFloatingNavCapsule(
             modifier = Modifier
                 .fillMaxWidth()
                 .border(
-                    width = if (colors.isHighContrast) 1.5.dp else 1.dp,
+                    width = 1.dp,
                     brush = rimBrush,
                     shape = capsuleShape,
                 ),
             shape = capsuleShape,
             color = colors.glassBg,
-            shadowElevation = if (colors.isHighContrast) 0.dp else 8.dp,
-            tonalElevation = if (colors.isHighContrast) 0.dp else 2.dp,
+            shadowElevation = 8.dp,
+            tonalElevation = 2.dp,
         ) {
             BoxWithConstraints(
                 modifier = Modifier

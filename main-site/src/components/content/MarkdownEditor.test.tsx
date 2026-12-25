@@ -102,3 +102,58 @@ describe('the post editor', () => {
     expect(screen.getByText('Already added')).toBeInTheDocument();
   });
 });
+
+describe('preview', () => {
+  it('renders the markdown the reader will see, and hides the raw text', async () => {
+    render(<MarkdownEditor label="Body" value={'Use **bold** here'} onChange={() => undefined} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    // MarkdownView renders asynchronously through the sanitising pipeline —
+    // waiting for the word proves the HTML arrived, not a leftover raw string.
+    expect(await screen.findByText('bold', { selector: 'strong' })).toBeInTheDocument();
+    // Formatting tools have nothing to act on while the field is hidden.
+    expect(screen.getByRole('button', { name: 'Bold (Ctrl+B)' })).toBeDisabled();
+  });
+
+  it('comes back to the field with the text untouched', async () => {
+    const onChange = vi.fn<(value: string) => void>();
+    render(<MarkdownEditor label="Body" value={'A paragraph.'} onChange={onChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview' }));
+
+    const box = screen.getByRole('textbox');
+    expect(box).toHaveValue('A paragraph.');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Bold (Ctrl+B)' })).toBeEnabled();
+  });
+
+  it('says so when there is nothing to preview yet', async () => {
+    render(<MarkdownEditor label="Body" value="" onChange={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText('Nothing to preview yet.')).toBeInTheDocument();
+  });
+
+  it('can be hosted by a page that already owns a preview tab', () => {
+    render(
+      <MarkdownEditor label="Body" value="" onChange={() => undefined} showPreviewToggle={false} />,
+    );
+    expect(screen.queryByRole('button', { name: 'Preview' })).not.toBeInTheDocument();
+  });
+});
+
+describe('the full toolbar', () => {
+  it('has the heading, task and divider tools a post outline needs', () => {
+    render(<MarkdownEditor label="Body" value="" onChange={() => undefined} />);
+    expect(screen.getByRole('button', { name: 'Top heading' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Task list' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Divider' })).toBeInTheDocument();
+  });
+
+  it('reports a validation message from the host under the field', () => {
+    render(<MarkdownEditor label="Body" value="" onChange={() => undefined} error="Too long" />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Too long');
+  });
+});

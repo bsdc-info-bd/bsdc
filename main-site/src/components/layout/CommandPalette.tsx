@@ -7,9 +7,9 @@ import {
   CalendarDays,
   Clock,
   Code2,
-  Contrast,
   FileText,
   FolderGit2,
+  Flame,
   Github,
   Home,
   Info,
@@ -18,8 +18,6 @@ import {
   MessageSquare,
   Mic,
   MicOff,
-  Monitor,
-  Moon,
   Package,
   PenSquare,
   PlusCircle,
@@ -29,7 +27,6 @@ import {
   ShoppingBag,
   ShoppingCart,
   Sparkles,
-  Sun,
   User,
   Users,
   Wand2,
@@ -55,7 +52,6 @@ import {
 import type { RichSearchSuggestion } from '@/lib/search/search-types';
 import { useAuthStore } from '@/store/auth-store';
 import { useMotionStore } from '@/store/motion-store';
-import { useThemeStore } from '@/store/theme-store';
 import { useUiStore } from '@/store/ui-store';
 
 interface PaletteAction {
@@ -165,8 +161,8 @@ function suggestionIcon(kind: RichSearchSuggestion['kind']): ReactNode {
 /**
  * Spatial Emerald 2.0 Spotlight command menu (Ctrl+K, Cmd+K or "/").
  * Features bilingual fuzzy navigation, live DB search suggestions, voice search
- * (backed by `microphone=(self)`), recent jumps, quick-create entries, AAA
- * high-contrast toggle, and Spatial 3D motion controls.
+ * (backed by `microphone=(self)`), recent jumps, quick-create entries, the
+ * fixed light appearance, and Spatial 3D motion controls.
  */
 export function CommandPalette() {
   const { t, i18n } = useTranslation();
@@ -180,7 +176,6 @@ export function CommandPalette() {
   const open = useUiStore((state) => state.commandPaletteOpen);
   const setOpen = useUiStore((state) => state.setCommandPaletteOpen);
   const signedIn = useAuthStore((state) => state.status === 'authenticated');
-  const setTheme = useThemeStore((state) => state.setPreference);
   const setMotion = useMotionStore((state) => state.setPreference);
   const voiceSupported = getSpeechRecognitionCtor() !== null;
   useFocusTrap(panelRef, open);
@@ -337,6 +332,18 @@ export function CommandPalette() {
             run: go(ROUTES.notifications, t('notifications.open')),
           },
           {
+            id: 'mini-ai',
+            label: t('palette.actions.goMiniAi'),
+            icon: <Sparkles size={16} />,
+            run: go(ROUTES.miniAi, t('nav.miniAi')),
+          },
+          {
+            id: 'streak',
+            label: t('palette.actions.goStreak'),
+            icon: <Flame size={16} />,
+            run: go(ROUTES.streak, t('nav.streak')),
+          },
+          {
             id: 'settings',
             label: t('palette.actions.goSettings'),
             icon: <Settings size={16} />,
@@ -365,42 +372,6 @@ export function CommandPalette() {
   ];
 
   const preferences: PaletteAction[] = [
-    {
-      id: 'theme-light',
-      label: t('palette.actions.themeLight'),
-      icon: <Sun size={16} />,
-      run: () => {
-        setTheme('light');
-        close();
-      },
-    },
-    {
-      id: 'theme-dark',
-      label: t('palette.actions.themeDark'),
-      icon: <Moon size={16} />,
-      run: () => {
-        setTheme('dark');
-        close();
-      },
-    },
-    {
-      id: 'theme-high-contrast',
-      label: t('palette.actions.themeHighContrast'),
-      icon: <Contrast size={16} />,
-      run: () => {
-        setTheme('high-contrast');
-        close();
-      },
-    },
-    {
-      id: 'theme-system',
-      label: t('palette.actions.themeSystem'),
-      icon: <Monitor size={16} />,
-      run: () => {
-        setTheme('system');
-        close();
-      },
-    },
     {
       id: 'motion-full3d',
       label: t('palette.actions.motionFull3d'),

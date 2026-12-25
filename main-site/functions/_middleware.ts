@@ -63,8 +63,12 @@ interface RedirectRow {
  * not there. Member permalinks (/@name, and the bare /name form) are looked up
  * through the route match, not this list.
  */
+/** Static SPA destinations whose metadata still comes from Postgres. */
+const DATABASE_SEO_PAGES = new Set(['/badges', '/leaderboard', '/digest']);
+
 const RECORD_PAGES = [
   /^\/p\/[^/]+$/,
+  /^\/p\/[^/]+\/comments\/[^/]+$/,
   /^\/shop\/[^/]+$/,
   /^\/marketplace\/shop\/[^/]+$/,
   /^\/marketplace\/vendor\/[^/]+$/,
@@ -77,6 +81,7 @@ const RECORD_PAGES = [
   /^\/events\/[^/]+$/,
   /^\/freelance\/[^/]+$/,
   /^\/tag\/[^/]+$/,
+  /^\/badge\/[^/]+$/,
   /^\/notices(?:\/[^/]+)?$/,
   /^\/news(?:\/[^/]+)?$/,
   /^\/c\/[^/]+$/,
@@ -178,7 +183,7 @@ function ogTypeForPath(seoPath: string): 'article' | 'profile' | 'website' {
   return 'website';
 }
 
-function edgeRecordJsonLd(
+export function edgeRecordJsonLd(
   seoPath: string,
   meta: SeoRow,
   canonical: string,
@@ -189,46 +194,68 @@ function edgeRecordJsonLd(
   let entityType = 'WebPage';
   if (seoPath.startsWith('/p/')) entityType = 'Article';
   else if (seoPath.startsWith('/projects/')) entityType = 'SoftwareSourceCode';
-  else if (seoPath.startsWith('/tag/') || seoPath.startsWith('/g/')) entityType = 'CollectionPage';
-  else if (seoPath.startsWith('/@')) entityType = 'ProfilePage';
+  else if (seoPath.startsWith('/badge/')) entityType = 'Achievement';
+  else if (
+    seoPath.startsWith('/tag/') ||
+    seoPath.startsWith('/g/') ||
+    DATABASE_SEO_PAGES.has(seoPath)
+  ) {
+    entityType = 'CollectionPage';
+  } else if (seoPath.startsWith('/@')) entityType = 'ProfilePage';
 
   const modified =
     typeof meta.updated_at === 'string' && meta.updated_at.trim().length > 0
       ? { dateModified: meta.updated_at.trim() }
       : {};
+  const parentCanonical = canonical.split('/comments/')[0] || canonical;
 
   const node: Record<string, unknown> =
-    entityType === 'ProfilePage'
+    meta.source === 'comment'
       ? {
-          '@type': 'ProfilePage',
+          '@type': 'Comment',
+          '@id': canonical,
           url: canonical,
-          mainEntity: {
-            '@type': 'Person',
-            name: meta.title,
-            description: meta.description,
-            url: canonical,
-            image,
+          mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },
+          text: meta.description,
+          image,
+          ...modified,
+          about: {
+            '@type': 'CreativeWork',
+            url: parentCanonical,
           },
+          publisher: { '@id': `${base}/#organization` },
         }
-      : entityType === 'Article'
+      : entityType === 'ProfilePage'
         ? {
-            '@type': 'Article',
-            headline: meta.title,
-            description: meta.description,
+            '@type': 'ProfilePage',
             url: canonical,
-            image,
-            ...modified,
-            mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },
-            publisher: { '@id': `${base}/#organization` },
+            mainEntity: {
+              '@type': 'Person',
+              name: meta.title,
+              description: meta.description,
+              url: canonical,
+              image,
+            },
           }
-        : {
-            '@type': entityType,
-            name: meta.title,
-            description: meta.description,
-            url: canonical,
-            image,
-            ...(entityType === 'SoftwareSourceCode' ? modified : {}),
-          };
+        : entityType === 'Article'
+          ? {
+              '@type': 'Article',
+              headline: meta.title,
+              description: meta.description,
+              url: canonical,
+              image,
+              ...modified,
+              mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },
+              publisher: { '@id': `${base}/#organization` },
+            }
+          : {
+              '@type': entityType,
+              name: meta.title,
+              description: meta.description,
+              url: canonical,
+              image,
+              ...(entityType === 'SoftwareSourceCode' ? modified : {}),
+            };
 
   const graph = {
     '@context': 'https://schema.org',
@@ -643,12 +670,22 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
   // 3. Does the page it is about to serve know what it is about?
   let seoPath: string | null = null;
   if (route.kind === 'handle') seoPath = `/@${route.handle}`;
-  else if (route.kind === 'param' && isRecordPage(pathname)) seoPath = pathname;
+  else if ((route.kind === 'param' && isRecordPage(pathname)) || DATABASE_SEO_PAGES.has(pathname)) {
+    // The three achievement hub pages are static SPA routes, but their titles,
+    // descriptions, robots directives and JSON-LD are database-backed just like
+    // a badge detail. Without this branch they would inherit the home metadata.
+    seoPath = pathname;
+  }
   if (seoPath === null) return attachResponseHeaders(response, extraHeaders);
 
   try {
     const lookupPath = seoLookupPathFor(seoPath);
-    const rows = await rpc<SeoRow[]>(context.env, 'seo_for_path', { p_path: lookupPath });
+    const isCommentPermalink = /^\/p\/[^/]+\/comments\/[^/]+$/.test(lookupPath);
+    const rows = await rpc<SeoRow[]>(
+      context.env,
+      isCommentPermalink ? 'comment_seo_for_path' : 'seo_for_path',
+      { p_path: lookupPath },
+    );
     const meta = Array.isArray(rows) ? rows[0] : null;
     if (!meta) return attachResponseHeaders(response, extraHeaders);
 

@@ -97,7 +97,9 @@ describe('editing a comment', () => {
     const user = userEvent.setup();
     renderThread();
 
-    expect(screen.getByText(EXISTING)).toBeInTheDocument();
+    // The body renders through the markdown pipeline, which arrives
+    // asynchronously — the words are found once the HTML is on screen.
+    expect(await screen.findByText(EXISTING)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Edit/i }));
 
     const box = await screen.findByRole('textbox', { name: /Edit your comment/i });
@@ -149,5 +151,28 @@ describe('editing a comment', () => {
     expect(
       await screen.findByRole('img', { name: 'The crack runs down the left side of the screen' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('a thread that speaks markdown', () => {
+  it('renders a comment with its formatting instead of the raw syntax', async () => {
+    const currentThread = threadState.current;
+    if (currentThread === null) throw new Error('Comment thread fixture was not initialized');
+    threadState.current = {
+      ...currentThread,
+      tree: [node({ body: 'Use `code` and **strength** in the same line.' })],
+    };
+    renderThread();
+
+    expect(await screen.findByText('code', { selector: 'code' })).toBeInTheDocument();
+    expect(await screen.findByText('strength', { selector: 'strong' })).toBeInTheDocument();
+    // The markdown source itself never reaches the reader.
+    expect(screen.queryByText(/\*\*strength\*\*/)).not.toBeInTheDocument();
+  });
+
+  it('gives the composer the same formatting toolbar posts have', () => {
+    renderThread();
+    expect(screen.getByRole('toolbar', { name: 'Formatting' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeInTheDocument();
   });
 });

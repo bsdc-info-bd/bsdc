@@ -10,12 +10,14 @@ import type {
 } from '@/lib/supabase/types';
 import {
   EMPTY_INTERACTION,
+  isPublicProfileCommentPost,
   type AppNotification,
   type Comment,
   type CommentAuthor,
   type CommentImage,
   type InteractionState,
   type NotificationKind,
+  type ProfileCommentPostVisibility,
   type Reaction,
   type ShareChannel,
 } from './interaction-types';
@@ -98,7 +100,7 @@ export async function recordShare(postId: string, channel: ShareChannel): Promis
 
 const COMMENT_SELECT = `
   id, post_id, author_uid, parent_id, root_id, depth, body, status,
-  likes_count, replies_count, is_answer, edited_at, created_at, updated_at,
+  likes_count, replies_count, is_answer, edited_at, deleted_at, created_at, updated_at,
   image_url, image_thumb_url, image_alt, image_width, image_height,
   profiles:author_uid (uid, username, display_name, avatar_url, verified_until)
 `;
@@ -113,6 +115,8 @@ function toComment(row: JoinedCommentRow, liked: boolean): Comment {
     rootId: row.root_id,
     depth: row.depth,
     body: row.body,
+    status: row.status,
+    deletedAt: row.deleted_at,
     likes: row.likes_count,
     replies: row.replies_count,
     isAnswer: row.is_answer,
@@ -133,15 +137,119 @@ function toComment(row: JoinedCommentRow, liked: boolean): Comment {
   };
 }
 
+/** A comment on a member's profile, with the public address of its parent post. */
+export interface ProfileComment extends Comment {
+  postSlug: string;
+  postTitle: string;
+  postStatus: string;
+  postVisibility: string;
+}
+
+interface ProfileCommentRow extends JoinedCommentRow {
+  posts: (ProfileCommentPostVisibility & { id: string; slug: string; title: string }) | null;
+}
+
+/**
+ * Public comments written by one member, newest first.
+ *
+ * RLS lets a private-room member read that room, so RLS alone is not enough for
+ * a public profile. The nested post/channel join and the explicit predicate
+ * below keep private rooms, drafts and trash out even for that member. Pages
+ * continue until the requested number of public rows is found; a private row
+ * at the front of a page must not hide older public activity.
+ */
+export async function fetchProfileComments(
+  profileUid: string,
+  limit = 50,
+): Promise<ProfileComment[]> {
+  if (profileUid.length === 0) return [];
+  const target = Number.isFinite(limit) ? Math.max(1, Math.min(Math.trunc(limit), 100)) : 50;
+  const pageSize = 100;
+  const result: ProfileComment[] = [];
+  let offset = 0;
+
+  while (result.length < target) {
+    const { data, error } = await getSupabase()
+      .from('comments')
+      .select(
+        `${COMMENT_SELECT}, posts:post_id!inner(id, slug, title, status, visibility, deleted_at, channel_id, channels:channel_id(groups(privacy, is_archived)))`,
+      )
+      .eq('author_uid', profileUid)
+      .eq('status', 'published')
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false })
+      .range(offset, offset + pageSize - 1)
+      .returns<ProfileCommentRow[]>();
+    if (error) throw toDataError(error);
+
+    const rows = data ?? [];
+    for (const row of rows) {
+      const post = row.posts;
+      if (!isPublicProfileCommentPost(post)) continue;
+      result.push({
+        ...toComment(row, false),
+        postSlug: post.slug,
+        postTitle: post.title,
+        postStatus: post.status,
+        postVisibility: post.visibility,
+      });
+      if (result.length === target) break;
+    }
+    if (rows.length < pageSize) break;
+    offset += rows.length;
+  }
+
+  return result;
+}
+
+/**
+ * Resolve one public permalink without depending on the thread's display window.
+ * The post and comment predicates are both applied so an id from another post
+ * can never become metadata for this discussion.
+ */
+export async function fetchCommentById(
+  postId: string,
+  commentId: string,
+  viewerUid: string | null,
+): Promise<Comment | null> {
+  if (postId.length === 0 || commentId.length === 0) return null;
+  const { data: row, error } = await getSupabase()
+    .from('comments')
+    .select(COMMENT_SELECT)
+    .eq('post_id', postId)
+    .eq('id', commentId)
+    .eq('status', 'published')
+    .is('deleted_at', null)
+    .maybeSingle<JoinedCommentRow>();
+  if (error) throw toDataError(error);
+  if (!row) return null;
+
+  let liked = false;
+  if (viewerUid !== null) {
+    const { data: reaction, error: reactionError } = await getSupabase()
+      .from('comment_reactions')
+      .select('comment_id')
+      .eq('uid', viewerUid)
+      .eq('comment_id', commentId)
+      .maybeSingle<{ comment_id: string }>();
+    if (reactionError) throw toDataError(reactionError);
+    liked = reaction !== null;
+  }
+  return toComment(row, liked);
+}
+
 /**
  * The whole thread in two queries: the comments, then which of them this
- * member has already liked.
+ * member has already liked. Only published, non-trashed rows enter a public
+ * thread; the recovery bin has its own owner-scoped query for deleted rows.
  */
 export async function fetchComments(postId: string, viewerUid: string | null): Promise<Comment[]> {
   const { data, error } = await getSupabase()
     .from('comments')
     .select(COMMENT_SELECT)
     .eq('post_id', postId)
+    .eq('status', 'published')
+    .is('deleted_at', null)
     .order('created_at', { ascending: true })
     .limit(500)
     .returns<JoinedCommentRow[]>();
@@ -197,9 +305,9 @@ export async function fetchTopComments(
     .from('comments')
     .select(COMMENT_SELECT)
     .in('post_id', ids)
-    .neq('status', 'removed')
-    // Server-side, not in the loop: COMMENT_SELECT does not carry deleted_at,
-    // so a client-side check would see `undefined` and drop every row.
+    .eq('status', 'published')
+    // Keep the trash predicate server-side as well as selecting deleted_at for
+    // permalink visibility; never rely on a client-side check alone.
     .is('deleted_at', null)
     .order('likes_count', { ascending: false })
     .order('created_at', { ascending: false })

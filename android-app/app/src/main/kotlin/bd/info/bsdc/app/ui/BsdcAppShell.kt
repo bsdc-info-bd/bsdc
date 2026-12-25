@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -102,14 +103,20 @@ import bd.info.bsdc.app.di.BsdcAppContainer
 import bd.info.bsdc.app.feature.compose.ComposerUploadStaging
 import bd.info.bsdc.app.feature.compose.CreateHubMode
 import bd.info.bsdc.app.feature.compose.CreateHubScreen
+import bd.info.bsdc.app.feature.discover.BadgesScreen
+import bd.info.bsdc.app.feature.discover.BadgeDetailScreen
+import bd.info.bsdc.app.feature.discover.DigestScreen
 import bd.info.bsdc.app.feature.discover.DiscoverHubScreen
 import bd.info.bsdc.app.feature.discover.DiscoverSection
 import bd.info.bsdc.app.feature.discover.EventDetailScreen
+import bd.info.bsdc.app.feature.discover.LeaderboardScreen
 import bd.info.bsdc.app.feature.discover.GigDetailScreen
 import bd.info.bsdc.app.feature.discover.GroupDetailScreen
 import bd.info.bsdc.app.feature.discover.JobDetailScreen
 import bd.info.bsdc.app.feature.discover.MemberProfileScreen
+import bd.info.bsdc.app.feature.discover.MiniAiScreen
 import bd.info.bsdc.app.feature.discover.ProjectDetailScreen
+import bd.info.bsdc.app.feature.discover.StreakScreen
 import bd.info.bsdc.app.feature.feed.ChannelFeedScreen
 import bd.info.bsdc.app.feature.feed.FeedScreen
 import bd.info.bsdc.app.feature.feed.FeedSuggestionRailData
@@ -237,6 +244,14 @@ fun BsdcAppShell(
     fun openRoute(route: BsdcRoute) {
         navController.navigate(route) {
             launchSingleTop = true
+        }
+    }
+
+    fun openMemberInsightPath(path: String) {
+        when (path) {
+            "/streak" -> openRoute(BsdcRoute.Streak)
+            "/mini-ai" -> openRoute(BsdcRoute.MiniAi)
+            else -> onRouteEvaluated(LinkDestination.NativeRoute(path))
         }
     }
 
@@ -931,6 +946,7 @@ fun BsdcAppShell(
                                             openRoute(BsdcRoute.NewsReader(BsdcHosts.NEWS_ORIGIN))
                                         },
                                         onOpenCreateHub = { selectedTab = MainTab.CREATE },
+                                        onOpenAchievements = { openRoute(BsdcRoute.Badges) },
                                     )
                                 }
                             }
@@ -946,6 +962,7 @@ fun BsdcAppShell(
                 }
                 PostDetailScreen(
                     postSlugOrId = route.slugOrId,
+                    focusCommentId = route.commentId,
                     initialPost = initial,
                     repository = container.feedRepository,
                     imageLoader = container.imageLoader,
@@ -986,6 +1003,37 @@ fun BsdcAppShell(
                     // loading - suppresses the card rather than guessing.
                     badgeCover = VerifiedBadgeRule.Cover.of(authState.profile),
                 )
+            }
+
+            composable<BsdcRoute.Streak> {
+                // Keep one insight state per signed-in member. A sign-out or
+                // account switch must not reveal the previous member's draft,
+                // history, or suggested next actions on the next account's page.
+                key(authState.session?.uid) {
+                    StreakScreen(
+                        repository = container.memberInsightsRepository,
+                        language = language,
+                        signedIn = !authState.session?.uid.isNullOrBlank(),
+                        onBack = { safeNavigateBack() },
+                        onOpenMiniAi = { openRoute(BsdcRoute.MiniAi) },
+                        onSignInRequired = { showAuthModal = true },
+                        onNavigatePath = ::openMemberInsightPath,
+                    )
+                }
+            }
+
+            composable<BsdcRoute.MiniAi> {
+                key(authState.session?.uid) {
+                    MiniAiScreen(
+                        repository = container.memberInsightsRepository,
+                        language = language,
+                        signedIn = !authState.session?.uid.isNullOrBlank(),
+                        onBack = { safeNavigateBack() },
+                        onOpenStreak = { openRoute(BsdcRoute.Streak) },
+                        onSignInRequired = { showAuthModal = true },
+                        onNavigatePath = ::openMemberInsightPath,
+                    )
+                }
             }
 
             composable<BsdcRoute.ChannelFeed> { entry ->
@@ -1114,6 +1162,8 @@ fun BsdcAppShell(
                         scope.launch { container.authRepository.refreshSessionAndProfile() }
                     },
                     onOpenBadgeOffer = { openRoute(BsdcRoute.BadgeOffer) },
+                    achievementRepository = container.achievementRepository,
+                    onOpenAchievementBadge = { slug -> openRoute(BsdcRoute.BadgeDetail(slug)) },
                 )
             }
 
@@ -1543,6 +1593,62 @@ fun BsdcAppShell(
                 )
             }
 
+            composable<BsdcRoute.Badges> {
+                BadgesScreen(
+                    repository = container.achievementRepository,
+                    viewerUid = authState.session?.uid,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onOpenBadge = { slug -> openRoute(BsdcRoute.BadgeDetail(slug)) },
+                    onOpenLeaderboard = { openRoute(BsdcRoute.Leaderboard) },
+                    onOpenDigest = { openRoute(BsdcRoute.Digest) },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.BadgeDetail> { entry ->
+                val route = entry.toRoute<BsdcRoute.BadgeDetail>()
+                BadgeDetailScreen(
+                    slug = route.slug,
+                    viewerUid = authState.session?.uid,
+                    repository = container.achievementRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onOpenBadge = { slug -> openRoute(BsdcRoute.BadgeDetail(slug)) },
+                    onOpenProfile = { target -> openRoute(BsdcRoute.MemberProfile(target)) },
+                    onOpenLeaderboard = { openRoute(BsdcRoute.Leaderboard) },
+                    onOpenCatalog = { openRoute(BsdcRoute.Badges) },
+                    onSignInRequired = { showAuthModal = true },
+                )
+            }
+
+            composable<BsdcRoute.Leaderboard> {
+                LeaderboardScreen(
+                    repository = container.achievementRepository,
+                    viewerUid = authState.session?.uid,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onOpenProfile = { target -> openRoute(BsdcRoute.MemberProfile(target)) },
+                    onOpenBadges = { openRoute(BsdcRoute.Badges) },
+                )
+            }
+
+            composable<BsdcRoute.Digest> {
+                DigestScreen(
+                    repository = container.achievementRepository,
+                    imageLoader = container.imageLoader,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onOpenBadge = { slug -> openRoute(BsdcRoute.BadgeDetail(slug)) },
+                    onOpenProfile = { target -> openRoute(BsdcRoute.MemberProfile(target)) },
+                    onOpenTag = { slug -> openRoute(BsdcRoute.TagFeed(slug)) },
+                    onOpenLeaderboard = { openRoute(BsdcRoute.Leaderboard) },
+                    onOpenBadges = { openRoute(BsdcRoute.Badges) },
+                )
+            }
+
             composable<BsdcRoute.BadgeOffer> {
                 bd.info.bsdc.app.feature.badge.BadgeOfferScreen(
                     repository = container.badgeRepository,
@@ -1666,6 +1772,8 @@ fun BsdcAppShell(
             onOpenNews = { openRoute(BsdcRoute.NewsReader(BsdcHosts.NEWS_ORIGIN)) },
             onOpenPermissions = { showPermissionSheet = true },
             onOpenSettings = { openRoute(BsdcRoute.SettingsPanel("account")) },
+            onOpenMiniAi = { openRoute(BsdcRoute.MiniAi) },
+            onOpenStreak = { openRoute(BsdcRoute.Streak) },
             onChangeLanguage = onChangeLanguage,
             onChangeTheme = onChangeTheme,
             onChangeMotion = onChangeMotion,

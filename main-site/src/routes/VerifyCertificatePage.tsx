@@ -11,9 +11,9 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Seo } from '@/components/seo/Seo';
 import { QrScannerPanel } from '@/components/trust/QrScannerPanel';
@@ -44,6 +44,7 @@ import {
   normaliseDocCode,
   normaliseReportReceiptId,
   parseDocCode,
+  parseVerificationQuery,
   wasOcrRepaired,
 } from '@/lib/trust/doc-code';
 import {
@@ -109,6 +110,14 @@ function downloadVerificationCardSvg(
  */
 export default function VerifyCertificatePage() {
   const { code } = useParams<{ code: string }>();
+  const [searchParams] = useSearchParams();
+  const queryKey = searchParams.toString();
+  const queryTarget = useMemo(
+    () => parseVerificationQuery(new URLSearchParams(queryKey)),
+    [queryKey],
+  );
+  const handledQueryRef = useRef<string | null>(null);
+  const [queryError, setQueryError] = useState<string | null>(null);
   const { t, i18n } = useTranslation();
   const language = i18n.language === 'en' ? 'en' : 'bn';
   const bn = language === 'bn';
@@ -144,7 +153,9 @@ export default function VerifyCertificatePage() {
     void reloadHistory();
   }, [reloadHistory]);
 
-  const routeCode = code ?? '';
+  // A path code and any recognized query target are ambiguous. Block the
+  // path-driven RPCs as well as the query effect until the URL is corrected.
+  const routeCode = code && !queryTarget ? code : '';
   const routeIsLegacy = routeCode.length > 0 && isCertificateCode(routeCode);
   const routeParsedDoc = useMemo(
     () => (routeCode.length > 0 && !routeIsLegacy ? parseDocCode(routeCode) : null),
@@ -255,6 +266,56 @@ export default function VerifyCertificatePage() {
     [bn, reloadHistory, t],
   );
 
+  useEffect(() => {
+    const key = `${code ?? ''}|${queryKey}`;
+    if (handledQueryRef.current === key) return;
+    handledQueryRef.current = key;
+
+    if (code) {
+      if (queryTarget) {
+        setQueryError(t('verify.malformed'));
+        setTyped('');
+        setReport(null);
+        setTrustResult(null);
+      } else {
+        setQueryError(null);
+      }
+      return;
+    }
+    if (!queryTarget) {
+      setQueryError(null);
+      return;
+    }
+    if (queryTarget.kind === 'invalid') {
+      setQueryError(t('verify.malformed'));
+      setTyped('');
+      setReceiptInput('');
+      setReport(null);
+      setTrustResult(null);
+      setTrustNotFound(false);
+      return;
+    }
+    if (queryTarget.kind === 'doc') {
+      const legacy = isLegacyCertificateCode(queryTarget.value);
+      const parsed = parseDocCode(queryTarget.value);
+      if (!legacy && !parsed.ok) {
+        setQueryError(t('verify.malformed'));
+        setTyped(parsed.code);
+        return;
+      }
+      setQueryError(null);
+      setActiveTab('code');
+      const clean = legacy ? normaliseCertificateCode(queryTarget.value) : parsed.code;
+      void navigate(certificatePath(clean), { replace: true });
+      return;
+    }
+
+    setQueryError(null);
+    setActiveTab('pdf');
+    setReceiptInput(queryTarget.value);
+    void handleLookupReport(queryTarget.value);
+  }, [code, handleLookupReport, navigate, queryKey, queryTarget, t]);
+
   const handleQrDetected = useCallback(
     (rawText: string) => {
       const extracted = extractVerificationTarget(rawText);
@@ -350,7 +411,7 @@ export default function VerifyCertificatePage() {
         title={t('verify.metaTitle')}
         description={t('verify.metaDescription')}
         path={code === undefined ? ROUTES.verifyCertificate : certificatePath(code)}
-        noindex={code !== undefined}
+        noindex={code !== undefined || queryTarget !== null}
         jsonLd={credential === null ? [] : [credential]}
       />
 
@@ -371,6 +432,8 @@ export default function VerifyCertificatePage() {
             {bn ? 'নোটিশ বোর্ড' : 'Notice Board'}
           </Link>
         </div>
+
+        {queryError ? <Alert tone="danger" title={queryError} /> : null}
 
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Verification tools">
           {tabs.map((tab) => {

@@ -21,6 +21,7 @@ import {
 import {
   buildFlatPushData,
   buildWordsForGroup,
+  filterLocalPushRows,
   fcmFallbackDispatch,
   resolveFcmCredentials,
   type FcmEnv,
@@ -227,7 +228,9 @@ async function runLocally(env: PushEnv, secret: string, limit: number): Promise<
   let webDead = 0;
   let webFailed = 0;
   let webMarked = 0;
+  let webHeld = 0;
   let webPushError = false;
+  let webMarkFailed = 0;
 
   if (hasVapid) {
     const keys = { privateKey, publicKey, subject: vapidSubject(env.PUSH_VAPID_SUBJECT ?? '') };
@@ -236,11 +239,14 @@ async function runLocally(env: PushEnv, secret: string, limit: number): Promise<
       p_limit: limit,
       p_lookback_hours: 72,
     });
+    const gatedRichRows = Array.isArray(richRows) ? await filterLocalPushRows(env, richRows) : null;
+    const localRichRows = gatedRichRows?.rows ?? [];
+    webWaiting = Array.isArray(richRows) ? richRows.length : 0;
+    webHeld += gatedRichRows?.held ?? 0;
 
-    if (Array.isArray(richRows) && richRows.length > 0) {
-      webWaiting = richRows.length;
+    if (localRichRows.length > 0) {
       const byEndpoint = new Map<string, PendingDeviceRow[]>();
-      for (const row of richRows) {
+      for (const row of localRichRows) {
         const list = byEndpoint.get(row.endpoint);
         if (list) list.push(row);
         else byEndpoint.set(row.endpoint, [row]);
@@ -298,24 +304,24 @@ async function runLocally(env: PushEnv, secret: string, limit: number): Promise<
       );
 
       let marked: number | null = 0;
-      if (failedCount > 0 || richRows.length >= limit) {
+      if (failedCount > 0 || webWaiting >= limit) {
         if (reachedPairs.length > 0) {
           const perDevice = await rpc<number>(env, 'push_mark_device_deliveries', {
             p_secret: secret,
             p_pairs: reachedPairs,
           });
-          marked =
-            typeof perDevice === 'number'
-              ? perDevice
-              : await rpc<number>(env, 'push_mark', {
-                  p_secret: secret,
-                  p_ids: [...new Set(reachedPairs.map((p) => p.id))],
-                });
+          if (typeof perDevice === 'number') {
+            marked = perDevice;
+          } else {
+            // The batch may still contain another device or row. Without a
+            // per-device receipt there is no safe whole-notification fallback.
+            webMarkFailed += 1;
+          }
         }
       } else if (reachedPairs.length > 0 || deadEndpoints.size > 0) {
         const ids = [
           ...new Set(
-            richRows
+            localRichRows
               .filter(
                 (r) =>
                   deadEndpoints.has(r.endpoint) ||
@@ -331,18 +337,25 @@ async function runLocally(env: PushEnv, secret: string, limit: number): Promise<
 
       webSent = sentCount;
       webDead = deadEndpoints.size;
-      webFailed = failedCount;
+      webFailed = failedCount + webMarkFailed;
       webMarked = typeof marked === 'number' ? marked : 0;
     } else if (richRows === null) {
       // Backwards-compatible fallback to `push_pending` if `push_pending_devices` is unavailable.
-      const pending = await rpc<PendingRow[]>(env, 'push_pending', {
+      let pending = await rpc<PendingRow[]>(env, 'push_pending', {
         p_secret: secret,
         p_limit: limit,
       });
       if (pending === null) {
         webPushError = true;
-      } else if (pending.length > 0) {
-        webWaiting = pending.length;
+      } else {
+        // This legacy shape has no kind/url. Do not let it bypass a known
+        // digest preference: conservatively gate every row as ordinary and
+        // fail closed when the preference cannot be established.
+        const legacyWaiting = pending.length;
+        const gatedLegacy = await filterLocalPushRows(env, pending, { failOpen: false });
+        webHeld += gatedLegacy.held;
+        pending = gatedLegacy.rows;
+        webWaiting = legacyWaiting;
         const endpoints = [...new Set(pending.map((row) => row.endpoint))];
         webEndpoints = endpoints.length;
         const outcomes = new Map<string, 'sent' | 'dead' | 'failed'>();
@@ -361,7 +374,7 @@ async function runLocally(env: PushEnv, secret: string, limit: number): Promise<
         const reachedAll = pending.filter((row) => outcomes.get(row.endpoint) !== 'failed');
         const webFailedCount = [...outcomes.values()].filter((o) => o === 'failed').length;
         let marked: number | null = 0;
-        if (webFailedCount > 0 || pending.length >= limit) {
+        if (webFailedCount > 0 || legacyWaiting >= limit) {
           if (reachedSent.length > 0) {
             const perDevice = await rpc<number>(env, 'push_mark_device_deliveries', {
               p_secret: secret,
@@ -370,13 +383,11 @@ async function runLocally(env: PushEnv, secret: string, limit: number): Promise<
                 endpoint: row.endpoint,
               })),
             });
-            marked =
-              typeof perDevice === 'number'
-                ? perDevice
-                : await rpc<number>(env, 'push_mark', {
-                    p_secret: secret,
-                    p_ids: [...new Set(reachedSent.map((row) => row.notification_id))],
-                  });
+            if (typeof perDevice === 'number') {
+              marked = perDevice;
+            } else {
+              webMarkFailed += 1;
+            }
           }
         } else if (reachedAll.length > 0) {
           const ids = [...new Set(reachedAll.map((row) => row.notification_id))];
@@ -385,7 +396,7 @@ async function runLocally(env: PushEnv, secret: string, limit: number): Promise<
 
         webSent = [...outcomes.values()].filter((o) => o === 'sent').length;
         webDead = dead.length;
-        webFailed = webFailedCount;
+        webFailed = webFailedCount + webMarkFailed;
         webMarked = typeof marked === 'number' ? marked : 0;
       }
     }
@@ -407,6 +418,7 @@ async function runLocally(env: PushEnv, secret: string, limit: number): Promise<
     status: 200,
     body: {
       waiting: webWaiting + fcm.waiting,
+      held: webHeld + fcm.held,
       endpoints: webEndpoints + fcm.devices,
       sent: webSent + fcm.sent,
       dead: webDead + fcm.dead,
@@ -418,7 +430,38 @@ async function runLocally(env: PushEnv, secret: string, limit: number): Promise<
   };
 }
 
-/** The Worker path: ask it to run, and take its answer as-is when it succeeds. */
+const WORKER_RUN_COUNTERS = [
+  'waiting',
+  'devices',
+  'sent',
+  'dead',
+  'invalid',
+  'unauthorized',
+  'retry',
+  'failed',
+  'marked',
+  'skipped',
+  'due',
+  'held',
+] as const;
+
+/**
+ * A successful Worker answer must contain at least one delivery counter. Older
+ * Workers returned partial statistics, so do not require the whole schema, but
+ * do not mistake an error page, an array, or an empty object for a completed
+ * run and thereby suppress the local safety net.
+ */
+function isWorkerRunBody(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const body = value as Record<string, unknown>;
+  if (typeof body['error'] === 'string') return false;
+  return WORKER_RUN_COUNTERS.some((key) => {
+    const counter = body[key];
+    return typeof counter === 'number' && Number.isFinite(counter);
+  });
+}
+
+/** The Worker path: ask it to run, and accept only a recognisable run answer. */
 async function runAtWorker(
   root: string,
   secret: string,
@@ -438,14 +481,14 @@ async function runAtWorker(
       signal: controller.signal,
     });
     const text = await response.text();
-    let body: Record<string, unknown> = { raw: text };
+    let body: Record<string, unknown> | null = null;
     try {
       const parsed = JSON.parse(text) as unknown;
-      if (parsed && typeof parsed === 'object') body = parsed as Record<string, unknown>;
+      if (isWorkerRunBody(parsed)) body = parsed;
     } catch {
       // Non-JSON response triggers fallback below.
     }
-    if (!response.ok) return null;
+    if (!response.ok || body === null) return null;
     return { path: 'worker', status: 200, body, milliseconds: Date.now() - started };
   } catch {
     return null;

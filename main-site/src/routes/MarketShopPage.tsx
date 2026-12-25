@@ -246,7 +246,7 @@ export default function MarketShopPage() {
       {!shopOpen ? (
         <div
           role="status"
-          className="rounded-2xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger-text dark:text-danger-text"
+          className="rounded-2xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger-text"
         >
           {copy.schedule.closedBanner}
         </div>

@@ -172,4 +172,33 @@ class PostMarkdownParseTest {
             blocks("above\n---\n~~~yaml\nkey: value\n~~~"),
         )
     }
+
+    @Test
+    fun parsesAPictureAloneOnItsLineAsItsOwnBlock() {
+        assertEquals(
+            listOf(MarkdownBlock.Image("https://i.ibb.co/x.jpg", "A desk")),
+            blocks("![A desk](https://i.ibb.co/x.jpg)"),
+        )
+    }
+
+    @Test
+    fun keepsAPictureInsideASentenceInItsParagraph() {
+        assertEquals(
+            listOf(MarkdownBlock.Paragraph("look ![alt](https://x.com/i.jpg) here")),
+            blocks("look ![alt](https://x.com/i.jpg) here"),
+        )
+    }
+
+    @Test
+    fun mergesConsecutiveQuotedLinesIntoOneQuote() {
+        assertEquals(listOf(MarkdownBlock.Quote("first\nsecond")), blocks("> first\n> second"))
+        // A quote after prose is still its own quote, and prose stays prose.
+        assertEquals(
+            listOf(
+                MarkdownBlock.Paragraph("before"),
+                MarkdownBlock.Quote("said\nloudly"),
+            ),
+            blocks("before\n> said\n> loudly"),
+        )
+    }
 }

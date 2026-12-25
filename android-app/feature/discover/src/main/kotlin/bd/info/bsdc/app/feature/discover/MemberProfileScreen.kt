@@ -184,6 +184,9 @@ fun MemberProfileScreen(
      * than failing to compile.
      */
     onOpenBadgeOffer: () -> Unit = {},
+    /** Automatic achievement wall; null keeps older callers source-compatible. */
+    achievementRepository: AchievementRepository? = null,
+    onOpenAchievementBadge: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val bn = language == AppLanguage.BN
@@ -211,6 +214,9 @@ fun MemberProfileScreen(
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var profile by remember { mutableStateOf<MemberProfile?>(null) }
     var memberPosts by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
+    var achievementBadges by remember { mutableStateOf<List<MemberAchievementBadge>>(emptyList()) }
+    var achievementBadgesLoading by remember { mutableStateOf(false) }
+    var achievementBadgesError by remember { mutableStateOf<String?>(null) }
     var following by remember { mutableStateOf(false) }
     var activeTab by rememberSaveable { mutableStateOf(ProfileTab.POSTS) }
     var lightboxImage by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -261,6 +267,22 @@ fun MemberProfileScreen(
         postsLoading = false
     }
 
+    suspend fun loadAchievementBadges(uid: String) {
+        val achievements = achievementRepository ?: return
+        achievementBadgesLoading = true
+        achievementBadgesError = null
+        // The profile owner gets the same lazy top-up as the web profile. It is
+        // deliberately best-effort: a token refresh must not hide the profile.
+        if (viewerUid == uid) achievements.syncMyBadges()
+        achievements.fetchMemberBadges(uid)
+            .onSuccess { achievementBadges = it }
+            .onFailure { failure ->
+                achievementBadgesError = failure.localizedMessage
+                    ?: if (bn) "ব্যাজ লোড করা যায়নি।" else "Could not load badges."
+            }
+        achievementBadgesLoading = false
+    }
+
     suspend fun load() {
         loading = true
         error = null
@@ -286,6 +308,7 @@ fun MemberProfileScreen(
                     following = repository.isFollowing(viewerUid, p.uid)
                 }
                 loadPosts(p.uid)
+                loadAchievementBadges(p.uid)
             } else {
                 error = if (bn) "সদস্য প্রোফাইল পাওয়া যায়নি।" else "Member profile not found."
             }
@@ -1210,6 +1233,24 @@ fun MemberProfileScreen(
                                             postsCount = maxOf(p.postsCount, memberPosts.size),
                                             language = language,
                                         )
+                                        if (achievementRepository != null) {
+                                            when {
+                                                achievementBadgesLoading && achievementBadges.isEmpty() ->
+                                                    BsdcFeedSkeletonCard()
+                                                achievementBadgesError != null -> BsdcStatusBanner(
+                                                    title = if (bn) "ব্যাজ লোড করা যায়নি" else "Could not load badges",
+                                                    body = achievementBadgesError.orEmpty(),
+                                                    tone = BsdcTone.BAD,
+                                                    actionLabel = if (bn) "আবার চেষ্টা করুন" else "Try again",
+                                                    onAction = { scope.launch { loadAchievementBadges(p.uid) } },
+                                                )
+                                                else -> AchievementBadgeWall(
+                                                    badges = achievementBadges,
+                                                    language = language,
+                                                    onOpenBadge = onOpenAchievementBadge,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

@@ -1,7 +1,8 @@
-package bd.info.bsdc.app.feature.compose
+package bd.info.bsdc.app.core.designsystem
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -101,5 +102,26 @@ class MarkdownInsertTest {
     @Test
     fun `enter is untouched when a range is selected`() {
         assertNull(MarkdownInsert.continueList("a\nb", 0, 3))
+    }
+
+    @Test
+    fun `table lands the caret on the first header cell`() {
+        val edit = MarkdownInsert.table("intro", 5, 5)
+        assertEquals(
+            "intro\n\n| Column 1 | Column 2 | Column 3 |\n" +
+                "| --- | --- | --- |\n" +
+                "|     |     |     |\n" +
+                "|     |     |     |\n",
+            edit.text,
+        )
+        assertEquals("Column 1", edit.text.substring(edit.start, edit.end))
+    }
+
+    @Test
+    fun `table starts clean at the beginning of the text`() {
+        val edit = MarkdownInsert.table("", 0, 0, columns = 2, rows = 1)
+        assertTrue(edit.text.startsWith("| Column 1 | Column 2 |"))
+        // The caret lands on the first header cell, ready to be typed over.
+        assertEquals("Column 1", edit.text.substring(edit.start, edit.end))
     }
 }

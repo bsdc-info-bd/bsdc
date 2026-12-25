@@ -64,6 +64,22 @@ class DeepLinkNavigationPolicyTest {
     }
 
     @Test
+    fun `comment permalinks retain both the post and the requested comment`() {
+        val resolved = resolveNativePath("/p/hello-world/comments/419f6e?source=share")
+
+        assertTrue(resolved.allowGuest)
+        assertEquals(
+            BsdcRoute.PostDetail("hello-world", "419f6e"),
+            resolved.stack.single(),
+        )
+        assertEquals(
+            BsdcRoute.PostDetail("hello-world"),
+            resolveNativePath("/p/hello-world").stack.single(),
+        )
+        assertTrue(resolveNativePath("/p/hello-world/comments").stack.isEmpty())
+    }
+
+    @Test
     fun `external and ignored intent destinations never enter guest navigation`() {
         assertFalse(DeepLinkNavigationPolicy.allowsGuest(
             LinkDestination.ExternalBrowser("https://attacker.example/login"),
@@ -370,6 +386,31 @@ class DeepLinkNavigationPolicyTest {
     }
 
     @Test
+    fun `automatic achievement paths are public and never become profile handles`() {
+        assertEquals(BsdcRoute.Badges, resolveNativePath("/badges").stack.single())
+        assertEquals(BsdcRoute.Leaderboard, resolveNativePath("/leaderboard?from=share").stack.single())
+        assertEquals(BsdcRoute.Digest, resolveNativePath("/digest/").stack.single())
+        assertEquals(
+            BsdcRoute.BadgeDetail("first-post"),
+            resolveNativePath("/badge/first-post").stack.single(),
+        )
+        listOf("/badges", "/leaderboard", "/digest", "/badge/first-post").forEach { path ->
+            assertTrue("$path should be guest safe", resolveNativePath(path).allowGuest)
+        }
+        listOf(
+            "/badges/unknown",
+            "/leaderboard/unknown",
+            "/digest/unknown",
+            "/badge/bad%2fslug",
+            "/badge/first-post/extra",
+        ).forEach { path ->
+            val fallback = resolveNativePath(path)
+            assertEquals("$path should fall back to Home", MainTab.HOME, fallback.tab)
+            assertTrue("$path should not open a partial screen", fallback.stack.isEmpty())
+        }
+    }
+
+    @Test
     fun `known public directory search and content links retain their intended destinations`() {
         val groups = resolveNativePath("/groups")
         assertTrue(groups.allowGuest)
@@ -413,6 +454,13 @@ class DeepLinkNavigationPolicyTest {
         assertNull(resolveNativePath("/messages/thread%").messengerConversationId)
         assertNull(resolveNativePath("/messages/%C2%A0thread").messengerConversationId)
         assertNull(resolveNativePath("/messages/${0x00a0.toChar()}thread").messengerConversationId)
+    }
+
+    @Test
+    fun `Mini AI and streak reminder destinations open native routes`() {
+        assertEquals(BsdcRoute.MiniAi, resolveNativePath("/mini-ai").stack.single())
+        assertEquals(BsdcRoute.Streak, resolveNativePath("/streak?source=reminder").stack.single())
+        assertFalse(DeepLinkNavigationPolicy.allowsGuest(LinkDestination.NativeRoute("/streak")))
     }
 
     @Test

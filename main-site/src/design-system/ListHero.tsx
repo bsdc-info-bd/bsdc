@@ -18,7 +18,7 @@ export interface ListHeroProps {
 /**
  * Spatial Emerald 2.0 gradient header shared by directory & list pages.
  * Uses GPU-composited aurora drift suppressed automatically under reduced motion
- * or the High-Contrast AAA theme.
+ * in the fixed light interface.
  */
 export function ListHero({
   eyebrow,

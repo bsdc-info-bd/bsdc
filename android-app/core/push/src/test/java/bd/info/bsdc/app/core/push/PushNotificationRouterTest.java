@@ -17,6 +17,12 @@ public final class PushNotificationRouterTest {
             PushNotificationRouter.CHANNEL_MESSENGER,
             PushNotificationRouter.resolveChannelId("message", "/messages/c1", null)
         );
+        for (String kind : new String[]{"message", "group_message", "reaction_message", "read_receipt"}) {
+            assertEquals(
+                PushNotificationRouter.CHANNEL_MESSENGER,
+                PushNotificationRouter.resolveChannelId(kind, "/notifications", null)
+            );
+        }
         assertEquals(
             PushNotificationRouter.CHANNEL_SOCIAL,
             PushNotificationRouter.resolveChannelId("comment", "/p/slug-1", null)
@@ -74,6 +80,10 @@ public final class PushNotificationRouterTest {
             PushNotificationRouter.resolveChannelId("bsdc-summary", "/notifications", null)
         );
         assertEquals(
+            PushNotificationRouter.CHANNEL_GENERAL,
+            PushNotificationRouter.resolveChannelId("notice_reminder", "/streak", null)
+        );
+        assertEquals(
             PushNotificationRouter.CHANNEL_ORDERS,
             PushNotificationRouter.resolveChannelId("unknown", "/", "bsdc_orders")
         );
@@ -93,6 +103,25 @@ public final class PushNotificationRouterTest {
             "/p/hello-bsdc",
             PushNotificationRouter.sanitizeRelativePath(Map.of("path", "/p/hello-bsdc"))
         );
+        assertEquals(
+            "/streak?source=reminder",
+            PushNotificationRouter.sanitizeRelativePath(Map.of("deep_link", "/streak?source=reminder"))
+        );
+        assertEquals(
+            "/mini-ai",
+            PushNotificationRouter.sanitizeRelativePath(Map.of("url", "/mini-ai"))
+        );
+        for (String hostile : new String[] {
+            "/../admin", "/%2e%2e/admin", "/%252e%252e/admin",
+            "/streak/../admin", "/p/foo%2Fbar", "/p/foo%252Fbar",
+            "/p/foo%3Fbar", "/p/foo%20bar", "/\\evil.example"
+        }) {
+            assertEquals(
+                "hostile path must fall back: " + hostile,
+                "/notifications",
+                PushNotificationRouter.sanitizeRelativePath(Map.of("deep_link", hostile))
+            );
+        }
         assertEquals(
             "11111111-2222-3333-4444-555555555555",
             PushNotificationRouter.extractConversationId("/messages/11111111-2222-3333-4444-555555555555", null)

@@ -37,6 +37,7 @@ import {
 } from './digest';
 import { deliver, shouldRetry, type DeliveryKeys, type DeliveryOutcome } from './deliver';
 import { fcmCredentials, siteOrigin, vapidSubject, type Env } from './env';
+import { isMessengerRow } from './notification-rows';
 import {
   getFcmAccessToken,
   isEphemeralPush,
@@ -386,7 +387,10 @@ export async function applyGate<T extends DeviceRow | FcmDeviceRow>(
     const urgent = isUrgentNotification({ kind: row.kind, url: row.url ?? '' });
     const pref = prefs.get(row.uid);
     if (gate === 'instant') {
-      if (urgent || pref === undefined || pref.mode === 'instant') {
+      // Messenger rows are immediate even when their owner chose a digest.
+      // The messenger delegate, when present, removes them from this pass via
+      // the row filter; when it is absent or failed, this pass is the fallback.
+      if (urgent || isMessengerRow(row) || pref === undefined || pref.mode === 'instant') {
         out.push(row);
       } else {
         held += 1;
@@ -398,7 +402,11 @@ export async function applyGate<T extends DeviceRow | FcmDeviceRow>(
       held += 1;
       continue;
     }
-    if (urgent || pref === undefined) {
+    if (urgent || isMessengerRow(row) || pref === undefined) {
+      // Instant ownership includes messenger traffic as well as urgent rows.
+      // dueMembers excludes it from digest candidates, and this transport-level
+      // guard is essential too: a due member's pending query can still contain
+      // a messenger row that must not be collapsed into a digest banner.
       held += 1;
       continue;
     }
@@ -587,29 +595,22 @@ export async function runWebPush(env: Env, options: EngineOptions = {}): Promise
     const ids = [...reached];
     if (ids.length > 0) {
       if (webPartial || filteredRows.length >= limit) {
-        try {
-          const marked = await callRpc<number>(env, 'push_mark_device_deliveries', {
-            p_secret: secret,
-            p_pairs: reachedPairs,
-          });
-          stats.marked += typeof marked === 'number' ? marked : 0;
-        } catch (error) {
-          if (error instanceof DatabaseUnavailable && error.status === 404) {
-            const marked = await callRpc<number>(env, 'push_mark_devices', {
-              p_secret: secret,
-              p_ids: ids,
-            });
-            stats.marked += typeof marked === 'number' ? marked : 0;
-          } else {
-            throw error;
-          }
-        }
+        // A partial or full batch may still have another device or row pending.
+        // Never replace a failed per-device receipt with a whole-notification
+        // mark: that would hide the remaining rows from the next pass.
+        const marked = await callRpc<number | null>(env, 'push_mark_device_deliveries', {
+          p_secret: secret,
+          p_pairs: reachedPairs,
+        });
+        if (typeof marked === 'number') stats.marked += marked;
+        else stats.failed += 1;
       } else {
-        const marked = await callRpc<number>(env, 'push_mark_devices', {
+        const marked = await callRpc<number | null>(env, 'push_mark_devices', {
           p_secret: secret,
           p_ids: ids,
         });
-        stats.marked += typeof marked === 'number' ? marked : 0;
+        if (typeof marked === 'number') stats.marked += marked;
+        else stats.failed += 1;
       }
     }
   }
@@ -794,29 +795,21 @@ export async function runFcm(env: Env, options: EngineOptions = {}): Promise<Run
     const fcmIds = [...fcmReached];
     if (fcmIds.length > 0) {
       if (fcmPartial || filteredRows.length >= limit) {
-        try {
-          const marked = await callRpc<number>(env, 'fcm_mark_device_deliveries', {
-            p_secret: secret,
-            p_pairs: fcmReachedPairs,
-          });
-          stats.marked += typeof marked === 'number' ? marked : 0;
-        } catch (error) {
-          if (error instanceof DatabaseUnavailable && error.status === 404) {
-            const marked = await callRpc<number>(env, 'fcm_mark_devices', {
-              p_secret: secret,
-              p_ids: fcmIds,
-            });
-            stats.marked += typeof marked === 'number' ? marked : 0;
-          } else {
-            throw error;
-          }
-        }
+        // As with Web Push, a failed per-device receipt must leave the remaining
+        // devices pending rather than marking the whole notification delivered.
+        const marked = await callRpc<number | null>(env, 'fcm_mark_device_deliveries', {
+          p_secret: secret,
+          p_pairs: fcmReachedPairs,
+        });
+        if (typeof marked === 'number') stats.marked += marked;
+        else stats.failed += 1;
       } else {
-        const marked = await callRpc<number>(env, 'fcm_mark_devices', {
+        const marked = await callRpc<number | null>(env, 'fcm_mark_devices', {
           p_secret: secret,
           p_ids: fcmIds,
         });
-        stats.marked += typeof marked === 'number' ? marked : 0;
+        if (typeof marked === 'number') stats.marked += marked;
+        else stats.failed += 1;
       }
     }
   }
@@ -842,6 +835,7 @@ export async function runPush(env: Env, options: EngineOptions = {}): Promise<Ru
     ...(options.uids !== undefined ? { uids: options.uids } : {}),
     ...(options.now !== undefined ? { now: options.now } : {}),
     ...(options.digestWords !== undefined ? { digestWords: options.digestWords } : {}),
+    ...(options.filter !== undefined ? { filter: options.filter } : {}),
   };
   const stats = emptyStats();
   if (keys !== null) addInto(stats, await runWebPush(env, pass));

@@ -70,7 +70,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ) : (
         iconStart
       )}
-      <span className="fab-truncate">{children}</span>
+      <span className="fab-truncate inline-flex items-center gap-1.5">{children}</span>
       {iconEnd}
     </button>
   );

@@ -77,6 +77,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
+import bd.info.bsdc.app.core.designsystem.BsdcSuggestionsEngine
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
 import bd.info.bsdc.app.core.media.BsdcImgbbImage
@@ -90,6 +91,8 @@ import bd.info.bsdc.app.core.model.BsdcGalleryImage
 import bd.info.bsdc.app.core.model.MediaPurpose
 import bd.info.bsdc.app.core.model.PostKind
 import bd.info.bsdc.app.core.designsystem.BsdcCodeSnippetBlock
+import bd.info.bsdc.app.core.designsystem.MarkdownEdit
+import bd.info.bsdc.app.core.designsystem.MarkdownInsert
 import bd.info.bsdc.app.core.designsystem.PostMarkdownRenderer
 import coil3.ImageLoader
 
@@ -427,9 +430,18 @@ fun PostComposerScreen(
 
     val markdownReport = remember(draft.body) { MarkdownInspector.analyze(draft.body) }
 
-    val detectedHashtags = remember(draft.body) {
+    val detectedHashtags = remember(draft.body, draft.tags) {
         ComposerValidationEngine.extractHashtags(draft.body)
             .filterNot { it in draft.tags }
+    }
+    val assistantTags = remember(draft.body, draft.tags, detectedHashtags) {
+        BsdcSuggestionsEngine.analyzeComposerDraft(draft.body, draft.tags)
+            .suggestedTags
+            .filterNot { it in draft.tags || it in detectedHashtags }
+            .distinct()
+    }
+    val draftTagSuggestions = remember(detectedHashtags, assistantTags) {
+        (detectedHashtags + assistantTags).distinct()
     }
 
     val tagSuggestions = remember(tagInput, curatedTags, draft.tags) {
@@ -595,7 +607,8 @@ fun PostComposerScreen(
 
         if (mode != MkComposerMode.PREVIEW) {
             item("title_body") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BsdcCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = draft.title,
                         onValueChange = { draft = draft.copy(title = it.take(140)) },
@@ -608,7 +621,15 @@ fun PostComposerScreen(
                                 },
                             )
                         },
-                        singleLine = true,
+                        textStyle = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        placeholder = {
+                            Text(if (bn) "নতুন পোস্টের শিরোনাম এখানে…" else "New post title here…")
+                        },
+                        singleLine = false,
+                        minLines = 1,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
@@ -644,6 +665,30 @@ fun PostComposerScreen(
                         }) { Text("I", fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) }
                         TextButton(onClick = {
                             applyMarkdown(
+                                MarkdownInsert.wrap(
+                                    bodyField.text,
+                                    bodyField.selection.start,
+                                    bodyField.selection.end,
+                                    "~~",
+                                    "~~",
+                                    "",
+                                ),
+                            )
+                        }) { Text("S", textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough) }
+                        TextButton(onClick = {
+                            applyMarkdown(
+                                MarkdownInsert.wrap(
+                                    bodyField.text,
+                                    bodyField.selection.start,
+                                    bodyField.selection.end,
+                                    "`",
+                                    "`",
+                                    if (bn) "কোড" else "code",
+                                ),
+                            )
+                        }) { Text("`") }
+                        TextButton(onClick = {
+                            applyMarkdown(
                                 MarkdownInsert.linePrefix(
                                     bodyField.text,
                                     bodyField.selection.start,
@@ -652,6 +697,16 @@ fun PostComposerScreen(
                                 ),
                             )
                         }) { Text("H2") }
+                        TextButton(onClick = {
+                            applyMarkdown(
+                                MarkdownInsert.linePrefix(
+                                    bodyField.text,
+                                    bodyField.selection.start,
+                                    bodyField.selection.end,
+                                    "> ",
+                                ),
+                            )
+                        }) { Text(">") }
                         TextButton(onClick = {
                             applyMarkdown(
                                 MarkdownInsert.linePrefix(
@@ -690,6 +745,15 @@ fun PostComposerScreen(
                                 ),
                             )
                         }) { Text("🔗") }
+                        TextButton(onClick = {
+                            applyMarkdown(
+                                MarkdownInsert.table(
+                                    bodyField.text,
+                                    bodyField.selection.start,
+                                    bodyField.selection.end,
+                                ),
+                            )
+                        }) { Text("▦") }
                     }
                     OutlinedTextField(
                         value = bodyField,
@@ -703,10 +767,11 @@ fun PostComposerScreen(
                                 else "Body in Markdown (@mention, #tag supported)",
                             )
                         },
-                        minLines = 6,
-                        maxLines = 14,
+                        minLines = 8,
+                        maxLines = 20,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    }
                 }
             }
 
@@ -824,6 +889,7 @@ fun PostComposerScreen(
                             showCode = draft.kind == PostKind.SNIPPET && draft.code.isNotBlank(),
                             split = mode == MkComposerMode.SPLIT,
                             bn = bn,
+                            imageLoader = imageLoader,
                         )
                     }
                 }
@@ -1059,12 +1125,12 @@ fun PostComposerScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (detectedHashtags.isNotEmpty() || tagSuggestions.isNotEmpty()) {
+                if (draftTagSuggestions.isNotEmpty() || tagSuggestions.isNotEmpty()) {
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        detectedHashtags.take(3).forEach { tag ->
+                        draftTagSuggestions.take(5).forEach { tag ->
                             BsdcBadge(
                                 label = "+ #$tag",
                                 tone = BsdcTone.INFO,
@@ -1352,6 +1418,7 @@ private fun MkComposerPreviewCard(
     showCode: Boolean,
     split: Boolean,
     bn: Boolean,
+    imageLoader: ImageLoader,
 ) {
     val tokens = BsdcThemeTokens.colors
     BsdcCard(
@@ -1370,7 +1437,24 @@ private fun MkComposerPreviewCard(
                 Text(title, style = MaterialTheme.typography.headlineMedium)
             }
             if (body.isNotBlank()) {
-                PostMarkdownRenderer(markdown = body)
+                // The picture as the reader will see it — same loader, same crop,
+                // no tap: the preview is a proof, not the page.
+                PostMarkdownRenderer(
+                    markdown = body,
+                    imageBlock = { pictureUrl, pictureAlt ->
+                        BsdcImgbbImage(
+                            fullUrl = pictureUrl,
+                            thumbUrl = pictureUrl,
+                            contentDescription = pictureAlt.ifBlank {
+                                if (bn) "পোস্টের ছবি" else "Picture in this post"
+                            },
+                            imageLoader = imageLoader,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp)),
+                        )
+                    },
+                )
             } else {
                 Text(
                     text = if (bn) {

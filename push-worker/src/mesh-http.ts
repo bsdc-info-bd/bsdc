@@ -151,3 +151,53 @@ export const DIGEST_COUNTER_KEYS = [
   'marked',
   'skipped',
 ] as const;
+
+/**
+ * Whether a sibling answered with work still pending or an incomplete result.
+ * Older workers did not send `complete`/`configured`, so their numeric counters
+ * remain the compatibility signal. A pending row with no terminal outcome is
+ * not proof of coverage; neither is an empty JSON object.
+ */
+export function deliveryRunIncomplete(body: Record<string, unknown> | null): boolean {
+  if (body === null) return true;
+  if (body['complete'] === false || body['configured'] === false) return true;
+  if (
+    ['unauthorized', 'retry', 'failed'].some((key) => {
+      const value = body[key];
+      return typeof value === 'number' && Number.isFinite(value) && value > 0;
+    })
+  ) {
+    return true;
+  }
+
+  const rawWaiting = body['waiting'];
+  const waiting =
+    typeof rawWaiting === 'number' && Number.isFinite(rawWaiting) ? rawWaiting : undefined;
+  const terminal = ['sent', 'marked', 'dead', 'invalid', 'skipped'].reduce((sum, key) => {
+    const value = body[key];
+    return sum + (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+  }, 0);
+  // A missing waiting field is accepted only when a terminal counter proves
+  // that work happened; this preserves older partial-stat responses.
+  return terminal === 0 && (waiting === undefined || waiting > 0);
+}
+
+/**
+ * A due digest with no terminal delivery outcome is not a completed pass. This
+ * matters when a digest sibling has no usable transport: an HTTP 200 with zero
+ * sends must not suppress the hub's local digest fallback.
+ */
+export function digestRunIncomplete(body: Record<string, unknown> | null): boolean {
+  if (deliveryRunIncomplete(body)) return true;
+  if (body === null) return true;
+  const due = body['due'];
+  const waiting = body['waiting'];
+  if (typeof due !== 'number' || due <= 0 || typeof waiting !== 'number' || waiting <= 0) {
+    return false;
+  }
+  const terminal = ['sent', 'marked', 'dead', 'invalid'].reduce((sum, key) => {
+    const value = body[key];
+    return sum + (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+  }, 0);
+  return terminal === 0;
+}

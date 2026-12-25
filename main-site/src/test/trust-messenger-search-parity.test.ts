@@ -11,6 +11,7 @@ import {
   normaliseDocCode,
   normaliseReportReceiptId,
   parseDocCode,
+  parseVerificationQuery,
   wasOcrRepaired,
 } from '@/lib/trust/doc-code';
 
@@ -80,6 +81,40 @@ describe('Response 7 — Trust doc-code checksum & PDF SHA-256 parity', () => {
       kind: 'report',
       value: uuid,
     });
+  });
+
+  it('accepts one verification query alias and fails closed on ambiguity', () => {
+    const body = '98AB76CD';
+    const doc = `BSDC-ID-${body}-${cardCheckDigit(body)}`;
+    const uuid = '550e8400-e29b-41d4-a716-446655440000';
+    expect(parseVerificationQuery(new URLSearchParams(`code=${doc.toLowerCase()}`))).toEqual({
+      kind: 'doc',
+      value: doc,
+    });
+    expect(parseVerificationQuery(new URLSearchParams(`c=${doc}`))).toEqual({
+      kind: 'doc',
+      value: doc,
+    });
+    expect(parseVerificationQuery(new URLSearchParams(`report=${uuid.toUpperCase()}`))).toEqual({
+      kind: 'report',
+      value: uuid,
+    });
+    expect(parseVerificationQuery(new URLSearchParams(`id=${uuid}`))).toEqual({
+      kind: 'report',
+      value: uuid,
+    });
+    expect(parseVerificationQuery(new URLSearchParams('source=qr'))).toBeNull();
+
+    for (const query of [
+      `code=${doc}&report=${uuid}`,
+      `code=${doc}&code=${doc}`,
+      `report=${uuid}&id=${uuid}`,
+      'report=not-a-uuid',
+      'code=',
+      `report=${uuid}/extra`,
+    ]) {
+      expect(parseVerificationQuery(new URLSearchParams(query))).toEqual({ kind: 'invalid' });
+    }
   });
 
   it('hashes local PDF bytes via Web Crypto and matches expected SHA-256 hex', async () => {

@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.core.push;
 
+import bd.info.bsdc.app.core.common.RelativePathGuard;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -173,8 +174,16 @@ public final class PushNotificationRouter {
         }
         String k = kind == null ? "" : kind.trim().toLowerCase(Locale.ROOT);
         String u = url == null ? "" : url.trim().toLowerCase(Locale.ROOT);
-        if ("message".equals(k) || k.startsWith("c-") || k.startsWith("bsdc-message-") || u.startsWith("/messages")) {
+        if ("message".equals(k) || "group_message".equals(k) || "reaction_message".equals(k)
+            || "read_receipt".equals(k) || k.startsWith("c-") || k.startsWith("bsdc-message-")
+            || k.startsWith("bsdc-group_message-") || k.startsWith("bsdc-reaction_message-")
+            || k.startsWith("bsdc-read_receipt-") || u.startsWith("/messages")) {
             return CHANNEL_MESSENGER;
+        }
+        // Daily insights reminders are general alerts, never messenger traffic.
+        // Keep the path-based messenger rule above authoritative for legacy rows.
+        if ("notice_reminder".equals(k)) {
+            return CHANNEL_GENERAL;
         }
         if ("order".equals(k) || "review".equals(k) || "payout".equals(k)
             || k.startsWith("bsdc-order-") || k.startsWith("bsdc-review-") || k.startsWith("bsdc-payout-")
@@ -230,9 +239,9 @@ public final class PushNotificationRouter {
         for (String key : new String[]{KEY_DEEP_LINK, KEY_LEGACY_URL, "path", "link"}) {
             String candidate = data.get(key);
             if (candidate != null) {
-                String trimmed = candidate.trim().replace("\\", "");
-                if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
-                    return trimmed.length() > 300 ? trimmed.substring(0, 300) : trimmed;
+                String trimmed = candidate.trim();
+                if (trimmed.length() <= 300 && RelativePathGuard.isSafe(trimmed)) {
+                    return trimmed;
                 }
             }
         }

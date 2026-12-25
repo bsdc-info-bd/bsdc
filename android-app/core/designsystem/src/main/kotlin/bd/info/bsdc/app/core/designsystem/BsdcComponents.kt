@@ -217,10 +217,10 @@ fun BsdcCard(
     } else {
         Modifier
     }
-    val borderStroke = remember(colors.border, colors.glassBorder, colors.isHighContrast, elevated) {
+    val borderStroke = remember(colors.border, colors.glassBorder, elevated) {
         BorderStroke(
-            width = if (colors.isHighContrast) 1.5.dp else 1.dp,
-            color = if (elevated && !colors.isHighContrast) colors.glassBorder else colors.border,
+            width = 1.dp,
+            color = if (elevated) colors.glassBorder else colors.border,
         )
     }
 
@@ -240,7 +240,7 @@ fun BsdcCard(
             shape = cardShape,
             color = cardColor,
             tonalElevation = if (elevated) 2.dp else 0.dp,
-            shadowElevation = if (elevated && !colors.isHighContrast) 3.dp else 0.dp,
+            shadowElevation = if (elevated) 3.dp else 0.dp,
             border = borderStroke,
         ) {
             Column(
@@ -257,7 +257,7 @@ fun BsdcCard(
             shape = cardShape,
             color = cardColor,
             tonalElevation = if (elevated) 2.dp else 0.dp,
-            shadowElevation = if (elevated && !colors.isHighContrast) 2.dp else 0.dp,
+            shadowElevation = if (elevated) 2.dp else 0.dp,
             border = borderStroke,
         ) {
             Column(

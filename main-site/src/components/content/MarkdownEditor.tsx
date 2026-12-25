@@ -1,13 +1,17 @@
 import {
   Bold,
   Code2,
+  Eye,
+  Heading1,
   Heading2,
   Heading3,
   ImagePlus,
   Italic,
   Link2,
   List,
+  ListChecks,
   ListOrdered,
+  Minus,
   Quote,
   Strikethrough,
   Table2,
@@ -15,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { MarkdownView } from '@/components/content/MarkdownView';
 import { MediaSourcePicker } from '@/components/media/MediaSourcePicker';
 import { isSameMedia, type PickedMedia } from '@/lib/media/gallery';
 import type { MediaPurpose } from '@/lib/storage/media-contract';
@@ -24,10 +29,12 @@ import {
   countText,
   imageUrls,
   insertCodeBlock,
+  insertHorizontalRule,
   insertImage,
   insertLink,
   insertTable,
   toggleLinePrefix,
+  toggleTask,
   wrapSelection,
   type EditorWindow,
 } from '@/lib/content/markdown-edit';
@@ -59,6 +66,15 @@ export interface MarkdownEditorProps {
   galleryPurpose?: MediaPurpose;
   disabled?: boolean;
   id?: string;
+  /**
+   * Whether the toolbar offers a Write/Preview toggle. On by default: every
+   * field that edits markdown should let the member see what readers see.
+   * The post composer passes false because the page around it already has a
+   * preview tab that also shows the pictures and the code snippet.
+   */
+  showPreviewToggle?: boolean;
+  /** A validation message shown under the field, in the words of the host. */
+  error?: string | undefined;
 }
 
 type Action = (window: EditorWindow) => EditorWindow | null;
@@ -83,6 +99,8 @@ export function MarkdownEditor({
   galleryPurpose,
   disabled = false,
   id,
+  showPreviewToggle = true,
+  error,
 }: MarkdownEditorProps) {
   const { t } = useTranslation();
   const generatedId = useId();
@@ -92,6 +110,7 @@ export function MarkdownEditor({
   const pendingSelection = useRef<{ start: number; end: number } | null>(null);
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [preview, setPreview] = useState(false);
 
   const restoreSelection = useCallback(() => {
     const pending = pendingSelection.current;
@@ -215,6 +234,14 @@ export function MarkdownEditor({
       },
     },
     {
+      key: 'h1',
+      label: t('compose.editor.heading1'),
+      icon: <Heading1 size={15} aria-hidden="true" />,
+      run: () => {
+        apply((window) => toggleLinePrefix(window, '# '));
+      },
+    },
+    {
       key: 'h2',
       label: t('compose.editor.heading2'),
       icon: <Heading2 size={15} aria-hidden="true" />,
@@ -255,6 +282,14 @@ export function MarkdownEditor({
       },
     },
     {
+      key: 'task',
+      label: t('compose.editor.task'),
+      icon: <ListChecks size={15} aria-hidden="true" />,
+      run: () => {
+        apply((window) => toggleTask(window));
+      },
+    },
+    {
       key: 'code',
       label: t('compose.editor.inlineCode'),
       icon: <Code2 size={15} aria-hidden="true" />,
@@ -286,6 +321,14 @@ export function MarkdownEditor({
         apply((window) => insertTable(window, 3, 2));
       },
     },
+    {
+      key: 'hr',
+      label: t('compose.editor.horizontalRule'),
+      icon: <Minus size={15} aria-hidden="true" />,
+      run: () => {
+        apply((window) => insertHorizontalRule(window));
+      },
+    },
   ];
 
   return (
@@ -298,12 +341,13 @@ export function MarkdownEditor({
         className={cn(
           'overflow-hidden rounded-xl border border-border bg-bg',
           'focus-within:border-primary focus-within:ring-1 focus-within:ring-primary',
+          error ? 'border-danger' : undefined,
         )}
       >
         <div
           role="toolbar"
           aria-label={t('compose.editor.toolbar')}
-          aria-controls={fieldId}
+          aria-controls={preview ? undefined : fieldId}
           className="flex flex-wrap items-center gap-0.5 border-b border-border bg-surface-2 px-1 py-1"
         >
           {tools.map((tool) => (
@@ -318,7 +362,7 @@ export function MarkdownEditor({
               onClick={tool.run}
               title={tool.label}
               aria-label={tool.label}
-              disabled={disabled}
+              disabled={disabled || preview}
               className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-text disabled:opacity-50"
             >
               {tool.icon}
@@ -373,94 +417,136 @@ export function MarkdownEditor({
             />
           ) : null}
 
-          <span className="ml-auto pr-1 text-2xs text-muted">{counter}</span>
+          <div className="ml-auto flex items-center gap-1 pr-1">
+            {showPreviewToggle ? (
+              <button
+                type="button"
+                // The selection belongs to the textarea; with the field about to
+                // unmount there is nothing to restore it to, so it is dropped.
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                }}
+                onClick={() => {
+                  pendingSelection.current = null;
+                  setPreview((wasPreview) => !wasPreview);
+                }}
+                title={t('compose.editor.preview')}
+                aria-label={t('compose.editor.preview')}
+                aria-pressed={preview}
+                disabled={disabled}
+                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs text-muted hover:bg-surface hover:text-text disabled:opacity-50"
+              >
+                <Eye size={15} aria-hidden="true" />
+                {t('compose.editor.preview')}
+              </button>
+            ) : null}
+            <span className="text-2xs text-muted">{counter}</span>
+          </div>
         </div>
 
-        <textarea
-          id={fieldId}
-          ref={textareaRef}
-          value={value}
-          rows={rows}
-          maxLength={maxLength}
-          disabled={disabled}
-          spellCheck
-          aria-describedby={`${fieldId}-hint`}
-          className="block w-full resize-y border-0 bg-transparent px-3 py-2 font-mono text-sm leading-relaxed text-text outline-none"
-          onChange={(event) => {
-            onChange(event.target.value);
-          }}
-          onKeyDown={(event) => {
-            const modifier = event.ctrlKey || event.metaKey;
-            if (modifier && !event.altKey) {
-              const key = event.key.toLowerCase();
-              if (key === 'b') {
-                event.preventDefault();
-                apply((window) =>
-                  wrapSelection(window, '**', '**', t('compose.editor.placeholderBold')),
-                );
-                return;
+        {preview ? (
+          <div
+            className="overflow-auto px-3 py-2"
+            style={{ minHeight: `${Math.max(rows, 4) * 1.5}rem` }}
+          >
+            {value.trim().length > 0 ? (
+              <MarkdownView markdown={value} highlight={false} />
+            ) : (
+              <p className="text-sm text-muted">{t('compose.previewEmpty')}</p>
+            )}
+          </div>
+        ) : (
+          <textarea
+            id={fieldId}
+            ref={textareaRef}
+            value={value}
+            rows={rows}
+            maxLength={maxLength}
+            disabled={disabled}
+            spellCheck
+            aria-describedby={`${fieldId}-hint`}
+            className="block w-full resize-y border-0 bg-transparent px-3 py-2 font-mono text-sm leading-relaxed text-text outline-none"
+            onChange={(event) => {
+              onChange(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              const modifier = event.ctrlKey || event.metaKey;
+              if (modifier && !event.altKey) {
+                const key = event.key.toLowerCase();
+                if (key === 'b') {
+                  event.preventDefault();
+                  apply((window) =>
+                    wrapSelection(window, '**', '**', t('compose.editor.placeholderBold')),
+                  );
+                  return;
+                }
+                if (key === 'i') {
+                  event.preventDefault();
+                  apply((window) =>
+                    wrapSelection(window, '*', '*', t('compose.editor.placeholderItalic')),
+                  );
+                  return;
+                }
+                if (key === 'k') {
+                  event.preventDefault();
+                  apply((window) => insertLink(window));
+                  return;
+                }
+                if (key === 'e') {
+                  event.preventDefault();
+                  apply((window) =>
+                    wrapSelection(window, '`', '`', t('compose.editor.placeholderCode')),
+                  );
+                  return;
+                }
               }
-              if (key === 'i') {
-                event.preventDefault();
-                apply((window) =>
-                  wrapSelection(window, '*', '*', t('compose.editor.placeholderItalic')),
-                );
-                return;
+              if (event.key === 'Enter' && !event.shiftKey) {
+                // Only list items are intercepted: everywhere else Enter is Enter.
+                const element = event.currentTarget;
+                const window: EditorWindow = {
+                  value,
+                  start: element.selectionStart,
+                  end: element.selectionEnd,
+                };
+                const next = continueLine(window);
+                if (next) {
+                  event.preventDefault();
+                  pendingSelection.current = { start: next.start, end: next.end };
+                  onChange(next.value);
+                }
               }
-              if (key === 'k') {
-                event.preventDefault();
-                apply((window) => insertLink(window));
-                return;
-              }
-              if (key === 'e') {
-                event.preventDefault();
-                apply((window) =>
-                  wrapSelection(window, '`', '`', t('compose.editor.placeholderCode')),
-                );
-                return;
-              }
-            }
-            if (event.key === 'Enter' && !event.shiftKey) {
-              // Only list items are intercepted: everywhere else Enter is Enter.
-              const element = event.currentTarget;
-              const window: EditorWindow = {
-                value,
-                start: element.selectionStart,
-                end: element.selectionEnd,
-              };
-              const next = continueLine(window);
-              if (next) {
-                event.preventDefault();
-                pendingSelection.current = { start: next.start, end: next.end };
-                onChange(next.value);
-              }
-            }
-          }}
-          onPaste={(event) => {
-            if (!uploadImage) return;
-            const files = Array.from(event.clipboardData.files).filter((file) =>
-              file.type.startsWith('image/'),
-            );
-            if (files.length === 0) return;
-            // A screenshot pasted into the composer is a picture, not a filename.
-            event.preventDefault();
-            void insertUploaded(files);
-          }}
-          onDrop={(event) => {
-            if (!uploadImage) return;
-            const files = Array.from(event.dataTransfer.files).filter((file) =>
-              file.type.startsWith('image/'),
-            );
-            if (files.length === 0) return;
-            event.preventDefault();
-            void insertUploaded(files);
-          }}
-        />
+            }}
+            onPaste={(event) => {
+              if (!uploadImage) return;
+              const files = Array.from(event.clipboardData.files).filter((file) =>
+                file.type.startsWith('image/'),
+              );
+              if (files.length === 0) return;
+              // A screenshot pasted into the composer is a picture, not a filename.
+              event.preventDefault();
+              void insertUploaded(files);
+            }}
+            onDrop={(event) => {
+              if (!uploadImage) return;
+              const files = Array.from(event.dataTransfer.files).filter((file) =>
+                file.type.startsWith('image/'),
+              );
+              if (files.length === 0) return;
+              event.preventDefault();
+              void insertUploaded(files);
+            }}
+          />
+        )}
       </div>
 
       <p id={`${fieldId}-hint`} className="text-xs text-muted">
         {hint ?? t('compose.editor.hint')}
       </p>
+      {error ? (
+        <p role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      ) : null}
       {notice === null ? null : (
         <p role="alert" className="text-xs text-danger">
           {notice}

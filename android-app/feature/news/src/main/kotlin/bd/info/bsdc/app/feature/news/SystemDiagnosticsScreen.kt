@@ -203,26 +203,10 @@ fun SystemDiagnosticsAndSettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = if (bn) "থিম, ভাষা ও থ্রিডি মোশন" else "Theme, Language & 3D Motion",
+                                text = if (bn) "চেহারা, ভাষা ও থ্রিডি মোশন" else "Appearance, Language & 3D Motion",
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ThemeMode.entries.forEach { mode ->
-                                    FilterChip(
-                                        selected = themeMode == mode,
-                                        onClick = { onChangeTheme(mode) },
-                                        label = {
-                                            Text(
-                                                when (mode) {
-                                                    ThemeMode.SYSTEM -> if (bn) "সিস্টেম" else "System"
-                                                    ThemeMode.LIGHT -> if (bn) "হালকা" else "Light"
-                                                    ThemeMode.DARK -> if (bn) "গাঢ়" else "Dark"
-                                                    ThemeMode.HIGH_CONTRAST -> if (bn) "হাই কনট্রাস্ট (AAA)" else "High Contrast"
-                                                },
-                                            )
-                                        },
-                                    )
-                                }
                                 AppLanguage.entries.forEach { lang ->
                                     FilterChip(
                                         selected = language == lang,

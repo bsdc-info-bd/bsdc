@@ -1124,7 +1124,7 @@ export type LessonProgressRow = {
   course_id: string;
   uid: string;
   seconds_spent: number;
-  completed_at: string;
+  completed_at: string | null;
 };
 
 export type QuizRow = {
@@ -2566,6 +2566,90 @@ export type Database = {
         };
         Relationships: [];
       };
+      achievement_badges: {
+        Row: {
+          slug: string;
+          name: string;
+          tagline: string;
+          category: string;
+          tier: string;
+          glyph: string;
+          gradient: string;
+          criteria: string;
+          description: string;
+          how_to_earn: Json;
+          trivia: Json;
+          related: string[];
+          requirement_key: string | null;
+          requirement_value: number | null;
+          requirement_tags: string[];
+          holders_count: number;
+          is_active: boolean;
+          sort_order: number;
+          created_at: string;
+        };
+        Insert: {
+          slug: string;
+          name: string;
+          tagline: string;
+          category: string;
+          tier: string;
+          criteria: string;
+          description: string;
+          glyph?: string;
+          gradient?: string;
+          how_to_earn?: Json;
+          trivia?: Json;
+          related?: string[];
+          requirement_key?: string | null;
+          requirement_value?: number | null;
+          requirement_tags?: string[];
+          holders_count?: number;
+          is_active?: boolean;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Update: {
+          slug?: string;
+          name?: string;
+          tagline?: string;
+          category?: string;
+          tier?: string;
+          glyph?: string;
+          gradient?: string;
+          criteria?: string;
+          description?: string;
+          how_to_earn?: Json;
+          trivia?: Json;
+          related?: string[];
+          requirement_key?: string | null;
+          requirement_value?: number | null;
+          requirement_tags?: string[];
+          holders_count?: number;
+          is_active?: boolean;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      member_badges: {
+        Row: {
+          uid: string;
+          badge_slug: string;
+          awarded_at: string;
+        };
+        Insert: {
+          uid: string;
+          badge_slug: string;
+          awarded_at?: string;
+        };
+        Update: {
+          uid?: string;
+          badge_slug?: string;
+          awarded_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<never, never>;
     Functions: {
@@ -3575,6 +3659,22 @@ export type Database = {
           notification_digest_mode: string;
         }>;
       };
+      my_member_insights: {
+        Args: { p_timezone?: string | null };
+        Returns: Json;
+      };
+      sync_member_timezone: {
+        Args: { p_timezone: string };
+        Returns: undefined;
+      };
+      update_member_reminder_preferences: {
+        Args: {
+          p_streak_reminders_enabled?: boolean | null;
+          p_reminder_time?: string | null;
+          p_mini_ai_enabled?: boolean | null;
+        };
+        Returns: undefined;
+      };
       record_vitals_batch: {
         Args: { p_vitals?: Json; p_errors?: Json };
         Returns: number;
@@ -3597,6 +3697,22 @@ export type Database = {
         Returns: Json;
       };
       badge_admin_stats: { Args: never; Returns: Json };
+      sync_my_badges: { Args: never; Returns: number };
+      leaderboard: {
+        Args: { p_sort?: string; p_window?: string; p_limit?: number };
+        Returns: {
+          rank: number;
+          uid: string;
+          username: string | null;
+          display_name: string;
+          avatar_url: string;
+          reputation: number;
+          badge_count: number;
+          posts_count: number;
+          comments_count: number;
+          followers_count: number;
+        }[];
+      };
     };
     Enums: {
       bsdc_role: DbRole;

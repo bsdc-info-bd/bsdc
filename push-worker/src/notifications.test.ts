@@ -65,6 +65,19 @@ describe('the words a notification is made of', () => {
     );
   });
 
+  it('localizes a bilingual daily reminder for each device language', () => {
+    const preview = 'Your streak is waiting. | আপনার স্ট্রীক অপেক্ষা করছে।';
+    const english = wordsFor(source({ kind: 'notice_reminder', preview, url: '/streak' }));
+    const bangla = wordsFor(
+      source({ kind: 'notice_reminder', preview, url: '/streak', language: 'bn' }),
+    );
+    expect(english.title).toContain('Daily reminder');
+    expect(english.body).toBe('Your streak is waiting.');
+    expect(english.url).toBe('/streak');
+    expect(bangla.title).toContain('দৈনিক মনে করিয়ে দেওয়া');
+    expect(bangla.body).toBe('আপনার স্ট্রীক অপেক্ষা করছে।');
+  });
+
   it('carries a designed title for every kind in both languages', () => {
     const kinds: NotificationSource['kind'][] = [
       'follow',
@@ -87,6 +100,7 @@ describe('the words a notification is made of', () => {
       'mention_group',
       'group_invite',
       'feedback',
+      'notice_reminder',
     ];
     for (const kind of kinds) {
       for (const language of ['bn', 'en'] as const) {
@@ -118,7 +132,22 @@ describe('what a notification may contain', () => {
     expect(safePath('https://evil.test/steal')).toBe('/notifications');
     expect(safePath('//evil.test/steal')).toBe('/notifications');
     expect(safePath('/messages/1')).toBe('/messages/1');
+    expect(safePath('/streak?source=push')).toBe('/streak?source=push');
+    expect(safePath('/p/বাংলা')).toBe('/p/বাংলা');
     expect(safePath('javascript:alert(1)')).toBe('/notifications');
+    for (const hostile of [
+      '/\\evil.test/steal',
+      '/../admin',
+      '/%2e%2e/admin',
+      '/%252e%252e/admin',
+      '/streak/../admin',
+      '/p/foo%2Fbar',
+      '/p/foo%252Fbar',
+      '/p/foo%3Fbar',
+      '/p/foo%20bar',
+    ]) {
+      expect(safePath(hostile)).toBe('/notifications');
+    }
   });
 });
 

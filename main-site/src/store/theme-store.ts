@@ -3,94 +3,60 @@ import { paintToken, THEME_CHROME_FALLBACK } from '@/design-system/paint';
 
 export const THEME_STORAGE_KEY = 'bsdc.theme';
 
-export type ThemePreference = 'light' | 'dark' | 'high-contrast' | 'system';
-export type ResolvedTheme = 'light' | 'dark' | 'high-contrast';
+/** The only supported preference is light; legacy values are accepted at the boundary. */
+export type ThemePreference = 'light';
+export type LegacyThemePreference = 'light' | 'dark' | 'high-contrast' | 'system';
+export type ResolvedTheme = 'light';
 
 interface ThemeState {
   preference: ThemePreference;
   resolved: ResolvedTheme;
-  setPreference: (preference: ThemePreference) => void;
+  setPreference: (preference: LegacyThemePreference) => void;
   toggle: () => void;
   syncWithSystem: () => void;
 }
 
-function prefersDark(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+/** Always returns the fixed light theme, including for old saved values. */
+export function resolveTheme(_preference: LegacyThemePreference): ResolvedTheme {
+  return 'light';
 }
 
-function prefersMoreContrast(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  return window.matchMedia('(prefers-contrast: more)').matches;
-}
-
-function readStoredPreference(): ThemePreference {
-  if (typeof window === 'undefined') return 'system';
-  try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (
-      stored === 'light' ||
-      stored === 'dark' ||
-      stored === 'high-contrast' ||
-      stored === 'system'
-    ) {
-      return stored;
-    }
-  } catch {
-    // Storage may be unavailable in private modes.
-  }
-  return 'system';
-}
-
-export function resolveTheme(preference: ThemePreference): ResolvedTheme {
-  if (preference === 'system') {
-    if (prefersMoreContrast()) return 'high-contrast';
-    return prefersDark() ? 'dark' : 'light';
-  }
-  return preference;
-}
-
-/** Writes the theme to the document so CSS custom properties swap instantly. */
-export function applyTheme(resolved: ResolvedTheme): void {
+/** Writes the fixed light token attribute and browser chrome colour. */
+export function applyTheme(_resolved: ResolvedTheme = 'light'): void {
   if (typeof document === 'undefined') return;
-  document.documentElement.dataset['theme'] = resolved;
+  document.documentElement.dataset['theme'] = 'light';
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (meta) {
-    if (resolved === 'high-contrast') {
-      meta.content = paintToken('--bsdc-bg', THEME_CHROME_FALLBACK.highContrast);
-    } else if (resolved === 'dark') {
-      meta.content = paintToken('--bsdc-bg', THEME_CHROME_FALLBACK.dark);
-    } else {
-      meta.content = paintToken('--bsdc-green-800', THEME_CHROME_FALLBACK.light);
-    }
+  if (meta) meta.content = paintToken('--bsdc-green-800', THEME_CHROME_FALLBACK.light);
+}
+
+function normalizeStoredPreference(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
+  } catch {
+    // Storage can be unavailable in private modes; the UI remains light.
   }
 }
 
-const initialPreference = readStoredPreference();
-const initialResolved = resolveTheme(initialPreference);
-
-export const useThemeStore = create<ThemeState>((set, get) => ({
-  preference: initialPreference,
-  resolved: initialResolved,
-  setPreference: (preference) => {
-    const resolved = resolveTheme(preference);
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, preference);
-    } catch {
-      // Persistence is best-effort; the session still applies the theme.
-    }
-    applyTheme(resolved);
-    set({ preference, resolved });
+export const useThemeStore = create<ThemeState>((set) => ({
+  preference: 'light',
+  resolved: 'light',
+  setPreference: () => {
+    normalizeStoredPreference();
+    applyTheme();
+    set({ preference: 'light', resolved: 'light' });
   },
   toggle: () => {
-    get().setPreference(get().resolved === 'light' ? 'dark' : 'light');
+    normalizeStoredPreference();
+    applyTheme();
+    set({ preference: 'light', resolved: 'light' });
   },
   syncWithSystem: () => {
-    if (get().preference !== 'system') return;
-    const resolved = resolveTheme('system');
-    applyTheme(resolved);
-    set({ resolved });
+    normalizeStoredPreference();
+    applyTheme();
+    set({ preference: 'light', resolved: 'light' });
   },
 }));
 
-applyTheme(initialResolved);
+normalizeStoredPreference();
+applyTheme();
