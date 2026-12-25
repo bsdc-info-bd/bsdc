@@ -33,6 +33,7 @@ function findInlineAdSplit(body: string, kind: string): number {
 import { MediaImage } from '@/components/media/MediaImage';
 import { MarkdownView } from '@/components/content/MarkdownView';
 import { CommentThread } from '@/components/interactions/CommentThread';
+import { isCommentVisibleForPermalink } from '@/lib/interactions/interaction-types';
 import { MediaGallery } from '@/components/media/MediaGallery';
 import { toGalleryItems } from '@/lib/media/gallery-items';
 import { ReactionBar } from '@/components/interactions/ReactionBar';
@@ -51,7 +52,7 @@ import {
 } from '@/design-system';
 import { isConfigured } from '@/lib/env';
 import { formatAbsoluteDate, formatNumber } from '@/lib/format';
-import { buildPostJsonLd } from '@/lib/seo/post-schema';
+import { buildCommentJsonLd, buildPostJsonLd } from '@/lib/seo/post-schema';
 import { profilePath, ROUTES } from '@/lib/site';
 import { dataErrorKey } from '@/lib/supabase/errors';
 import { toast } from 'sonner';
@@ -62,6 +63,8 @@ export default function PostPage() {
   const language = i18n.language === 'en' ? 'en' : 'bn';
   const params = useParams();
   const slug = (params['slug'] ?? '').toLowerCase();
+  const commentId = (params['commentId'] ?? '').toLowerCase();
+  const isCommentPermalink = commentId.length > 0;
   const user = useAuthStore((state) => state.user);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -136,13 +139,32 @@ export default function PostPage() {
     enabled: postId.length > 0 && Boolean(user) && (data?.poll.length ?? 0) > 0,
   });
 
-  const { data: questionComments } = useQuery({
+  // The thread and the permalink resolver share this query.  CommentThread
+  // uses the same key, so React Query deduplicates the request while the page
+  // can still resolve the requested row for its title and metadata.
+  const { data: postComments, isPending: commentsPending } = useQuery({
     queryKey: ['comments', postId, user?.uid ?? null],
     queryFn: async () => {
       const { fetchComments } = await import('@/lib/interactions/interaction-repository');
       return fetchComments(postId, user?.uid ?? null);
     },
-    enabled: postId.length > 0 && data?.kind === 'question' && isConfigured.supabase,
+    enabled: postId.length > 0 && isConfigured.supabase,
+    staleTime: 20_000,
+  });
+
+  // A permalink is resolved by id, not by the first 500 rows of the thread.
+  // The thread query remains a fallback for clients that already have it cached.
+  const {
+    data: permalinkComment,
+    isPending: permalinkPending,
+    error: permalinkError,
+  } = useQuery({
+    queryKey: ['comment-permalink', postId, commentId, user?.uid ?? null],
+    queryFn: async () => {
+      const { fetchCommentById } = await import('@/lib/interactions/interaction-repository');
+      return fetchCommentById(postId, commentId, user?.uid ?? null);
+    },
+    enabled: postId.length > 0 && commentId.length > 0 && isConfigured.supabase,
     staleTime: 20_000,
   });
 
@@ -226,6 +248,18 @@ export default function PostPage() {
 
   const post = data;
   const isAuthor = user?.uid === post.author?.uid;
+  const threadedPermalinkComment = postComments?.find(
+    (comment) => comment.id === commentId && isCommentVisibleForPermalink(comment),
+  );
+  const focusedComment = isCommentPermalink
+    ? ([permalinkComment, threadedPermalinkComment].find(
+        (comment): comment is NonNullable<typeof comment> =>
+          comment !== null && comment !== undefined && isCommentVisibleForPermalink(comment),
+      ) ?? null)
+    : null;
+  const permalinkIsPending = isCommentPermalink && (permalinkPending || commentsPending);
+  const postPath = `/p/${post.slug}`;
+  const commentPath = isCommentPermalink ? `${postPath}/comments/${commentId}` : postPath;
 
   const published = post.publishedAt ?? post.createdAt;
   const totalVotes = post.poll.reduce((sum, option) => sum + option.votes, 0);
@@ -237,22 +271,65 @@ export default function PostPage() {
         : '';
 
   const isNoindex =
-    post.visibility !== 'public' || post.status !== 'published' || post.deletedAt !== null;
+    post.visibility !== 'public' ||
+    post.status !== 'published' ||
+    post.deletedAt !== null ||
+    (isCommentPermalink && (permalinkIsPending || focusedComment === null));
 
   return (
     <>
       <Seo
-        title={`${post.title.length > 0 ? post.title : post.excerpt.slice(0, 60)} — ${t('common.brand')}`}
-        description={post.excerpt.length > 0 ? post.excerpt : t('post.metaFallback')}
-        path={`/p/${post.slug}`}
+        title={
+          focusedComment
+            ? t('interactions.commentOnPost', {
+                title: post.title.length > 0 ? post.title : post.excerpt.slice(0, 60),
+              })
+            : `${post.title.length > 0 ? post.title : post.excerpt.slice(0, 60)} — ${t('common.brand')}`
+        }
+        description={
+          focusedComment?.body.trim() ||
+          (post.excerpt.length > 0 ? post.excerpt : t('post.metaFallback'))
+        }
+        path={commentPath}
         type="article"
         {...(seoImage.length > 0 ? { image: seoImage } : {})}
         noindex={isNoindex}
-        jsonLd={isNoindex ? [] : [buildPostJsonLd(post, questionComments ?? [])]}
+        jsonLd={
+          isNoindex
+            ? []
+            : isCommentPermalink && focusedComment
+              ? [buildCommentJsonLd(post, focusedComment)]
+              : [buildPostJsonLd(post, postComments ?? [])]
+        }
       />
 
       <article className="fab-container py-6 sm:py-10">
         <div className="mx-auto w-full max-w-3xl">
+          {isCommentPermalink ? (
+            <div className="mb-4 rounded-xl border border-border bg-surface p-4">
+              <p className="text-sm text-muted">
+                {t('interactions.discussionOn', {
+                  title: post.title.length > 0 ? post.title : post.excerpt,
+                })}
+              </p>
+              <Link to={postPath} className="mt-2 inline-block">
+                <Button variant="secondary" size="sm">
+                  {t('interactions.viewPost')}
+                </Button>
+              </Link>
+            </div>
+          ) : null}
+
+          {isCommentPermalink && permalinkError && !focusedComment ? (
+            <Alert tone="danger" title={t('interactions.commentsFailed')}>
+              <p className="mt-1 text-sm">{t(dataErrorKey(permalinkError))}</p>
+            </Alert>
+          ) : isCommentPermalink && !permalinkIsPending && focusedComment === null ? (
+            <Alert tone="warning" title={t('interactions.commentNotFound')}>
+              <p className="mt-1 text-sm">{t('interactions.commentNotFoundBody')}</p>
+            </Alert>
+          ) : null}
+
           {post.status !== 'published' ? (
             <Alert tone="warning" title={t('post.draftNotice')} className="mb-4" />
           ) : null}
@@ -479,6 +556,9 @@ export default function PostPage() {
               postAuthorUid={post.author?.uid ?? ''}
               isQuestion={post.kind === 'question'}
               allowComments={post.allowComments}
+              postSlug={post.slug}
+              focusCommentId={isCommentPermalink ? commentId : undefined}
+              focusComment={focusedComment}
             />
           </div>
         </div>

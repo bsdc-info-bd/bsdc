@@ -286,7 +286,9 @@ const router = createBrowserRouter([
       { path: ROUTES.badge, element: withSuspense(<BadgeOfferPage />) },
       { path: ROUTES.badgeHelp, element: withSuspense(<BadgeHelpPage />) },
 
-      // Public content permalinks.
+      // Public content permalinks. The nested comment address is registered
+      // before the post address so React Router resolves the extra segments.
+      { path: '/p/:slug/comments/:commentId', element: withSuspense(<PostPage />) },
       { path: '/p/:slug', element: withSuspense(<PostPage />) },
       { path: '/tag/:slug', element: withSuspense(<TagPage />) },
       { path: '/tag/:slug/:sort', element: withSuspense(<TagPage />) },

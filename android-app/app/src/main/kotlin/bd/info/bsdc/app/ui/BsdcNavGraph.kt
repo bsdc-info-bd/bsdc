@@ -26,7 +26,7 @@ sealed interface BsdcRoute {
     data object TabRoot : BsdcRoute
 
     @Serializable
-    data class PostDetail(val slugOrId: String) : BsdcRoute
+    data class PostDetail(val slugOrId: String, val commentId: String? = null) : BsdcRoute
 
     @Serializable
     data object Notifications : BsdcRoute
@@ -309,12 +309,22 @@ internal fun resolveNativePath(rawPath: String): ResolvedDeepLink {
     val p = rawPath.trim().ifBlank { "/" }
     return when {
         p.startsWith("/p/") -> {
-            val slug = singlePathSegment(p, "/p/")
-            if (!slug.isNullOrBlank()) {
+            val parts = pathOnly(p).trimEnd('/').removePrefix("/p/")
+                .split('/').filter { it.isNotBlank() }
+            val slug = parts.getOrNull(0)?.let(::decodeSafePathSegment)
+            val commentId = if (parts.size == 3 && parts[1] == "comments") {
+                parts.getOrNull(2)?.let(::decodeSafePathSegment)
+            } else {
+                null
+            }
+            val validShape = parts.size == 1 || (parts.size == 3 && parts[1] == "comments")
+            if (validShape && !slug.isNullOrBlank() &&
+                (parts.size == 1 || !commentId.isNullOrBlank())
+            ) {
                 ResolvedDeepLink(
                     allowGuest = true,
                     tab = MainTab.HOME,
-                    stack = listOf(BsdcRoute.PostDetail(slug)),
+                    stack = listOf(BsdcRoute.PostDetail(slug, commentId)),
                 )
             } else {
                 ResolvedDeepLink(allowGuest = true, tab = MainTab.HOME)

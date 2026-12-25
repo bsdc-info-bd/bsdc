@@ -17,7 +17,11 @@ interface Section {
 
 export const onRequestGet: PagesFunction<RpcEnv> = async (context) => {
   const origin = siteOrigin(context.env, context.request);
-  const sections = (await rpc<Section[]>(context.env, 'sitemap_sections', { p_size: 1000 })) ?? [];
+  const [baseSections, commentSections] = await Promise.all([
+    rpc<Section[]>(context.env, 'sitemap_sections', { p_size: 1000 }),
+    rpc<Section[]>(context.env, 'comment_sitemap_sections', { p_size: 1000 }).catch(() => []),
+  ]);
+  const sections = [...(baseSections ?? []), ...(commentSections ?? [])];
 
   const files: { loc: string; lastmod: string | null }[] = [
     { loc: `${origin}/sitemap-static.xml`, lastmod: null },

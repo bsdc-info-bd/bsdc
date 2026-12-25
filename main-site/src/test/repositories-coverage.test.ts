@@ -114,9 +114,11 @@ import {
   deleteComment,
   deleteCommentForever,
   fetchBookmarkedPosts,
+  fetchCommentById,
   fetchComments,
   fetchInteractionState,
   fetchNotifications,
+  fetchProfileComments,
   fetchUnreadCount,
   markAnswer,
   markNotificationsRead,
@@ -170,6 +172,7 @@ function queryChain<T>(result: { data?: T; error: unknown }) {
     'select',
     'order',
     'limit',
+    'range',
     'eq',
     'in',
     'is',
@@ -558,7 +561,8 @@ describe('interaction repository (reactions, comments, inbox, bookmarks)', () =>
     root_id: 'c1',
     depth: 0,
     body: 'Hello world',
-    status: 'visible',
+    status: 'published',
+    deleted_at: null,
     likes_count: 2,
     replies_count: 0,
     is_answer: false,
@@ -572,6 +576,45 @@ describe('interaction repository (reactions, comments, inbox, bookmarks)', () =>
     image_height: 480,
     profiles: { uid: 'u1', username: 'ada', display_name: 'Ada', avatar_url: '' },
   };
+
+  it('pages past private profile rows without hiding older public comments', async () => {
+    const publicPost = {
+      id: 'p1',
+      slug: 'public-post',
+      title: 'Public discussion',
+      status: 'published',
+      visibility: 'public',
+      deleted_at: null,
+      channel_id: null,
+      channels: null,
+    };
+    const privatePost = {
+      ...publicPost,
+      id: 'p2',
+      slug: 'private-post',
+      channel_id: 'channel-1',
+      channels: { groups: { privacy: 'private', is_archived: false } },
+    };
+    const row = (id: string, posts: typeof publicPost | typeof privatePost) => ({
+      ...sampleComment,
+      id,
+      status: 'published',
+      deleted_at: null,
+      posts,
+    });
+    const privateRows = Array.from({ length: 100 }, (_, index) =>
+      row(`private-${index}`, privatePost),
+    );
+
+    mocks.from
+      .mockReturnValueOnce(queryChain({ data: privateRows, error: null }))
+      .mockReturnValueOnce(queryChain({ data: [row('public-1', publicPost)], error: null }));
+
+    const result = await fetchProfileComments('u1', 1);
+    expect(result).toHaveLength(1);
+    expect(result[0]?.postSlug).toBe('public-post');
+    expect(mocks.from).toHaveBeenCalledTimes(2);
+  });
 
   it('handles reaction state, toggles, bookmarks, shares, comments, and inbox', async () => {
     expect((await fetchInteractionState([])).size).toBe(0);
@@ -615,6 +658,16 @@ describe('interaction repository (reactions, comments, inbox, bookmarks)', () =>
     expect(authedComments[0]?.liked).toBe(true);
     expect(authedComments[0]?.image).toBeNull();
     expect(authedComments[0]?.author).toBeNull();
+
+    mocks.from
+      .mockReturnValueOnce(queryChain({ data: sampleComment, error: null }))
+      .mockReturnValueOnce(queryChain({ data: { comment_id: 'c1' }, error: null }));
+    const permalinkComment = await fetchCommentById('p1', 'c1', 'u2');
+    expect(permalinkComment?.id).toBe('c1');
+    expect(permalinkComment?.liked).toBe(true);
+
+    mocks.from.mockReturnValueOnce(queryChain({ data: null, error: null }));
+    expect(await fetchCommentById('p1', 'missing', null)).toBeNull();
 
     mocks.from.mockReturnValueOnce(queryChain({ data: sampleComment, error: null }));
     const created = await createComment('p1', 'u1', '  Hi  ', null, {

@@ -101,6 +101,7 @@ export const APP_ROUTES: readonly string[] = [
   '/learn/:slug',
   '/verify',
   '/verify/:code',
+  '/p/:slug/comments/:commentId',
   '/p/:slug',
   '/tag/:slug',
   '/tag/:slug/:sort',

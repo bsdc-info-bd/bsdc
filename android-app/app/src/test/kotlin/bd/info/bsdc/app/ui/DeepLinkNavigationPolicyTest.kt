@@ -64,6 +64,22 @@ class DeepLinkNavigationPolicyTest {
     }
 
     @Test
+    fun `comment permalinks retain both the post and the requested comment`() {
+        val resolved = resolveNativePath("/p/hello-world/comments/419f6e?source=share")
+
+        assertTrue(resolved.allowGuest)
+        assertEquals(
+            BsdcRoute.PostDetail("hello-world", "419f6e"),
+            resolved.stack.single(),
+        )
+        assertEquals(
+            BsdcRoute.PostDetail("hello-world"),
+            resolveNativePath("/p/hello-world").stack.single(),
+        )
+        assertTrue(resolveNativePath("/p/hello-world/comments").stack.isEmpty())
+    }
+
+    @Test
     fun `external and ignored intent destinations never enter guest navigation`() {
         assertFalse(DeepLinkNavigationPolicy.allowsGuest(
             LinkDestination.ExternalBrowser("https://attacker.example/login"),

@@ -1,5 +1,5 @@
 import { Eye, ImagePlus, Plus, Send, X } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -16,11 +16,9 @@ import {
   IconButton,
   SelectField,
   Switch,
-  Tabs,
   TagInput,
   TextField,
   TextareaField,
-  type TabItem,
 } from '@/design-system';
 import { useDraftAutosave } from '@/hooks/use-draft-autosave';
 import { usePostableChannels } from '@/hooks/use-channels';
@@ -65,6 +63,7 @@ import { clearLocalDraft, loadLocalDraft } from '@/lib/content/draft-storage';
 import { classifyComposeSaveError } from '@/lib/content/compose-errors';
 import type { PickedMedia } from '@/lib/media/gallery';
 import { extractHashtags, normalizeTag } from '@/lib/content/text';
+import { analyzeComposerDraft } from '@/lib/suggestions/smart-suggestions';
 import { isConfigured } from '@/lib/env';
 import { ROUTES } from '@/lib/site';
 import { useAuthStore } from '@/store/auth-store';
@@ -143,6 +142,7 @@ export default function ComposePage() {
     isEditing ? 'loading' : 'ready',
   );
   const fileRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
   // Editing a saved post never touches the browser copy: that copy belongs to
   // the post being written from scratch.
   const autosave = useDraftAutosave(draft, 1200, !isEditing);
@@ -201,6 +201,13 @@ export default function ComposePage() {
   const update = useCallback(<K extends keyof PostDraft>(key: K, value: PostDraft[K]) => {
     setDraft((current) => ({ ...current, [key]: value }));
   }, []);
+
+  useEffect(() => {
+    const element = titleRef.current;
+    if (!element) return;
+    element.style.height = 'auto';
+    element.style.height = `${element.scrollHeight}px`;
+  }, [draft.title]);
 
   // The queue owns the pictures while they are being written; the draft owns
   // them once they are attached. This is the bridge, and it only writes when
@@ -365,22 +372,37 @@ export default function ComposePage() {
     }))
     .filter((item) => item.url.length > 0);
 
-  const suggestedTags = extractHashtags(draft.body).filter(
-    (tag) => !draft.tags.includes(tag) && draft.tags.length < TAGS_MAX,
+  const draftHints = useMemo(
+    () =>
+      analyzeComposerDraft(
+        draft.body,
+        draft.tags,
+        draft.media.map((item) => ({ alt: item.altText })),
+      ),
+    [draft.body, draft.media, draft.tags],
   );
+  const suggestedTags = useMemo(() => {
+    const candidates = [...extractHashtags(draft.body), ...draftHints.suggestedTags]
+      .map(normalizeTag)
+      .filter(Boolean);
+    const existing = new Set(draft.tags.map(normalizeTag));
+    return [...new Set(candidates)].filter((tag) => !existing.has(tag));
+  }, [draft.body, draft.tags, draftHints.suggestedTags]);
+
+  function addSuggestedTag(tag: string) {
+    const normalized = normalizeTag(tag);
+    if (
+      normalized.length === 0 ||
+      draft.tags.length >= TAGS_MAX ||
+      draft.tags.some((existing) => normalizeTag(existing) === normalized)
+    ) {
+      return;
+    }
+    update('tags', [...draft.tags, normalized]);
+  }
 
   const editor = (
     <div className="grid gap-4">
-      {draft.kind !== 'post' && draft.kind !== 'media' ? (
-        <TextField
-          label={t('compose.fields.title')}
-          value={draft.title}
-          maxLength={TITLE_MAX}
-          onChange={(event) => update('title', event.target.value)}
-          hint={t('compose.hints.title')}
-        />
-      ) : null}
-
       <MarkdownEditor
         label={t('compose.fields.body')}
         hint={t('compose.hints.body')}
@@ -534,16 +556,16 @@ export default function ComposePage() {
         hint={t('compose.hints.tags', { count: TAGS_MAX })}
         value={draft.tags}
         max={TAGS_MAX}
-        suggestions={TAG_SUGGESTIONS}
+        suggestions={[...TAG_SUGGESTIONS, ...draftHints.suggestedTags]}
         normalize={normalizeTag}
         onChange={(tags) => update('tags', tags.map(normalizeTag).filter(Boolean))}
       />
 
-      {suggestedTags.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2">
+      {draft.tags.length < TAGS_MAX && suggestedTags.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2" aria-live="polite">
           <span className="text-xs text-muted">{t('compose.hashtagSuggestions')}</span>
           {suggestedTags.map((tag) => (
-            <Chip key={tag} onClick={() => update('tags', [...draft.tags, tag])}>
+            <Chip key={tag} onClick={() => addSuggestedTag(tag)}>
               #{tag}
             </Chip>
           ))}
@@ -593,11 +615,6 @@ export default function ComposePage() {
     </div>
   );
 
-  const tabs: TabItem[] = [
-    { id: 'write', label: t('compose.tabs.write'), content: editor },
-    { id: 'preview', label: t('compose.tabs.preview'), content: preview },
-  ];
-
   return (
     <>
       <Seo
@@ -607,15 +624,39 @@ export default function ComposePage() {
         noindex
       />
       <div className="fab-container py-6 sm:py-10">
-        <div className="mx-auto w-full max-w-3xl">
+        <div className="mx-auto w-full max-w-6xl">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 className="text-2xl sm:text-3xl">
               {isEditing ? t('compose.editTitle') : t('compose.title')}
             </h1>
-            <p aria-live="polite" className="text-xs text-muted">
-              {autosave === 'saving' ? t('compose.autosaving') : null}
-              {autosave === 'saved' ? t('compose.autosaved') : null}
-            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p aria-live="polite" className="text-xs text-muted">
+                {autosave === 'saving' ? t('compose.autosaving') : null}
+                {autosave === 'saved' ? t('compose.autosaved') : null}
+              </p>
+              <div
+                className="flex rounded-xl border border-border bg-surface p-1"
+                aria-label={t('compose.title')}
+              >
+                <Button
+                  variant={tab === 'write' ? 'primary' : 'ghost'}
+                  size="sm"
+                  aria-pressed={tab === 'write'}
+                  onClick={() => setTab('write')}
+                >
+                  {t('compose.tabs.write')}
+                </Button>
+                <Button
+                  variant={tab === 'preview' ? 'primary' : 'ghost'}
+                  size="sm"
+                  iconStart={<Eye size={15} />}
+                  aria-pressed={tab === 'preview'}
+                  onClick={() => setTab('preview')}
+                >
+                  {t('compose.tabs.preview')}
+                </Button>
+              </div>
+            </div>
           </div>
 
           {!isConfigured.supabase ? (
@@ -659,127 +700,169 @@ export default function ComposePage() {
           ) : null}
 
           {existing !== 'ready' ? null : (
-            <>
-              {!isEditing ? (
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {POST_KINDS.map((kind) => (
-                    <Chip
-                      key={kind}
-                      selected={draft.kind === kind}
-                      onClick={() => update('kind', kind)}
-                    >
-                      {kindLabels[kind]}
-                    </Chip>
-                  ))}
-                </div>
-              ) : null}
-
-              <Card className="mt-4">
-                <Tabs items={tabs} activeId={tab} onChange={setTab} label={t('compose.title')} />
-              </Card>
-
-              {channels.length > 0 ? (
-                <Card className="mt-4">
-                  <SelectField
-                    label={t('compose.fields.channel')}
-                    value={channelValue(draft.channelId)}
-                    onChange={(event) => {
-                      const channelId = channelIdFromValue(event.target.value);
-                      setDraft((current) => ({
-                        ...current,
-                        channelId,
-                        visibility: reconcileVisibility(current.visibility, channelId),
-                      }));
-                    }}
-                    groups={channelSelectGroups(channels, pickerCopy)}
-                    hint={
-                      draft.channelId !== null
-                        ? t('compose.channelHintGroup')
-                        : t('compose.channelHintFeed')
-                    }
-                  />
-                </Card>
-              ) : null}
-
-              {channelNotice !== null ? (
-                <Alert tone="warning" title={t('compose.channelLinkTitle')} className="mt-4">
-                  {channelNotice.kind === 'blocked'
-                    ? t('compose.channelLinkBlocked', {
-                        reason: pickerCopy.reason[channelNotice.reason],
-                      })
-                    : t('compose.channelLinkUnknown')}
-                </Alert>
-              ) : null}
-
-              <Card className="mt-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <SelectField
-                    label={t('compose.fields.visibility')}
-                    value={draft.visibility}
-                    onChange={(event) => update('visibility', event.target.value as Visibility)}
-                    options={VISIBILITIES.map((visibility) => ({
-                      value: visibility,
-                      label: t(`compose.visibility.${visibility}`),
-                      // `private` cannot survive inside a channel: the option is
-                      // greyed out and the save would be refused anyway.
-                      disabled: !visibilityAllowedInChannel(visibility, draft.channelId),
-                    }))}
-                    hint={
-                      draft.channelId !== null ? t('compose.visibilityInChannelHint') : undefined
-                    }
-                  />
-                  <SelectField
-                    label={t('compose.fields.language')}
-                    value={draft.language}
-                    onChange={(event) =>
-                      update('language', event.target.value === 'en' ? 'en' : 'bn')
-                    }
-                    options={[
-                      { value: 'bn', label: t('language.bangla') },
-                      { value: 'en', label: t('language.english') },
-                    ]}
-                  />
-                  <Switch
-                    checked={draft.allowComments}
-                    onCheckedChange={(value) => update('allowComments', value)}
-                    label={t('compose.allowComments')}
-                  />
-                  <Switch
-                    checked={draft.isSensitive}
-                    onCheckedChange={(value) => update('isSensitive', value)}
-                    label={t('compose.sensitive')}
-                    description={t('compose.sensitiveHint')}
-                  />
-                </div>
-              </Card>
-
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                <Button
-                  iconStart={<Send size={16} />}
-                  loading={busy}
-                  disabled={!isConfigured.supabase || existing !== 'ready'}
-                  onClick={() => void submit('published')}
-                >
-                  {isEditing ? t('compose.saveChanges') : t('compose.publish')}
-                </Button>
-                {!isEditing ? (
-                  <Button
-                    variant="secondary"
-                    disabled={busy || !isConfigured.supabase}
-                    onClick={() => void submit('draft')}
+            <div className="mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
+              <div className="min-w-0">
+                <div className="rounded-card border border-border bg-surface p-4 sm:p-6">
+                  <label
+                    htmlFor="compose-title"
+                    className="text-xs font-medium uppercase tracking-wide text-muted"
                   >
-                    {t('compose.saveDraft')}
-                  </Button>
+                    {t('compose.fields.title')}
+                  </label>
+                  <textarea
+                    ref={titleRef}
+                    id="compose-title"
+                    rows={1}
+                    value={draft.title}
+                    maxLength={TITLE_MAX}
+                    placeholder={t('compose.titlePlaceholder')}
+                    onChange={(event) =>
+                      update('title', event.target.value.replace(/[\r\n]+/g, ' '))
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.preventDefault();
+                    }}
+                    className="mt-2 block w-full resize-none overflow-hidden border-0 bg-transparent text-2xl font-bold leading-tight text-text outline-none placeholder:text-muted sm:text-3xl"
+                  />
+                  <p className="mt-2 text-xs text-muted">{t('compose.hints.title')}</p>
+                </div>
+
+                {!isEditing ? (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {POST_KINDS.map((kind) => (
+                      <Chip
+                        key={kind}
+                        selected={draft.kind === kind}
+                        onClick={() => update('kind', kind)}
+                      >
+                        {kindLabels[kind]}
+                      </Chip>
+                    ))}
+                  </div>
                 ) : null}
-                <Button
-                  variant="ghost"
-                  iconStart={<Eye size={16} />}
-                  onClick={() => setTab(tab === 'preview' ? 'write' : 'preview')}
-                >
-                  {tab === 'preview' ? t('compose.tabs.write') : t('compose.tabs.preview')}
-                </Button>
+
+                <Card className="mt-4">{tab === 'write' ? editor : preview}</Card>
+
+                {channels.length > 0 ? (
+                  <Card className="mt-4">
+                    <SelectField
+                      label={t('compose.fields.channel')}
+                      value={channelValue(draft.channelId)}
+                      onChange={(event) => {
+                        const channelId = channelIdFromValue(event.target.value);
+                        setDraft((current) => ({
+                          ...current,
+                          channelId,
+                          visibility: reconcileVisibility(current.visibility, channelId),
+                        }));
+                      }}
+                      groups={channelSelectGroups(channels, pickerCopy)}
+                      hint={
+                        draft.channelId !== null
+                          ? t('compose.channelHintGroup')
+                          : t('compose.channelHintFeed')
+                      }
+                    />
+                  </Card>
+                ) : null}
+
+                {channelNotice !== null ? (
+                  <Alert tone="warning" title={t('compose.channelLinkTitle')} className="mt-4">
+                    {channelNotice.kind === 'blocked'
+                      ? t('compose.channelLinkBlocked', {
+                          reason: pickerCopy.reason[channelNotice.reason],
+                        })
+                      : t('compose.channelLinkUnknown')}
+                  </Alert>
+                ) : null}
+
+                <Card className="mt-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <SelectField
+                      label={t('compose.fields.visibility')}
+                      value={draft.visibility}
+                      onChange={(event) => update('visibility', event.target.value as Visibility)}
+                      options={VISIBILITIES.map((visibility) => ({
+                        value: visibility,
+                        label: t(`compose.visibility.${visibility}`),
+                        // `private` cannot survive inside a channel: the option is
+                        // greyed out and the save would be refused anyway.
+                        disabled: !visibilityAllowedInChannel(visibility, draft.channelId),
+                      }))}
+                      hint={
+                        draft.channelId !== null ? t('compose.visibilityInChannelHint') : undefined
+                      }
+                    />
+                    <SelectField
+                      label={t('compose.fields.language')}
+                      value={draft.language}
+                      onChange={(event) =>
+                        update('language', event.target.value === 'en' ? 'en' : 'bn')
+                      }
+                      options={[
+                        { value: 'bn', label: t('language.bangla') },
+                        { value: 'en', label: t('language.english') },
+                      ]}
+                    />
+                    <Switch
+                      checked={draft.allowComments}
+                      onCheckedChange={(value) => update('allowComments', value)}
+                      label={t('compose.allowComments')}
+                    />
+                    <Switch
+                      checked={draft.isSensitive}
+                      onCheckedChange={(value) => update('isSensitive', value)}
+                      label={t('compose.sensitive')}
+                      description={t('compose.sensitiveHint')}
+                    />
+                  </div>
+                </Card>
+
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <Button
+                    iconStart={<Send size={16} />}
+                    loading={busy}
+                    disabled={!isConfigured.supabase || existing !== 'ready'}
+                    onClick={() => void submit('published')}
+                  >
+                    {isEditing ? t('compose.saveChanges') : t('compose.publish')}
+                  </Button>
+                  {!isEditing ? (
+                    <Button
+                      variant="secondary"
+                      disabled={busy || !isConfigured.supabase}
+                      onClick={() => void submit('draft')}
+                    >
+                      {t('compose.saveDraft')}
+                    </Button>
+                  ) : null}
+                </div>
               </div>
-            </>
+
+              <aside
+                className="grid gap-4 lg:sticky lg:top-4"
+                aria-label={t('compose.quickReference')}
+              >
+                <Card>
+                  <h2 className="text-base font-semibold">{t('compose.guidanceTitle')}</h2>
+                  <ul className="mt-3 list-disc space-y-2 ps-5 text-sm text-muted">
+                    <li>{t('compose.guidanceTitleBody')}</li>
+                    <li>{t('compose.hints.body')}</li>
+                  </ul>
+                </Card>
+                <Card>
+                  <h2 className="text-base font-semibold">{t('compose.quickReference')}</h2>
+                  <div className="mt-3 grid gap-2 text-sm">
+                    <span className="rounded-lg bg-surface-2 px-3 py-2">
+                      {t('compose.editor.hint')}
+                    </span>
+                    <span className="rounded-lg bg-surface-2 px-3 py-2">
+                      {t('compose.hints.tags', { count: TAGS_MAX })}
+                    </span>
+                  </div>
+                </Card>
+              </aside>
+            </div>
           )}
         </div>
       </div>

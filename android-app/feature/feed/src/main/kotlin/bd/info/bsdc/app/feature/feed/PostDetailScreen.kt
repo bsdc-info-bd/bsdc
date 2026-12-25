@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -140,6 +141,7 @@ fun PostDetailScreen(
     onOpenProfile: (String) -> Unit = {},
     onOpenExternal: (String) -> Unit = {},
     onEditPost: ((String) -> Unit)? = null,
+    focusCommentId: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val tokens = BsdcThemeTokens.colors
@@ -148,6 +150,7 @@ fun PostDetailScreen(
     var editingCommentText by remember { mutableStateOf(TextFieldValue("")) }
     var editingCommentPreview by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val detailListState = rememberLazyListState()
 
     var post by remember { mutableStateOf(initialPost) }
     var loadingPost by remember { mutableStateOf(initialPost == null) }
@@ -320,6 +323,32 @@ fun PostDetailScreen(
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText("BSDC post link", shareUrl))
         bannerMessage = if (bn) "পোস্টের লিংক কপি হয়েছে।" else "Post link copied to clipboard."
+    }
+
+    /** A comment has its own public address; sharing the parent post would lose the reply. */
+    fun shareComment(targetPost: FeedPost, targetComment: FeedComment) {
+        val postAddress = targetPost.slug.ifBlank { targetPost.id }
+        val shareUrl = "https://bsdc.info.bd/p/$postAddress/comments/${targetComment.id}"
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, targetPost.title)
+            putExtra(Intent.EXTRA_TEXT, shareUrl)
+        }
+        context.startActivity(Intent.createChooser(shareIntent, if (bn) "মন্তব্য শেয়ার করুন" else "Share BSDC comment"))
+    }
+
+    // A nested link opens the post first; once its comments have loaded, bring
+    // the requested row into view instead of leaving the reader at the top.
+    LaunchedEffect(focusCommentId, loadingComments, post, comments.map { it.id }, bannerMessage != null) {
+        val targetPost = post ?: return@LaunchedEffect
+        val targetIndex = commentPermalinkListIndex(
+            post = targetPost,
+            comments = comments,
+            loadingComments = loadingComments,
+            hasBanner = bannerMessage != null,
+            focusCommentId = focusCommentId,
+        ) ?: return@LaunchedEffect
+        detailListState.animateScrollToItem(targetIndex)
     }
 
     // The picture picker. One picture per comment (0120), uploaded through the
@@ -807,6 +836,7 @@ fun PostDetailScreen(
             ) {
             Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
+                state = detailListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(activePost.id, interaction.reaction) {
@@ -1121,8 +1151,10 @@ fun PostDetailScreen(
                             canMarkAnswer = isPostOwner && activePost.kind == PostKind.QUESTION,
                             isCommentOwner = viewerUid != null && viewerUid == comment.author?.uid,
                             canInteract = viewerUid != null,
+                            focused = comment.id == focusCommentId,
                             language = language,
                             onOpenProfile = onOpenProfile,
+                            onShare = { shareComment(activePost, comment) },
                             onLike = {
                                 if (viewerUid == null) return@CommentRow
                                 val prevLiked = comment.liked
@@ -1550,8 +1582,10 @@ private fun CommentRow(
     canMarkAnswer: Boolean,
     isCommentOwner: Boolean,
     canInteract: Boolean,
+    focused: Boolean = false,
     language: AppLanguage,
     onOpenProfile: (String) -> Unit,
+    onShare: () -> Unit,
     onLike: () -> Unit,
     onReply: () -> Unit,
     onToggleAnswer: () -> Unit,
@@ -1598,7 +1632,9 @@ private fun CommentRow(
                     },
                 )
                 .then(
-                    if (comment.isAnswer) {
+                    if (focused) {
+                        Modifier.border(2.dp, tokens.brandStrong, RoundedCornerShape(22.dp))
+                    } else if (comment.isAnswer) {
                         Modifier.border(1.5.dp, tokens.brandStrong, RoundedCornerShape(22.dp))
                     } else {
                         Modifier
@@ -1713,6 +1749,14 @@ private fun CommentRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = if (language == AppLanguage.BN) "মন্তব্য শেয়ার" else "Share comment",
+                    tint = tokens.mutedText,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clickable(onClick = onShare),
+                )
                 val commentHaptic = LocalHapticFeedback.current
                 val heartColor by animateColorAsState(
                     targetValue = if (comment.liked) Color(0xFFF43F6E) else tokens.mutedText,
@@ -1825,6 +1869,37 @@ private fun CommentRow(
             }
         }
     }
+}
+
+/**
+ * The zero-based LazyColumn position of a requested comment.
+ *
+ * Keep this in step with the item sequence in PostDetailScreen: the header and
+ * the three footer/discussion items are always present, while banners, media,
+ * body/ad splits, code and polls add items before the comments. Returning null
+ * while loading or when the row is absent prevents an invalid scroll target.
+ */
+internal fun commentPermalinkListIndex(
+    post: FeedPost,
+    comments: List<FeedComment>,
+    loadingComments: Boolean,
+    hasBanner: Boolean,
+    focusCommentId: String?,
+): Int? {
+    if (loadingComments || focusCommentId.isNullOrBlank()) return null
+    val commentIndex = flattenCommentTree(comments).indexOfFirst { it.id == focusCommentId }
+    if (commentIndex < 0) return null
+
+    var precedingItems = 1 // header
+    if (hasBanner) precedingItems += 1
+    if (post.media.isNotEmpty() || post.coverUrl.isNotBlank()) precedingItems += 1
+    if (post.body.isNotBlank()) {
+        precedingItems += if (findArticleInlineAdSplit(post.body, post.kind) > 0) 3 else 1
+    }
+    if (post.kind == PostKind.SNIPPET && post.code.isNotBlank()) precedingItems += 1
+    if (post.kind == PostKind.POLL && post.poll.isNotEmpty()) precedingItems += 1
+    precedingItems += 3 // reactions, sponsored ad, comments heading
+    return precedingItems + commentIndex
 }
 
 private fun flattenCommentTree(comments: List<FeedComment>): List<FeedComment> {

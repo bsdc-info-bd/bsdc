@@ -33,6 +33,7 @@ import {
 } from '@/design-system';
 import { VerifiedBadgePill } from '@/components/badge/VerifiedBadgePill';
 import { PostCard } from '@/components/content/PostCard';
+import { MarkdownView } from '@/components/content/MarkdownView';
 import { Lightbox } from '@/components/media/Lightbox';
 import { MediaImage } from '@/components/media/MediaImage';
 import type { GalleryItem } from '@/components/media/MediaGallery';
@@ -44,7 +45,7 @@ import {
   isPrivateSocialListError,
   type SocialProfileItem,
 } from '@/lib/data/follow-repository';
-import { formatAbsoluteDate, formatNumber } from '@/lib/format';
+import { formatAbsoluteDate, formatNumber, formatRelativeTime } from '@/lib/format';
 import {
   fetchProfileByIdentifier,
   fetchProfileStats,
@@ -438,6 +439,16 @@ export default function ProfilePage() {
     retry: 1,
   });
 
+  const profileComments = useQuery({
+    queryKey: ['profile-comments', profileUid, currentUser?.uid ?? 'anon'],
+    queryFn: async () => {
+      const module = await import('@/lib/interactions/interaction-repository');
+      return module.fetchProfileComments(profileUid, 50);
+    },
+    enabled: isConfigured.supabase && profileUid.length > 0,
+    staleTime: 30_000,
+    retry: 1,
+  });
   if (!isConfigured.firebase) {
     return (
       <>
@@ -511,7 +522,57 @@ export default function ProfilePage() {
     {
       id: 'comments',
       label: t('profile.tabs.comments'),
-      content: (
+      content: profileComments.isPending ? (
+        <PageSkeleton label={t('common.loading')} />
+      ) : profileComments.isError ? (
+        <Alert tone="danger" title={t('interactions.commentsFailed')} />
+      ) : profileComments.data && profileComments.data.length > 0 ? (
+        <ul className="grid gap-3">
+          {profileComments.data.map((comment) => (
+            <li key={comment.id}>
+              <Card className="gap-3">
+                <div>
+                  <Link
+                    to={`/p/${comment.postSlug}/comments/${comment.id}`}
+                    className="fab-truncate block text-sm font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    {comment.postTitle ||
+                      t('interactions.discussionOn', { title: comment.postSlug })}
+                  </Link>
+                  <p className="mt-1 text-xs text-muted">
+                    {formatRelativeTime(new Date(comment.createdAt), language)}
+                  </p>
+                </div>
+                <MarkdownView
+                  markdown={comment.body}
+                  highlight={false}
+                  className="break-words text-sm"
+                />
+                {comment.image ? (
+                  <MediaImage
+                    src={comment.image.url}
+                    variantSrc={comment.image.thumbUrl}
+                    alt={comment.image.alt}
+                    width={comment.image.width ?? undefined}
+                    height={comment.image.height ?? undefined}
+                    className="max-h-72 w-full rounded-xl object-cover"
+                  />
+                ) : null}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs text-muted">
+                    {formatNumber(comment.likes, language)} · {t('interactions.comment')}
+                  </span>
+                  <Link to={`/p/${comment.postSlug}/comments/${comment.id}`}>
+                    <Button variant="secondary" size="sm">
+                      {t('interactions.viewPost')}
+                    </Button>
+                  </Link>
+                </div>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      ) : (
         <EmptyState
           icon={<MessageSquare size={28} />}
           title={t('profile.empty.commentsTitle')}

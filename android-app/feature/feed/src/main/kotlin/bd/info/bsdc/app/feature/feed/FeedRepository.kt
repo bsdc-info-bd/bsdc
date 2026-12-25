@@ -847,7 +847,11 @@ class FeedRepository(
                         "select" to "id,post_id,body,profiles:author_uid(username,display_name,avatar_url)",
                         "post_id" to "in.(${ids.joinToString(",")})",
                         "deleted_at" to "is.null",
-                        "status" to "neq.removed",
+                        // Match the web feed: only published, non-trashed rows
+                        // are public previews. RLS also permits an owner to
+                        // read their trashed row for recovery, so the client
+                        // must not rely on RLS alone here.
+                        "status" to "eq.published",
                         "order" to "likes_count.desc,created_at.desc",
                         "limit" to "100",
                     ),
@@ -960,6 +964,9 @@ class FeedRepository(
                 queryPairs = listOf(
                     "select" to COMMENT_SELECT,
                     "post_id" to "eq.$postId",
+                    // Owner-only trash reads must not make a hidden comment
+                    // appear in the public thread. Keep recovery in the bin.
+                    "status" to "eq.published",
                     "deleted_at" to "is.null",
                     "order" to "created_at.asc",
                     "limit" to "500",

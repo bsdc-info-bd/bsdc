@@ -3,6 +3,8 @@ import {
   buildCommentTree,
   countComments,
   EMPTY_INTERACTION,
+  isCommentVisibleForPermalink,
+  isPublicProfileCommentPost,
   REACTIONS,
   type Comment,
 } from '@/lib/interactions/interaction-types';
@@ -20,6 +22,7 @@ function comment(overrides: Partial<Comment> & Pick<Comment, 'id'>): Comment {
     isAnswer: false,
     createdAt: '2026-10-01T10:00:00.000Z',
     editedAt: null,
+    deletedAt: null,
     author: null,
     liked: false,
     ...overrides,
@@ -34,6 +37,69 @@ describe('reaction vocabulary', () => {
 
   it('treats an unknown post as neither reacted nor saved', () => {
     expect(EMPTY_INTERACTION).toEqual({ reaction: null, bookmarked: false });
+  });
+});
+
+describe('comment permalink visibility', () => {
+  it('keeps published comments and rejects removed or trashed rows', () => {
+    expect(isCommentVisibleForPermalink(comment({ id: 'public', status: 'published' }))).toBe(true);
+    expect(isCommentVisibleForPermalink(comment({ id: 'removed', status: 'removed' }))).toBe(false);
+    expect(isCommentVisibleForPermalink(comment({ id: 'draft', status: 'draft' }))).toBe(false);
+    expect(
+      isCommentVisibleForPermalink(
+        comment({ id: 'trashed', status: 'published', deletedAt: '2026-10-02T10:00:00.000Z' }),
+      ),
+    ).toBe(false);
+  });
+
+  it('fails closed when lifecycle fields are missing', () => {
+    expect(isCommentVisibleForPermalink(comment({ id: 'legacy' }))).toBe(false);
+    expect(isCommentVisibleForPermalink(comment({ id: 'archived', status: 'archived' }))).toBe(
+      false,
+    );
+  });
+});
+
+describe('profile comment visibility', () => {
+  const publicPost = {
+    status: 'published',
+    visibility: 'public',
+    deleted_at: null,
+    channel_id: null,
+  };
+
+  it('allows public feed posts and public, unarchived channels', () => {
+    expect(isPublicProfileCommentPost(publicPost)).toBe(true);
+    expect(
+      isPublicProfileCommentPost({
+        ...publicPost,
+        channel_id: 'channel-1',
+        channels: { groups: { privacy: 'public', is_archived: false } },
+      }),
+    ).toBe(true);
+  });
+
+  it('rejects private, archived, draft and trashed parent posts', () => {
+    expect(
+      isPublicProfileCommentPost({
+        ...publicPost,
+        channel_id: 'channel-1',
+        channels: { groups: { privacy: 'private', is_archived: false } },
+      }),
+    ).toBe(false);
+    expect(
+      isPublicProfileCommentPost({
+        ...publicPost,
+        channel_id: 'channel-1',
+        channels: { groups: { privacy: 'public', is_archived: true } },
+      }),
+    ).toBe(false);
+    expect(isPublicProfileCommentPost({ ...publicPost, status: 'draft' })).toBe(false);
+    expect(
+      isPublicProfileCommentPost({ ...publicPost, deleted_at: '2026-10-02T10:00:00.000Z' }),
+    ).toBe(false);
+    expect(isPublicProfileCommentPost({ ...publicPost, visibility: 'private' })).toBe(false);
+    expect(isPublicProfileCommentPost(null)).toBe(false);
   });
 });
 

@@ -77,6 +77,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
+import bd.info.bsdc.app.core.designsystem.BsdcSuggestionsEngine
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
 import bd.info.bsdc.app.core.media.BsdcImgbbImage
@@ -429,9 +430,18 @@ fun PostComposerScreen(
 
     val markdownReport = remember(draft.body) { MarkdownInspector.analyze(draft.body) }
 
-    val detectedHashtags = remember(draft.body) {
+    val detectedHashtags = remember(draft.body, draft.tags) {
         ComposerValidationEngine.extractHashtags(draft.body)
             .filterNot { it in draft.tags }
+    }
+    val assistantTags = remember(draft.body, draft.tags, detectedHashtags) {
+        BsdcSuggestionsEngine.analyzeComposerDraft(draft.body, draft.tags)
+            .suggestedTags
+            .filterNot { it in draft.tags || it in detectedHashtags }
+            .distinct()
+    }
+    val draftTagSuggestions = remember(detectedHashtags, assistantTags) {
+        (detectedHashtags + assistantTags).distinct()
     }
 
     val tagSuggestions = remember(tagInput, curatedTags, draft.tags) {
@@ -597,7 +607,8 @@ fun PostComposerScreen(
 
         if (mode != MkComposerMode.PREVIEW) {
             item("title_body") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BsdcCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = draft.title,
                         onValueChange = { draft = draft.copy(title = it.take(140)) },
@@ -610,7 +621,15 @@ fun PostComposerScreen(
                                 },
                             )
                         },
-                        singleLine = true,
+                        textStyle = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        placeholder = {
+                            Text(if (bn) "নতুন পোস্টের শিরোনাম এখানে…" else "New post title here…")
+                        },
+                        singleLine = false,
+                        minLines = 1,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
@@ -748,10 +767,11 @@ fun PostComposerScreen(
                                 else "Body in Markdown (@mention, #tag supported)",
                             )
                         },
-                        minLines = 6,
-                        maxLines = 14,
+                        minLines = 8,
+                        maxLines = 20,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    }
                 }
             }
 
@@ -1105,12 +1125,12 @@ fun PostComposerScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (detectedHashtags.isNotEmpty() || tagSuggestions.isNotEmpty()) {
+                if (draftTagSuggestions.isNotEmpty() || tagSuggestions.isNotEmpty()) {
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        detectedHashtags.take(3).forEach { tag ->
+                        draftTagSuggestions.take(5).forEach { tag ->
                             BsdcBadge(
                                 label = "+ #$tag",
                                 tone = BsdcTone.INFO,

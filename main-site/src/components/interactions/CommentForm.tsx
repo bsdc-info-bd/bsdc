@@ -238,7 +238,7 @@ export function CommentForm({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" disabled={disabled}>
+        <Button type="submit" size="sm" className="shrink-0" disabled={disabled}>
           {saving ? <Loader2 size={14} className="animate-spin" /> : null}
           {submitLabel}
         </Button>
@@ -261,6 +261,7 @@ export function CommentForm({
               type="button"
               variant="ghost"
               size="sm"
+              className="shrink-0"
               disabled={uploading || saving}
               onClick={() => {
                 fileRef.current?.click();
@@ -272,6 +273,7 @@ export function CommentForm({
             <MediaSourcePicker
               purpose="comment-image"
               showUpload={false}
+              compact
               max={1}
               disabled={uploading || saving}
               onFiles={(files) => {

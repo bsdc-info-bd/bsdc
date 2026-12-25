@@ -1,5 +1,5 @@
-import { CheckCircle2, Heart, MessageCircle, Pencil, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { CheckCircle2, Heart, Link2, MessageCircle, Pencil, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { VerifiedNameGlyph } from '@/components/badge/VerifiedNameGlyph';
@@ -10,7 +10,7 @@ import { Lightbox } from '@/components/media/Lightbox';
 import { MediaImage } from '@/components/media/MediaImage';
 import { Alert, Avatar, Badge, Button, EmptyState, Skeleton } from '@/design-system';
 import { useComments } from '@/hooks/use-comments';
-import type { CommentImage, CommentNode } from '@/lib/interactions/interaction-types';
+import type { Comment, CommentImage, CommentNode } from '@/lib/interactions/interaction-types';
 import { cn } from '@/lib/cn';
 import { formatNumber, formatRelativeTime } from '@/lib/format';
 import { profilePath } from '@/lib/site';
@@ -22,6 +22,12 @@ export interface CommentThreadProps {
   postAuthorUid: string;
   isQuestion: boolean;
   allowComments: boolean;
+  /** The parent post's slug, used to turn each comment into a real URL. */
+  postSlug?: string;
+  /** When this route is a comment permalink, bring that row into view. */
+  focusCommentId?: string | undefined;
+  /** The directly resolved row, merged into the thread if it is outside the display window. */
+  focusComment?: Comment | null;
 }
 
 /** The full discussion under a post: replies up to three levels deep. */
@@ -30,10 +36,21 @@ export function CommentThread({
   postAuthorUid,
   isQuestion,
   allowComments,
+  postSlug = '',
+  focusCommentId,
+  focusComment = null,
 }: CommentThreadProps) {
   const { t } = useTranslation();
   const isSignedIn = useAuthStore(selectIsSignedIn);
-  const thread = useComments(postId);
+  const thread = useComments(postId, focusComment);
+
+  useEffect(() => {
+    if (!focusCommentId || thread.isLoading) return;
+    const target = document.getElementById(`comment-${focusCommentId}`);
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.focus({ preventScroll: true });
+  }, [focusCommentId, thread.comments, thread.isLoading]);
 
   if (!allowComments) {
     return <Alert tone="info" title={t('interactions.commentsClosed')} />;
@@ -68,7 +85,7 @@ export function CommentThread({
 
       {thread.isError ? <Alert tone="danger" title={t('interactions.commentsFailed')} /> : null}
 
-      {!thread.isLoading && !thread.isError && thread.tree.length === 0 ? (
+      {!thread.isLoading && !thread.isError && thread.tree.length === 0 && !focusCommentId ? (
         <EmptyState
           icon={<MessageCircle size={22} />}
           title={t('interactions.noComments')}
@@ -84,6 +101,9 @@ export function CommentThread({
               thread={thread}
               postAuthorUid={postAuthorUid}
               isQuestion={isQuestion}
+              postSlug={postSlug}
+              focusCommentId={focusCommentId}
+              focused={node.id === focusCommentId}
             />
           </li>
         ))}
@@ -160,9 +180,20 @@ interface CommentItemProps {
   thread: ReturnType<typeof useComments>;
   postAuthorUid: string;
   isQuestion: boolean;
+  postSlug?: string;
+  focusCommentId?: string | undefined;
+  focused?: boolean;
 }
 
-function CommentItem({ node, thread, postAuthorUid, isQuestion }: CommentItemProps) {
+function CommentItem({
+  node,
+  thread,
+  postAuthorUid,
+  isQuestion,
+  postSlug = '',
+  focusCommentId,
+  focused = false,
+}: CommentItemProps) {
   const { t, i18n } = useTranslation();
   const language = i18n.language === 'en' ? 'en' : 'bn';
   const viewerUid = useAuthStore((state) => state.user?.uid ?? null);
@@ -188,9 +219,11 @@ function CommentItem({ node, thread, postAuthorUid, isQuestion }: CommentItemPro
   return (
     <article
       id={`comment-${node.id}`}
+      tabIndex={-1}
       className={cn(
-        'rounded-xl border border-border bg-surface p-3',
+        'rounded-xl border border-border bg-surface p-3 outline-none',
         node.isAnswer && 'border-green-500',
+        focused && 'ring-2 ring-primary ring-offset-2 ring-offset-bg',
       )}
     >
       <div className="flex items-start gap-2">
@@ -261,9 +294,21 @@ function CommentItem({ node, thread, postAuthorUid, isQuestion }: CommentItemPro
           )}
 
           <div className="mt-2 flex flex-wrap items-center gap-1">
+            {postSlug.length > 0 ? (
+              <Link
+                to={`/p/${postSlug}/comments/${node.id}`}
+                className="fab-tap inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                aria-label={t('interactions.permalink')}
+              >
+                <Link2 size={14} aria-hidden="true" />
+                <span className="hidden sm:inline">{t('interactions.permalink')}</span>
+              </Link>
+            ) : null}
+
             <Button
               variant="ghost"
               size="sm"
+              className="shrink-0"
               disabled={!isSignedIn}
               aria-pressed={node.liked}
               onClick={() => {
@@ -279,6 +324,7 @@ function CommentItem({ node, thread, postAuthorUid, isQuestion }: CommentItemPro
               <Button
                 variant="ghost"
                 size="sm"
+                className="shrink-0"
                 onClick={() => {
                   setReplying((value) => !value);
                 }}
@@ -291,6 +337,7 @@ function CommentItem({ node, thread, postAuthorUid, isQuestion }: CommentItemPro
               <Button
                 variant="ghost"
                 size="sm"
+                className="shrink-0"
                 onClick={() => {
                   thread.accept(node.id);
                 }}
@@ -304,6 +351,7 @@ function CommentItem({ node, thread, postAuthorUid, isQuestion }: CommentItemPro
               <Button
                 variant="ghost"
                 size="sm"
+                className="shrink-0"
                 onClick={() => {
                   setEditing((value) => !value);
                 }}
@@ -317,6 +365,7 @@ function CommentItem({ node, thread, postAuthorUid, isQuestion }: CommentItemPro
               <Button
                 variant="ghost"
                 size="sm"
+                className="shrink-0"
                 onClick={() => {
                   void remove();
                 }}
@@ -352,6 +401,9 @@ function CommentItem({ node, thread, postAuthorUid, isQuestion }: CommentItemPro
                     thread={thread}
                     postAuthorUid={postAuthorUid}
                     isQuestion={isQuestion}
+                    postSlug={postSlug}
+                    focusCommentId={focusCommentId}
+                    focused={child.id === focusCommentId}
                   />
                 </li>
               ))}

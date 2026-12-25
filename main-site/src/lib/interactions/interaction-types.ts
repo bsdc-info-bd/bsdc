@@ -67,6 +67,9 @@ export interface Comment {
   rootId: string | null;
   depth: number;
   body: string;
+  /** Database lifecycle fields, retained for permalink visibility checks. */
+  status?: string;
+  deletedAt?: string | null;
   /** Present when the member attached a picture, null otherwise. */
   image: CommentImage | null;
   likes: number;
@@ -81,6 +84,45 @@ export interface Comment {
 /** A comment plus the comments that answer it, ready to render. */
 export interface CommentNode extends Comment {
   children: CommentNode[];
+}
+
+/** A permalink must not turn an author's trash row into an indexable public page. */
+export function isCommentVisibleForPermalink(
+  comment: Pick<Comment, 'status' | 'deletedAt'>,
+): boolean {
+  // Lifecycle fields are part of every current repository row. Do not treat a
+  // missing field as permission to publish: an old or malformed cache entry must
+  // fail closed rather than turning a draft or trashed reply into public SEO.
+  return comment.status === 'published' && comment.deletedAt === null;
+}
+
+/** The post/channel fields needed to keep a profile activity feed public-only. */
+export interface ProfileCommentPostVisibility {
+  status: string;
+  visibility: string;
+  deleted_at: string | null;
+  channel_id: string | null;
+  channels?: {
+    groups: { privacy: string; is_archived: boolean } | null;
+  } | null;
+}
+
+/** RLS can let a room member read a private post; a public profile must not. */
+export function isPublicProfileCommentPost(
+  post: ProfileCommentPostVisibility | null,
+): post is ProfileCommentPostVisibility {
+  if (
+    post === null ||
+    post.status !== 'published' ||
+    post.visibility !== 'public' ||
+    post.deleted_at !== null
+  ) {
+    return false;
+  }
+  return (
+    post.channel_id === null ||
+    (post.channels?.groups?.privacy === 'public' && post.channels.groups.is_archived === false)
+  );
 }
 
 export type NotificationKind = DbNotificationKind;

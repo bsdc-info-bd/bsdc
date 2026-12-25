@@ -10,6 +10,8 @@ import {
 import { useAuthStore } from '@/store/auth-store';
 
 export interface UseCommentsResult {
+  /** Flat rows are kept available for permalink focus as well as tree rendering. */
+  comments?: Comment[];
   tree: CommentNode[];
   total: number;
   isLoading: boolean;
@@ -23,7 +25,10 @@ export interface UseCommentsResult {
 }
 
 /** The comment thread for one post, kept as a flat list and shaped on read. */
-export function useComments(postId: string): UseCommentsResult {
+export function useComments(
+  postId: string,
+  focusComment: Comment | null = null,
+): UseCommentsResult {
   const uid = useAuthStore((state) => state.user?.uid ?? null);
   const queryClient = useQueryClient();
   const queryKey = ['comments', postId, uid];
@@ -35,11 +40,21 @@ export function useComments(postId: string): UseCommentsResult {
     staleTime: 20_000,
   });
 
-  const comments = useMemo(() => query.data ?? [], [query.data]);
+  const comments = useMemo(() => {
+    const rows = query.data ?? [];
+    if (focusComment === null || rows.some((comment) => comment.id === focusComment.id)) {
+      return rows;
+    }
+    // A permalink can point beyond the thread's display window. Add the row
+    // that the page resolved directly; buildCommentTree promotes an orphan so
+    // the requested reply remains visible even when its ancestors are paged out.
+    return [...rows, focusComment];
+  }, [focusComment, query.data]);
   const tree = useMemo(() => buildCommentTree(comments), [comments]);
 
   const invalidate = (): void => {
     void queryClient.invalidateQueries({ queryKey });
+    void queryClient.invalidateQueries({ queryKey: ['comment-permalink', postId] });
   };
 
   const addMutation = useMutation({
@@ -103,6 +118,7 @@ export function useComments(postId: string): UseCommentsResult {
   });
 
   return {
+    comments,
     tree,
     total: comments.length,
     isLoading: query.isLoading,

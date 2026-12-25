@@ -32,8 +32,55 @@ function answerNode(comment: Comment, postUrl: string, origin: string): Record<s
     datePublished: comment.createdAt,
     ...(comment.editedAt ? { dateModified: comment.editedAt } : {}),
     upvoteCount: comment.likes,
-    url: `${postUrl}#comment-${comment.id}`,
+    url: `${postUrl}/comments/${comment.id}`,
     author: authorNode(comment.author, origin),
+  });
+}
+
+/** A standalone, crawlable entity for a comment permalink. */
+export function buildCommentJsonLd(
+  post: Post,
+  comment: Comment,
+  origin: string = SITE.url,
+): Record<string, unknown> {
+  const base = origin.replace(/\/+$/, '');
+  const postUrl = `${base}/p/${post.slug}`;
+  const commentUrl = `${postUrl}/comments/${comment.id}`;
+  const headline = clipText(
+    post.title.trim().length > 0 ? post.title : post.excerpt || post.body,
+    110,
+  );
+  const aboutType =
+    post.kind === 'question' ? 'Question' : (JSON_LD_TYPE[post.kind] ?? 'DiscussionForumPosting');
+
+  return pruneJsonLd({
+    '@type': 'Comment',
+    '@id': commentUrl,
+    url: commentUrl,
+    mainEntityOfPage: { '@type': 'WebPage', '@id': commentUrl },
+    text: comment.body,
+    datePublished: comment.createdAt,
+    ...(comment.editedAt ? { dateModified: comment.editedAt } : {}),
+    author: authorNode(comment.author, base),
+    about: {
+      '@type': aboutType,
+      '@id': `${postUrl}${post.kind === 'question' ? '#question' : '#post'}`,
+      name: headline,
+      url: postUrl,
+    },
+    interactionStatistic: [
+      {
+        '@type': 'InteractionCounter',
+        interactionType: 'https://schema.org/LikeAction',
+        userInteractionCount: comment.likes,
+      },
+      {
+        '@type': 'InteractionCounter',
+        interactionType: 'https://schema.org/ReplyAction',
+        userInteractionCount: comment.replies,
+      },
+    ],
+    ...(comment.image ? { image: [comment.image.url] } : {}),
   });
 }
 
@@ -78,6 +125,7 @@ export function buildPostJsonLd(
       inLanguage: post.language,
       mainEntity: {
         '@type': 'Question',
+        '@id': `${url}#question`,
         name: headline,
         text: post.body.trim().length > 0 ? post.body.trim() : post.excerpt,
         answerCount: Math.max(post.comments, topLevelAnswers.length),

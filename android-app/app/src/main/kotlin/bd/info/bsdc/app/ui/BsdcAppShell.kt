@@ -951,6 +951,7 @@ fun BsdcAppShell(
                 }
                 PostDetailScreen(
                     postSlugOrId = route.slugOrId,
+                    focusCommentId = route.commentId,
                     initialPost = initial,
                     repository = container.feedRepository,
                     imageLoader = container.imageLoader,
