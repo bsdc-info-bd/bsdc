@@ -23,6 +23,10 @@ import {
 import { FeedRail, TrendingTags } from '@/components/feed/FeedRail';
 import { TagSearch } from '@/components/feed/TagSearch';
 import { ProfileCompletenessCard } from '@/components/suggestions/SmartSuggestionsCard';
+import { ActivityPersonalizationCard } from '@/components/personalization/ActivityPersonalizationCard';
+import { useActivityPersonalization } from '@/hooks/use-activity-personalization';
+import type { ActivityLayout } from '@/lib/personalization/activity';
+import { cn } from '@/lib/cn';
 import { useProfileStore } from '@/store/profile-store';
 import { FeedTabs } from '@/components/feed/FeedTabs';
 import { ComposeBox } from '@/components/content/ComposeBox';
@@ -46,6 +50,7 @@ export default function HomePage() {
   const language = i18n.language === 'bn' ? 'bn' : 'en';
   const isSignedIn = useAuthStore(selectIsSignedIn);
   const myProfile = useProfileStore((state) => state.profile);
+  const { personalization, isLoading, isError, refetch } = useActivityPersonalization();
 
   if (isSignedIn) {
     return (
@@ -84,7 +89,14 @@ export default function HomePage() {
               <FollowSuggestions className="mt-6" />
             </>
           }
+          personalization={personalization.layout}
         >
+          <ActivityPersonalizationCard
+            personalization={personalization}
+            isLoading={isLoading}
+            isError={isError}
+            onRetry={refetch}
+          />
           <SectionHeading title={t('feed.heading')} description={t('feed.description')} />
           <div className="mt-4">
             <ComposeBox />
@@ -235,10 +247,35 @@ export default function HomePage() {
  * a drawer on a phone means half the audience never finds the marketplace, and a
  * drawer that has to be discovered is a drawer that is not used.
  */
-function FeedLayout({ rail, id, children }: { rail: ReactNode; id?: string; children: ReactNode }) {
+const PERSONALIZATION_GRID: Record<ActivityLayout, string> = {
+  focused: 'lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,38rem)]',
+  balanced: 'lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,44rem)]',
+  explorer: 'lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,48rem)]',
+};
+
+function FeedLayout({
+  rail,
+  id,
+  children,
+  personalization = 'balanced',
+}: {
+  rail: ReactNode;
+  id?: string;
+  children: ReactNode;
+  personalization?: ActivityLayout;
+}) {
   return (
-    <section id={id} className="fab-container pb-10 pt-4 sm:pt-6">
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,44rem)] xl:justify-center 2xl:gap-10">
+    <section
+      id={id}
+      className="fab-container pb-10 pt-4 sm:pt-6"
+      data-personalization-layout={personalization}
+    >
+      <div
+        className={cn(
+          'grid grid-cols-1 gap-6 xl:justify-center 2xl:gap-10',
+          PERSONALIZATION_GRID[personalization],
+        )}
+      >
         {/* On a phone the feed comes first and the rail — sections, trending
             tags, the sidebar's ad — follows it. A reader who opens the home
             page is there for the feed; putting a column of links above it on a

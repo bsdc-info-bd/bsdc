@@ -181,6 +181,15 @@ export type TagRow = {
   description: string;
   posts_count: number;
   created_at: string;
+  updated_at: string;
+  is_builtin: boolean;
+  created_by: string | null;
+};
+
+export type TagFollowRow = {
+  uid: string;
+  tag_slug: string;
+  created_at: string;
 };
 
 export type PostRow = {
@@ -1963,6 +1972,12 @@ export type Database = {
         Update: Partial<Omit<TagRow, 'slug'>>;
         Relationships: [];
       };
+      tag_follows: {
+        Row: TagFollowRow;
+        Insert: Pick<TagFollowRow, 'uid' | 'tag_slug'> & Partial<TagFollowRow>;
+        Update: Partial<Omit<TagFollowRow, 'uid' | 'tag_slug'>>;
+        Relationships: [];
+      };
       posts: {
         Row: PostRow;
         Insert: PostInsert;
@@ -2916,6 +2931,10 @@ export type Database = {
       toggle_comment_reaction: {
         Args: { p_comment_id: string };
         Returns: ToggleCommentReactionRow[];
+      };
+      toggle_tag_follow: {
+        Args: { p_tag_slug: string };
+        Returns: boolean;
       };
       mark_answer: { Args: { p_comment_id: string }; Returns: boolean };
       toggle_bookmark: {

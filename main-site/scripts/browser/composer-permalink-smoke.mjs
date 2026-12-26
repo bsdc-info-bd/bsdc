@@ -234,6 +234,27 @@ try {
       path: join(output, `composer-permalink-${name.replaceAll(' ', '-')}.png`),
       fullPage: true,
     });
+
+    // Closing a discussion must not hide the selected comment or leave a new
+    // reply path on its permalink. The unit regression covers the live prop
+    // transition; this covers the actual PostPage route with a closed post.
+    post.allow_comments = false;
+    await page.goto(
+      `${origin}/scripts/browser/fixtures/composer-permalink.html?path=/p/browser-post/comments/${deepId}`,
+      { waitUntil: 'domcontentloaded' },
+    );
+    await focused.waitFor({ timeout: 20000 });
+    await check(`${name}: closed permalink keeps the comment but not the reply composer`, async () => {
+      await page.getByText('Comments are closed on this post.', { exact: true }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Reply', exact: true }).count(), 0);
+      assert.equal(await page.getByRole('textbox', { name: 'Write a reply' }).count(), 0);
+      assert(
+        await focused.getByText('Deep permalink body', { exact: true }).isVisible(),
+        'the selected comment must remain readable',
+      );
+    });
+    post.allow_comments = true;
+
     await context.close();
     await browser.close();
     browser = undefined;

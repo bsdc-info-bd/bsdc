@@ -33,6 +33,7 @@ function findInlineAdSplit(body: string, kind: string): number {
 import { MediaImage } from '@/components/media/MediaImage';
 import { MarkdownView } from '@/components/content/MarkdownView';
 import { CommentThread } from '@/components/interactions/CommentThread';
+import { CommentPermalinkContent } from '@/components/interactions/CommentPermalinkContent';
 import { isCommentVisibleForPermalink } from '@/lib/interactions/interaction-types';
 import { MediaGallery } from '@/components/media/MediaGallery';
 import { toGalleryItems } from '@/lib/media/gallery-items';
@@ -291,6 +292,7 @@ export default function PostPage() {
           (post.excerpt.length > 0 ? post.excerpt : t('post.metaFallback'))
         }
         path={commentPath}
+        feedPath="/rss.xml"
         type="article"
         {...(seoImage.length > 0 ? { image: seoImage } : {})}
         noindex={isNoindex}
@@ -303,266 +305,260 @@ export default function PostPage() {
         }
       />
 
-      <article className="fab-container py-6 sm:py-10">
-        <div className="mx-auto w-full max-w-3xl">
-          {isCommentPermalink ? (
-            <div className="mb-4 rounded-xl border border-border bg-surface p-4">
-              <p className="text-sm text-muted">
-                {t('interactions.discussionOn', {
-                  title: post.title.length > 0 ? post.title : post.excerpt,
-                })}
-              </p>
-              <Link to={postPath} className="mt-2 inline-block">
-                <Button variant="secondary" size="sm">
-                  {t('interactions.viewPost')}
-                </Button>
-              </Link>
-            </div>
-          ) : null}
+      {isCommentPermalink ? (
+        <CommentPermalinkContent
+          post={post}
+          focusedComment={focusedComment}
+          commentId={commentId}
+          permalinkIsPending={permalinkIsPending}
+          permalinkError={permalinkError}
+        />
+      ) : (
+        <article className="fab-container py-6 sm:py-10">
+          <div className="mx-auto w-full max-w-3xl">
+            {post.status !== 'published' ? (
+              <Alert tone="warning" title={t('post.draftNotice')} className="mb-4" />
+            ) : null}
 
-          {isCommentPermalink && permalinkError && !focusedComment ? (
-            <Alert tone="danger" title={t('interactions.commentsFailed')}>
-              <p className="mt-1 text-sm">{t(dataErrorKey(permalinkError))}</p>
-            </Alert>
-          ) : isCommentPermalink && !permalinkIsPending && focusedComment === null ? (
-            <Alert tone="warning" title={t('interactions.commentNotFound')}>
-              <p className="mt-1 text-sm">{t('interactions.commentNotFoundBody')}</p>
-            </Alert>
-          ) : null}
-
-          {post.status !== 'published' ? (
-            <Alert tone="warning" title={t('post.draftNotice')} className="mb-4" />
-          ) : null}
-
-          {post.deletedAt !== null ? (
-            <Alert tone="warning" title={t('post.inTrashTitle')} className="mb-4">
-              <p className="mt-1 text-sm">{t('post.inTrashBody')}</p>
-              <div className="mt-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  loading={restoreThisPost.isPending}
-                  onClick={() => {
-                    restoreThisPost.mutate();
-                  }}
-                >
-                  {t('trash.restore')}
-                </Button>
-              </div>
-            </Alert>
-          ) : null}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="green">{t(`compose.kinds.${post.kind}`)}</Badge>
-            {post.isSensitive ? <Badge tone="warn">{t('post.sensitive')}</Badge> : null}
-            <span className="inline-flex items-center gap-1 text-xs text-muted">
-              <Clock size={14} aria-hidden="true" />
-              {t('post.readingTime', { minutes: formatNumber(post.readingTime, language) })}
-            </span>
-            <span className="inline-flex items-center gap-1 text-xs text-muted">
-              <Eye size={14} aria-hidden="true" />
-              {formatNumber(post.views, language)}
-            </span>
-          </div>
-
-          {post.title.length > 0 ? <h1 className="mt-3 text-3xl">{post.title}</h1> : null}
-
-          {post.author ? (
-            <div className="mt-4 flex items-center gap-3">
-              <Link to={profilePath(post.author.username, post.author.uid)} className="shrink-0">
-                <Avatar src={post.author.avatarUrl} name={post.author.displayName} size="md" />
-              </Link>
-              <div className="min-w-0">
-                <Link
-                  to={profilePath(post.author.username, post.author.uid)}
-                  className="fab-truncate block font-semibold hover:underline"
-                >
-                  {post.author.displayName}{' '}
-                  <VerifiedNameGlyph
-                    verifiedUntil={post.author.verifiedUntil}
-                    language={language}
-                    className="align-middle"
-                  />
-                </Link>
-                <p className="text-xs text-muted">
-                  {formatAbsoluteDate(new Date(published), language)}
-                  {post.editedAt ? ` · ${t('post.edited')}` : ''}
-                </p>
-              </div>
-              {isAuthor ? (
-                <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">
-                  <Link to={`/compose/${post.id}`}>
-                    <Button variant="secondary" size="sm" iconStart={<Pencil size={16} />}>
-                      {t('post.edit')}
-                    </Button>
-                  </Link>
+            {post.deletedAt !== null ? (
+              <Alert tone="warning" title={t('post.inTrashTitle')} className="mb-4">
+                <p className="mt-1 text-sm">{t('post.inTrashBody')}</p>
+                <div className="mt-2">
                   <Button
-                    variant="ghost"
+                    variant="secondary"
                     size="sm"
-                    iconStart={<Trash2 size={16} />}
+                    loading={restoreThisPost.isPending}
                     onClick={() => {
-                      setConfirmingDelete(true);
+                      restoreThisPost.mutate();
                     }}
                   >
-                    {t('post.delete')}
+                    {t('trash.restore')}
                   </Button>
                 </div>
-              ) : null}
+              </Alert>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="green">{t(`compose.kinds.${post.kind}`)}</Badge>
+              {post.isSensitive ? <Badge tone="warn">{t('post.sensitive')}</Badge> : null}
+              <span className="inline-flex items-center gap-1 text-xs text-muted">
+                <Clock size={14} aria-hidden="true" />
+                {t('post.readingTime', { minutes: formatNumber(post.readingTime, language) })}
+              </span>
+              <span className="inline-flex items-center gap-1 text-xs text-muted">
+                <Eye size={14} aria-hidden="true" />
+                {formatNumber(post.views, language)}
+              </span>
             </div>
-          ) : null}
 
-          {post.coverUrl.length > 0 ? (
-            // The post's own picture, drawn by the same element as every other
-            // picture on the platform. A plain `<img>` here meant the one image
-            // a reader came for had no retry, no verification that the bytes it
-            // painted were a picture, no designed empty state, and no route
-            // through the edge when the host refused it — while a 48px avatar
-            // beside it had all four.
-            <MediaImage
-              src={post.coverUrl}
-              alt={post.title}
-              slotWidth={960}
-              priority
-              decoding="async"
-              className="mt-5 w-full rounded-card object-cover"
-            />
-          ) : null}
+            {post.title.length > 0 ? <h1 className="mt-3 text-3xl">{post.title}</h1> : null}
 
-          {post.body.length > 0
-            ? (() => {
-                const articleTopics = [
-                  ...post.tags,
-                  post.kind,
-                  ...(post.codeLanguage ? [post.codeLanguage] : []),
-                ];
-                const splitIndex = findInlineAdSplit(post.body, post.kind);
-                if (splitIndex > 0) {
-                  return (
-                    <>
-                      <MarkdownView markdown={post.body.slice(0, splitIndex)} className="mt-5" />
-                      <AdSlot
-                        placement="article"
-                        topic={post.tags[0]}
-                        topics={articleTopics}
-                        contentLanguage={post.language}
-                        slotIndex={0}
-                        slotContext="article_inline"
-                        variant="editorial"
-                        className="my-6"
-                      />
-                      <MarkdownView markdown={post.body.slice(splitIndex)} className="mt-4" />
-                    </>
-                  );
-                }
-                return <MarkdownView markdown={post.body} className="mt-5" />;
-              })()
-            : null}
-
-          {post.kind === 'snippet' && post.code.length > 0 ? (
-            <MarkdownView
-              className="mt-5"
-              markdown={`\`\`\`${post.codeLanguage}\n${post.code}\n\`\`\``}
-            />
-          ) : null}
-
-          {post.media.length > 0 ? (
-            <MediaGallery
-              items={toGalleryItems(post.media)}
-              label={t('media.gallery.postImages')}
-              priority
-              className="mt-5"
-            />
-          ) : null}
-
-          {post.poll.length > 0 ? (
-            <Card className="mt-5">
-              <h2 className="text-lg font-semibold">{t('post.pollTitle')}</h2>
-              <ul className="mt-3 grid gap-3">
-                {post.poll.map((option) => {
-                  const share = totalVotes > 0 ? Math.round((option.votes / totalVotes) * 100) : 0;
-                  const chosen = myVote === option.id;
-                  return (
-                    <li key={option.id}>
-                      <button
-                        type="button"
-                        disabled={!user || vote.isPending}
-                        aria-pressed={chosen}
-                        onClick={() => vote.mutate(option.id)}
-                        className="fab-tap w-full rounded-xl border border-border px-3 py-2 text-start text-sm hover:bg-surface-2 disabled:opacity-70"
-                      >
-                        <span className="flex items-center justify-between gap-2">
-                          <span className="fab-truncate">
-                            {option.label}
-                            {chosen ? (
-                              <Check className="ms-1 inline-block" size={14} aria-hidden="true" />
-                            ) : null}
-                          </span>
-                          <span className="shrink-0 text-xs text-muted">
-                            {formatNumber(share, language)}%
-                          </span>
-                        </span>
-                        <ProgressBar value={share} label={option.label} className="mt-2" />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              <p className="mt-3 text-xs text-muted">
-                {t('post.pollVotes', { votes: formatNumber(totalVotes, language) })}
-              </p>
-              {!user ? <p className="mt-1 text-xs text-muted">{t('post.pollSignIn')}</p> : null}
-            </Card>
-          ) : null}
-
-          {post.tags.length > 0 ? (
-            <ul className="mt-6 flex flex-wrap gap-2">
-              {post.tags.map((tag) => (
-                <li key={tag}>
-                  <Link to={`/tag/${tag}`}>
-                    <Chip>#{tag}</Chip>
+            {post.author ? (
+              <div className="mt-4 flex items-center gap-3">
+                <Link to={profilePath(post.author.username, post.author.uid)} className="shrink-0">
+                  <Avatar src={post.author.avatarUrl} name={post.author.displayName} size="md" />
+                </Link>
+                <div className="min-w-0">
+                  <Link
+                    to={profilePath(post.author.username, post.author.uid)}
+                    className="fab-truncate block font-semibold hover:underline"
+                  >
+                    {post.author.displayName}{' '}
+                    <VerifiedNameGlyph
+                      verifiedUntil={post.author.verifiedUntil}
+                      language={language}
+                      className="align-middle"
+                    />
                   </Link>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+                  <p className="text-xs text-muted">
+                    {formatAbsoluteDate(new Date(published), language)}
+                    {post.editedAt ? ` · ${t('post.edited')}` : ''}
+                  </p>
+                </div>
+                {isAuthor ? (
+                  <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">
+                    <Link to={`/compose/${post.id}`}>
+                      <Button variant="secondary" size="sm" iconStart={<Pencil size={16} />}>
+                        {t('post.edit')}
+                      </Button>
+                    </Link>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      iconStart={<Trash2 size={16} />}
+                      onClick={() => {
+                        setConfirmingDelete(true);
+                      }}
+                    >
+                      {t('post.delete')}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
 
-          <div className="mt-6 border-t border-border pt-4">
-            <ReactionBar
-              postId={post.id}
-              slug={post.slug}
-              title={post.title.length > 0 ? post.title : post.excerpt}
-              likes={post.likes}
-              comments={post.comments}
-              onCommentClick={() => {
-                document.getElementById('comments-heading')?.scrollIntoView({ behavior: 'smooth' });
-              }}
+            {post.coverUrl.length > 0 ? (
+              // The post's own picture, drawn by the same element as every other
+              // picture on the platform. A plain `<img>` here meant the one image
+              // a reader came for had no retry, no verification that the bytes it
+              // painted were a picture, no designed empty state, and no route
+              // through the edge when the host refused it — while a 48px avatar
+              // beside it had all four.
+              <MediaImage
+                src={post.coverUrl}
+                alt={post.title}
+                slotWidth={960}
+                priority
+                decoding="async"
+                className="mt-5 w-full rounded-card object-cover"
+              />
+            ) : null}
+
+            {post.body.length > 0
+              ? (() => {
+                  const articleTopics = [
+                    ...post.tags,
+                    post.kind,
+                    ...(post.codeLanguage ? [post.codeLanguage] : []),
+                  ];
+                  const splitIndex = findInlineAdSplit(post.body, post.kind);
+                  if (splitIndex > 0) {
+                    return (
+                      <>
+                        <MarkdownView markdown={post.body.slice(0, splitIndex)} className="mt-5" />
+                        <AdSlot
+                          placement="article"
+                          topic={post.tags[0]}
+                          topics={articleTopics}
+                          contentLanguage={post.language}
+                          slotIndex={0}
+                          slotContext="article_inline"
+                          variant="editorial"
+                          className="my-6"
+                        />
+                        <MarkdownView markdown={post.body.slice(splitIndex)} className="mt-4" />
+                      </>
+                    );
+                  }
+                  return <MarkdownView markdown={post.body} className="mt-5" />;
+                })()
+              : null}
+
+            {post.kind === 'snippet' && post.code.length > 0 ? (
+              <MarkdownView
+                className="mt-5"
+                markdown={`\`\`\`${post.codeLanguage}\n${post.code}\n\`\`\``}
+              />
+            ) : null}
+
+            {post.media.length > 0 ? (
+              <MediaGallery
+                items={toGalleryItems(post.media)}
+                label={t('media.gallery.postImages')}
+                priority
+                className="mt-5"
+              />
+            ) : null}
+
+            {post.poll.length > 0 ? (
+              <Card className="mt-5">
+                <h2 className="text-lg font-semibold">{t('post.pollTitle')}</h2>
+                <ul className="mt-3 grid gap-3">
+                  {post.poll.map((option) => {
+                    const share =
+                      totalVotes > 0 ? Math.round((option.votes / totalVotes) * 100) : 0;
+                    const chosen = myVote === option.id;
+                    return (
+                      <li key={option.id}>
+                        <button
+                          type="button"
+                          disabled={!user || vote.isPending}
+                          aria-pressed={chosen}
+                          onClick={() => vote.mutate(option.id)}
+                          className="fab-tap w-full rounded-xl border border-border px-3 py-2 text-start text-sm hover:bg-surface-2 disabled:opacity-70"
+                        >
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="fab-truncate">
+                              {option.label}
+                              {chosen ? (
+                                <Check className="ms-1 inline-block" size={14} aria-hidden="true" />
+                              ) : null}
+                            </span>
+                            <span className="shrink-0 text-xs text-muted">
+                              {formatNumber(share, language)}%
+                            </span>
+                          </span>
+                          <ProgressBar value={share} label={option.label} className="mt-2" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-3 text-xs text-muted">
+                  {t('post.pollVotes', { votes: formatNumber(totalVotes, language) })}
+                </p>
+                {!user ? <p className="mt-1 text-xs text-muted">{t('post.pollSignIn')}</p> : null}
+              </Card>
+            ) : null}
+
+            {post.tags.length > 0 ? (
+              <>
+                <ul className="mt-6 flex flex-wrap gap-2">
+                  {post.tags.map((tag) => (
+                    <li key={tag}>
+                      <Link to={`/tag/${tag}`}>
+                        <Chip>#{tag}</Chip>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  to={ROUTES.tags}
+                  className="mt-2 inline-block text-xs text-muted hover:text-text"
+                >
+                  {t('tag.directoryTitle')}
+                </Link>
+              </>
+            ) : null}
+
+            <div className="mt-6 border-t border-border pt-4">
+              <ReactionBar
+                postId={post.id}
+                slug={post.slug}
+                title={post.title.length > 0 ? post.title : post.excerpt}
+                likes={post.likes}
+                comments={post.comments}
+                onCommentClick={() => {
+                  document
+                    .getElementById('comments-heading')
+                    ?.scrollIntoView({ behavior: 'smooth' });
+                }}
+              />
+            </div>
+
+            <AdSlot
+              placement="article"
+              topic={post.tags[0]}
+              topics={[...post.tags, post.kind, ...(post.codeLanguage ? [post.codeLanguage] : [])]}
+              contentLanguage={post.language}
+              slotIndex={findInlineAdSplit(post.body, post.kind) > 0 ? 1 : 0}
+              slotContext="article_footer"
+              variant="editorial"
+              className="mt-6"
             />
-          </div>
 
-          <AdSlot
-            placement="article"
-            topic={post.tags[0]}
-            topics={[...post.tags, post.kind, ...(post.codeLanguage ? [post.codeLanguage] : [])]}
-            contentLanguage={post.language}
-            slotIndex={findInlineAdSplit(post.body, post.kind) > 0 ? 1 : 0}
-            slotContext="article_footer"
-            variant="editorial"
-            className="mt-6"
-          />
-
-          <div className="mt-8">
-            <CommentThread
-              postId={post.id}
-              postAuthorUid={post.author?.uid ?? ''}
-              isQuestion={post.kind === 'question'}
-              allowComments={post.allowComments}
-              postSlug={post.slug}
-              focusCommentId={isCommentPermalink ? commentId : undefined}
-              focusComment={focusedComment}
-            />
+            <div className="mt-8">
+              <CommentThread
+                postId={post.id}
+                postAuthorUid={post.author?.uid ?? ''}
+                isQuestion={post.kind === 'question'}
+                allowComments={post.allowComments}
+                postSlug={post.slug}
+              />
+            </div>
           </div>
-        </div>
-      </article>
+        </article>
+      )}
 
       <Modal
         open={confirmingDelete}

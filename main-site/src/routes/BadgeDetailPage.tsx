@@ -9,6 +9,7 @@ import { Alert, Avatar, Button, EmptyState, PageSkeleton, SectionHeading } from 
 import { isConfigured } from '@/lib/env';
 import { formatNumber } from '@/lib/format';
 import { ROUTES } from '@/lib/site';
+import { tagPath } from '@/lib/tags/trending';
 import { useAuthStore } from '@/store/auth-store';
 import {
   BADGE_CATEGORY_LABEL_KEYS,
@@ -270,6 +271,24 @@ export default function BadgeDetailPage() {
           </p>
           <p className="mt-2 text-sm text-muted">{t('badges.criteriaNote')}</p>
         </section>
+
+        {badge.requirementTags.length > 0 ? (
+          <section className="mb-8">
+            <SectionHeading title={t('tag.directoryTitle')} level={2} />
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {badge.requirementTags.map((tag) => (
+                <li key={tag}>
+                  <Link
+                    to={tagPath(tag)}
+                    className="text-sm font-medium text-green-700 hover:underline"
+                  >
+                    #{tag}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         <section className="mb-8">
           <SectionHeading title={t('badges.section.how')} level={2} />

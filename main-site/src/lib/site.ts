@@ -79,6 +79,7 @@ export const ROUTES = {
   saved: '/saved',
   messages: '/messages',
   groups: '/groups',
+  tags: '/tags',
   events: '/events',
   jobs: '/jobs',
   myJobApplications: '/jobs/my-applications',

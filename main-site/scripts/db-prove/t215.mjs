@@ -2,6 +2,19 @@
 import { as, check, expectFail, failureCount, makeDb, summary } from './lib.mjs';
 
 const db = await makeDb({ maxExclusive: '0216' });
+const clock = await db.query(`
+  select to_char((now() at time zone 'Asia/Dhaka')::date, 'YYYY-MM-DD') as today,
+         to_char(((now() at time zone 'Asia/Dhaka')::date - 1), 'YYYY-MM-DD') as yesterday,
+         to_char(((now() at time zone 'Asia/Dhaka')::date + 1), 'YYYY-MM-DD') as tomorrow
+`);
+const { today, yesterday, tomorrow } = clock.rows[0];
+// Keep the original 09:00 Dhaka scenario, but anchor it to the database's
+// current local calendar day. The public insights RPC uses now(), so a fixed
+// historical fixture would incorrectly fail after local midnight.
+const at = `${today}T09:00:00+06:00`;
+const previousAt = `${yesterday}T09:00:00+06:00`;
+const nextAt = `${tomorrow}T09:00:00+06:00`;
+const quietAt = `${today}T00:00:00+06:00`;
 const streakUid = 'mini-streak-member';
 const reminderA = 'mini-reminder-a';
 const reminderB = 'mini-reminder-b';
@@ -11,7 +24,6 @@ const courseId = '00000000-0000-4000-8000-000000000216';
 const lessonId = '00000000-0000-4000-8000-000000000217';
 const secondCourseId = '00000000-0000-4000-8000-000000000218';
 const secondLessonId = '00000000-0000-4000-8000-000000000219';
-const at = '2026-12-25T03:00:00Z'; // 09:00 in Asia/Dhaka
 const secret = 'mini_ai_test_flush_secret_0123456789abcdef';
 
 await db.exec(`
@@ -35,7 +47,7 @@ await db.exec(`
 
   -- A second distinct local day makes the streak calculation observable.
   insert into public.member_activity_events (uid, kind, source_id, occurred_at)
-  values ('${streakUid}', 'learning', 'mini-old-lesson', '2026-12-24T03:00:00Z');
+  values ('${streakUid}', 'learning', 'mini-old-lesson', '${previousAt}');
 `);
 
 await db.exec(`
@@ -108,8 +120,8 @@ check(
 );
 check(
   Array.isArray(insights?.active_dates) &&
-    insights.active_dates.includes('2026-12-24') &&
-    insights.active_dates.includes('2026-12-25'),
+    insights.active_dates.includes(yesterday) &&
+    insights.active_dates.includes(today),
   'the insights expose local active dates for the calendar',
   JSON.stringify(insights?.active_dates),
 );
@@ -215,7 +227,7 @@ await db.exec(`
   insert into public.notifications
     (uid, actor_uid, kind, body, target_url, subject_key, created_at)
   values
-    ('${reminderB}', '${streakUid}', 'notice_reminder', 'Reminder B | BSDC বিএসডিসি', '/streak', 'streak:${reminderB}:2026-12-25', '${at}');
+    ('${reminderB}', '${streakUid}', 'notice_reminder', 'Reminder B | BSDC বিএসডিসি', '/streak', 'streak:${reminderB}:${today}', '${at}');
 
   create function public.mini_ai_test_actor()
   returns trigger language plpgsql as $fn$
@@ -293,8 +305,8 @@ const disabled = await db.query(
 );
 check(disabled.rows.length === 1, 'the reminder preference can be disabled for a member');
 const nextDay = await db.query(
-  `select public.create_due_streak_reminders($1, '2026-12-26T03:00:00Z'::timestamptz, 10) as n`,
-  [secret],
+  `select public.create_due_streak_reminders($1, $2::timestamptz, 10) as n`,
+  [secret, nextAt],
 );
 check(
   Number(nextDay.rows[0]?.n) >= 1,
@@ -306,8 +318,8 @@ check(
 // instant is midnight in Asia/Dhaka, inside the member's 22:00–07:00 window.
 async function shouldPush(uid, kind, targetUrl) {
   const result = await db.query(
-    `select bsdc.notification_should_push($1, $2, $3, '2026-12-25T18:00:00Z'::timestamptz) as allow`,
-    [uid, kind, targetUrl],
+    `select bsdc.notification_should_push($1, $2, $3, $4::timestamptz) as allow`,
+    [uid, kind, targetUrl, quietAt],
   );
   return result.rows[0]?.allow;
 }
@@ -517,8 +529,7 @@ const deletedEnrollment = await db.query(
   [secondCourseId, streakUid],
 );
 check(
-  deletedEnrollment.rows[0]?.progress === 0 &&
-    deletedEnrollment.rows[0]?.last_lesson_id === null,
+  deletedEnrollment.rows[0]?.progress === 0 && deletedEnrollment.rows[0]?.last_lesson_id === null,
   'deleting the last progress row clears the last-lesson pointer',
   JSON.stringify(deletedEnrollment.rows),
 );

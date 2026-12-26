@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkRemove
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tag
@@ -80,18 +82,24 @@ import java.time.Instant
 fun TagFeedScreen(
     tagSlug: String,
     repository: FeedRepository,
+    viewerUid: String?,
     language: AppLanguage,
     onBack: () -> Unit,
     onOpenPost: (FeedPost) -> Unit,
+    onSignInRequired: () -> Unit,
     onOpenTag: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val bn = language == AppLanguage.BN
-    val cleanTag = tagSlug.trim().removePrefix("#")
+    val cleanTag = tagSlug.trim().removePrefix("#").trim().lowercase()
     val tokens = BsdcThemeTokens.colors
+    val tagFollows = remember(repository) { TagFollowRepository(repository.restClient) }
     var posts by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var followed by remember(cleanTag, viewerUid) { mutableStateOf(false) }
+    var followBusy by remember(cleanTag, viewerUid) { mutableStateOf(false) }
+    var followErrorMsg by remember(cleanTag, viewerUid) { mutableStateOf<String?>(null) }
     var nonce by remember { mutableIntStateOf(0) }
     // Latest and top are links in spirit: the sort is state here, but the two
     // pills are the whole control, exactly as the web's NavLink pair.
@@ -106,6 +114,34 @@ fun TagFeedScreen(
 
     LaunchedEffect(cleanTag) {
         tags = repository.fetchTagsForExplorer()
+    }
+
+    // Never carry one member's follow state into another account or tag. Pull-to-refresh
+    // also retries a failed private-state read; the public timeline remains usable alone.
+    LaunchedEffect(cleanTag, viewerUid, nonce) {
+        followed = false
+        followErrorMsg = null
+        val uid = viewerUid?.trim().orEmpty()
+        if (uid.isEmpty()) return@LaunchedEffect
+        runCatching { tagFollows.fetchState(uid, cleanTag) }
+            .onSuccess { followed = it }
+            .onFailure { followErrorMsg = it.message }
+    }
+
+    fun toggleFollow() {
+        if (viewerUid.isNullOrBlank()) {
+            onSignInRequired()
+            return
+        }
+        if (followBusy) return
+        followBusy = true
+        followErrorMsg = null
+        scope.launch {
+            runCatching { tagFollows.toggle(cleanTag) }
+                .onSuccess { followed = it }
+                .onFailure { followErrorMsg = it.message }
+            followBusy = false
+        }
     }
 
     val needle = tagQuery.trim()
@@ -237,6 +273,22 @@ fun TagFeedScreen(
                                     onClick = { sort = TagSort.TOP },
                                 )
                             }
+                            BsdcButton(
+                                label = when {
+                                    viewerUid.isNullOrBlank() -> if (bn) "অনুসরণ করতে সাইন ইন করুন" else "Sign in to follow"
+                                    followed -> if (bn) "অনুসরণ করা হচ্ছে" else "Following"
+                                    else -> if (bn) "ট্যাগ অনুসরণ করুন" else "Follow tag"
+                                },
+                                onClick = ::toggleFollow,
+                                busy = followBusy,
+                                secondary = followed,
+                                leadingIcon = if (followed) {
+                                    Icons.Rounded.NotificationsActive
+                                } else {
+                                    Icons.Rounded.NotificationsNone
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                             OutlinedTextField(
                                 value = tagQuery,
                                 onValueChange = { tagQuery = it },
@@ -280,6 +332,15 @@ fun TagFeedScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                    followErrorMsg?.let { msg ->
+                        item {
+                            BsdcStatusBanner(
+                                title = if (bn) "ট্যাগ অনুসরণ হালনাগাদ ব্যর্থ" else "Could not update tag follow",
+                                body = msg,
+                                tone = BsdcTone.BAD,
+                            )
                         }
                     }
                     errorMsg?.let { msg ->
