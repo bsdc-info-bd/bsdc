@@ -138,6 +138,17 @@
       "type": "website"
     },
     {
+      "path": "/tags",
+      "component": "TagsPage",
+      "title": "Explore developer tags — BSDC",
+      "description": "Browse built-in and member-created programming tags, read topic descriptions, and follow new posts on BSDC.",
+      "changefreq": "daily",
+      "priority": 0.8,
+      "heading": "Explore tags",
+      "summary": "Built-in and member-created topics with descriptions and follows.",
+      "type": "website"
+    },
+    {
       "path": "/events",
       "component": "EventsPage",
       "title": "Developer events in Bangladesh — BSDC",

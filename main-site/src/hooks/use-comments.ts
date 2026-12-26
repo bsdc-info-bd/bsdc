@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 const repository = () => import('@/lib/interactions/interaction-repository');
+import { selectAncestorThread } from '@/lib/interactions/comment-ancestry';
 import {
   buildCommentTree,
   type Comment,
@@ -28,6 +29,7 @@ export interface UseCommentsResult {
 export function useComments(
   postId: string,
   focusComment: Comment | null = null,
+  focusCommentId?: string,
 ): UseCommentsResult {
   const uid = useAuthStore((state) => state.user?.uid ?? null);
   const queryClient = useQueryClient();
@@ -42,14 +44,14 @@ export function useComments(
 
   const comments = useMemo(() => {
     const rows = query.data ?? [];
-    if (focusComment === null || rows.some((comment) => comment.id === focusComment.id)) {
-      return rows;
-    }
-    // A permalink can point beyond the thread's display window. Add the row
-    // that the page resolved directly; buildCommentTree promotes an orphan so
-    // the requested reply remains visible even when its ancestors are paged out.
-    return [...rows, focusComment];
-  }, [focusComment, query.data]);
+    const withFocus =
+      focusComment !== null && !rows.some((comment) => comment.id === focusComment.id)
+        ? [...rows, focusComment]
+        : rows;
+    // A permalink shows only its ancestor chain and the selected comment's own
+    // replies. Without a focus, this is the complete post discussion.
+    return focusCommentId ? selectAncestorThread(withFocus, focusCommentId) : withFocus;
+  }, [focusComment, focusCommentId, query.data]);
   const tree = useMemo(() => buildCommentTree(comments), [comments]);
 
   const invalidate = (): void => {

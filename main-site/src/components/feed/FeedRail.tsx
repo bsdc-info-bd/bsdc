@@ -25,10 +25,9 @@ import { ROUTES } from '@/lib/site';
 const PRIMARY = [
   { to: ROUTES.home, labelKey: 'rail.home', fallback: 'Home' },
   { to: ROUTES.groups, labelKey: 'rail.groups', fallback: 'Groups' },
-  // Tags has no index page of its own; the tag cloud lives on the home rail and
-  // in the search overlay, so linking to a bare `/tag` would be a 404 with a
-  // friendly label on it. Marketplace is not here either: local commerce lives
-  // behind the region menu in the header, so the rail stays global.
+  // The directory is a real destination, not a bare `/tag` 404. Marketplace is
+  // not here either: local commerce lives behind the region menu in the header.
+  { to: ROUTES.tags, labelKey: 'tag.directoryTitle', fallback: 'Tags' },
   { to: ROUTES.jobs, labelKey: 'rail.jobs', fallback: 'Jobs' },
   { to: ROUTES.projects, labelKey: 'rail.projects', fallback: 'Projects' },
 ] as const;

@@ -145,12 +145,14 @@ export default function BadgesPage() {
           value={uid ? formatNumber(earnedCount, language) : '—'}
           hint={uid ? t('badges.stats.yoursHint') : t('badges.stats.signInHint')}
         />
-        <StatCard
-          icon={<Crown size={18} />}
-          label={t('badges.stats.leaderboard')}
-          value={t('badges.stats.viewTop')}
-          hint={t('badges.stats.leaderboardHint')}
-        />
+        <Link to={ROUTES.leaderboard} className="block">
+          <StatCard
+            icon={<Crown size={18} />}
+            label={t('badges.stats.leaderboard')}
+            value={t('badges.stats.viewTop')}
+            hint={t('badges.stats.leaderboardHint')}
+          />
+        </Link>
       </div>
 
       {wall.data && wall.data.fresh > 0 ? (
@@ -243,6 +245,11 @@ export default function BadgesPage() {
           <Link to={ROUTES.digest}>
             <Button variant="secondary" size="sm">
               {t('badges.ctaDigest')}
+            </Button>
+          </Link>
+          <Link to={ROUTES.tags}>
+            <Button variant="secondary" size="sm">
+              {t('tag.directoryTitle')}
             </Button>
           </Link>
         </div>

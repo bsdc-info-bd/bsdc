@@ -1,17 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { Hash } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, NavLink, useParams } from 'react-router-dom';
+import { Link, Navigate, NavLink, useParams } from 'react-router-dom';
 import { PostCard } from '@/components/content/PostCard';
 import { Seo } from '@/components/seo/Seo';
 import { Alert, EmptyState, PageSkeleton, SectionHeading } from '@/design-system';
 import { TagSearch } from '@/components/feed/TagSearch';
 import { TrendingTags } from '@/components/feed/FeedRail';
+import { TagFollowButton } from '@/components/tags/TagFollowButton';
 import { useTopComments } from '@/hooks/use-top-comments';
 import { cn } from '@/lib/cn';
 import { isConfigured } from '@/lib/env';
 import { formatNumber } from '@/lib/format';
-import { SITE } from '@/lib/site';
+import { ROUTES, SITE } from '@/lib/site';
 import { useAuthStore } from '@/store/auth-store';
 
 /**
@@ -108,9 +109,11 @@ export default function TagPage() {
         }
         path={pagePath}
         noindex={withhold}
+        feedPath={`/rss.xml?tag=${encodeURIComponent(slug)}`}
         keywords={[label, 'tags', 'programming']}
         breadcrumbs={[
           { name: t('nav.home', { defaultValue: 'Home' }), path: '/' },
+          { name: t('tag.directoryTitle'), path: ROUTES.tags },
           { name: `#${label}`, path: pagePath },
         ]}
         jsonLd={
@@ -136,6 +139,23 @@ export default function TagPage() {
                   : t('tag.metaDescription', { tag: label })
               }
             />
+            {data?.tag?.description ? (
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
+                {data.tag.description}
+              </p>
+            ) : null}
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <TagFollowButton slug={slug} />
+              <a
+                href={`/rss.xml?tag=${encodeURIComponent(slug)}`}
+                className="fab-tap text-sm font-medium text-green-700 underline"
+              >
+                {t('tag.rss')}
+              </a>
+              <Link to={ROUTES.tags} className="fab-tap text-sm text-muted hover:text-text">
+                {t('tag.directoryTitle')}
+              </Link>
+            </div>
             {/* Latest and top are links, not state: a reader can copy the
                 address, and a crawler can follow it. */}
             <nav
@@ -205,6 +225,17 @@ export default function TagPage() {
           <aside className="flex flex-col gap-6 lg:sticky lg:top-20 lg:self-start">
             <TagSearch excludeSlug={slug} />
             <TrendingTags />
+            <nav className="flex flex-col gap-2 text-sm" aria-label={t('tag.directoryTitle')}>
+              <Link to={ROUTES.tags} className="hover:underline">
+                {t('tag.directoryTitle')}
+              </Link>
+              <Link to={ROUTES.badges} className="hover:underline">
+                {t('badges.title')}
+              </Link>
+              <Link to={ROUTES.leaderboard} className="hover:underline">
+                {t('leaderboard.title')}
+              </Link>
+            </nav>
           </aside>
         </div>
       </div>

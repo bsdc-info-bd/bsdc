@@ -131,6 +131,11 @@ const before = await makeDb({
     '0213_',
     '0214_',
     '0215_',
+    // This fixture intentionally replays a pre-trash schema. 0216 reads the
+    // trash and follow columns added by later migrations, so it does not belong
+    // in this historical before-picture (the complete schema is tested by t20
+    // itself and by t216).
+    '0216_',
   ],
 });
 await before.exec(`

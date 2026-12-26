@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommentThread } from '@/components/interactions/CommentThread';
 import type { CommentNode } from '@/lib/interactions/interaction-types';
 import type { UseCommentsResult } from '@/hooks/use-comments';
@@ -37,6 +37,11 @@ vi.mock('@/store/auth-store', () => {
 });
 
 const EXISTING = 'The crack runs down the left side, and the hinge is loose.';
+
+beforeAll(() => {
+  // jsdom does not implement the browser scrolling API used by permalinks.
+  Element.prototype.scrollIntoView = vi.fn();
+});
 
 function node(overrides: Partial<CommentNode> = {}): CommentNode {
   return {
@@ -84,12 +89,27 @@ beforeEach(() => {
   };
 });
 
-function renderThread() {
-  render(
+interface ThreadOptions {
+  allowComments?: boolean;
+  focusCommentId?: string;
+}
+
+function threadElement({ allowComments = true, focusCommentId }: ThreadOptions = {}) {
+  return (
     <MemoryRouter>
-      <CommentThread postId="post-1" postAuthorUid="ada" isQuestion={false} allowComments />
-    </MemoryRouter>,
+      <CommentThread
+        postId="post-1"
+        postAuthorUid="ada"
+        isQuestion={false}
+        allowComments={allowComments}
+        focusCommentId={focusCommentId}
+      />
+    </MemoryRouter>
   );
+}
+
+function renderThread(options: ThreadOptions = {}) {
+  return render(threadElement(options));
 }
 
 describe('editing a comment', () => {
@@ -151,6 +171,40 @@ describe('editing a comment', () => {
     expect(
       await screen.findByRole('img', { name: 'The crack runs down the left side of the screen' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('a discussion whose comments close', () => {
+  it('closes an open reply composer without hiding the permalink', async () => {
+    const user = userEvent.setup();
+    const view = renderThread({ focusCommentId: 'c-1' });
+
+    await user.click(screen.getByRole('button', { name: 'Reply' }));
+    expect(await screen.findByRole('textbox', { name: 'Write a reply' })).toBeInTheDocument();
+
+    view.rerender(threadElement({ allowComments: false, focusCommentId: 'c-1' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('textbox', { name: 'Write a reply' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Comments are closed on this post.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reply' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Edit/i })).toBeInTheDocument();
+  });
+
+  it('keeps an existing edit composer available, matching the database policy', async () => {
+    const user = userEvent.setup();
+    const view = renderThread({ focusCommentId: 'c-1' });
+
+    await user.click(screen.getByRole('button', { name: /Edit/i }));
+    expect(await screen.findByRole('textbox', { name: 'Edit your comment' })).toHaveValue(
+      EXISTING,
+    );
+
+    view.rerender(threadElement({ allowComments: false, focusCommentId: 'c-1' }));
+
+    expect(screen.getByRole('textbox', { name: 'Edit your comment' })).toHaveValue(EXISTING);
+    expect(screen.queryByRole('textbox', { name: 'Write a reply' })).not.toBeInTheDocument();
   });
 });
 

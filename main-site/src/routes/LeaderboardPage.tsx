@@ -7,7 +7,7 @@ import { Seo } from '@/components/seo/Seo';
 import { Alert, Avatar, Chip, EmptyState, PageSkeleton, SectionHeading } from '@/design-system';
 import { isConfigured } from '@/lib/env';
 import { formatNumber } from '@/lib/format';
-import { ROUTES } from '@/lib/site';
+import { profilePath, ROUTES } from '@/lib/site';
 import { useAuthStore } from '@/store/auth-store';
 import type { LeaderboardSort, LeaderboardWindow } from '@/lib/achievements/achievement-types';
 
@@ -149,15 +149,20 @@ export default function LeaderboardPage() {
                   <Medal size={20} className={index === 1 ? 'text-muted' : 'text-warn-text'} />
                 )}
               </span>
-              <Avatar
-                src={row.avatarUrl || undefined}
-                name={row.displayName}
-                size="md"
-                className="mx-auto"
-              />
-              <p className="mt-2 truncate font-semibold">
+              <Link to={profilePath(row.username ?? '', row.uid)} className="mx-auto block w-fit">
+                <Avatar
+                  src={row.avatarUrl || undefined}
+                  name={row.displayName}
+                  size="md"
+                  className="mx-auto"
+                />
+              </Link>
+              <Link
+                to={profilePath(row.username ?? '', row.uid)}
+                className="mt-2 block truncate font-semibold hover:underline"
+              >
                 {row.username ? `@${row.username}` : row.displayName}
-              </p>
+              </Link>
               <p className="text-sm text-muted">
                 #{row.rank} · {formatNumber(metricOf(row, sort), language)}{' '}
                 {t(`leaderboard.sort.${sort}`)}
@@ -181,16 +186,14 @@ export default function LeaderboardPage() {
                 }
               >
                 <span className="w-8 shrink-0 text-sm font-semibold text-muted">#{row.rank}</span>
-                <Avatar src={row.avatarUrl || undefined} name={row.displayName} size="sm" />
+                <Link to={profilePath(row.username ?? '', row.uid)} className="shrink-0">
+                  <Avatar src={row.avatarUrl || undefined} name={row.displayName} size="sm" />
+                </Link>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">
-                    {row.username ? (
-                      <Link to={`/@${row.username}`} className="hover:underline">
-                        @{row.username}
-                      </Link>
-                    ) : (
-                      row.displayName
-                    )}
+                    <Link to={profilePath(row.username ?? '', row.uid)} className="hover:underline">
+                      {row.username ? `@${row.username}` : row.displayName}
+                    </Link>
                   </p>
                   <p className="truncate text-xs text-muted">{row.displayName}</p>
                 </div>
@@ -201,6 +204,9 @@ export default function LeaderboardPage() {
                       value: formatNumber(row.reputation, language),
                     })}
                   </p>
+                  <Link to={ROUTES.badges} className="text-xs text-green-700 hover:underline">
+                    {formatNumber(row.badgeCount, language)} {t('leaderboard.sort.badges')}
+                  </Link>
                 </div>
               </li>
             ))}

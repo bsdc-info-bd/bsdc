@@ -280,6 +280,11 @@ export interface FeedItem {
   readonly summary: string;
   readonly published: string;
   readonly author: string;
+  /** Full post body for content:encoded; omitted for a summary-only item. */
+  readonly content?: string;
+  readonly categories?: readonly string[];
+  readonly image?: string;
+  readonly commentsPath?: string;
 }
 
 /** RSS 2.0, because that is what most readers still speak. */
@@ -296,7 +301,19 @@ export function rssXml(items: readonly FeedItem[], origin: string = SITE.url): s
         `      <link>${escapeXml(url)}</link>`,
         `      <guid isPermaLink="true">${escapeXml(url)}</guid>`,
         `      <description>${escapeXml(clipText(item.summary, 400))}</description>`,
+        item.content === undefined
+          ? ''
+          : `      <content:encoded>${escapeXml(item.content)}</content:encoded>`,
         `      <dc:creator>${escapeXml(item.author)}</dc:creator>`,
+        item.commentsPath === undefined
+          ? ''
+          : `      <comments>${escapeXml(absoluteUrl(item.commentsPath, origin))}</comments>`,
+        ...(item.categories ?? []).map(
+          (category) => `      <category>${escapeXml(category)}</category>`,
+        ),
+        item.image !== undefined && item.image.startsWith('https://')
+          ? `      <media:content url="${escapeXml(item.image)}" medium="image" />`
+          : '',
         pubDate === '' ? '' : `      <pubDate>${pubDate}</pubDate>`,
         '    </item>',
       ]
@@ -306,7 +323,7 @@ export function rssXml(items: readonly FeedItem[], origin: string = SITE.url): s
     .join('\n');
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom">
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:media="http://search.yahoo.com/mrss/">
   <channel>
     <title>${escapeXml(SITE.name)}</title>
     <link>${escapeXml(`${base}/`)}</link>
