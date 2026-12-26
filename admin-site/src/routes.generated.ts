@@ -20,7 +20,7 @@ export interface DynamicRoute {
   readonly source: string;
 }
 
-/** The 16 routes the prerenderer writes as real HTML. */
+/** The 17 routes the prerenderer writes as real HTML. */
 export const STATIC_ROUTES: readonly StaticRoute[] = [
   {
     path: '/',
@@ -119,6 +119,13 @@ export const STATIC_ROUTES: readonly StaticRoute[] = [
     description:
       'Projects built by community members, the technologies behind them, and the ones currently looking for contributors.',
     component: 'ProjectsPage',
+  },
+  {
+    path: '/tags',
+    title: 'Explore developer tags — BSDC',
+    description:
+      'Browse built-in and member-created programming tags, read topic descriptions, and follow new posts on BSDC.',
+    component: 'TagsPage',
   },
   {
     path: '/terms',

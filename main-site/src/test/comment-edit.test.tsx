@@ -197,9 +197,7 @@ describe('a discussion whose comments close', () => {
     const view = renderThread({ focusCommentId: 'c-1' });
 
     await user.click(screen.getByRole('button', { name: /Edit/i }));
-    expect(await screen.findByRole('textbox', { name: 'Edit your comment' })).toHaveValue(
-      EXISTING,
-    );
+    expect(await screen.findByRole('textbox', { name: 'Edit your comment' })).toHaveValue(EXISTING);
 
     view.rerender(threadElement({ allowComments: false, focusCommentId: 'c-1' }));
 

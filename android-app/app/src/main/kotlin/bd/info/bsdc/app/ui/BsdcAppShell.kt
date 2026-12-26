@@ -1293,12 +1293,14 @@ fun BsdcAppShell(
                 bd.info.bsdc.app.feature.feed.TagFeedScreen(
                     tagSlug = route.slug,
                     repository = container.feedRepository,
+                    viewerUid = authState.session?.uid,
                     language = language,
                     onBack = { safeNavigateBack() },
                     onOpenPost = { post ->
                         cachedDetailPost = post
                         openRoute(BsdcRoute.PostDetail(post.slug.ifBlank { post.id }))
                     },
+                    onSignInRequired = { showAuthModal = true },
                     onOpenTag = { slug -> openRoute(BsdcRoute.TagFeed(slug)) },
                 )
             }
