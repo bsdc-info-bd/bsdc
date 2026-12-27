@@ -149,6 +149,31 @@ class NotificationsRepository(
         rows.firstOrNull()?.toModel() ?: prefs
     }
 
+    /** Loads the member-owned automatic recommendation policy (`0217`). */
+    suspend fun fetchSmartNotificationPreferences(): SmartNotificationPrefs = withContext(Dispatchers.IO) {
+        val raw = runCatching {
+            supabase.rpcText("my_smart_notification_preferences", requireAuth = true)
+        }.getOrNull() ?: return@withContext SmartNotificationPrefs()
+        val rows = runCatching {
+            json.decodeFromString<List<SmartNotificationRowDto>>(raw)
+        }.getOrDefault(emptyList())
+        rows.firstOrNull()?.toModel() ?: SmartNotificationPrefs()
+    }
+
+    /** Updates only the signed-in member's recommendation policy (`0217`). */
+    suspend fun updateSmartNotificationPreferences(prefs: SmartNotificationPrefs): SmartNotificationPrefs = withContext(Dispatchers.IO) {
+        val params = buildJsonObject {
+            put("p_enabled", prefs.enabled)
+            put("p_daily_target", prefs.dailyTarget)
+            put("p_fallback_enabled", prefs.fallbackEnabled)
+        }
+        val raw = supabase.rpcText("update_smart_notification_preferences", params, requireAuth = true)
+        val rows = runCatching {
+            json.decodeFromString<List<SmartNotificationRowDto>>(raw)
+        }.getOrDefault(emptyList())
+        rows.firstOrNull()?.toModel() ?: prefs
+    }
+
     /** Lists the member's registered Web Push browser devices (`my_push_devices` parity). */
     suspend fun fetchWebPushDevices(): List<RegisteredWebPushDevice> = withContext(Dispatchers.IO) {
         val raw = runCatching {
@@ -197,6 +222,25 @@ data class QuietHoursPrefs(
     val bypassSecurity: Boolean = true,
     val digestMode: String = "instant",
 )
+
+data class SmartNotificationPrefs(
+    val enabled: Boolean = true,
+    val dailyTarget: Int = 5,
+    val fallbackEnabled: Boolean = true,
+)
+
+@Serializable
+private data class SmartNotificationRowDto(
+    val enabled: Boolean? = null,
+    @SerialName("daily_target") val dailyTarget: Int? = null,
+    @SerialName("fallback_enabled") val fallbackEnabled: Boolean? = null,
+) {
+    fun toModel(): SmartNotificationPrefs = SmartNotificationPrefs(
+        enabled = enabled ?: true,
+        dailyTarget = dailyTarget?.takeIf { it in 5..20 } ?: 5,
+        fallbackEnabled = fallbackEnabled ?: true,
+    )
+}
 
 data class RegisteredWebPushDevice(
     val endpoint: String,

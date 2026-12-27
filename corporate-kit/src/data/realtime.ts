@@ -15,6 +15,13 @@ import { channelPath, type ChatMessage } from '../domain/chat';
  * Corporate messages live in the bsdc-second realtime database while who may
  * read a channel stays in Postgres. The split is deliberate: delivery wants
  * a socket, authorisation wants an auditable row.
+ *
+ * Release gate: the rules for `bsdc-second` are an external deployment artifact,
+ * not `firebase/database.rules.json` (which belongs to `bsdc-bd`). The repository
+ * therefore does not claim that this transport is authorized until the live
+ * `bsdc-second` ruleset and its channel-membership mapping have been reviewed and
+ * deployed together. Do not "fix" this by copying the member-site rules or by
+ * adding a permissive corporate rule without that external authorization.
  */
 type RawMessage = {
   readonly authorUid?: unknown;

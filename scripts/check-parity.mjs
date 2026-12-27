@@ -437,13 +437,24 @@ const report = {
 if (modeJson) {
   console.log(JSON.stringify(report, null, 2));
 } else {
-  const webPushWaived = new Set([
+  // These are deliberately server-side-only contracts. Android must never gain
+  // billboard authoring, approval, metrics, or deletion endpoints: the central
+  // admin site is the sole authoring surface (Android remains consumption-only).
+  const centralAdminWaived = new Set([
+    'admin_billboard_delete',
+    'admin_billboard_list',
+    'admin_billboard_metrics',
+    'admin_billboard_review',
+    'admin_billboard_upsert',
+  ]);
+  const browserPushWaived = new Set([
     'my_push_subscriptions',
     'push_public_config',
     'register_push_subscription',
     'unregister_push_subscription',
   ]);
-  const unwaivedWebOnly = webOnlyRpcs.filter((r) => !webPushWaived.has(r));
+  const intentionalWaived = new Set([...browserPushWaived, ...centralAdminWaived]);
+  const unwaivedWebOnly = webOnlyRpcs.filter((r) => !intentionalWaived.has(r));
   console.log('BSDC Bidirectional Parity & Drift Guard');
   console.log('---------------------------------------');
   console.log(`BSDC SQL migrations     : ${report.bsdcMigrations} (${report.sqlPublicFunctions} public functions)`);
@@ -451,7 +462,7 @@ if (modeJson) {
   console.log(`Android RPCs            : ${report.androidRpcs} (${unknownAndroidRpcs.length} undefined)`);
   console.log(`Shared RPCs             : ${report.sharedRpcs}`);
   console.log(
-    `Web-only RPC gap        : ${report.webOnlyRpcCount} (${unwaivedWebOnly.length} unwaived; ${report.webOnlyRpcCount - unwaivedWebOnly.length} browser Web-Push VAPID OS waiver)`,
+    `Web-only RPC gap        : ${report.webOnlyRpcCount} (${unwaivedWebOnly.length} unwaived; ${browserPushWaived.size} browser Web-Push VAPID OS, ${centralAdminWaived.size} central-admin-only)`,
   );
   console.log(`Android-only RPC gap    : ${report.androidOnlyRpcCount} (target: 0)`);
   console.log(`Pinned JS lockfiles     : ${report.lockfilesPinned}`);

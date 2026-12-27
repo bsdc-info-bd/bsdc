@@ -89,6 +89,21 @@ describe('reading what the endpoint sent', () => {
     expect(parsed.map((row) => row.id)).toEqual(['ok']);
   });
 
+  it('refuses encoded or scheme-relative notification destinations', () => {
+    const parsed = parsePushContent([
+      { id: 'encoded', url: '/%252e%252e/admin' },
+      { id: 'separator', url: '/p/%2f%2fevil.test' },
+      { id: 'network', url: '///evil.test/steal' },
+      { id: 'safe', url: '/p/foo%2Bbar?source=push' },
+    ]);
+    expect(parsed.map((row) => [row.id, row.url])).toEqual([
+      ['encoded', '/notifications'],
+      ['separator', '/notifications'],
+      ['network', '/notifications'],
+      ['safe', '/p/foo%2Bbar?source=push'],
+    ]);
+  });
+
   it('falls back to Bangla and to a kind it can name', () => {
     const [row] = parsePushContent([{ id: 'x', kind: 'invented_kind', language: 'fr' }]);
     expect(row?.language).toBe('bn');

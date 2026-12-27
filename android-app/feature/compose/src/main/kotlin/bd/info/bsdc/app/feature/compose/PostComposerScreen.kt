@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.compose
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -43,7 +44,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -63,6 +63,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,14 +92,22 @@ import bd.info.bsdc.app.core.model.BsdcGalleryImage
 import bd.info.bsdc.app.core.model.MediaPurpose
 import bd.info.bsdc.app.core.model.PostKind
 import bd.info.bsdc.app.core.designsystem.BsdcCodeSnippetBlock
-import bd.info.bsdc.app.core.designsystem.MarkdownEdit
-import bd.info.bsdc.app.core.designsystem.MarkdownInsert
+import bd.info.bsdc.app.core.designsystem.MarkdownAst
+import bd.info.bsdc.app.core.designsystem.MarkdownParsePipeline
+import bd.info.bsdc.app.core.designsystem.MarkdownParseRequest
+import bd.info.bsdc.app.core.designsystem.MarkdownParseResult
+import bd.info.bsdc.app.core.designsystem.MasterpieceMarkdownEditor
 import bd.info.bsdc.app.core.designsystem.PostMarkdownRenderer
+import bd.info.bsdc.app.core.designsystem.rememberSaveableTextFieldValue
 import coil3.ImageLoader
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * How many pictures one post carries.
@@ -148,7 +157,17 @@ fun PostComposerScreen(
     val bn = language == AppLanguage.BN
     val isEditing = !editPostId.isNullOrBlank()
 
-    var draft by remember { mutableStateOf(initialDraft) }
+    // A default PostComposerDraft gets a fresh UUID on every activity recreation. Preserve the
+    // identity separately so the saveable body/editor keys still point at the same document.
+    val composerKey = editPostId?.takeIf { it.isNotBlank() } ?: initialChannelId ?: authorUid
+    var draftId by rememberSaveable(key = "composer-draft-id:$composerKey") {
+        mutableStateOf(initialDraft.localDraftId)
+    }
+    var draft by remember { mutableStateOf(initialDraft.copy(localDraftId = draftId)) }
+    LaunchedEffect(draft.localDraftId) {
+        if (draftId != draft.localDraftId) draftId = draft.localDraftId
+    }
+    val bodyDocumentKey = editPostId?.takeIf { it.isNotBlank() } ?: draft.remotePostId ?: draft.localDraftId
     var loadedOriginalSignature by remember(editPostId) { mutableStateOf<String?>(null) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var pollVoteLocked by remember { mutableStateOf(false) }
@@ -156,13 +175,26 @@ fun PostComposerScreen(
     var statusMsg by remember { mutableStateOf<String?>(null) }
     // The body field keeps its own selection so the formatting buttons can act on
     // what is selected; the draft keeps the text, which is what gets saved.
-    var bodyField by remember { mutableStateOf(TextFieldValue(initialDraft.body)) }
+    var bodyField by rememberSaveableTextFieldValue(
+        initialValue = TextFieldValue(initialDraft.body),
+        key = "post-body:$bodyDocumentKey",
+    )
+
+    // rememberSaveable can restore bodyField after the process died while `draft` is still the
+    // initial in-memory value. Reconcile text only (selection and IME composition must not trigger
+    // another draft write), so a restored visible body is also the body that gets saved/published.
+    LaunchedEffect(bodyField.text) {
+        if (draft.body != bodyField.text) {
+            draft = draft.copy(body = bodyField.text)
+        }
+    }
 
     LaunchedEffect(editPostId) {
         val targetId = editPostId?.trim().orEmpty()
         if (targetId.isEmpty() || draft.remotePostId == targetId) return@LaunchedEffect
         runCatching { composeRepository.fetchPostDraftForEdit(targetId) }
             .onSuccess { (loaded, locked) ->
+                draftId = loaded.localDraftId
                 draft = loaded
                 bodyField = TextFieldValue(loaded.body)
                 loadedOriginalSignature = "${loaded.title}\u0000${loaded.body}\u0000${loaded.tags.joinToString(",")}"
@@ -180,11 +212,6 @@ fun PostComposerScreen(
             }
     }
 
-    fun applyMarkdown(edit: MarkdownEdit?) {
-        if (edit == null) return
-        bodyField = TextFieldValue(edit.text, TextRange(edit.start, edit.end))
-        draft = draft.copy(body = edit.text)
-    }
     var mode by remember { mutableStateOf(MkComposerMode.WRITE) }
 
     /**
@@ -428,7 +455,29 @@ fun PostComposerScreen(
         }
     }
 
-    val markdownReport = remember(draft.body) { MarkdownInspector.analyze(draft.body) }
+    var markdownReport by remember { mutableStateOf(MarkdownReport.EMPTY) }
+    var composerParseResult by remember { mutableStateOf<MarkdownParseResult?>(null) }
+    var previewRevision by remember { mutableStateOf(0L) }
+    val previewPipeline = remember { MarkdownParsePipeline() }
+    // The editor owns parsing in WRITE and SPLIT. Full PREVIEW unmounts it, so this
+    // fallback keeps the same debounced AST/metrics path alive without duplicate work.
+    LaunchedEffect(mode, draft.body) {
+        if (mode != MkComposerMode.PREVIEW) return@LaunchedEffect
+        val source = draft.body
+        val revision = ++previewRevision
+        val result = previewPipeline.observe(
+            flowOf(MarkdownParseRequest(source = source, revision = revision)),
+        ).first()
+        if (mode == MkComposerMode.PREVIEW && draft.body == source && previewRevision == revision) {
+            composerParseResult = result
+        }
+    }
+    LaunchedEffect(draft.body) {
+        delay(300L)
+        val snapshot = draft.body
+        val report = withContext(Dispatchers.Default) { MarkdownInspector.analyze(snapshot) }
+        if (draft.body == snapshot) markdownReport = report
+    }
 
     val detectedHashtags = remember(draft.body, draft.tags) {
         ComposerValidationEngine.extractHashtags(draft.body)
@@ -609,7 +658,7 @@ fun PostComposerScreen(
             item("title_body") {
                 BsdcCard {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
+                    SmartInputField(
                         value = draft.title,
                         onValueChange = { draft = draft.copy(title = it.take(140)) },
                         label = {
@@ -632,143 +681,18 @@ fun PostComposerScreen(
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        // The same formatting the web editor offers, in the order a
-                        // writer reaches for it. Each button is one entry in
-                        // MarkdownInsert, which is unit-tested on the JVM.
-                        TextButton(onClick = {
-                            applyMarkdown(
-                                MarkdownInsert.wrap(
-                                    bodyField.text,
-                                    bodyField.selection.start,
-                                    bodyField.selection.end,
-                                    "**",
-                                    "**",
-                                    if (bn) "বোল্ড লেখা" else "bold text",
-                                ),
-                            )
-                        }) { Text("B", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
-                        TextButton(onClick = {
-                            applyMarkdown(
-                                MarkdownInsert.wrap(
-                                    bodyField.text,
-                                    bodyField.selection.start,
-                                    bodyField.selection.end,
-                                    "*",
-                                    "*",
-                                    if (bn) "ইটালিক লেখা" else "italic text",
-                                ),
-                            )
-                        }) { Text("I", fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) }
-                        TextButton(onClick = {
-                            applyMarkdown(
-                                MarkdownInsert.wrap(
-                                    bodyField.text,
-                                    bodyField.selection.start,
-                                    bodyField.selection.end,
-                                    "~~",
-                                    "~~",
-                                    "",
-                                ),
-                            )
-                        }) { Text("S", textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough) }
-                        TextButton(onClick = {
-                            applyMarkdown(
-                                MarkdownInsert.wrap(
-                                    bodyField.text,
-                                    bodyField.selection.start,
-                                    bodyField.selection.end,
-                                    "`",
-                                    "`",
-                                    if (bn) "কোড" else "code",
-                                ),
-                            )
-                        }) { Text("`") }
-                        TextButton(onClick = {
-                            applyMarkdown(
-                                MarkdownInsert.linePrefix(
-                                    bodyField.text,
-                                    bodyField.selection.start,
-                                    bodyField.selection.end,
-                                    "## ",
-                                ),
-                            )
-                        }) { Text("H2") }
-                        TextButton(onClick = {
-                            applyMarkdown(
-                                MarkdownInsert.linePrefix(
-                                    bodyField.text,
-                                    bodyField.selection.start,
-                                    bodyField.selection.end,
-                                    "> ",
-                                ),
-                            )
-                        }) { Text(">") }
-                        TextButton(onClick = {
-                            applyMarkdown(
-                                MarkdownInsert.linePrefix(
-                                    bodyField.text,
-                                    bodyField.selection.start,
-                                    bodyField.selection.end,
-                                    "- ",
-                                ),
-                            )
-                        }) { Text("•") }
-                        TextButton(onClick = {
-                            applyMarkdown(
-                                MarkdownInsert.linePrefix(
-                                    bodyField.text,
-                                    bodyField.selection.start,
-                                    bodyField.selection.end,
-                                    "1. ",
-                                ),
-                            )
-                        }) { Text("1.") }
-                        TextButton(onClick = {
-                            applyMarkdown(
-                                MarkdownInsert.codeBlock(
-                                    bodyField.text,
-                                    bodyField.selection.start,
-                                    bodyField.selection.end,
-                                ),
-                            )
-                        }) { Text("</>") }
-                        TextButton(onClick = {
-                            applyMarkdown(
-                                MarkdownInsert.link(
-                                    bodyField.text,
-                                    bodyField.selection.start,
-                                    bodyField.selection.end,
-                                ),
-                            )
-                        }) { Text("🔗") }
-                        TextButton(onClick = {
-                            applyMarkdown(
-                                MarkdownInsert.table(
-                                    bodyField.text,
-                                    bodyField.selection.start,
-                                    bodyField.selection.end,
-                                ),
-                            )
-                        }) { Text("▦") }
-                    }
-                    OutlinedTextField(
+                    MasterpieceMarkdownEditor(
                         value = bodyField,
+                        saveableKey = "editor-state:post-body:$bodyDocumentKey",
                         onValueChange = { value ->
                             bodyField = value
                             draft = draft.copy(body = value.text)
                         },
-                        label = {
-                            Text(
-                                if (bn) "Markdown-এ বিস্তারিত লিখুন (@উল্লেখ, #ট্যাগ)"
-                                else "Body in Markdown (@mention, #tag supported)",
-                            )
-                        },
-                        minLines = 8,
-                        maxLines = 20,
+                        label = if (bn) "Markdown-এ বিস্তারিত লিখুন (@উল্লেখ, #ট্যাগ)"
+                        else "Body in Markdown (@mention, #tag supported)",
+                        bn = bn,
+                        showMetrics = false,
+                        onParseResult = { composerParseResult = it },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     }
@@ -794,7 +718,7 @@ fun PostComposerScreen(
                                 )
                             }
                         }
-                        OutlinedTextField(
+                        SmartInputField(
                             value = draft.code,
                             onValueChange = { draft = draft.copy(code = it) },
                             label = { Text("Source Code") },
@@ -818,7 +742,7 @@ fun PostComposerScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                OutlinedTextField(
+                                SmartInputField(
                                     value = option,
                                     onValueChange = { next ->
                                         draft = draft.copy(
@@ -884,6 +808,7 @@ fun PostComposerScreen(
                         MkComposerPreviewCard(
                             title = draft.title,
                             body = draft.body,
+                            ast = composerParseResult?.ast,
                             code = draft.code,
                             codeLanguage = draft.codeLanguage,
                             showCode = draft.kind == PostKind.SNIPPET && draft.code.isNotBlank(),
@@ -1076,7 +1001,7 @@ fun PostComposerScreen(
                                         }
                                     }
                                 } else {
-                                    OutlinedTextField(
+                                    SmartInputField(
                                         value = item.altText,
                                         onValueChange = { alt ->
                                             draft = draft.copy(
@@ -1118,7 +1043,7 @@ fun PostComposerScreen(
                         }
                     }
                 }
-                OutlinedTextField(
+                SmartInputField(
                     value = tagInput,
                     onValueChange = { tagInput = it },
                     label = { Text(if (bn) "ট্যাগ খুঁজুন বা যোগ করুন" else "Search curated tags") },
@@ -1241,7 +1166,9 @@ fun PostComposerScreen(
                                     composeRepository.savePost(draft, publish = true)
                                 }.onSuccess { res ->
                                     uploadStaging.deleteDraft(draft.localDraftId)
-                                    draft = PostComposerDraft(language = language)
+                                    val freshDraft = PostComposerDraft(language = language)
+                                    draftId = freshDraft.localDraftId
+                                    draft = freshDraft
                                     bodyField = TextFieldValue("")
                                     onPublished(res)
                                 }.onFailure { err ->
@@ -1358,6 +1285,7 @@ fun PostComposerScreen(
                     BsdcCard(
                         modifier = Modifier.clickable {
                             val restoredDraft = composeRepository.restoreFromEntity(entity)
+                            draftId = restoredDraft.localDraftId
                             draft = restoredDraft
                             bodyField = TextFieldValue(restoredDraft.body)
                             errorMsg = null
@@ -1413,6 +1341,7 @@ fun PostComposerScreen(
 private fun MkComposerPreviewCard(
     title: String,
     body: String,
+    ast: MarkdownAst?,
     code: String,
     codeLanguage: String,
     showCode: Boolean,
@@ -1438,9 +1367,11 @@ private fun MkComposerPreviewCard(
             }
             if (body.isNotBlank()) {
                 // The picture as the reader will see it — same loader, same crop,
-                // no tap: the preview is a proof, not the page.
+                // no tap: the preview is a proof, not the page. A missing or stale AST
+                // falls back to the current source immediately instead of hiding the preview.
                 PostMarkdownRenderer(
                     markdown = body,
+                    ast = ast?.takeIf { it.source == body },
                     imageBlock = { pictureUrl, pictureAlt ->
                         BsdcImgbbImage(
                             fullUrl = pictureUrl,

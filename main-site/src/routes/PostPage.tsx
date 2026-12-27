@@ -5,6 +5,15 @@ import { useTranslation } from 'react-i18next';
 import { VerifiedNameGlyph } from '@/components/badge/VerifiedNameGlyph';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AdSlot } from '@/components/ads/AdSlot';
+import { PostSidebar } from '@/components/billboards/PostSidebar';
+import { BillboardSlot } from '@/components/billboards/BillboardSlot';
+import { MobileBillboardBanners } from '@/components/billboards/MobileBillboardBanners';
+import { useBillboardBreakpoint } from '@/hooks/use-billboard-breakpoint';
+import {
+  billboardPlacementsForSurface,
+  includesBillboardPlacement,
+} from '@/lib/billboards/billboard-policy';
+import { billboardPageKey } from '@/lib/billboards/billboard-repository';
 
 /**
  * Finds a safe blank-line paragraph break roughly 42% through an article body
@@ -67,6 +76,8 @@ export default function PostPage() {
   const commentId = (params['commentId'] ?? '').toLowerCase();
   const isCommentPermalink = commentId.length > 0;
   const user = useAuthStore((state) => state.user);
+  const breakpoint = useBillboardBreakpoint();
+  const billboardPlacements = billboardPlacementsForSurface('post', breakpoint);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -260,7 +271,9 @@ export default function PostPage() {
     : null;
   const permalinkIsPending = isCommentPermalink && (permalinkPending || commentsPending);
   const postPath = `/p/${post.slug}`;
+  const pageKey = billboardPageKey(postPath);
   const commentPath = isCommentPermalink ? `${postPath}/comments/${commentId}` : postPath;
+  const authorSidebarIsDesktop = breakpoint === 'desktop' || breakpoint === 'wide';
 
   const published = post.publishedAt ?? post.createdAt;
   const totalVotes = post.poll.reduce((sum, option) => sum + option.votes, 0);
@@ -315,7 +328,9 @@ export default function PostPage() {
         />
       ) : (
         <article className="fab-container py-6 sm:py-10">
-          <div className="mx-auto w-full max-w-3xl">
+          <div className="mx-auto grid w-full max-w-[1200px] gap-6 lg:grid-cols-[minmax(0,700px)_320px]">
+          <div className="min-w-0 max-w-[700px]">
+            <MobileBillboardBanners path={postPath} tags={post.tags} pageKey={pageKey} />
             {post.status !== 'published' ? (
               <Alert tone="warning" title={t('post.draftNotice')} className="mb-4" />
             ) : null}
@@ -432,7 +447,7 @@ export default function PostPage() {
                           topics={articleTopics}
                           contentLanguage={post.language}
                           slotIndex={0}
-                          slotContext="article_inline"
+                          slotContext="post_article"
                           variant="editorial"
                           className="my-6"
                         />
@@ -542,11 +557,41 @@ export default function PostPage() {
               topics={[...post.tags, post.kind, ...(post.codeLanguage ? [post.codeLanguage] : [])]}
               contentLanguage={post.language}
               slotIndex={findInlineAdSplit(post.body, post.kind) > 0 ? 1 : 0}
-              slotContext="article_footer"
+              slotContext="post_article"
               variant="editorial"
               className="mt-6"
             />
 
+            {includesBillboardPlacement(billboardPlacements, 'post_footer') ? (
+              <BillboardSlot
+                placement="post_footer"
+                tags={post.tags}
+                slotIndex={0}
+                pageKey={pageKey}
+                className="mt-6"
+              />
+            ) : null}
+            {includesBillboardPlacement(billboardPlacements, 'post_comments_top') ? (
+              <BillboardSlot
+                placement="post_comments_top"
+                tags={post.tags}
+                slotIndex={0}
+                pageKey={pageKey}
+                className="mt-6"
+              />
+            ) : null}
+            {post.author && !authorSidebarIsDesktop ? (
+              <div className="mt-8">
+                <PostSidebar
+                  mobile
+                  authorUid={post.author.uid}
+                  authorName={post.author.displayName}
+                  authorUsername={post.author.username}
+                  authorAvatarUrl={post.author.avatarUrl}
+                  pageKey={pageKey}
+                />
+              </div>
+            ) : null}
             <div className="mt-8">
               <CommentThread
                 postId={post.id}
@@ -556,6 +601,18 @@ export default function PostPage() {
                 postSlug={post.slug}
               />
             </div>
+          </div>
+          {post.author && authorSidebarIsDesktop ? (
+            <aside aria-label="Post sidebar">
+              <PostSidebar
+                authorUid={post.author.uid}
+                authorName={post.author.displayName}
+                authorUsername={post.author.username}
+                authorAvatarUrl={post.author.avatarUrl}
+                pageKey={pageKey}
+              />
+            </aside>
+          ) : null}
           </div>
         </article>
       )}

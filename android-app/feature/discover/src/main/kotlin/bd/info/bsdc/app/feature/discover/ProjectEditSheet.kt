@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.discover
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,7 +25,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -134,7 +134,7 @@ fun ProjectEditSheet(
                 )
             }
 
-            OutlinedTextField(
+            SmartInputField(
                 value = name,
                 onValueChange = { if (it.length <= 120) name = it },
                 label = { Text(if (bn) "প্রজেক্টের নাম" else "Project name") },
@@ -142,7 +142,7 @@ fun ProjectEditSheet(
                 isError = !nameValid,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            SmartInputField(
                 value = tagline,
                 onValueChange = { if (it.length <= 200) tagline = it },
                 label = { Text(if (bn) "ট্যাগলাইন" else "Tagline") },
@@ -150,7 +150,7 @@ fun ProjectEditSheet(
                 isError = !taglineValid,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            SmartInputField(
                 value = description,
                 onValueChange = { if (it.length <= 12_000) description = it },
                 label = { Text(if (bn) "বিস্তারিত বিবরণ (Markdown)" else "Description (Markdown)") },
@@ -158,7 +158,7 @@ fun ProjectEditSheet(
                 maxLines = 10,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            SmartInputField(
                 value = techText,
                 onValueChange = { techText = it },
                 label = { Text(if (bn) "টেক স্ট্যাক (কমা দিয়ে)" else "Tech stack (comma-separated)") },
@@ -172,7 +172,7 @@ fun ProjectEditSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                SmartInputField(
                     value = license,
                     onValueChange = { if (it.length <= 40) license = it },
                     label = { Text(if (bn) "লাইসেন্স" else "License") },
@@ -180,7 +180,7 @@ fun ProjectEditSheet(
                     modifier = Modifier.weight(1f),
                 )
             }
-            OutlinedTextField(
+            SmartInputField(
                 value = repoUrl,
                 onValueChange = { repoUrl = it },
                 label = { Text(if (bn) "রিপোজিটরি URL (https://)" else "Repository URL (https://)") },
@@ -188,7 +188,7 @@ fun ProjectEditSheet(
                 isError = !repoValid,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            SmartInputField(
                 value = demoUrl,
                 onValueChange = { demoUrl = it },
                 label = { Text(if (bn) "লাইভ ডেমো URL (https://)" else "Live Demo URL (https://)") },
@@ -317,7 +317,7 @@ fun ProjectEditSheet(
                                 )
                             }
                         }
-                        OutlinedTextField(
+                        SmartInputField(
                             value = shot.altText,
                             onValueChange = { nextAlt ->
                                 screenshots = screenshots.mapIndexed { i, s ->

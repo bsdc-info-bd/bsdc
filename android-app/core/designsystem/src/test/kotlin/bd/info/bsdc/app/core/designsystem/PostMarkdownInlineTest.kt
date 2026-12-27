@@ -163,6 +163,48 @@ class PostMarkdownInlineTest {
     }
 
     @Test
+    fun `AST projection retains nested styles and source newlines`() {
+        val source = "one\r\ntwo **bold and ==highlight==**"
+        val paragraph = MarkdownEditorAstParser.parse(source).blocks.single()
+        val projected = parseInlineAst(source, paragraph.children)
+
+        assertTrue(projected.joinToString("") { it.text }.contains("\r\n"))
+        assertTrue(projected.any { it.text == "bold and " && it.bold })
+        assertTrue(projected.any { it.text == "highlight" && it.bold && it.highlight })
+    }
+
+    @Test
+    fun `AST projection keeps mentions and rejects unsafe link targets`() {
+        val source = "@member [bad](javascript:alert(1))"
+        val paragraph = MarkdownEditorAstParser.parse(source).blocks.single()
+        val projected = parseInlineAst(source, paragraph.children)
+
+        assertTrue(projected.any { it.text == "@member" && it.mention && it.url == "/@member" })
+        assertTrue(projected.any { it.text == "bad" && it.url.isEmpty() })
+    }
+
+    @Test
+    fun `AST projection keeps bare URLs and clips nested source ranges`() {
+        val urlSource = "Visit https://x.com/a now"
+        val urlParagraph = MarkdownEditorAstParser.parse(urlSource).blocks.single()
+        val urlProjection = parseInlineAst(urlSource, urlParagraph.children)
+        assertEquals(urlSource, urlProjection.joinToString("") { it.text })
+        assertTrue(urlProjection.any { it.url == "https://x.com/a" })
+
+        val styledSource = "before **bold** after"
+        val styledParagraph = MarkdownEditorAstParser.parse(styledSource).blocks.single()
+        val boldStart = styledSource.indexOf("bold") + 1
+        val clipped = parseInlineAst(
+            source = styledSource,
+            nodes = styledParagraph.children,
+            contentStart = boldStart,
+            contentEnd = boldStart + 2,
+        )
+        assertEquals("ol", clipped.joinToString("") { it.text })
+        assertTrue(clipped.all { it.bold })
+    }
+
+    @Test
     fun `a feed excerpt reads as prose, never as source`() {
         val body = buildString {
             appendLine("## Title")

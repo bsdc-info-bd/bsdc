@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.discover
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -69,7 +70,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -93,6 +93,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,6 +120,9 @@ import bd.info.bsdc.app.core.designsystem.BsdcVerifiedNudgeCard
 import bd.info.bsdc.app.core.designsystem.VERIFIED_GLYPH_HEADING_SIZE
 import bd.info.bsdc.app.core.designsystem.bsdcShimmerPlaceholder
 import bd.info.bsdc.app.core.media.BsdcAvatar
+import bd.info.bsdc.app.core.media.BsdcBillboardSlot
+import bd.info.bsdc.app.core.media.rememberBsdcBillboardPageKey
+import bd.info.bsdc.app.core.media.BsdcMobileBillboardBanners
 import bd.info.bsdc.app.core.media.BsdcImgbbImage
 import bd.info.bsdc.app.core.media.BsdcMediaLightboxDialog
 import bd.info.bsdc.app.core.media.BsdcGalleryPickerSheet
@@ -126,7 +130,9 @@ import bd.info.bsdc.app.core.media.BsdcMediaRepository
 import bd.info.bsdc.app.core.media.GalleryCopy
 import bd.info.bsdc.app.core.media.GalleryFilter
 import bd.info.bsdc.app.core.media.ImgbbUrlAllowlist
+import bd.info.bsdc.app.core.media.profileBillboardPlacements
 import bd.info.bsdc.app.core.model.AppLanguage
+import bd.info.bsdc.app.core.model.BillboardPlacement
 import bd.info.bsdc.app.core.model.BsdcHosts
 import bd.info.bsdc.app.core.model.DevicePermissionKind
 import bd.info.bsdc.app.core.model.FeedPost
@@ -193,6 +199,7 @@ fun MemberProfileScreen(
     val ext = BsdcThemeTokens.colors
     val reducedMotion = BsdcThemeTokens.reducedMotion
     val context = LocalContext.current
+    val isCompact = LocalConfiguration.current.screenWidthDp < 600
     val scope = rememberCoroutineScope()
     val permissionCoordinator = rememberPermissionCoordinator()
 
@@ -213,6 +220,7 @@ fun MemberProfileScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var profile by remember { mutableStateOf<MemberProfile?>(null) }
+    val billboardPageKey = rememberBsdcBillboardPageKey(profile?.uid ?: usernameOrUid)
     var memberPosts by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
     var achievementBadges by remember { mutableStateOf<List<MemberAchievementBadge>>(emptyList()) }
     var achievementBadgesLoading by remember { mutableStateOf(false) }
@@ -1039,14 +1047,14 @@ fun MemberProfileScreen(
                                     )
                                 }
 
-                                OutlinedTextField(
+                                SmartInputField(
                                     value = editName,
                                     onValueChange = { editName = it.take(60) },
                                     label = { Text(if (bn) "প্রদর্শিত নাম" else "Display name") },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                OutlinedTextField(
+                                SmartInputField(
                                     value = editBio,
                                     onValueChange = { editBio = it.take(280) },
                                     label = { Text(if (bn) "সংক্ষিপ্ত পরিচিতি" else "Bio") },
@@ -1058,7 +1066,7 @@ fun MemberProfileScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    OutlinedTextField(
+                                    SmartInputField(
                                         value = editLocation,
                                         onValueChange = { editLocation = it.take(80) },
                                         label = { Text(if (bn) "শহর / অবস্থান" else "Location") },
@@ -1085,21 +1093,21 @@ fun MemberProfileScreen(
                                         Icon(Icons.Rounded.MyLocation, contentDescription = null)
                                     }
                                 }
-                                OutlinedTextField(
+                                SmartInputField(
                                     value = editWebsite,
                                     onValueChange = { editWebsite = it },
                                     label = { Text(if (bn) "ওয়েবসাইট (https://...)" else "Website (https://...)") },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                OutlinedTextField(
+                                SmartInputField(
                                     value = editSkillsRaw,
                                     onValueChange = { editSkillsRaw = it },
                                     label = { Text(if (bn) "দক্ষতা (কমা দিয়ে আলাদা করুন)" else "Skills (comma separated)") },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                OutlinedTextField(
+                                SmartInputField(
                                     value = editInterestsRaw,
                                     onValueChange = { editInterestsRaw = it },
                                     label = { Text(if (bn) "আগ্রহের বিষয় (কমা দিয়ে আলাদা করুন)" else "Interests (comma separated)") },
@@ -1160,6 +1168,41 @@ fun MemberProfileScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
+                            }
+                        }
+                    }
+
+                    item("profile_billboards") {
+                        val placements = profileBillboardPlacements(isCompact)
+                        val profilePath = "/@${p.username.trim().ifEmpty { p.uid }}"
+                        val profileTags = memberPosts.firstOrNull()?.tags.orEmpty()
+                        if (isCompact) {
+                            BsdcMobileBillboardBanners(
+                                supabase = repository.restClient,
+                                imageLoader = imageLoader,
+                                language = language,
+                                onOpenExternal = onOpenExternal,
+                                path = profilePath,
+                                pageKey = billboardPageKey,
+                                tags = profileTags,
+                                includePull = BillboardPlacement.MOBILE_PULL in placements,
+                                includePopup = BillboardPlacement.MOBILE_POPUP in placements,
+                                includeSlide = BillboardPlacement.MOBILE_SLIDE in placements,
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                placements.forEach { placement ->
+                                    BsdcBillboardSlot(
+                                        placement = placement,
+                                        supabase = repository.restClient,
+                                        imageLoader = imageLoader,
+                                        language = language,
+                                        path = profilePath,
+                                        pageKey = billboardPageKey,
+                                        tags = profileTags,
+                                        onOpenExternal = onOpenExternal,
+                                    )
+                                }
                             }
                         }
                     }

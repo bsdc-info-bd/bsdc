@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.discover
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -139,7 +139,7 @@ fun MkGroupEditSheet(
                 }
             }
 
-            OutlinedTextField(
+            SmartInputField(
                 value = form.name,
                 onValueChange = { form = form.copy(name = it) },
                 label = { Text(if (bn) "নাম" else "Name") },
@@ -155,7 +155,7 @@ fun MkGroupEditSheet(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            SmartInputField(
                 value = form.description,
                 onValueChange = { form = form.copy(description = it) },
                 label = { Text(if (bn) "বিবরণ" else "Description") },
@@ -170,7 +170,7 @@ fun MkGroupEditSheet(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            SmartInputField(
                 value = form.rules,
                 onValueChange = { form = form.copy(rules = it) },
                 label = { Text(if (bn) "নিয়ম" else "Rules") },
@@ -245,7 +245,7 @@ fun MkGroupEditSheet(
                     enabled = !saving,
                 )
             } else {
-                OutlinedTextField(
+                SmartInputField(
                     value = form.avatarUrl,
                     onValueChange = { form = form.copy(avatarUrl = it) },
                     label = { Text(if (bn) "অ্যাভাটারের ঠিকানা" else "Avatar URL") },
@@ -257,7 +257,7 @@ fun MkGroupEditSheet(
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                SmartInputField(
                     value = form.coverUrl,
                     onValueChange = { form = form.copy(coverUrl = it) },
                     label = { Text(if (bn) "কভারের ঠিকানা" else "Cover URL") },

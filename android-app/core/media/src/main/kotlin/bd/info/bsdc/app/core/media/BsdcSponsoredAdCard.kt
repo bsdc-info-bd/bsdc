@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -165,21 +166,53 @@ fun BsdcAdSlot(
     slotIndex: Int = 0,
     slotContext: String? = null,
     allowFallback: Boolean = true,
+    /** Explicit page/session key; defaults to the slot context for simple screens. */
+    pageKey: String? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val viewerToken = remember(context) { BsdcAdViewerToken.getOrCreate(context) }
+    val resolvedPageKey = pageKey?.trim().orEmpty().ifEmpty {
+        slotContext?.trim().orEmpty().ifEmpty { "default" }
+    }
+    val session = remember(resolvedPageKey, viewerToken) {
+        BsdcAdSlotSessions.get(BsdcAdSlotSessions.key(resolvedPageKey, viewerToken))
+    }
+    val slotId = remember { UUID.randomUUID().toString() }
+    var sessionRevision by remember(session) { mutableIntStateOf(session.revision) }
+    DisposableEffect(session, slotId) {
+        val unsubscribe = session.subscribe { sessionRevision = session.revision }
+        onDispose {
+            unsubscribe()
+            session.release(slotId)
+        }
+    }
     val topicsKey = remember(topics) {
         topics.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().take(16).joinToString(",")
     }
     val safeIndex = slotIndex.coerceAtLeast(0)
-    val batchLimit = (safeIndex + 2).coerceIn(3, 8)
+    // All slots in one context share one eight-item auction batch. Page claims
+    // and RPC exclusions prevent duplicates across different placements too.
+    val batchLimit = 8
+    val exclusionKey = session.exclusionsFor(slotId).sorted().joinToString(",")
+    val sessionHiddenKey = session.hiddenIds().sorted().joinToString(",")
 
-    var refreshTick by remember { mutableIntStateOf(0) }
-    var ads by remember(placement, language.tag, contentLanguage?.tag, topic, topicsKey, city) {
+    var refreshTick by remember(resolvedPageKey, viewerToken) { mutableIntStateOf(0) }
+    var ads by remember(
+        placement,
+        language.tag,
+        contentLanguage?.tag,
+        topic,
+        topicsKey,
+        city,
+        allowFallback,
+        slotContext,
+        resolvedPageKey,
+        batchLimit,
+    ) {
         mutableStateOf<List<ServedAdModel>>(emptyList())
     }
-    var localHidden by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var localHidden by remember(resolvedPageKey, viewerToken) { mutableStateOf<Set<String>>(emptySet()) }
     var impressionReportedId by remember { mutableStateOf<String?>(null) }
     var isViewable by remember { mutableStateOf(false) }
     var visibleSinceMs by remember { mutableLongStateOf(0L) }
@@ -192,9 +225,17 @@ fun BsdcAdSlot(
         topicsKey,
         city.orEmpty(),
         allowFallback,
+        slotContext.orEmpty(),
+        resolvedPageKey,
+        batchLimit,
         refreshTick,
+        exclusionKey,
+        sessionHiddenKey,
     ) {
-        val excluded = (BsdcAdHiddenStore.read(context) + localHidden).distinct()
+        val excluded = (
+            BsdcAdHiddenStore.read(context) + localHidden + session.hiddenIds() +
+                session.exclusionsFor(slotId)
+            ).distinct()
         val parsedTopics = if (topicsKey.isEmpty()) emptyList() else topicsKey.split(',')
         var fetched: List<ServedAdModel>? = null
         for (attempt in 0..1) {
@@ -224,10 +265,33 @@ fun BsdcAdSlot(
         visibleSinceMs = 0L
     }
 
-    val visiblePool = remember(ads, localHidden) {
-        ads.filter { it.creativeId !in localHidden && AdSafetyValidator.isSafeTargetUrl(it.targetUrl) }
+    val visiblePool = remember(ads, localHidden, refreshTick, context, sessionRevision) {
+        val persistedHidden = BsdcAdHiddenStore.read(context).toSet()
+        val hidden = persistedHidden.toSet() + localHidden + session.hiddenIds()
+        ads.filter {
+            it.creativeId !in hidden && AdSafetyValidator.isSafeTargetUrl(it.targetUrl)
+        }
     }
-    val activeAd = visiblePool.getOrNull(safeIndex) ?: return
+    val activeAd = selectBsdcAdSlot(
+        items = visiblePool,
+        slotIndex = safeIndex,
+        hidden = emptySet(),
+        claimedBySiblings = session.exclusionsFor(slotId),
+        currentCreativeId = session.claimFor(slotId),
+        creativeId = { it.creativeId },
+        canUse = { session.canUse(slotId, it) },
+    )
+    LaunchedEffect(activeAd?.creativeId, session, slotId) {
+        val creativeId = activeAd?.creativeId
+        if (creativeId == null) session.release(slotId) else session.claim(slotId, creativeId)
+    }
+    if (activeAd == null) return
+
+    LaunchedEffect(activeAd.creativeId) {
+        visibleSinceMs = 0L
+        isViewable = false
+        impressionReportedId = null
+    }
 
     LaunchedEffect(activeAd.creativeId, isViewable) {
         if (isViewable && visibleSinceMs == 0L) {
@@ -303,6 +367,7 @@ fun BsdcAdSlot(
         },
         onHide = { reason ->
             val cid = activeAd.creativeId
+            session.hide(slotId, cid)
             localHidden = localHidden + cid
             BsdcAdHiddenStore.add(context, cid)
             scope.launch {

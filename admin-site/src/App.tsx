@@ -60,6 +60,7 @@ import {
 import { DYNAMIC_ROUTES, STATIC_ROUTES } from './routes.generated';
 import { Approvals } from './Approvals';
 import { Campaigns } from './Campaigns';
+import { Billboards } from './Billboards';
 import { Authority } from './Authority';
 import { Deck } from './Deck';
 import { Cases } from './Cases';
@@ -151,6 +152,7 @@ export function App(): ReactElement {
         { id: 'approvals', label: 'Approvals', render: () => <Approvals /> },
         { id: 'marketplace', label: 'Marketplace', render: () => <Marketplace /> },
         { id: 'campaigns', label: 'Campaigns', render: () => <Campaigns /> },
+        { id: 'billboards', label: 'Billboards', render: () => <Billboards /> },
         { id: 'pages', label: 'Pages', render: () => <Pages /> },
         { id: 'redirects', label: 'Redirects', render: () => <Redirects /> },
         { id: 'sitemap', label: 'Sitemap', render: () => <Sitemap /> },

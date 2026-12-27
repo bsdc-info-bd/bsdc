@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.messenger
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -82,7 +83,6 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
@@ -144,7 +144,6 @@ import bd.info.bsdc.app.core.media.GalleryCopy
 import bd.info.bsdc.app.core.media.GalleryFilter
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.BsdcGalleryImage
-import bd.info.bsdc.app.core.model.MediaPurpose
 import bd.info.bsdc.app.core.push.PushEventBus
 import bd.info.bsdc.app.core.sync.SyncScheduler
 import coil3.ImageLoader
@@ -409,7 +408,7 @@ private fun MessengerInboxScreen(
                 }
             }
 
-            OutlinedTextField(
+            SmartInputField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier = Modifier
@@ -1291,7 +1290,7 @@ private fun ConversationThreadScreen(
                             tint = if (snippetMode) MaterialTheme.colorScheme.primary else BsdcThemeTokens.colors.mutedText,
                         )
                     }
-                    OutlinedTextField(
+                    SmartInputField(
                         value = draftBody,
                         onValueChange = { next ->
                             draftBody = next
@@ -1389,7 +1388,7 @@ private fun ConversationThreadScreen(
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    OutlinedTextField(
+                    SmartInputField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -2127,7 +2126,7 @@ private fun NewConversationSheet(
                 )
             }
             if (!groupMode) {
-                OutlinedTextField(
+                SmartInputField(
                     value = handleInput,
                     onValueChange = { handleInput = it; onClearError() },
                     modifier = Modifier.fillMaxWidth(),
@@ -2152,7 +2151,7 @@ private fun NewConversationSheet(
                     )
                 }
             } else {
-                OutlinedTextField(
+                SmartInputField(
                     value = groupTitle,
                     onValueChange = { groupTitle = it.take(MessengerEngine.MAX_GROUP_TITLE_CHARS); onClearError() },
                     modifier = Modifier.fillMaxWidth(),
@@ -2190,7 +2189,7 @@ private fun NewConversationSheet(
                     }
                 }
 
-                OutlinedTextField(
+                SmartInputField(
                     value = groupSearchInput,
                     onValueChange = { groupSearchInput = it; onClearError() },
                     modifier = Modifier.fillMaxWidth(),

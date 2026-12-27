@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 const repository = () => import('@/lib/interactions/interaction-repository');
 import { selectAncestorThread } from '@/lib/interactions/comment-ancestry';
 import {
   buildCommentTree,
+  primaryReaction,
+  transitionReaction,
   type Comment,
   type CommentImage,
   type CommentNode,
+  type Reaction,
 } from '@/lib/interactions/interaction-types';
 import { useAuthStore } from '@/store/auth-store';
 
@@ -21,6 +24,8 @@ export interface UseCommentsResult {
   edit: (commentId: string, body: string) => Promise<void>;
   remove: (commentId: string) => Promise<void>;
   like: (commentId: string) => void;
+  /** Kind-scoped reaction action; the legacy heart calls this with `like`. */
+  react: (commentId: string, reaction: Reaction) => void;
   accept: (commentId: string) => void;
   isPosting: boolean;
 }
@@ -33,6 +38,7 @@ export function useComments(
 ): UseCommentsResult {
   const uid = useAuthStore((state) => state.user?.uid ?? null);
   const queryClient = useQueryClient();
+  const reactionVersions = useRef(new Map<string, number>());
   const queryKey = ['comments', postId, uid];
 
   const query = useQuery({
@@ -83,31 +89,98 @@ export function useComments(
     onSuccess: invalidate,
   });
 
-  const likeMutation = useMutation({
-    mutationFn: async (commentId: string) => (await repository()).toggleCommentReaction(commentId),
-    onMutate: (commentId) => {
+  const reactionMutation = useMutation({
+    mutationFn: async ({ commentId, reaction }: { commentId: string; reaction: Reaction }) => {
+      const repo = await repository();
+      const result = await repo.setCommentReaction(commentId, reaction);
+      const summary = await repo.fetchCommentReactionSummary(commentId).catch(() => null);
+      return { ...result, summary };
+    },
+    onMutate: ({ commentId, reaction }) => {
+      const version = (reactionVersions.current.get(commentId) ?? 0) + 1;
+      reactionVersions.current.set(commentId, version);
       const previous = queryClient.getQueryData<Comment[]>(queryKey);
+      const previousComment = previous?.find((comment) => comment.id === commentId);
+      let transition: ReturnType<typeof transitionReaction> | undefined;
+      if (previousComment) {
+        const currentViewer = previousComment.viewerReactions ??
+          (previousComment.liked ? (['like'] as Reaction[]) : []);
+        transition = transitionReaction({
+          reaction: primaryReaction(currentViewer),
+          viewerReactions: currentViewer,
+          reactionCounts: previousComment.reactionCounts,
+        }, reaction);
+        queryClient.setQueryData<Comment[]>(queryKey, (current = []) =>
+          current.map((comment) =>
+            comment.id === commentId
+              ? {
+                  ...comment,
+                  liked: transition?.viewerReactions.includes('like') ?? false,
+                  likes: Math.max(comment.likes + (transition?.delta ?? 0), 0),
+                  viewerReactions: transition?.viewerReactions ?? comment.viewerReactions,
+                  reactionCounts: transition?.reactionCounts ?? comment.reactionCounts,
+                }
+              : comment,
+          ),
+        );
+      }
+      return { previousComment, transition, version };
+    },
+    onError: async (_error, { commentId }, context) => {
+      if (!context || context.version !== reactionVersions.current.get(commentId)) return;
+      try {
+        const summary = await (await repository()).fetchCommentReactionSummary(commentId);
+        if (context.version !== reactionVersions.current.get(commentId)) return;
+        if (summary) {
+          queryClient.setQueryData<Comment[]>(queryKey, (current = []) =>
+            current.map((comment) =>
+              comment.id === commentId
+                ? {
+                    ...comment,
+                    liked: summary.viewerReactions.includes('like'),
+                    likes: summary.total,
+                    viewerReactions: [...summary.viewerReactions],
+                    reactionCounts: summary.counts,
+                  }
+                : comment,
+            ),
+          );
+          return;
+        }
+      } catch {
+        // Restore the last confirmed comment fields when recovery is unavailable.
+      }
+      if (context.version !== reactionVersions.current.get(commentId) || !context.previousComment) return;
+      const previousComment = context.previousComment;
       queryClient.setQueryData<Comment[]>(queryKey, (current = []) =>
         current.map((comment) =>
           comment.id === commentId
             ? {
                 ...comment,
-                liked: !comment.liked,
-                likes: comment.liked ? Math.max(comment.likes - 1, 0) : comment.likes + 1,
+                liked: previousComment.liked,
+                likes: previousComment.likes,
+                viewerReactions: previousComment.viewerReactions,
+                reactionCounts: previousComment.reactionCounts,
               }
             : comment,
         ),
       );
-      return { previous };
     },
-    onError: (_error, _commentId, context) => {
-      if (context?.previous) queryClient.setQueryData(queryKey, context.previous);
-    },
-    onSuccess: (result, commentId) => {
+    onSuccess: (result, { commentId }, context) => {
+      if (context && context.version !== reactionVersions.current.get(commentId)) return;
+      const viewerReactions = [...(result.summary?.viewerReactions ?? result.viewerReactions)];
       queryClient.setQueryData<Comment[]>(queryKey, (current = []) =>
         current.map((comment) =>
           comment.id === commentId
-            ? { ...comment, liked: result.reacted, likes: result.total }
+            ? {
+                ...comment,
+                liked: viewerReactions.includes('like'),
+                likes: result.summary?.total ?? result.total,
+                viewerReactions,
+                reactionCounts: result.summary?.counts ??
+                  context?.transition?.reactionCounts ??
+                  comment.reactionCounts,
+              }
             : comment,
         ),
       );
@@ -135,7 +208,10 @@ export function useComments(
       await removeMutation.mutateAsync(commentId);
     },
     like: (commentId) => {
-      likeMutation.mutate(commentId);
+      reactionMutation.mutate({ commentId, reaction: 'like' });
+    },
+    react: (commentId, reaction) => {
+      reactionMutation.mutate({ commentId, reaction });
     },
     accept: (commentId) => {
       acceptMutation.mutate(commentId);

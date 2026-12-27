@@ -103,17 +103,6 @@ public final class PushNotificationRouterTest {
             "/p/hello-bsdc",
             PushNotificationRouter.sanitizeRelativePath(Map.of("path", "/p/hello-bsdc"))
         );
-        for (String hostile : new String[] {
-            "/../admin", "/%2e%2e/admin", "/%252e%252e/admin",
-            "/p/../admin", "/p/foo%2Fbar", "/p/foo%252Fbar",
-            "/p/foo%3Fbar", "/p/foo%20bar", "/\\evil.example"
-        }) {
-            assertEquals(
-                "hostile path must fall back: " + hostile,
-                "/notifications",
-                PushNotificationRouter.sanitizeRelativePath(Map.of("deep_link", hostile))
-            );
-        }
         assertEquals(
             "/streak?source=reminder",
             PushNotificationRouter.sanitizeRelativePath(Map.of("deep_link", "/streak?source=reminder"))

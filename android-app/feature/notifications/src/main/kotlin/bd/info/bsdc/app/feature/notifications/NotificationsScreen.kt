@@ -123,6 +123,7 @@ fun NotificationsScreen(
     var devices by remember { mutableStateOf<List<RegisteredFcmDevice>>(emptyList()) }
     var webDevices by remember { mutableStateOf<List<RegisteredWebPushDevice>>(emptyList()) }
     var quietHours by remember { mutableStateOf(QuietHoursPrefs()) }
+    var smartPrefs by remember { mutableStateOf(SmartNotificationPrefs()) }
     var prefs by remember(initialPrefs) { mutableStateOf(initialPrefs) }
     var filter by rememberSaveable { mutableStateOf(NotificationsFilterEngine.CategoryFilter.ALL) }
     var refreshing by remember { mutableStateOf(false) }
@@ -156,6 +157,7 @@ fun NotificationsScreen(
         devices = runCatching { pushManager.listMyDevices() }.getOrDefault(emptyList())
         webDevices = runCatching { repository.fetchWebPushDevices() }.getOrDefault(emptyList())
         quietHours = runCatching { repository.fetchQuietHours() }.getOrDefault(quietHours)
+        smartPrefs = runCatching { repository.fetchSmartNotificationPreferences() }.getOrDefault(smartPrefs)
         refreshing = false
     }
 
@@ -538,6 +540,64 @@ fun NotificationsScreen(
                         }
                     },
                 )
+                HorizontalDivider()
+                Text(
+                    text = if (bn) "ব্যক্তিগত সুপারিশ" else "Smart recommendations",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                PrefToggleRow(
+                    title = if (bn) "স্বয়ংক্রিয় সুপারিশ চালু" else "Automatic recommendations",
+                    checked = smartPrefs.enabled,
+                    onCheckedChange = { enabled ->
+                        val previous = smartPrefs
+                        val next = smartPrefs.copy(enabled = enabled)
+                        smartPrefs = next
+                        scope.launch {
+                            runCatching { repository.updateSmartNotificationPreferences(next) }
+                                .onSuccess { smartPrefs = it }
+                                .onFailure {
+                                    smartPrefs = previous
+                                    pushMsg = if (bn) "সুপারিশ পছন্দ সংরক্ষণ ব্যর্থ" else "Could not save recommendation preferences."
+                                }
+                        }
+                    },
+                )
+                PrefToggleRow(
+                    title = if (bn) "অপ্রাসঙ্গিক মিল কম হলে সাধারণ কার্যকলাপ দিয়ে পূরণ" else "Fill unused slots with general activity",
+                    checked = smartPrefs.fallbackEnabled,
+                    onCheckedChange = { fallback ->
+                        val previous = smartPrefs
+                        val next = smartPrefs.copy(fallbackEnabled = fallback)
+                        smartPrefs = next
+                        scope.launch {
+                            runCatching { repository.updateSmartNotificationPreferences(next) }
+                                .onSuccess { smartPrefs = it }
+                                .onFailure { smartPrefs = previous }
+                        }
+                    },
+                )
+                Text(
+                    text = if (bn) "দৈনিক লক্ষ্য (৫–২০)" else "Daily target (5–20)",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items((5..20).toList()) { target ->
+                        FilterChip(
+                            selected = smartPrefs.dailyTarget == target,
+                            onClick = {
+                                val previous = smartPrefs
+                                val next = smartPrefs.copy(dailyTarget = target)
+                                smartPrefs = next
+                                scope.launch {
+                                    runCatching { repository.updateSmartNotificationPreferences(next) }
+                                        .onSuccess { smartPrefs = it }
+                                        .onFailure { smartPrefs = previous }
+                                }
+                            },
+                            label = { Text(target.toString()) },
+                        )
+                    }
+                }
                 if (devices.isNotEmpty() || webDevices.isNotEmpty()) {
                     HorizontalDivider()
                     Text(

@@ -268,10 +268,15 @@ const HARNESSES = [
   ['t117.mjs', '0207: BSDC enterprise algorithmic ads engine 2.0'],
   ['t118.mjs', '0208: the paid verification badge — bKash review, timed entitlement, renewal'],
   ['t119.mjs', '0209: the verified name check in search — additive column, anon-readable'],
-  ['t213.mjs', '0213: automatic achievements, public grants, leaderboard and achievement SEO'],
+  ['t213.mjs', '0213/0222: automatic achievements, nine reaction ladders, public grants and SEO'],
   ['t214.mjs', '0214: cross-platform comment permalinks and channel privacy'],
   ['t215.mjs', '0215: deterministic Mini AI, meaningful streaks and local reminders'],
   ['t216.mjs', '0216: public tag catalog, private follows, followed-tag alerts and safe feeds'],
+  ['t217.mjs', '0217: personalized smart recommendations, bounded fallback and controlled delivery'],
+  ['t218.mjs', '0218: native billboard authoring, safe delivery and telemetry'],
+  ['t219.mjs', '0219: organization, series, scheduling, governance and revision visibility'],
+  ['t220.mjs', '0220: multi-reaction compatibility, feeds, reading lists and threaded comments'],
+  ['t221.mjs', '0221: atomic publishing, tag semantics, podcasts and classifieds'],
   ['rls-proof-run.mjs', "the repository's own scripts/rls-proof.sql, the CI gate"],
 ];
 

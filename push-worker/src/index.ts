@@ -77,6 +77,13 @@ import { verifyMeshRequest } from './mesh-http';
 import { handleMessengerRequest, isMessengerRow } from './msg';
 import { reportDelivery, type TelemetryContext } from './telemetry';
 import { createDueStreakReminders } from './reminders';
+import {
+  handleSmartIngest,
+  runSmartDaily,
+  runSmartDueContent,
+  smartDailyDue,
+  type SmartDailyStats,
+} from './smart';
 import { bearerOf, jsonResponse, readJsonBody, runLimit, sameSecret } from './support';
 
 export interface PushMessage {
@@ -162,6 +169,29 @@ async function runHub(env: Env, options: { limit?: number } = {}): Promise<RunSt
   return runMesh(env, options);
 }
 
+/** Keep recommendation planning from delaying or blocking ordinary delivery. */
+async function runScheduledSmart(env: Env, at: number): Promise<void> {
+  if (!smartDailyDue(at)) return;
+  try {
+    const due = await runSmartDueContent(env, at);
+    if (due.errors > 0) {
+      console.warn(`smart due scan incomplete: errors=${due.errors} scanned=${due.scanned}`);
+    }
+  } catch {
+    console.warn('smart due scan failed: unexpected error');
+  }
+  try {
+    const stats: SmartDailyStats = await runSmartDaily(env, at);
+    if (stats.errors > 0) {
+      console.warn(
+        `smart daily run incomplete: errors=${stats.errors} committed=${stats.committed}`,
+      );
+    }
+  } catch {
+    console.warn('smart daily run failed: unexpected error');
+  }
+}
+
 export default {
   /** The cron. Every minute, and it costs nothing when nothing is waiting. */
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
@@ -186,18 +216,25 @@ export default {
       );
       return;
     }
+    // Start optional work and ordinary delivery together. A slow recommendation
+    // planner must not postpone the push pass, and each optional stage contains
+    // its own failure so one cannot cancel the others.
+    const optionalStages = Promise.all([
+      createDueStreakReminders(env, controller.scheduledTime).catch(() => 0),
+      runScheduledSmart(env, controller.scheduledTime).catch(() => undefined),
+      armDigestAlarm(env).catch(() => undefined),
+    ]);
+    const delivery = runHub(env).then((stats) => {
+      reportDelivery(env, ctx, stats, { gate: 'instant', source: 'cron' });
+      if (stats.waiting > 0) {
+        console.warn(
+          `push run: waiting=${stats.waiting} devices=${stats.devices} sent=${stats.sent} dead=${stats.dead} invalid=${stats.invalid} unauthorized=${stats.unauthorized} retry=${stats.retry} failed=${stats.failed} marked=${stats.marked} ms=${stats.milliseconds} cron=${controller.cron}`,
+        );
+      }
+    });
     ctx.waitUntil(
-      createDueStreakReminders(env, controller.scheduledTime)
-        .then(() => armDigestAlarm(env))
-        .then(() => runHub(env))
-        .then((stats) => {
-          reportDelivery(env, ctx, stats, { gate: 'instant', source: 'cron' });
-          if (stats.waiting > 0) {
-            console.warn(
-              `push run: waiting=${stats.waiting} devices=${stats.devices} sent=${stats.sent} dead=${stats.dead} invalid=${stats.invalid} unauthorized=${stats.unauthorized} retry=${stats.retry} failed=${stats.failed} marked=${stats.marked} ms=${stats.milliseconds} cron=${controller.cron}`,
-            );
-          }
-        })
+      Promise.all([optionalStages, delivery])
+        .then(() => undefined)
         .catch((error: unknown) => {
           // Awaited by `waitUntil`, so it reaches the Workers log. It carries a
           // message and never a payload, an endpoint or a token.
@@ -264,6 +301,10 @@ export default {
       return handleDigestRequest(request, env);
     }
     if (role === 'msg') return handleMessengerRequest(request, env);
+    if (url.pathname === '/ingest') {
+      if (role !== 'hub') return json({ error: 'not found' }, 404);
+      return handleSmartIngest(request, env);
+    }
     if ((role === 'load-1' || role === 'load-2') && url.pathname === '/shard/run') {
       if (request.method !== 'POST') return jsonResponse({ error: 'method not allowed' }, 405);
       return runShardRequest(request, env);

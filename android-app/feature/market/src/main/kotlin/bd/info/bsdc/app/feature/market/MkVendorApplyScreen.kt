@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.market
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,7 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -210,7 +210,7 @@ internal fun MkPaymentProofFields(
     val holderBad = holder.trim().length < 2
     val txnBad = !MkLogic.isTxnId(txn)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
+        SmartInputField(
             value = sender,
             onValueChange = onSender,
             label = { Text(mkText(bn, "The number you sent from", "যে নম্বর থেকে পাঠিয়েছেন")) },
@@ -224,7 +224,7 @@ internal fun MkPaymentProofFields(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        SmartInputField(
             value = holder,
             onValueChange = onHolder,
             label = { Text(mkText(bn, "Account holder name", "অ্যাকাউন্ট ধারকের নাম")) },
@@ -232,7 +232,7 @@ internal fun MkPaymentProofFields(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        SmartInputField(
             value = txn,
             onValueChange = onTxn,
             label = { Text(mkText(bn, "Transaction ID", "ট্রানজেকশন আইডি")) },
@@ -443,7 +443,7 @@ private fun IdentityStep(
     update: ((MkApplyDraft) -> MkApplyDraft) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
+        SmartInputField(
             value = d.fullName,
             onValueChange = { v -> update { it.copy(fullName = v) } },
             label = { Text(mkText(bn, "Full name (as on NID)", "পুরো নাম (NID অনুযায়ী)")) },
@@ -451,7 +451,7 @@ private fun IdentityStep(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        SmartInputField(
             value = d.nid,
             onValueChange = { v -> update { it.copy(nid = v.filter { ch -> ch.isDigit() }.take(17)) } },
             label = { Text(mkText(bn, "NID number", "NID নম্বর")) },
@@ -460,7 +460,7 @@ private fun IdentityStep(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        SmartInputField(
             value = d.mobile,
             onValueChange = { v -> update { it.copy(mobile = v) } },
             label = { Text(mkText(bn, "Mobile number", "মোবাইল নম্বর")) },
@@ -480,7 +480,7 @@ private fun ShopStep(
     update: ((MkApplyDraft) -> MkApplyDraft) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
+        SmartInputField(
             value = d.shopName,
             onValueChange = { v -> update { it.copy(shopName = v) } },
             label = { Text(mkText(bn, "Shop name", "দোকানের নাম")) },
@@ -509,7 +509,7 @@ private fun ShopStep(
                 }
             }
         }
-        OutlinedTextField(
+        SmartInputField(
             value = d.tradeLicence,
             onValueChange = { v -> update { it.copy(tradeLicence = v.take(61)) } },
             label = { Text(mkText(bn, "Trade licence number (optional)", "ট্রেড লাইসেন্স নম্বর (ঐচ্ছিক)")) },
@@ -584,7 +584,7 @@ private fun ApplyLocationStep(
     val pinOk = d.lat != null && d.lng != null && MkLogic.isInsideBangladesh(d.lat, d.lng)
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
+        SmartInputField(
             value = query,
             onValueChange = { query = it },
             label = { Text(mkText(bn, "Search a place in Bangladesh", "বাংলাদেশের জায়গা খুঁজুন")) },
@@ -659,7 +659,7 @@ private fun ApplyLocationStep(
         if (d.placeLabel.isNotBlank()) {
             Text(d.placeLabel, style = MaterialTheme.typography.bodySmall, color = BsdcThemeTokens.colors.mutedText)
         }
-        OutlinedTextField(
+        SmartInputField(
             value = d.addressLine,
             onValueChange = { v -> update { it.copy(addressLine = v) } },
             label = { Text(mkText(bn, "Shop address", "দোকানের ঠিকানা")) },

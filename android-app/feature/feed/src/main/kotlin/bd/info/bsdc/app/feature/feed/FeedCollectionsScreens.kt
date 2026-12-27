@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.feed
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -31,7 +32,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -289,7 +289,7 @@ fun TagFeedScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            OutlinedTextField(
+                            SmartInputField(
                                 value = tagQuery,
                                 onValueChange = { tagQuery = it },
                                 label = { Text(if (bn) "ট্যাগ খুঁজুন" else "Search tags") },
@@ -581,7 +581,7 @@ fun BookmarksScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item {
-                        OutlinedTextField(
+                        SmartInputField(
                             value = query,
                             onValueChange = { query = it },
                             singleLine = true,

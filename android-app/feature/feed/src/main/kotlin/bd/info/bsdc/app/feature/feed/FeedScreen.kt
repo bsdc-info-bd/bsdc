@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.feed
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -13,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,7 +57,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,11 +72,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -99,10 +103,15 @@ import bd.info.bsdc.app.core.designsystem.bsdcShimmerPlaceholder
 import bd.info.bsdc.app.core.designsystem.bsdcTagTone
 import bd.info.bsdc.app.core.designsystem.markdownExcerpt
 import bd.info.bsdc.app.core.media.BsdcAdSlot
+import bd.info.bsdc.app.core.media.BsdcBillboardSlot
+import bd.info.bsdc.app.core.media.rememberBsdcBillboardPageKey
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.media.BsdcImgbbImage
 import bd.info.bsdc.app.core.media.BsdcMediaLightboxDialog
+import bd.info.bsdc.app.core.media.BsdcMobileBillboardBanners
+import bd.info.bsdc.app.core.media.feedBillboardPlacements
 import bd.info.bsdc.app.core.model.AdPlacement
+import bd.info.bsdc.app.core.model.BillboardPlacement
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.FeedPost
 import bd.info.bsdc.app.core.model.PollOptionModel
@@ -134,17 +143,28 @@ fun FeedScreen(
 ) {
     val tokens = BsdcThemeTokens.colors
     val context = LocalContext.current
+    val isCompact = LocalConfiguration.current.screenWidthDp < 600
+    val billboardPlacements = feedBillboardPlacements(isCompact)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val bn = language == AppLanguage.BN
     val listState = rememberLazyListState()
 
     var selectedTab by remember { mutableStateOf(FeedTab.FOR_YOU) }
+    val billboardPageKey = rememberBsdcBillboardPageKey(selectedTab.name)
     var isLoading by remember { mutableStateOf(true) }
     var isRefreshing by remember { mutableStateOf(false) }
     var posts by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
     var reasonsByPostId by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
-    val interactionOverrides = remember { mutableStateMapOf<String, PostInteractionState>() }
+    val interactionViewModel: FeedInteractionViewModel = viewModel(
+        key = "feed-interactions:${viewerUid.orEmpty()}",
+    )
+    val interactionOverrides by interactionViewModel.uiState.collectAsStateWithLifecycle(
+        initialValue = emptyMap(),
+    )
+    val interactionLikeCounts by interactionViewModel.likeCounts.collectAsStateWithLifecycle(
+        initialValue = emptyMap(),
+    )
     val pollVoteLocalChoice = remember { mutableStateMapOf<String, String>() }
     val hiddenPostIds = remember { mutableStateMapOf<String, Boolean>() }
     val revealedSensitiveIds = remember { mutableStateMapOf<String, Boolean>() }
@@ -190,6 +210,18 @@ fun FeedScreen(
         }
     }
 
+    /** Mirrors the ViewModel's displayed counts into the existing feed/ranking model. */
+    fun reconcileDisplayedLikes() {
+        val counts = interactionViewModel.likeCounts.value
+        if (counts.isEmpty()) return
+        val updated = posts.map { post ->
+            counts[post.id]?.let { likes ->
+                if (likes == post.likes) post else post.copy(likes = likes)
+            } ?: post
+        }
+        if (updated != posts) posts = updated
+    }
+
     fun applyOptimisticReaction(post: FeedPost, kind: ReactionKind) {
         if (viewerUid == null) {
             status.message = if (bn) {
@@ -199,41 +231,40 @@ fun FeedScreen(
             }
             return
         }
-        val prevState = interactionOverrides[post.id] ?: PostInteractionState()
-        val prevLikes = posts.firstOrNull { it.id == post.id }?.likes ?: post.likes
-        val removing = prevState.reaction == kind
-        val nextReaction = if (removing) null else kind
-        val delta = when {
-            prevState.reaction == null && nextReaction != null -> 1
-            prevState.reaction != null && nextReaction == null -> -1
-            else -> 0
-        }
-        interactionOverrides[post.id] = prevState.copy(reaction = nextReaction)
-        if (delta != 0) {
-            posts = posts.map {
-                if (it.id == post.id) it.copy(likes = (it.likes + delta).coerceAtLeast(0)) else it
-            }
-        }
+        val prevState = interactionViewModel.displayedInteraction(post.id) ?: PostInteractionState()
+        val prevLikes = interactionViewModel.displayedLikes(post.id)
+            ?: posts.firstOrNull { it.id == post.id }?.likes
+            ?: post.likes
+        val token = interactionViewModel.beginReaction(
+            postId = post.id,
+            confirmed = prevState,
+            confirmedLikes = prevLikes,
+            kind = kind,
+        )
+        reconcileDisplayedLikes()
         scope.launch {
-            runCatching { repository.toggleReaction(post.id, kind) }
-                .onSuccess { (reacted, resolvedKind, total) ->
-                    val latest = interactionOverrides[post.id] ?: prevState
-                    interactionOverrides[post.id] = latest.copy(
-                        reaction = if (reacted) resolvedKind else null,
+            runCatching { repository.setPostReaction(post.id, kind) }
+                .onSuccess { result ->
+                    val summary = runCatching {
+                        repository.fetchPostReactionSummary(post.id)
+                    }.getOrNull()
+                    interactionViewModel.completeReactionSet(
+                        postId = post.id,
+                        token = token,
+                        serverReactions = summary?.viewerReactions ?: result.viewerReactions,
+                        serverLikes = summary?.total ?: result.total,
+                        serverCounts = summary?.counts,
                     )
-                    posts = posts.map {
-                        if (it.id == post.id) it.copy(likes = total) else it
-                    }
                 }
                 .onFailure {
-                    interactionOverrides[post.id] = prevState
-                    posts = posts.map {
-                        if (it.id == post.id) it.copy(likes = prevLikes) else it
-                    }
-                    status.message = it.message ?: if (bn) {
-                        "রিঅ্যাকশন আপডেট করা যায়নি।"
-                    } else {
-                        "Could not update reaction."
+                    // A stale failure must not roll back a newer tap or replace its error state.
+                    val rolledBack = interactionViewModel.rollbackReaction(post.id, token)
+                    if (rolledBack) {
+                        status.message = it.message ?: if (bn) {
+                            "রিঅ্যাকশন আপডেট করা যায়নি।"
+                        } else {
+                            "Could not update reaction."
+                        }
                     }
                 }
         }
@@ -248,9 +279,17 @@ fun FeedScreen(
             }
             return
         }
-        val prev = interactionOverrides[post.id] ?: PostInteractionState()
+        val prev = interactionViewModel.displayedInteraction(post.id) ?: PostInteractionState()
+        val confirmedLikes = interactionViewModel.displayedLikes(post.id)
+            ?: posts.firstOrNull { it.id == post.id }?.likes
+            ?: post.likes
         val optimisticSaved = !prev.bookmarked
-        interactionOverrides[post.id] = prev.copy(bookmarked = optimisticSaved)
+        val token = interactionViewModel.beginBookmark(
+            postId = post.id,
+            confirmed = prev,
+            confirmedLikes = confirmedLikes,
+        )
+        reconcileDisplayedLikes()
         status.message = if (optimisticSaved) {
             if (bn) "অফলাইন বুকমার্কে সংরক্ষিত হয়েছে।" else "Saved to bookmarks."
         } else {
@@ -259,15 +298,16 @@ fun FeedScreen(
         scope.launch {
             runCatching { repository.toggleBookmark(post) }
                 .onSuccess { saved ->
-                    val latest = interactionOverrides[post.id] ?: prev
-                    interactionOverrides[post.id] = latest.copy(bookmarked = saved)
+                    interactionViewModel.completeBookmark(post.id, token, saved)
                 }
                 .onFailure {
-                    interactionOverrides[post.id] = prev
-                    status.message = it.message ?: if (bn) {
-                        "বুকমার্ক আপডেট ব্যর্থ হয়েছে।"
-                    } else {
-                        "Bookmark update failed."
+                    val rolledBack = interactionViewModel.rollbackBookmark(post.id, token)
+                    if (rolledBack) {
+                        status.message = it.message ?: if (bn) {
+                            "বুকমার্ক আপডেট ব্যর্থ হয়েছে।"
+                        } else {
+                            "Bookmark update failed."
+                        }
                     }
                 }
         }
@@ -305,9 +345,17 @@ fun FeedScreen(
         val bundle = repository.loadFeed(tab = tab, viewerUid = viewerUid)
         posts = bundle.posts
         reasonsByPostId = bundle.reasonsByPostId
-        bundle.interactions.forEach { (id, state) ->
-            interactionOverrides[id] = state
+        // A page-one snapshot is authoritative. Invalidate older requests before merging it;
+        // resetAll retains token counters so their late responses cannot reuse a new token.
+        interactionViewModel.resetAll()
+        bundle.posts.forEach { post ->
+            interactionViewModel.syncInteraction(
+                postId = post.id,
+                confirmed = bundle.interactions[post.id] ?: PostInteractionState(),
+                confirmedLikes = post.likes,
+            )
         }
+        reconcileDisplayedLikes()
         status.fromCache = bundle.isFromOfflineCache
         if (!bundle.isFromOfflineCache) status.newPostCount = 0
         paging.nextCursor = bundle.nextCursor
@@ -338,20 +386,47 @@ fun FeedScreen(
         paging.isLoadingMore = true
         try {
             val bundle = repository.loadFeed(tab = tab, viewerUid = viewerUid, before = cursor)
+            status.fromCache = bundle.isFromOfflineCache
+            if (bundle.isFromOfflineCache) {
+                // Room has no remote continuation cursor. Keep the posts already on screen and
+                // require a refresh for another network attempt instead of appending page one again.
+                status.message = if (bn) {
+                    "অফলাইনে আরও পোস্ট লোড করা যায়নি। রিফ্রেশ করে আবার চেষ্টা করুন।"
+                } else {
+                    "More posts are unavailable offline. Pull to refresh to retry."
+                }
+                paging.nextCursor = null
+                paging.reachedEnd = false
+                return
+            }
+            val previousPostIds = posts.mapTo(mutableSetOf<String>()) { it.id }
             posts = FeedPagination.append(posts, bundle.posts)
             reasonsByPostId = reasonsByPostId + bundle.reasonsByPostId
-            bundle.interactions.forEach { (id, state) ->
-                interactionOverrides[id] = state
+            bundle.posts.forEach { post ->
+                // Append pages normally contain new rows. Also merge an explicit interaction
+                // update for an existing row, but never replace its pending optimistic value.
+                if (post.id !in previousPostIds || bundle.interactions.containsKey(post.id)) {
+                    interactionViewModel.syncInteraction(
+                        postId = post.id,
+                        confirmed = bundle.interactions[post.id]
+                            ?: interactionViewModel.displayedInteraction(post.id)
+                            ?: PostInteractionState(),
+                        confirmedLikes = post.likes,
+                    )
+                }
             }
+            reconcileDisplayedLikes()
             paging.nextCursor = bundle.nextCursor
-            paging.reachedEnd = bundle.nextCursor == null && posts.isNotEmpty()
+            paging.reachedEnd = !bundle.isFromOfflineCache &&
+                bundle.nextCursor == null &&
+                posts.isNotEmpty()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            // A page that stopped answering is the end of the list, not a reason to lose the posts
-            // already on screen - the same call the room timeline makes.
+            // A failed request is not proof that the feed ended. Keep the posts already on screen
+            // and require a refresh before trying another continuation.
             paging.nextCursor = null
-            paging.reachedEnd = posts.isNotEmpty()
+            paging.reachedEnd = false
             status.message = error.message ?: if (bn) {
                 "আরও পোস্ট লোড করা যায়নি।"
             } else {
@@ -367,7 +442,15 @@ fun FeedScreen(
         topComments = if (ids.isEmpty()) emptyMap() else repository.fetchTopComments(ids)
     }
 
+    // Only the currently keyed ViewModel may mirror counts into posts. An old account's
+    // in-flight callback can settle its own ViewModel without touching the new feed.
+    LaunchedEffect(interactionViewModel, interactionLikeCounts) {
+        reconcileDisplayedLikes()
+    }
+
     LaunchedEffect(selectedTab, viewerUid) {
+        // Do not show one viewer's or tab's interaction state while the next snapshot loads.
+        interactionViewModel.resetAll()
         load(selectedTab, refreshMode = false)
     }
 
@@ -460,6 +543,19 @@ fun FeedScreen(
             onRefresh = { scope.launch { load(selectedTab, refreshMode = true) } },
         )
 
+        BsdcMobileBillboardBanners(
+            supabase = repository.restClient,
+            imageLoader = imageLoader,
+            language = language,
+            onOpenExternal = onOpenExternal,
+            path = "/",
+            pageKey = billboardPageKey,
+            tags = posts.firstOrNull()?.tags.orEmpty(),
+            includePull = BillboardPlacement.MOBILE_PULL in billboardPlacements,
+            includePopup = BillboardPlacement.MOBILE_POPUP in billboardPlacements,
+            includeSlide = BillboardPlacement.MOBILE_SLIDE in billboardPlacements,
+        )
+
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { scope.launch { load(selectedTab, refreshMode = true) } },
@@ -467,7 +563,7 @@ fun FeedScreen(
         ) {
             val hiddenCount = hiddenPostIds.size
             val visiblePosts = remember(posts, hiddenCount) {
-                posts.filter { hiddenPostIds[it.id] != true }
+                FeedCoverRanking.coverLed(posts.filter { hiddenPostIds[it.id] != true })
             }
 
             // Which post index a suggestion rail renders *after*. Empty when the shell hands in no
@@ -643,12 +739,54 @@ fun FeedScreen(
                             val isRecurringFeedAd = index > 3 && (index - 3) % 8 == 0
                             val showFeedAdAfter = isFirstFeedAd || isRecurringFeedAd
                             val feedAdSlotIndex = if (isFirstFeedAd) 0 else (index - 3) / 8
+                            if (index == 0 && BillboardPlacement.FEED_FIRST in billboardPlacements) {
+                                BsdcBillboardSlot(
+                                    placement = BillboardPlacement.FEED_FIRST,
+                                    supabase = repository.restClient,
+                                    imageLoader = imageLoader,
+                                    language = language,
+                                    path = "/",
+                                    pageKey = billboardPageKey,
+                                    tags = post.tags,
+                                    onOpenExternal = onOpenExternal,
+                                )
+                                Spacer(Modifier.height(12.dp))
+                            }
+                            // Right-rail inventory is consumed only in the wide
+                            // allocation; compact phones use mobile_pull instead.
+                            if (index == 0 && BillboardPlacement.SIDEBAR_RIGHT_1 in billboardPlacements) {
+                                BsdcBillboardSlot(
+                                    placement = BillboardPlacement.SIDEBAR_RIGHT_1,
+                                    supabase = repository.restClient,
+                                    imageLoader = imageLoader,
+                                    language = language,
+                                    path = "/",
+                                    pageKey = billboardPageKey,
+                                    tags = post.tags,
+                                    onOpenExternal = onOpenExternal,
+                                )
+                                Spacer(Modifier.height(12.dp))
+                            }
+                            if (index == 0 && BillboardPlacement.SIDEBAR_RIGHT_2 in billboardPlacements) {
+                                BsdcBillboardSlot(
+                                    placement = BillboardPlacement.SIDEBAR_RIGHT_2,
+                                    supabase = repository.restClient,
+                                    imageLoader = imageLoader,
+                                    language = language,
+                                    path = "/",
+                                    pageKey = billboardPageKey,
+                                    tags = post.tags,
+                                    onOpenExternal = onOpenExternal,
+                                )
+                                Spacer(Modifier.height(12.dp))
+                            }
                             FeedPostCard(
                                 // Hiding a post, tapping "new posts", or a re-rank all move rows.
                                 // Placement animation shows that as movement instead of a repaint,
                                 // matching the discover and notifications lists.
                                 modifier = Modifier.animateItem(),
                                 post = post,
+                                featured = index == 0,
                                 interaction = state,
                                 rankingReasons = reasonsByPostId[post.id].orEmpty(),
                                 topComment = topComments[post.id],
@@ -662,7 +800,7 @@ fun FeedScreen(
                                 onOpenImageLightbox = { url -> lightboxData = url to post.title },
                                 onToggleReaction = { kind -> applyOptimisticReaction(post, kind) },
                                 onDoubleTapReact = {
-                                    if (state.reaction == null) {
+                                    if (state.reactionKinds.isEmpty()) {
                                         applyOptimisticReaction(post, ReactionKind.SUPPORT)
                                     }
                                 },
@@ -726,7 +864,20 @@ fun FeedScreen(
                                     if (target.isNotBlank()) onOpenProfile(target)
                                 },
                             )
-                            if (showFeedAdAfter) {
+                            if (index == 1 && BillboardPlacement.FEED_SECOND in billboardPlacements) {
+                                Spacer(Modifier.height(12.dp))
+                                BsdcBillboardSlot(
+                                    placement = BillboardPlacement.FEED_SECOND,
+                                    supabase = repository.restClient,
+                                    imageLoader = imageLoader,
+                                    language = language,
+                                    path = "/",
+                                    pageKey = billboardPageKey,
+                                    tags = post.tags,
+                                    onOpenExternal = onOpenExternal,
+                                )
+                            }
+                            if (showFeedAdAfter && feedAdSlotIndex < 3) {
                                 Spacer(Modifier.height(12.dp))
                                 BsdcAdSlot(
                                     placement = AdPlacement.FEED,
@@ -737,7 +888,8 @@ fun FeedScreen(
                                     topic = post.tags.firstOrNull(),
                                     topics = post.tags,
                                     slotIndex = feedAdSlotIndex,
-                                    slotContext = "android_feed_$feedAdSlotIndex",
+                                    slotContext = "android_feed",
+                                    pageKey = "feed",
                                     onOpenExternal = onOpenExternal,
                                 )
                             }
@@ -793,7 +945,7 @@ fun FeedScreen(
     // Modern Material 3 Post Actions bottom sheet (Edit post, Save, Copy link, Share, Follow, Trash, Report).
     actionSheetPost?.let { target ->
         val isOwner = viewerUid != null && viewerUid == target.author?.uid
-        val isSaved = interactionOverrides[target.id]?.bookmarked == true
+        val isSaved = interactionViewModel.displayedInteraction(target.id)?.bookmarked == true
         ModalBottomSheet(
             onDismissRequest = { actionSheetPost = null },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -1082,6 +1234,7 @@ fun FeedScreen(
 private fun FeedPostCard(
     modifier: Modifier = Modifier,
     post: FeedPost,
+    featured: Boolean = false,
     interaction: PostInteractionState,
     rankingReasons: List<String>,
     /** The thread's opening comment, quoted under the tags when the feed has one. */
@@ -1121,13 +1274,29 @@ private fun FeedPostCard(
         BsdcCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .pointerInput(post.id, interaction.reaction) {
+                .pointerInput(post.id, interaction.reactionKinds) {
                     detectTapGestures(
                         onTap = { onOpenPost() },
                         onDoubleTap = { triggerDoubleTapBurst() },
                     )
                 },
         ) {
+            if (featured) {
+                val leadImage = post.media.firstOrNull()?.url?.takeIf { it.isNotBlank() }
+                    ?: post.coverUrl.takeIf { it.isNotBlank() }
+                if (leadImage != null) {
+                    BsdcImgbbImage(
+                        fullUrl = leadImage,
+                        thumbUrl = post.media.firstOrNull()?.thumbUrl?.takeIf { it.isNotBlank() } ?: leadImage,
+                        contentDescription = post.media.firstOrNull()?.altText ?: post.title,
+                        imageLoader = imageLoader,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1000f / 420f),
+                        cornerRadiusDp = 8,
+                        onTapOpenLightbox = { onOpenImageLightbox(leadImage) },
+                        onDoubleTap = { triggerDoubleTapBurst() },
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1145,7 +1314,7 @@ private fun FeedPostCard(
                         avatarUrl = post.author?.avatarUrl.orEmpty(),
                         displayName = post.author?.displayName ?: "BSDC Member",
                         imageLoader = imageLoader,
-                        size = 42.dp,
+                        size = if (featured) 32.dp else 42.dp,
                     )
                     Column {
                         // The check beside the name: a reader mid-scroll asks
@@ -1167,6 +1336,9 @@ private fun FeedPostCard(
                         val meta = buildString {
                             if (!post.author?.username.isNullOrBlank()) {
                                 append("@${post.author?.username} · ")
+                            }
+                            if (featured && post.publishedAt.isNotBlank()) {
+                                append("${post.publishedAt.take(10)} · ")
                             }
                             append(
                                 if (bn) {
@@ -1305,7 +1477,7 @@ private fun FeedPostCard(
 
                 val primaryImage = post.media.firstOrNull()?.url?.takeIf { it.isNotBlank() }
                     ?: post.coverUrl.takeIf { it.isNotBlank() }
-                if (primaryImage != null) {
+                if (primaryImage != null && !featured) {
                     val thumb = post.media.firstOrNull()?.thumbUrl?.takeIf { it.isNotBlank() } ?: primaryImage
                     BsdcImgbbImage(
                         fullUrl = primaryImage,
@@ -1410,6 +1582,8 @@ private fun FeedPostCard(
                 totalLikes = post.likes,
                 totalComments = post.comments,
                 activeReaction = interaction.reaction,
+                activeReactions = interaction.reactionKinds,
+                reactionCounts = interaction.reactionCounts,
                 language = language,
                 onOpenComments = onOpenPost,
             )
@@ -1423,6 +1597,7 @@ private fun FeedPostCard(
             ) {
                 ReactionButtonWithDock(
                     activeReaction = interaction.reaction,
+                    activeReactions = interaction.reactionKinds,
                     totalLikes = post.likes,
                     language = language,
                     showCount = false,
@@ -1629,7 +1804,7 @@ fun ReportAbuseDialog(
                         Text(reason.label(language), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                OutlinedTextField(
+                SmartInputField(
                     value = details,
                     onValueChange = { details = it },
                     label = { Text(if (language == AppLanguage.BN) "অতিরিক্ত তথ্য (ঐচ্ছিক)" else "Additional context (optional)") },

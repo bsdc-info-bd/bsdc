@@ -84,6 +84,7 @@ beforeEach(() => {
     edit,
     remove: vi.fn(),
     like: vi.fn(),
+    react: vi.fn(),
     accept: vi.fn(),
     isPosting: false,
   };

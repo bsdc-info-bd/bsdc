@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.compose
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -11,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Publish
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -87,13 +87,13 @@ fun MkCreateGigScreen(
                         "The clearer the scope, the better the proposals."
                     },
                 )
-                OutlinedTextField(
+                SmartInputField(
                     value = draft.title,
                     onValueChange = { draft = draft.copy(title = it) },
                     label = { Text(if (bn) "গিগের শিরোনাম" else "Gig title") },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                SmartInputField(
                     value = draft.description,
                     onValueChange = { draft = draft.copy(description = it) },
                     label = { Text(if (bn) "কাজের বিবরণ ও ডেলিভারেবল (২০+ অক্ষর)" else "Scope & deliverables (20+ chars)") },
@@ -115,14 +115,14 @@ fun MkCreateGigScreen(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    SmartInputField(
                         value = draft.budgetMinText,
                         onValueChange = { draft = draft.copy(budgetMinText = it.filter(Char::isDigit)) },
                         label = { Text(if (bn) "সর্বনিম্ন (BDT)" else "Min budget (BDT)") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
-                    OutlinedTextField(
+                    SmartInputField(
                         value = draft.budgetMaxText,
                         onValueChange = { draft = draft.copy(budgetMaxText = it.filter(Char::isDigit)) },
                         label = { Text(if (bn) "সর্বোচ্চ (BDT)" else "Max budget (BDT)") },
@@ -149,14 +149,14 @@ fun MkCreateGigScreen(
                     Text(if (bn) "ঘণ্টাভিত্তিক হার" else "Hourly billing rate")
                     Switch(checked = draft.isHourly, onCheckedChange = { draft = draft.copy(isHourly = it) })
                 }
-                OutlinedTextField(
+                SmartInputField(
                     value = draft.durationDaysText,
                     onValueChange = { draft = draft.copy(durationDaysText = it.filter(Char::isDigit)) },
                     label = { Text(if (bn) "আনুমানিক দিন" else "Estimated days") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                SmartInputField(
                     value = draft.skillsText,
                     onValueChange = { draft = draft.copy(skillsText = it) },
                     label = { Text(if (bn) "দক্ষতা (কমা দিয়ে আলাদা)" else "Skills (comma-separated)") },

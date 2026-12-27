@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.compose
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -11,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Publish
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -80,9 +80,9 @@ fun MkCreateJobScreen(
                         "A clear role, pay range and skill list find the right applicant."
                     },
                 )
-                OutlinedTextField(value = draft.title, onValueChange = { draft = draft.copy(title = it) }, label = { Text(if (bn) "পদের নাম" else "Role title") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = draft.company, onValueChange = { draft = draft.copy(company = it) }, label = { Text(if (bn) "প্রতিষ্ঠান" else "Company") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = draft.description, onValueChange = { draft = draft.copy(description = it) }, label = { Text(if (bn) "ভূমিকার বিবরণ (২০+ অক্ষর)" else "Role description (20+ chars)") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.title, onValueChange = { draft = draft.copy(title = it) }, label = { Text(if (bn) "পদের নাম" else "Role title") }, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.company, onValueChange = { draft = draft.copy(company = it) }, label = { Text(if (bn) "প্রতিষ্ঠান" else "Company") }, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.description, onValueChange = { draft = draft.copy(description = it) }, label = { Text(if (bn) "ভূমিকার বিবরণ (২০+ অক্ষর)" else "Role description (20+ chars)") }, minLines = 4, modifier = Modifier.fillMaxWidth())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("onsite", "hybrid", "remote").forEach { mode ->
                         FilterChip(
@@ -92,13 +92,13 @@ fun MkCreateJobScreen(
                         )
                     }
                 }
-                OutlinedTextField(value = draft.city, onValueChange = { draft = draft.copy(city = it) }, label = { Text(if (bn) "শহর" else "City") }, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.city, onValueChange = { draft = draft.copy(city = it) }, label = { Text(if (bn) "শহর" else "City") }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = draft.salaryMinText, onValueChange = { draft = draft.copy(salaryMinText = it.filter(Char::isDigit)) }, label = { Text(if (bn) "সর্বনিম্ন BDT" else "Min BDT") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = draft.salaryMaxText, onValueChange = { draft = draft.copy(salaryMaxText = it.filter(Char::isDigit)) }, label = { Text(if (bn) "সর্বোচ্চ BDT" else "Max BDT") }, singleLine = true, modifier = Modifier.weight(1f))
+                    SmartInputField(value = draft.salaryMinText, onValueChange = { draft = draft.copy(salaryMinText = it.filter(Char::isDigit)) }, label = { Text(if (bn) "সর্বনিম্ন BDT" else "Min BDT") }, singleLine = true, modifier = Modifier.weight(1f))
+                    SmartInputField(value = draft.salaryMaxText, onValueChange = { draft = draft.copy(salaryMaxText = it.filter(Char::isDigit)) }, label = { Text(if (bn) "সর্বোচ্চ BDT" else "Max BDT") }, singleLine = true, modifier = Modifier.weight(1f))
                 }
-                OutlinedTextField(value = draft.skillsText, onValueChange = { draft = draft.copy(skillsText = it) }, label = { Text(if (bn) "দক্ষতা (কমা দিয়ে)" else "Skills (comma-separated)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = draft.applyUrl, onValueChange = { draft = draft.copy(applyUrl = it) }, label = { Text(if (bn) "আবেদনের লিংক (ঐচ্ছিক)" else "Apply URL (optional)") }, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.skillsText, onValueChange = { draft = draft.copy(skillsText = it) }, label = { Text(if (bn) "দক্ষতা (কমা দিয়ে)" else "Skills (comma-separated)") }, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.applyUrl, onValueChange = { draft = draft.copy(applyUrl = it) }, label = { Text(if (bn) "আবেদনের লিংক (ঐচ্ছিক)" else "Apply URL (optional)") }, modifier = Modifier.fillMaxWidth())
             }
         }
 

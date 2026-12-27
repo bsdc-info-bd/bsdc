@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.onboarding
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import android.app.Activity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -37,7 +38,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -239,7 +239,7 @@ fun BsdcAuthScreen(
                         ) { currentMode ->
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 if (currentMode == AuthFlowMode.SIGN_UP) {
-                                    OutlinedTextField(
+                                    SmartInputField(
                                         value = displayName,
                                         onValueChange = { displayName = it.take(60) },
                                         label = { Text(if (bn) "পূর্ণ নাম" else "Full name") },
@@ -251,7 +251,7 @@ fun BsdcAuthScreen(
                                     )
                                 }
 
-                                OutlinedTextField(
+                                SmartInputField(
                                     value = email,
                                     onValueChange = { email = it },
                                     label = { Text(if (bn) "ইমেইল ঠিকানা" else "Email address") },
@@ -275,7 +275,7 @@ fun BsdcAuthScreen(
                                 )
 
                                 if (currentMode != AuthFlowMode.RESET_PASSWORD) {
-                                    OutlinedTextField(
+                                    SmartInputField(
                                         value = password,
                                         onValueChange = { password = it },
                                         label = { Text(if (bn) "পাসওয়ার্ড" else "Password") },

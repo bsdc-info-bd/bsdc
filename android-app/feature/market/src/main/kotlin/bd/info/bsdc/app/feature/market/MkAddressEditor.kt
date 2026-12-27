@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.market
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -125,7 +125,7 @@ fun MkAddressEditor(
                         )
                     }
                 }
-                OutlinedTextField(
+                SmartInputField(
                     value = nickname,
                     onValueChange = { nickname = it },
                     label = { Text(mkText(bn, "A name only you will read (optional)", "শুধু আপনি চেনেন এমন ডাক (ঐচ্ছিক)")) },
@@ -133,7 +133,7 @@ fun MkAddressEditor(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                SmartInputField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(mkText(bn, "Who receives it", "কে পাবেন")) },
@@ -141,7 +141,7 @@ fun MkAddressEditor(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                SmartInputField(
                     value = phone,
                     onValueChange = { phone = it },
                     label = { Text(mkText(bn, "Phone", "ফোন")) },
@@ -149,7 +149,7 @@ fun MkAddressEditor(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                SmartInputField(
                     value = line,
                     onValueChange = { line = it },
                     label = { Text(mkText(bn, "House, road, area", "বাসা, রাস্তা, এলাকা")) },
@@ -157,21 +157,21 @@ fun MkAddressEditor(
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                SmartInputField(
                     value = landmark,
                     onValueChange = { landmark = it },
                     label = { Text(mkText(bn, "Landmark (optional)", "ল্যান্ডমার্ক (ঐচ্ছিক)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                SmartInputField(
                     value = placeLabel,
                     onValueChange = { placeLabel = it },
                     label = { Text(mkText(bn, "Area name under the pin (optional)", "পিনের নিচের এলাকার নাম (ঐচ্ছিক)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                SmartInputField(
                     value = note,
                     onValueChange = { note = it },
                     label = { Text(mkText(bn, "Standing note for shops (optional)", "দোকানের জন্য সবসময়ের নোট (ঐচ্ছিক)")) },

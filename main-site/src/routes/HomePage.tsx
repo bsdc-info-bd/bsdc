@@ -21,6 +21,7 @@ import {
   SpatialCard3D,
 } from '@/design-system';
 import { FeedRail, TrendingTags } from '@/components/feed/FeedRail';
+import { RightRail } from '@/components/billboards/RightRail';
 import { TagSearch } from '@/components/feed/TagSearch';
 import { ProfileCompletenessCard } from '@/components/suggestions/SmartSuggestionsCard';
 import { ActivityPersonalizationCard } from '@/components/personalization/ActivityPersonalizationCard';
@@ -102,7 +103,7 @@ export default function HomePage() {
             <ComposeBox />
           </div>
           <div className="mt-4">
-            <FeedTabs />
+            <FeedTabs maxAds={2} />
           </div>
         </FeedLayout>
       </>
@@ -184,7 +185,7 @@ export default function HomePage() {
           description={t('home.feedBody')}
         />
         <div className="mt-4">
-          <FeedTabs signedIn={false} />
+          <FeedTabs signedIn={false} maxAds={2} />
         </div>
       </FeedLayout>
 
@@ -248,9 +249,9 @@ export default function HomePage() {
  * drawer that has to be discovered is a drawer that is not used.
  */
 const PERSONALIZATION_GRID: Record<ActivityLayout, string> = {
-  focused: 'lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,38rem)]',
-  balanced: 'lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,44rem)]',
-  explorer: 'lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,48rem)]',
+  focused: 'lg:grid-cols-[13rem_minmax(0,700px)] xl:grid-cols-[minmax(0,13rem)_minmax(0,700px)_320px]',
+  balanced: 'lg:grid-cols-[13rem_minmax(0,700px)] xl:grid-cols-[minmax(0,13rem)_minmax(0,700px)_320px]',
+  explorer: 'lg:grid-cols-[13rem_minmax(0,700px)] xl:grid-cols-[minmax(0,13rem)_minmax(0,700px)_320px]',
 };
 
 function FeedLayout({
@@ -284,11 +285,12 @@ function FeedLayout({
             (`defer-offscreen`), because it is now below the fold. */}
         <aside
           aria-label="Sections and tags"
-          className="defer-offscreen order-2 lg:order-none lg:sticky lg:top-20 lg:self-start"
+          className="defer-offscreen hidden lg:order-none lg:sticky lg:top-20 lg:block lg:self-start"
         >
           {rail}
         </aside>
-        <div className="order-1 min-w-0 lg:order-none">{children}</div>
+        <div className="order-1 mx-auto w-full min-w-0 max-w-[700px] lg:order-none">{children}</div>
+        <RightRail />
       </div>
     </section>
   );

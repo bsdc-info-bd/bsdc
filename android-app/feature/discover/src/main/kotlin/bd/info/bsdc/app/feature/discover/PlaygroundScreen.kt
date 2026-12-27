@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.discover
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import android.annotation.SuppressLint
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
@@ -36,7 +37,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -250,7 +250,7 @@ fun PlaygroundScreen(
                 }
             }
 
-            OutlinedTextField(
+            SmartInputField(
                 value = code,
                 onValueChange = { if (it.length <= 40_000) code = it },
                 textStyle = BsdcCodeTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),

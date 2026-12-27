@@ -1,11 +1,15 @@
 import {
   Bookmark,
+  Flame,
+  Hand,
   Lightbulb,
   MessageSquare,
   PartyPopper,
   Search,
+  Sparkles,
   ThumbsUp,
   Users,
+  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -13,7 +17,11 @@ import { useTranslation } from 'react-i18next';
 import { ShareMenu } from '@/components/interactions/ShareMenu';
 import { Button, IconButton } from '@/design-system';
 import { usePostInteractions } from '@/hooks/use-interactions';
-import { REACTIONS, type Reaction } from '@/lib/interactions/interaction-types';
+import {
+  PICKER_REACTIONS,
+  primaryReaction,
+  type Reaction,
+} from '@/lib/interactions/interaction-types';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 import { selectIsSignedIn, useAuthStore } from '@/store/auth-store';
@@ -24,6 +32,10 @@ const REACTION_ICONS: Record<Reaction, LucideIcon> = {
   celebrate: PartyPopper,
   support: Users,
   curious: Search,
+  unicorn: Sparkles,
+  exploding_head: Zap,
+  raised_hands: Hand,
+  fire: Flame,
 };
 
 export interface ReactionBarProps {
@@ -35,7 +47,11 @@ export interface ReactionBarProps {
   onCommentClick?: () => void;
 }
 
-/** Reactions, bookmark and share for one post. Guests see counts, not actions. */
+/**
+ * Reactions, bookmark and share for one post. Guests see counts, not actions.
+ * The picker retains the existing five values. The wire contract and active-state
+ * rendering also understand the four newer values for forward compatibility.
+ */
 export function ReactionBar({
   postId,
   slug,
@@ -49,17 +65,20 @@ export function ReactionBar({
   const isSignedIn = useAuthStore(selectIsSignedIn);
   const [pickerOpen, setPickerOpen] = useState(false);
   const interactions = usePostInteractions(postId, likes);
-  const active = interactions.state.reaction;
+  const activeReactions = interactions.state.viewerReactions ??
+    (interactions.state.reaction === null ? [] : [interactions.state.reaction]);
+  const active = primaryReaction(activeReactions);
+  const hasActive = activeReactions.length > 0;
   const ActiveIcon = REACTION_ICONS[active ?? 'like'];
 
   return (
     <div className="flex flex-wrap items-center gap-1">
       <div className="relative">
         <Button
-          variant={active === null ? 'ghost' : 'secondary'}
+          variant={!hasActive ? 'ghost' : 'secondary'}
           size="sm"
           disabled={!isSignedIn}
-          aria-pressed={active !== null}
+          aria-pressed={hasActive}
           onClick={() => {
             interactions.react(active ?? 'like');
           }}
@@ -71,7 +90,7 @@ export function ReactionBar({
           <ActiveIcon size={16} />
           <span>{formatNumber(interactions.likes, language)}</span>
           <span className="fab-sr-only">
-            {active === null ? t('interactions.react') : t(`interactions.reactions.${active}`)}
+            {!hasActive ? t('interactions.react') : t(`interactions.reactions.${active ?? 'like'}`)}
           </span>
         </Button>
 
@@ -92,7 +111,7 @@ export function ReactionBar({
             aria-label={t('interactions.chooseReaction')}
             className="absolute bottom-full start-0 z-30 mb-1 flex gap-1 rounded-xl border border-border bg-surface p-1 shadow-lg"
           >
-            {REACTIONS.map((reaction) => {
+            {PICKER_REACTIONS.map((reaction) => {
               const Icon = REACTION_ICONS[reaction];
               return (
                 <IconButton
@@ -100,7 +119,7 @@ export function ReactionBar({
                   role="menuitem"
                   label={t(`interactions.reactions.${reaction}`)}
                   icon={<Icon size={16} />}
-                  className={cn(active === reaction && 'text-green-700')}
+                  className={cn(activeReactions.includes(reaction) && 'text-green-700')}
                   onClick={() => {
                     interactions.react(reaction);
                     setPickerOpen(false);

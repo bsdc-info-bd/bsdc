@@ -69,7 +69,6 @@ import bd.info.bsdc.app.BuildConfig
 import bd.info.bsdc.app.ExternalLinkHandler
 import bd.info.bsdc.app.R
 import bd.info.bsdc.app.core.auth.AuthGateState
-import bd.info.bsdc.app.core.common.AppLinkUriRouter
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
 import bd.info.bsdc.app.core.common.VerifiedBadgeRule
 import bd.info.bsdc.app.core.designsystem.BsdcBrandWordmark
@@ -89,7 +88,6 @@ import bd.info.bsdc.app.core.model.LinkDestination
 import bd.info.bsdc.app.core.model.MotionPreference
 import bd.info.bsdc.app.core.model.NotificationPrefs
 import bd.info.bsdc.app.core.model.PendingDeepLink
-import bd.info.bsdc.app.core.model.ThemeMode
 import bd.info.bsdc.app.core.permissions.PermissionPreferencesStore
 import bd.info.bsdc.app.core.permissions.PermissionReadinessModalSheet
 import bd.info.bsdc.app.core.permissions.PersistentPermissionReadinessBanner
@@ -172,10 +170,8 @@ fun BsdcAppShell(
     incomingDestination: LinkDestination,
     pendingDeepLink: PendingDeepLink? = null,
     language: AppLanguage,
-    themeMode: ThemeMode,
     motionPreference: MotionPreference = MotionPreference.FULL_3D,
     onChangeLanguage: (AppLanguage) -> Unit,
-    onChangeTheme: (ThemeMode) -> Unit,
     onChangeMotion: (MotionPreference) -> Unit = {},
     onRouteEvaluated: (LinkDestination) -> Unit,
     onPendingDeepLinkConsumed: (Long) -> Unit = {},
@@ -623,10 +619,10 @@ fun BsdcAppShell(
         navController = navController,
         startDestination = BsdcRoute.TabRoot,
         modifier = Modifier.fillMaxSize(),
-        enterTransition = { BsdcNavTransitions.enter(reducedMotion) },
-        exitTransition = { BsdcNavTransitions.exit(reducedMotion) },
-        popEnterTransition = { BsdcNavTransitions.popEnter(reducedMotion) },
-        popExitTransition = { BsdcNavTransitions.popExit(reducedMotion) },
+        enterTransition = { AppNavigation.enterTransition(reducedMotion) },
+        exitTransition = { AppNavigation.exitTransition(reducedMotion) },
+        popEnterTransition = { AppNavigation.popEnterTransition(reducedMotion) },
+        popExitTransition = { AppNavigation.popExitTransition(reducedMotion) },
     ) {
             composable<BsdcRoute.TabRoot> {
                 // Pressing back on a secondary tab unwinds cleanly to Home before exiting.
@@ -976,6 +972,7 @@ fun BsdcAppShell(
                         safeNavigateBack()
                     },
                     onOpenProfile = { target -> openRoute(BsdcRoute.MemberProfile(target)) },
+                    onOpenPost = { selected -> openRoute(BsdcRoute.PostDetail(selected.slug)) },
                     onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     onEditPost = { postId -> openRoute(BsdcRoute.EditPost(postId)) },
                 )
@@ -1176,7 +1173,7 @@ fun BsdcAppShell(
                     language = language,
                     onBack = { safeNavigateBack() },
                     onRouteNativeUrl = { nativeUrl ->
-                        onRouteEvaluated(AppLinkUriRouter.resolveLink(nativeUrl))
+                        onRouteEvaluated(DeepLinkRouter.resolve(nativeUrl))
                     },
                     onOpenExternal = { extUrl -> ExternalLinkHandler.open(context, extUrl) },
                 )
@@ -1216,13 +1213,11 @@ fun BsdcAppShell(
                     .collectAsState(initial = emptyList())
                 SystemDiagnosticsAndSettingsScreen(
                     language = language,
-                    themeMode = themeMode,
                     syncSettings = syncSettings,
                     cachedPostCount = cachedEntities.size,
                     incomingDestination = incomingDestination,
                     versionName = BuildConfig.VERSION_NAME,
                     versionCode = BuildConfig.VERSION_CODE,
-                    onChangeTheme = onChangeTheme,
                     onChangeLanguage = onChangeLanguage,
                     onChangeSyncPolicy = { policy ->
                         scope.launch {
@@ -1241,7 +1236,7 @@ fun BsdcAppShell(
                     },
                     onOpenSystemDiagnostics = { openRoute(BsdcRoute.SystemDiagnostics) },
                     onTestRoute = { url ->
-                        onRouteEvaluated(AppLinkUriRouter.resolveLink(url))
+                        onRouteEvaluated(DeepLinkRouter.resolve(url))
                     },
                     onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     onBack = { safeNavigateBack() },
@@ -1446,7 +1441,6 @@ fun BsdcAppShell(
                 bd.info.bsdc.app.feature.news.SettingsHubScreen(
                     initialPanel = bd.info.bsdc.app.feature.news.SettingsPanelId.fromSlug(route.panel),
                     language = language,
-                    themeMode = themeMode,
                     signedIn = authState.session?.uid != null,
                     currentHandle = authState.profile?.username.orEmpty(),
                     displayName = authState.profile?.displayName.orEmpty(),
@@ -1454,7 +1448,6 @@ fun BsdcAppShell(
                     versionName = BuildConfig.VERSION_NAME,
                     versionCode = BuildConfig.VERSION_CODE,
                     onBack = { safeNavigateBack() },
-                    onChangeTheme = onChangeTheme,
                     onChangeLanguage = onChangeLanguage,
                     onFetchNextHandleChange = { container.platformApi.fetchNextUsernameChange() },
                     onClaimHandle = { next ->
@@ -1725,7 +1718,6 @@ fun BsdcAppShell(
     if (showCommandPalette) {
         BsdcCommandPaletteSheet(
             language = language,
-            themeMode = themeMode,
             motionPreference = motionPreference,
             signedIn = authState.gate == AuthGateState.READY,
             onDismiss = { showCommandPalette = false },
@@ -1739,7 +1731,6 @@ fun BsdcAppShell(
             onOpenNews = { openRoute(BsdcRoute.NewsReader(BsdcHosts.NEWS_ORIGIN)) },
             onOpenNotifications = { openRoute(BsdcRoute.Notifications) },
             onOpenSettings = { openRoute(BsdcRoute.Settings) },
-            onChangeTheme = onChangeTheme,
             onChangeMotion = onChangeMotion,
             onChangeLanguage = onChangeLanguage,
         )
@@ -1762,7 +1753,6 @@ fun BsdcAppShell(
             imageLoader = container.imageLoader,
             allPermissionsGranted = permissionCoordinator.allGranted,
             language = language,
-            themeMode = themeMode,
             motionPreference = motionPreference,
             onDismiss = { showAccountSheet = false },
             onOpenProfile = {
@@ -1779,7 +1769,6 @@ fun BsdcAppShell(
             onOpenMiniAi = { openRoute(BsdcRoute.MiniAi) },
             onOpenStreak = { openRoute(BsdcRoute.Streak) },
             onChangeLanguage = onChangeLanguage,
-            onChangeTheme = onChangeTheme,
             onChangeMotion = onChangeMotion,
             onSignOut = { signOutAndClearAccountData() },
             onRevokeAllSessions = { revokeSessionsAndClearAccountData() },

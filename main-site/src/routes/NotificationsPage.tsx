@@ -7,11 +7,13 @@ import { useBadgeNudge } from '@/hooks/use-badge';
 import { BadgeNudgeCard } from '@/components/badge/BadgeNudgeCard';
 import { PushCard } from '@/components/notifications/PushCard';
 import { QuietHoursCard } from '@/components/notifications/QuietHoursCard';
+import { SmartNotificationsCard } from '@/components/notifications/SmartNotificationsCard';
 import { Seo } from '@/components/seo/Seo';
 import { Alert, Avatar, Button, EmptyState, PageSkeleton, SectionHeading } from '@/design-system';
 import { useNotifications } from '@/hooks/use-interactions';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime } from '@/lib/format';
+import { safeInternalPath } from '@/lib/member-insights/types';
 import { localizedNotificationBody } from '@/lib/notifications/copy';
 import { useRealtimeStatusStore } from '@/lib/realtime/realtime-status-store';
 import { profilePath, ROUTES } from '@/lib/site';
@@ -152,6 +154,7 @@ export default function NotificationsPage() {
         <div className="mt-4 space-y-3">
           <PushCard variant="prompt" />
           <QuietHoursCard />
+          <SmartNotificationsCard />
           {profile && nudge.visible ? (
             <BadgeNudgeCard language={language} onDismiss={nudge.dismiss} />
           ) : null}
@@ -216,7 +219,7 @@ export default function NotificationsPage() {
               'flex items-start gap-3 rounded-xl border border-border bg-surface p-3 transition hover:border-primary',
               item.isUnread && 'border-green-500 bg-green-700/[0.04]',
             );
-            const target = item.targetUrl || ROUTES.notifications;
+            const target = safeInternalPath(item.targetUrl, ROUTES.notifications);
             const content = (
               <>
                 {item.actor ? (

@@ -8,7 +8,8 @@ import org.junit.Test
 
 /**
  * Verifies 1:1 parity between custom 3D vector emoji reactions in `ReactionDock.kt`
- * and the canonical PostgreSQL `bsdc_reaction` enum (`0007_interactions.sql`).
+ * and the canonical PostgreSQL `bsdc_reaction` enum (the Forem wire contract
+ * extended by migrations 0219 and 0220).
  */
 class ReactionDockContractTest {
     @Test
@@ -20,9 +21,21 @@ class ReactionDockContractTest {
 
     @Test
     fun wireNamesMatchPostgresBsdcReactionEnum() {
-        val expectedWireNames = setOf("like", "insightful", "celebrate", "support", "curious")
+        val expectedWireNames = setOf(
+            "like", "insightful", "celebrate", "support", "curious",
+            "unicorn", "exploding_head", "raised_hands", "fire",
+        )
         val actualWireNames = BSDC_REACTION_VISUALS.map { it.kind.wireName }.toSet()
         assertEquals(expectedWireNames, actualWireNames)
+    }
+
+    @Test
+    fun legacyPickerKeepsItsOriginalFiveValues() {
+        assertEquals(5, BSDC_LEGACY_REACTION_VISUALS.size)
+        assertEquals(
+            setOf("like", "insightful", "celebrate", "support", "curious"),
+            BSDC_LEGACY_REACTION_VISUALS.map { it.kind.wireName }.toSet(),
+        )
     }
 
     @Test

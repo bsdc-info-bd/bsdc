@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.market
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,7 +20,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -206,21 +206,21 @@ fun AdCreditTopUpSheet(
                 },
                 tone = BsdcTone.INFO,
             )
-            OutlinedTextField(
+            SmartInputField(
                 value = creditsText,
                 onValueChange = { creditsText = it.filter(Char::isDigit).take(7) },
                 label = { Text(if (bn) "ক্রেডিট পরিমাণ (৳)" else "Credit amount (BDT)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            SmartInputField(
                 value = senderNumber,
                 onValueChange = { senderNumber = it.take(20) },
                 label = { Text(if (bn) "প্রেরকের মোবাইল নম্বর (bKash)" else "Sender mobile (bKash ref)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            SmartInputField(
                 value = txnId,
                 onValueChange = { txnId = it.trim().uppercase().take(32) },
                 label = { Text(if (bn) "ট্রানজেকশন আইডি (TrxID)" else "Transaction reference (TrxID)") },
@@ -470,19 +470,19 @@ fun CampaignDetailAnalyticsSheet(
             title = { Text(if (bn) "ক্রিয়েটিভ সম্পাদনা" else "Edit creative") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    SmartInputField(
                         value = editHeadline,
                         onValueChange = { editHeadline = it.take(120) },
                         label = { Text(if (bn) "শিরোনাম" else "Headline") },
                         singleLine = true,
                     )
-                    OutlinedTextField(
+                    SmartInputField(
                         value = editBody,
                         onValueChange = { editBody = it.take(280) },
                         label = { Text(if (bn) "বিবরণ" else "Body copy") },
                         minLines = 2,
                     )
-                    OutlinedTextField(
+                    SmartInputField(
                         value = editCta,
                         onValueChange = { editCta = it.take(40) },
                         label = { Text(if (bn) "বোতাম লেখা (CTA)" else "CTA label") },

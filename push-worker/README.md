@@ -12,7 +12,7 @@ mirrors the same flat payload for the Pages fallback.
 
 | Worker | Config | Role |
 | --- | --- | --- |
-| `bsdc-push` | `wrangler.toml` | **The hub.** Cron every minute, the optional queue, `POST /run`, `GET /health`. Fans out to the siblings over service bindings. |
+| `bsdc-push` | `wrangler.toml` | **The hub.** Cron every minute, the optional queue, `POST /run`, `POST /ingest`, `GET /health`. Fans out to the siblings over service bindings. |
 | `bsdc-push-web` | `mesh/web/wrangler.toml` | RFC 8291 Web Push transport (`POST /internal/run`, `DIGEST_GATE=instant`). |
 | `bsdc-push-fcm` | `mesh/fcm/wrangler.toml` | FCM HTTP v1 transport (`POST /internal/run`, `DIGEST_GATE=instant`). |
 | `bsdc-push-digest` | `mesh/digest/wrangler.toml` | Keeps the 0205 digest promise: who is due an `hourly` / `daily` / `weekly` summary, the per-member send, and the `DigestAlarm` Durable Object. |
@@ -38,16 +38,45 @@ the whole uid space) behind a per-isolate circuit breaker.
 
 | Trigger | What happens |
 | --- | --- |
-| **cron, every minute** (`scheduled`, hub) | Arms the digest alarm when bound, then runs the mesh pass: `msg-worker` delivers messenger rows immediately, the load shards take the non-messenger instant pass, the transports deliver what is still pending, the digest Worker releases due digests, and the counters are summed. |
+| **cron, every minute** (`scheduled`, hub) | On a five-minute planning grid, scans newly due content and ranks smart recommendations for member-local 06:00 and 20:00 boundaries; arms the digest alarm when bound, then runs the mesh pass: `msg-worker` delivers messenger rows immediately, the load shards take the non-messenger instant pass, the transports deliver what is still pending, the digest Worker releases due digests, and the counters are summed. |
 | **alarm, every 15 minutes** (`DigestAlarm`, `bsdc-push-digest`) | Runs the digest pass at boundary time on its own schedule, records the run, and re-arms for the next grid boundary. The hub cron remains the floor. |
 | **queue** (optional, off by default) | The same mesh pass, for a burst the cron should not have to wait a minute for. |
 | **`GET /health`** | Whether the deployment is configured, and for the hub which siblings are bound (`mesh`, `workers`, `alarm`). No secret required, no secret disclosed. |
 | **`POST /run`** | An authenticated pass, for an operator or `main-site/functions/api/push/run.ts`. |
+| **`POST /ingest`** | The hub's bearer-gated content webhook. It scores public post, comment and job candidates and commits only strong instant matches; it does not send a push itself. |
 | **`POST /internal/run`** | A sibling transport pass, bearer-gated (`PUSH_INTERNAL_SECRET` or `PUSH_FLUSH_SECRET`). |
 | **`POST /internal/msg`** | The messenger pipeline's pass, bearer-gated. |
 | **`POST /shard/run`** | A load shard's pass (`shard: load-1 \| load-2 \| all`), bearer-gated. |
 | **`POST /digest`** | The digest Worker's tick, bearer-gated. |
 | **`POST /compose`** | The mail Worker's wording endpoint, bearer-gated. |
+
+## Smart recommendations
+
+The hub also owns the automatic recommendation planner. Database webhooks call
+`POST /ingest` with the existing `PUSH_FLUSH_SECRET`; the hub calls the
+secret-gated candidate and commit RPCs, then writes ordinary rows to
+`public.notifications`. Web Push, FCM, digest delivery, receipts and deep links
+therefore remain the existing mesh rather than a second transport.
+
+Each eligible member has a daily target from **5 to 20** (default **5**) in
+their own local timezone. The planner runs at local 06:00 and 20:00, reserving
+two morning slots for strong instant alerts and filling the evening remainder.
+Relevant matches (score at least 20) are selected first. The Worker follows
+40-item content cursors until it has enough relevant matches or exhausts the
+catalog; only then does it use lower-priority public community activity, and
+only when `smart_fallback_enabled` is true. Instant webhooks require a score of
+at least 70. A five-minute, ten-minute-overlap due-content scan also feeds
+future publications into that same instant planner when their time arrives.
+The Worker calls the secret-gated `personalization_due_content_batch` companion
+for at most five items per invocation; it rotates pending rows by last-scan
+time, while the original `personalization_due_content` cursor API remains
+available for ascending keyset pagination. The database rechecks
+public/visible content, blocks, muted tags, language and
+sensitive-content preferences, deduplication, digest/off state and the
+per-local-day cap at commit time. Quiet hours continue to hold delivery through
+the existing notification policy.
+
+No service-role key, Python runtime or additional Worker is required.
 
 **The payload.** Every platform gets the same flat, **data-only** envelope: nine
 string-valued schema keys (`type`, `worker_source`, `title`, `body`,
@@ -100,6 +129,8 @@ src/fcm.ts            historical import surface re-exporting fcm-core
 src/retry.ts          exponential backoff with jitter, Retry-After, bounded retry helper
 src/notifications.ts  the words: per kind, per language, grouping, digest banner
 src/api.ts            the secret-gated RPC call, with a timeout
+src/smart.ts          scoring, due-content scan, cursor pagination, daily fallback and /ingest
+src/smart.test.ts     relevance, fallback, cursors, due scan, authentication and shard proofs
 src/env.ts            the bindings, read once, validated
 src/webcrypto.d.ts    the few Web Crypto types @cloudflare/workers-types omits
 mesh/<role>/wrangler.toml  web, fcm, digest, mail, msg, load-1, load-2 configs
@@ -111,7 +142,7 @@ mesh/<role>/wrangler.toml  web, fcm, digest, mail, msg, load-1, load-2 configs
 npm ci
 npm run typecheck        # tsc --noEmit
 npm run lint             # prettier --check
-npm run test             # 132 tests, no account and no network
+npm run test             # 186 tests, no account and no network
 npm run build            # dry-run bundle of the hub and all seven siblings
 npm run dev              # wrangler dev, hub in direct mode locally
 npm run deploy:mesh      # mail → web → fcm → digest → msg → load-1 → load-2 → hub
@@ -181,7 +212,7 @@ is no paid dependency anywhere in this package.
 cd push-worker && npx vitest run
 ```
 
-Eleven suites, 132 tests, no account and no network: RFC 8291 encryption and the
+Fourteen suites, 186 tests, no account and no network: RFC 8291 encryption and the
 ES256 token, FCM payload shape and batch dispatch, delivery status mapping,
 notification copy, SSRF rules, the HTTP contract, plus the mesh —
 `digest.test.ts` (local-clock boundaries, quiet hours, PostgREST preference
@@ -190,8 +221,10 @@ gates, one-banner digest delivery, internal auth, the mail Worker),
 `fcm-core.test.ts` (flat schema on all platforms, collapse keys, ephemeral TTL,
 backoff/jitter, `Retry-After`, OAuth token cache, batch groups),
 `shard.test.ts` (consistent hash, circuit breaker, shard failover, messenger
-partition, telemetry) and `digest-alarm.test.ts` (the 15-minute grid, the
-`DigestAlarm` run/re-arm, arming from the hub).
+partition, telemetry), `smart.test.ts` (relevance, general fallback, content and
+user cursors, due-content scans, webhook authentication and daily shard commits)
+and `digest-alarm.test.ts` (the
+15-minute grid, the `DigestAlarm` run/re-arm, arming from the hub).
 
 The whole path — the keys, the database half, the scheduler, the mesh, what to
 look at when it does not arrive — is in [`docs/push-runbook.md`](../docs/push-runbook.md).

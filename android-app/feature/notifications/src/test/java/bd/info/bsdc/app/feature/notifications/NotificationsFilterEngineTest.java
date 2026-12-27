@@ -50,5 +50,13 @@ public final class NotificationsFilterEngineTest {
         assertTrue(NotificationsFilterEngine.describeNotificationAction("message", "Amina", true).contains("Amina"));
         assertTrue(NotificationsFilterEngine.describeNotificationAction("project_star", "Rafiq", false).contains("starred"));
         assertTrue(NotificationsFilterEngine.describeNotificationAction("answer_accepted", null, false).contains("accepted"));
+        assertEquals(
+            "/notifications",
+            NotificationsFilterEngine.sanitizeTargetPath("job", "/%252e%252e/admin", null)
+        );
+        assertEquals(
+            "/notifications",
+            NotificationsFilterEngine.sanitizeTargetPath("job", "/p/%2f%2fevil.test", null)
+        );
     }
 }

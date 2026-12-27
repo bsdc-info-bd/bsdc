@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { VerifiedNameGlyph } from '@/components/badge/VerifiedNameGlyph';
 import { Link } from 'react-router-dom';
 import { MediaGallery } from '@/components/media/MediaGallery';
+import { MediaImage } from '@/components/media/MediaImage';
 import { Avatar, Badge, Chip } from '@/design-system';
 import { cn } from '@/lib/cn';
 import type { Post } from '@/lib/content/post-repository';
@@ -53,10 +54,13 @@ function safeCoverUrl(raw: string): string {
 export function PostCard({
   post,
   priority = false,
+  featured = false,
   topComment = null,
 }: {
   post: Post;
   priority?: boolean;
+  /** The lead story gets the full-width 1000:420 cover treatment. */
+  featured?: boolean;
   /** The thread's opening comment, quoted under the tags when the feed has one. */
   topComment?: FeedTopComment | null;
 }) {
@@ -101,11 +105,23 @@ export function PostCard({
   return (
     <article
       className={cn(
-        'group relative rounded-card border border-border bg-surface transition-colors duration-150 ease-app',
+        'group relative rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] transition-colors duration-150 ease-app',
         'hover:border-green-300',
       )}
     >
-      {placement === 'header' ? (
+      {featured && pictures[0] ? (
+        <div className="overflow-hidden rounded-t-lg">
+          <MediaImage
+            src={pictures[0].url}
+            alt={pictures[0].altText || post.title}
+            slotWidth={1000}
+            priority={priority}
+            loading={priority ? 'eager' : 'lazy'}
+            decoding="async"
+            className="aspect-[1000/420] w-full object-cover"
+          />
+        </div>
+      ) : placement === 'header' ? (
         <div className="overflow-hidden rounded-t-card">
           <MediaGallery items={pictures} flush priority={priority} label={galleryLabel} />
         </div>
@@ -169,11 +185,13 @@ export function PostCard({
               read the same sentence twice. */}
           {post.excerpt.length > 0 ? (
             post.title.length > 0 ? (
-              <p className="mt-1.5 line-clamp-2 text-sm text-muted">{post.excerpt}</p>
+              <p className={featured ? 'mt-1.5 line-clamp-2 text-sm font-bold text-text' : 'mt-1.5 line-clamp-2 text-sm text-muted'}>
+                {post.excerpt}
+              </p>
             ) : (
               <Link
                 to={`/p/${post.slug}`}
-                className="mt-1.5 line-clamp-2 block text-sm text-muted hover:text-text"
+                className={featured ? 'mt-1.5 line-clamp-2 block text-sm font-bold text-text hover:text-text' : 'mt-1.5 line-clamp-2 block text-sm text-muted hover:text-text'}
               >
                 {post.excerpt}
               </Link>
@@ -181,7 +199,7 @@ export function PostCard({
           ) : null}
         </div>
 
-        {placement === 'body' ? (
+        {placement === 'body' && !featured ? (
           <MediaGallery
             items={pictures}
             priority={priority}

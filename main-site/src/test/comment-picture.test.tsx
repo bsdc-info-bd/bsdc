@@ -368,6 +368,7 @@ describe('a comment that carries a picture', () => {
       edit: vi.fn(),
       remove: vi.fn(),
       like: vi.fn(),
+      react: vi.fn(),
       accept: vi.fn(),
       isPosting: false,
     };

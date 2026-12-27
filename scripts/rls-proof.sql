@@ -425,20 +425,21 @@ select public.toggle_page_follow((select id from public.pages where slug = 'alic
 select public.toggle_project_star((select id from public.projects where slug = 'alice-project'));
 select public.toggle_wishlist((select id from public.products where slug = 'alice-widget'));
 
--- The reaction's clause updates in place, so it affects the row it collided
--- with — and the counter must not move, because the trigger only counts
--- INSERT and DELETE.
+-- The reaction's clause updates in place for the same member and kind, so it
+-- affects the row it collided with — and the counter must not move, because
+-- the trigger only counts INSERT and DELETE. Uniqueness is kind-scoped now;
+-- a different kind is a separate reaction row, not an update of this one.
 select pg_temp.expect_affected(
   'insert into public.post_reactions (post_id, uid, reaction)
-   select id, ''alice'', ''insightful'' from public.posts where slug = ''alice-pub''
-   on conflict (post_id, uid) do update set reaction = excluded.reaction', 1);
+   select id, ''alice'', ''like'' from public.posts where slug = ''alice-pub''
+   on conflict (post_id, uid, reaction) do update set reaction = excluded.reaction', 1);
 select pg_temp.expect_rows(
   'select 1 from public.posts where slug = ''alice-pub'' and likes_count = 1', 1, 1);
 select pg_temp.expect_affected(
-  'insert into public.comment_reactions (comment_id, uid)
-   select c.id, ''alice'' from public.comments c
+  'insert into public.comment_reactions (comment_id, uid, reaction)
+   select c.id, ''alice'', ''like'' from public.comments c
      join public.posts p on p.id = c.post_id where p.slug = ''alice-pub'' limit 1
-   on conflict (comment_id, uid) do nothing', 0);
+   on conflict (comment_id, uid, reaction) do nothing', 0);
 select pg_temp.expect_affected(
   'insert into public.bookmarks (uid, post_id)
    select ''alice'', id from public.posts where slug = ''alice-pub''

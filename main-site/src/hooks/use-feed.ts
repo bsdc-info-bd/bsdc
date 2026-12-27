@@ -21,6 +21,7 @@ import {
   type ScoredCandidate,
 } from '@/lib/feed/ranking';
 import { useAuthStore } from '@/store/auth-store';
+import { coverLedOrder } from '@/lib/feed/cover-ranking';
 
 /** Candidates are fetched generously because filtering removes a good share. */
 const CANDIDATE_PAGE_SIZE = 60;
@@ -152,13 +153,21 @@ export function useFeed(algorithm: FeedAlgorithm): UseFeedResult {
         report = retry.report;
       }
 
-      const posts = await hydratePosts(ranked.map((item) => item.postId));
+      const hydrated = await hydratePosts(ranked.map((item) => item.postId));
+      const postsById = new Map(hydrated.map((post) => [post.id, post]));
+      const ordered = coverLedOrder(
+        ranked.flatMap((candidate) => {
+          const post = postsById.get(candidate.postId);
+          return post ? [{ candidate, post }] : [];
+        }),
+      );
+      const posts = ordered.map(({ post }) => post);
       const oldest = candidates.reduce<string | null>((acc, item) => {
         if (acc === null) return item.publishedAt;
         return item.publishedAt < acc ? item.publishedAt : acc;
       }, null);
       return {
-        ranked,
+        ranked: ordered.map(({ candidate }) => candidate),
         posts,
         report: pageParam === null ? report : null,
         cursor: candidates.length < CANDIDATE_PAGE_SIZE ? null : oldest,
@@ -170,12 +179,28 @@ export function useFeed(algorithm: FeedAlgorithm): UseFeedResult {
 
   const pages = useMemo(() => query.data?.pages ?? [], [query.data]);
   const ranked = useMemo(() => mergePages(pages.map((page) => page.ranked)), [pages]);
-  const posts = useMemo(() => {
+  const orderedFeed = useMemo(() => {
     const seen = new Set<string>();
-    return pages
+    const allPosts = pages
       .flatMap((page) => page.posts)
       .filter((post) => (seen.has(post.id) ? false : (seen.add(post.id), true)));
-  }, [pages]);
+    const postsById = new Map(allPosts.map((post) => [post.id, post]));
+    const ordered = coverLedOrder(
+      ranked.flatMap((candidate) => {
+        const post = postsById.get(candidate.postId);
+        return post ? [{ candidate, post }] : [];
+      }),
+    );
+    const rankedIds = new Set(ordered.map(({ post }) => post.id));
+    return {
+      ranked: ordered.map(({ candidate }) => candidate),
+      posts: [
+        ...ordered.map(({ post }) => post),
+        ...allPosts.filter((post) => !rankedIds.has(post.id)),
+      ],
+    };
+  }, [pages, ranked]);
+  const posts = orderedFeed.posts;
 
   const firstReport = pages[0]?.report ?? null;
   const reason = useMemo<FeedEmptyReason>(
@@ -246,7 +271,7 @@ export function useFeed(algorithm: FeedAlgorithm): UseFeedResult {
 
   return {
     posts,
-    ranked,
+    ranked: orderedFeed.ranked,
     isLoading: query.isLoading,
     isFetchingNextPage: query.isFetchingNextPage,
     hasNextPage: query.hasNextPage,

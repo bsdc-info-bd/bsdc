@@ -63,6 +63,7 @@ export function missingConfig(env: CorporateEnv): readonly string[] {
   if (!env.firebase.authDomain) missing.push('VITE_FB2_AUTH_DOMAIN');
   if (!env.firebase.projectId) missing.push('VITE_FB2_PROJECT_ID');
   if (!env.firebase.appId) missing.push('VITE_FB2_APP_ID');
+  if (!env.firebase.databaseURL) missing.push('VITE_FB2_DATABASE_URL');
   if (!env.supabase.url) missing.push('VITE_SUPABASE_URL');
   if (!env.supabase.publishableKey) missing.push('VITE_SUPABASE_PUBLISHABLE_KEY');
   return missing;

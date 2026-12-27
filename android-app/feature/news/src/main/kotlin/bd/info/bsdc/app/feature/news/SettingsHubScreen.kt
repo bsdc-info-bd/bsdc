@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.news
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -23,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -50,13 +50,12 @@ import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
 import bd.info.bsdc.app.core.model.AppLanguage
-import bd.info.bsdc.app.core.model.ThemeMode
 import kotlinx.coroutines.launch
 
 /** All 8 settings panels mirroring Web `/settings/:panel` 1:1. */
 enum class SettingsPanelId(val routeSlug: String, val labelEn: String, val labelBn: String) {
     ACCOUNT("account", "Account", "অ্যাকাউন্ট"),
-    APPEARANCE("appearance", "Appearance", "চেহারা ও থিম"),
+    APPEARANCE("appearance", "Appearance", "চেহারা"),
     LANGUAGE("language", "Language", "ভাষা"),
     NOTIFICATIONS("notifications", "Notifications", "নোটিফিকেশন"),
     FEED("feed", "Feed", "ফিড"),
@@ -135,7 +134,7 @@ fun HandleCard(
                     tone = BsdcTone.WARN,
                 )
             }
-            OutlinedTextField(
+            SmartInputField(
                 value = draft,
                 onValueChange = { draft = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' }.take(24) },
                 label = { Text(if (bn) "নতুন হ্যান্ডেল" else "New handle") },
@@ -192,7 +191,6 @@ fun HandleCard(
 fun SettingsHubScreen(
     initialPanel: SettingsPanelId = SettingsPanelId.ACCOUNT,
     language: AppLanguage,
-    themeMode: ThemeMode,
     signedIn: Boolean,
     currentHandle: String,
     displayName: String,
@@ -200,7 +198,6 @@ fun SettingsHubScreen(
     versionName: String,
     versionCode: Int,
     onBack: () -> Unit,
-    onChangeTheme: (ThemeMode) -> Unit,
     onChangeLanguage: (AppLanguage) -> Unit,
     onFetchNextHandleChange: suspend () -> Result<String?>,
     onClaimHandle: suspend (String) -> Result<String>,
@@ -370,11 +367,15 @@ fun SettingsHubScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Text(
-                                    text = if (bn) "সাদা পটভূমি ও emerald অ্যাকসেন্ট" else "White background + emerald accents",
+                                    text = if (bn) "অ্যাপের চেহারা" else "App appearance",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 )
                                 Text(
-                                    text = if (bn) "BSDC সবসময় হালকা ইন্টারফেস ব্যবহার করে।" else "BSDC always uses the light interface.",
+                                    text = if (bn) {
+                                        "BSDC একটি নির্দিষ্ট হালকা থিম ব্যবহার করে।"
+                                    } else {
+                                        "BSDC uses one fixed light theme."
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = BsdcThemeTokens.colors.mutedText,
                                 )
@@ -487,7 +488,7 @@ fun SettingsHubScreen(
                                 }
                                 ToggleRow(if (bn) "বাংলা পোস্ট দেখান" else "Bangla content (bn)", langBnEnabled) { langBnEnabled = it }
                                 ToggleRow(if (bn) "ইংরেজি পোস্ট দেখান" else "English content (en)", langEnEnabled) { langEnEnabled = it }
-                                OutlinedTextField(
+                                SmartInputField(
                                     value = mutedTags,
                                     onValueChange = { mutedTags = it.take(200) },
                                     label = { Text(if (bn) "মিউট করা ট্যাগ (কমা দিয়ে)" else "Muted tags (comma-separated)") },
@@ -655,7 +656,7 @@ fun SettingsHubScreen(
                         if (bn) "নিশ্চিত করতে নিচে DELETE টাইপ করুন।" else "Type DELETE below to confirm permanent account deletion.",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    OutlinedTextField(
+                    SmartInputField(
                         value = deleteConfirmText,
                         onValueChange = { deleteConfirmText = it.uppercase().take(12) },
                         singleLine = true,

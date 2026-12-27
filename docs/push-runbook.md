@@ -113,7 +113,7 @@ the browser wakes the service worker
         │
 sw.ts ──POST /api/push/content──► rpc push_content(endpoint, limit)
         │                            returns what this device has not been told,
-        ▼                            and moves its watermark
+        ▼                            and records a private per-device read
 showNotification()
 ```
 
@@ -363,6 +363,28 @@ The seven sibling configs declare no `[triggers]`: the hub's minute tick calls
 each of them. The event-driven digest alarm (`DigestAlarm` in
 `bsdc-push-digest`) is a Durable Object alarm, not a cron: it fires every 15
 minutes and runs the same digest pass at boundary time (see §5.5).
+
+On the same five-minute grid, the hub also runs the smart-recommendation
+planner. `personalization_due_content` retains its ascending keyset-pagination
+API for existing callers. The Worker uses the secret-gated, cursor-less
+`personalization_due_content_batch` companion to scan newly published public
+posts, comments and jobs; each item goes through the existing bearer-gated
+`/ingest` planner and commit RPCs. Future rows are excluded until their
+publication time. The Worker processes at most five due items per invocation
+(at most 22 RPCs in the worst case). Due reads register pending rows, and the
+batch companion rotates them by last-scan time so rejected rows cannot starve
+newer content. `personalization_due_content_complete` marks only fully processed
+items complete. Pending rows remain eligible after the ten-minute discovery
+overlap, so a bounded run cannot strand older backlog, and retries are
+idempotent through the recommendation ledger. Daily member pages use 40-item
+content cursors, so the
+planner does not confuse a partially scanned catalog with exhausted relevant
+matches: general community fallback is considered only after the relevant pool
+is exhausted (or the requested relevant target is already filled). Recommendation
+rows remain ordinary `public.notifications` rows, so the existing pending-device
+selectors, digest gates, quiet hours, receipts and Web Push/FCM transports apply.
+Quiet hours hold delivery rather than discarding a recommendation; the row is
+eligible again when the member leaves quiet hours.
 
 ### 5.4 Instant wake-ups and external schedulers
 
@@ -632,15 +654,24 @@ It covers: every gated routine refusing before the secret exists; a secret too
 short to be one being treated as no secret; a member registering a device and
 seeing only their own; no registering as somebody else; a visitor being refused;
 the flush seeing exactly the rows it should for exactly the devices that should
-see them; a wrong secret being refused outright; the watermark, so asking twice
-tells a device nothing the second time; a guessed endpoint being told nothing;
-one member's device being told only what belongs to them; marking; retiring a
-dead device; and the same browser asking again coming back to life.
+see them; a wrong secret being refused outright; the private per-device content
+read ledger, so an empty wake-up cannot hide content and asking twice tells a
+device nothing the second time; a guessed endpoint being told nothing; one
+member's device being told only what belongs to them; marking; retiring a dead
+device; and the same browser asking again coming back to life.
+
+```bash
+cd main-site && node scripts/db-prove/t217.mjs     # 77 checks
+```
+
+The recommendation proof also covers preference policy, future publication,
+fair bounded due batches, completion/retry ledgers, quiet-hours holding, and the
+legacy empty-wake-up fallback.
 
 The Worker is proved the same way — offline, no Cloudflare account, no database:
 
 ```bash
-cd push-worker && npx vitest run      # 11 files, 132 tests
+cd push-worker && npx vitest run      # 14 files, 186 tests
 ```
 
 It covers the RFC 8291 encryption byte for byte against a known vector, the ES256
@@ -660,7 +691,9 @@ platforms, collapse keys, ephemeral TTL, backoff/jitter and `Retry-After`, the
 OAuth token cache, batch groups), `src/shard.test.ts` (consistent hash, circuit
 breaker, shard failover, messenger partition, telemetry) and
 `src/digest-alarm.test.ts` (the 15-minute alarm grid, the `DigestAlarm`
-run/re-arm, arming from the hub). `npm run build` dry-run bundles the hub
+run/re-arm, arming from the hub), plus `src/index.test.ts` and `src/smart.test.ts`
+for cron failure containment, `/ingest`, fair due scans and daily commits.
+`npm run build` dry-run bundles the hub
 **and** each of the seven sibling configs, so a broken wrangler config fails CI
 without credentials.
 
@@ -724,11 +757,11 @@ editor). Within the scheduler's interval the device should wake.
   rows, `pushed_at`, per-device marks), so there is no new consistency problem;
   the free plan remains enough. The `DigestAlarm` object is the one Durable
   Object, and only for the digest boundary clock.
-- **No new database migration for the mesh.** The digest reads the columns 0205
-  already added (`notification_digest_mode`, `quiet_hours_*`) through the
-  existing `profiles_read_public` grant, and delivery still goes through the
-  0085/0090/0204 routines — so the mesh needed no schema change and no new
-  secret-gated function.
+- **No new transport or service key for smart recommendations.** Migration
+  `0217` adds recommendation preferences, private planning ledgers and
+  secret-gated planner RPCs; delivery still goes through the existing
+  0085/0090/0204 notification and mesh routines. The digest continues to read
+  the columns 0205 already added (`notification_digest_mode`, `quiet_hours_*`).
 - **No per-kind digest filtering.** A digest summarises the rows the member's
   own switches allowed to be written; it does not second-guess them. The banner
   names the busiest kind, not every kind.

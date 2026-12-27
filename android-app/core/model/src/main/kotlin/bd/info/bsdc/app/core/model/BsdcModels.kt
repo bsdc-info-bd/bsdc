@@ -36,22 +36,6 @@ enum class AppLanguage(val tag: String, val speechLocale: String, val nativeLabe
     EN("en", "en-US", "English"),
 }
 
-/** Legacy preference values remain deserializable; only LIGHT is rendered. */
-@Serializable
-enum class ThemeMode {
-    @SerialName("system")
-    SYSTEM,
-
-    @SerialName("light")
-    LIGHT,
-
-    @SerialName("dark")
-    DARK,
-
-    @SerialName("high-contrast")
-    HIGH_CONTRAST,
-}
-
 /**
  * Spatial Emerald 2.0 motion tier (mirrors Web `MotionPreference` in `motion-store.ts`).
  */
@@ -186,6 +170,18 @@ enum class ReactionKind(val wireName: String) {
 
     @SerialName("curious")
     CURIOUS("curious"),
+
+    @SerialName("unicorn")
+    UNICORN("unicorn"),
+
+    @SerialName("exploding_head")
+    EXPLODING_HEAD("exploding_head"),
+
+    @SerialName("raised_hands")
+    RAISED_HANDS("raised_hands"),
+
+    @SerialName("fire")
+    FIRE("fire"),
 }
 
 @Serializable

@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * Exact BSDC Spatial Emerald 2.0 light semantic brand palette synced 1:1 with
- * `main-site/src/styles/base.css`. BSDC has one fixed light interface.
+ * `main-site/src/styles/base.css`. BSDC Android intentionally has one light theme.
  */
 object BsdcPalette {
     val LightBg = Color(0xFFFFFFFF)
@@ -43,6 +43,8 @@ object BsdcPalette {
     val LightTagViolet = Color(0xFF5B21B6)
     val LightTagTealSoft = Color(0xFFD5F5EF)
     val LightTagTeal = Color(0xFF0F766E)
+
+
 }
 
 @Immutable

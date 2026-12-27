@@ -39,6 +39,12 @@ quality gates over it as over an application.
 - **Errors are translated once.** `toDataError` turns a PostgREST failure
   into a sentence an operator can act on, so no console invents its own
   wording for a permission error.
+- **Corporate realtime has a separate authorization boundary.** Its `bsdc-second`
+  RTDB ruleset is not the member-site `bsdc-bd` ruleset and is not deployed by
+  this repository. The live ruleset, Postgres channel-membership mapping,
+  separate deployment, and allow/deny tests must be verified before corporate
+  chat is treated as production-ready. See `firebase/README.md`; this kit does
+  not invent or imply permissive corporate rules.
 
 ## Tests
 

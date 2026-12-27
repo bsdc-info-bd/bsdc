@@ -1,9 +1,58 @@
 import type { DbNotificationKind, DbReaction } from '@/lib/supabase/types';
+import {
+  FOREM_REACTIONS,
+  LEGACY_FOREM_REACTIONS,
+} from '../../../../corporate-kit/src/domain/forem';
 
 export type Reaction = DbReaction;
 
-/** The order they appear in the reaction picker. */
-export const REACTIONS: Reaction[] = ['like', 'insightful', 'celebrate', 'support', 'curious'];
+/** Every value accepted by the current wire contract, in SQL enum order. */
+export const REACTIONS: Reaction[] = [...FOREM_REACTIONS];
+
+/** The existing picker stays five-valued; newer wire values remain readable. */
+export const PICKER_REACTIONS: Reaction[] = [...LEGACY_FOREM_REACTIONS];
+
+/** Match the legacy SQL primary projection: like first, then lexical wire order. */
+export function primaryReaction(reactions: readonly Reaction[]): Reaction | null {
+  if (reactions.includes('like')) return 'like';
+  return [...reactions].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))[0] ?? null;
+}
+
+export interface ReactionTransition {
+  reaction: Reaction | null;
+  viewerReactions: Reaction[];
+  reactionCounts: Partial<Record<Reaction, number>>;
+  delta: number;
+}
+
+/** Toggle one kind without discarding the member's other kinds or inventing counts. */
+export function transitionReaction(
+  state: {
+    reaction: Reaction | null;
+    viewerReactions?: Reaction[] | undefined;
+    reactionCounts?: Partial<Record<Reaction, number>> | undefined;
+  },
+  reaction: Reaction,
+): ReactionTransition {
+  const currentViewer = state.viewerReactions ??
+    (state.reaction === null ? [] : [state.reaction]);
+  const removing = currentViewer.includes(reaction);
+  const viewerReactions = removing
+    ? currentViewer.filter((item) => item !== reaction)
+    : [...currentViewer, reaction];
+  const reactionCounts = { ...(state.reactionCounts ?? {}) };
+  if (Object.keys(reactionCounts).length > 0) {
+    const next = (reactionCounts[reaction] ?? 0) + (removing ? -1 : 1);
+    if (next > 0) reactionCounts[reaction] = next;
+    else delete reactionCounts[reaction];
+  }
+  return {
+    reaction: primaryReaction(viewerReactions),
+    viewerReactions,
+    reactionCounts,
+    delta: removing ? -1 : 1,
+  };
+}
 
 export type ShareChannel =
   | 'copy'
@@ -15,8 +64,12 @@ export type ShareChannel =
   | 'native';
 
 export interface InteractionState {
+  /** Legacy primary reaction, retained for existing cards and Android parity. */
   reaction: Reaction | null;
   bookmarked: boolean;
+  /** Complete viewer set when the multi-reaction summary is available. */
+  viewerReactions?: Reaction[];
+  reactionCounts?: Partial<Record<Reaction, number>>;
 }
 
 export const EMPTY_INTERACTION: InteractionState = { reaction: null, bookmarked: false };
@@ -78,7 +131,12 @@ export interface Comment {
   createdAt: string;
   editedAt: string | null;
   author: CommentAuthor | null;
+  /** Legacy heart state is specifically the `like` kind. */
   liked: boolean;
+  /** Complete viewer kinds when the thread repository loaded them. */
+  viewerReactions?: Reaction[] | undefined;
+  /** Optional public per-kind totals; never inferred from the legacy heart. */
+  reactionCounts?: Partial<Record<Reaction, number>> | undefined;
 }
 
 /** A comment plus the comments that answer it, ready to render. */

@@ -186,6 +186,7 @@ const memoryHidden = new Set<string>();
 /** Locally hidden creative IDs (valid UUIDs only) so hides work immediately for guests & members. */
 export function getHiddenCreativeIds(): string[] {
   const merged = new Set<string>(memoryHidden);
+  if (typeof window === 'undefined') return [...merged].slice(-40);
   try {
     const raw = window.localStorage.getItem(HIDDEN_ADS_KEY);
     if (raw) {

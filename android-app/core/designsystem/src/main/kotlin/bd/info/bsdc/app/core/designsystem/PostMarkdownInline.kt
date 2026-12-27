@@ -15,6 +15,7 @@ data class InlineSpan(
     val strike: Boolean = false,
     val underline: Boolean = false,
     val code: Boolean = false,
+    val highlight: Boolean = false,
     /** Address a tap opens; empty when the run is not tappable. */
     val url: String = "",
     /** True for an @mention or #tag, so the renderer can colour it. */
@@ -316,6 +317,177 @@ fun markdownExcerpt(source: String, max: Int = 240): String {
         if (out.length < max) out.append(' ')
     }
     return out.toString().trim()
+}
+
+/**
+ * Projects source-ranged AST inline nodes into the renderer's styled runs.
+ * [contentStart] and [contentEnd] exclude block markers such as heading hashes or
+ * quote prefixes. Gaps between nodes are retained as text, including newlines.
+ */
+internal fun parseInlineAst(
+    source: String,
+    nodes: List<MarkdownInlineNode>,
+    contentStart: Int = 0,
+    contentEnd: Int = source.length,
+): List<InlineSpan> = AstInlineSpanBuilder(source).parse(nodes, contentStart, contentEnd)
+
+private class AstInlineSpanBuilder(private val source: String) {
+    private val output = mutableListOf<InlineSpan>()
+
+    fun parse(
+        nodes: List<MarkdownInlineNode>,
+        requestedStart: Int,
+        requestedEnd: Int,
+    ): List<InlineSpan> {
+        output.clear()
+        val start = requestedStart.coerceIn(0, source.length)
+        val end = requestedEnd.coerceIn(start, source.length)
+        if (start < end) renderRange(nodes, start, end, InlineSpan(text = ""))
+        return output.toList()
+    }
+
+    private fun renderRange(
+        nodes: List<MarkdownInlineNode>,
+        rangeStart: Int,
+        rangeEnd: Int,
+        base: InlineSpan,
+    ) {
+        var cursor = rangeStart
+        val ordered = nodes
+            .filter { it.span.end > rangeStart && it.span.start < rangeEnd }
+            .sortedBy { it.span.start }
+        for (node in ordered) {
+            val nodeStart = node.span.start.coerceIn(rangeStart, rangeEnd)
+            val nodeEnd = node.span.end.coerceIn(nodeStart, rangeEnd)
+            if (nodeEnd <= cursor) continue
+            if (nodeStart > cursor) append(source.substring(cursor, nodeStart), base)
+            val visibleStart = maxOf(nodeStart, cursor)
+            renderNode(node, base, visibleStart, nodeEnd)
+            cursor = maxOf(cursor, nodeEnd)
+        }
+        if (cursor < rangeEnd) append(source.substring(cursor, rangeEnd), base)
+    }
+
+    private fun renderNode(
+        node: MarkdownInlineNode,
+        base: InlineSpan,
+        visibleStart: Int,
+        visibleEnd: Int,
+    ) {
+        if (visibleEnd <= visibleStart) return
+        when (node.kind) {
+            MarkdownInlineKind.TEXT -> append(
+                source.substring(visibleStart, visibleEnd),
+                base,
+            )
+            MarkdownInlineKind.INLINE_CODE -> {
+                val (contentStart, contentEnd) = intersect(contentRange(node), visibleStart, visibleEnd)
+                if (contentStart < contentEnd) {
+                    append(source.substring(contentStart, contentEnd), base.copy(code = true))
+                }
+            }
+            MarkdownInlineKind.BOLD,
+            MarkdownInlineKind.ITALIC,
+            MarkdownInlineKind.BOLD_ITALIC,
+            MarkdownInlineKind.STRIKETHROUGH,
+            MarkdownInlineKind.UNDERLINE,
+            MarkdownInlineKind.HIGHLIGHT,
+            -> {
+                val style = base.copy(
+                    bold = base.bold || node.kind == MarkdownInlineKind.BOLD ||
+                        node.kind == MarkdownInlineKind.BOLD_ITALIC,
+                    italic = base.italic || node.kind == MarkdownInlineKind.ITALIC ||
+                        node.kind == MarkdownInlineKind.BOLD_ITALIC,
+                    strike = base.strike || node.kind == MarkdownInlineKind.STRIKETHROUGH,
+                    underline = base.underline || node.kind == MarkdownInlineKind.UNDERLINE,
+                    highlight = base.highlight || node.kind == MarkdownInlineKind.HIGHLIGHT,
+                )
+                val (contentStart, contentEnd) = intersect(contentRange(node), visibleStart, visibleEnd)
+                if (contentStart >= contentEnd) return
+                if (node.children.isEmpty()) {
+                    append(source.substring(contentStart, contentEnd), style)
+                } else {
+                    renderRange(node.children, contentStart, contentEnd, style)
+                }
+            }
+            MarkdownInlineKind.LINK,
+            MarkdownInlineKind.IMAGE,
+            -> {
+                val address = node.url.orEmpty()
+                val linkBase = base.copy(
+                    url = address,
+                    internal = address.startsWith('/'),
+                )
+                val (contentStart, contentEnd) = intersect(contentRange(node), visibleStart, visibleEnd)
+                if (contentStart >= contentEnd) return
+                if (node.children.isEmpty()) {
+                    append(source.substring(contentStart, contentEnd), linkBase)
+                } else {
+                    renderRange(node.children, contentStart, contentEnd, linkBase)
+                }
+            }
+            MarkdownInlineKind.MENTION,
+            MarkdownInlineKind.TAG,
+            -> {
+                val address = node.url.orEmpty()
+                val targetBase = if (base.url.isNotEmpty()) base else base.copy(
+                    url = address,
+                    internal = address.startsWith('/'),
+                )
+                append(
+                    source.substring(visibleStart, visibleEnd),
+                    targetBase.copy(
+                        mention = node.kind == MarkdownInlineKind.MENTION,
+                        tag = node.kind == MarkdownInlineKind.TAG,
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun intersect(range: Pair<Int, Int>, start: Int, end: Int): Pair<Int, Int> {
+        val clippedStart = range.first.coerceAtLeast(start).coerceAtMost(end)
+        val clippedEnd = range.second.coerceAtMost(end).coerceAtLeast(clippedStart)
+        return clippedStart to clippedEnd
+    }
+
+    /** Returns the inner source range, excluding Markdown delimiters where present. */
+    private fun contentRange(node: MarkdownInlineNode): Pair<Int, Int> {
+        val start = node.span.start.coerceIn(0, source.length)
+        val end = node.span.end.coerceIn(start, source.length)
+        fun delimited(opening: Int, closing: Int): Pair<Int, Int> {
+            val contentStart = (start + opening).coerceAtMost(end)
+            val contentEnd = (end - closing).coerceAtLeast(contentStart)
+            return contentStart to contentEnd
+        }
+        return when (node.kind) {
+            MarkdownInlineKind.INLINE_CODE -> {
+                var run = 0
+                while (start + run < end && source[start + run] == '`') run++
+                delimited(run, run)
+            }
+            MarkdownInlineKind.BOLD_ITALIC -> delimited(3, 3)
+            MarkdownInlineKind.BOLD -> delimited(2, 2)
+            MarkdownInlineKind.ITALIC -> delimited(1, 1)
+            MarkdownInlineKind.STRIKETHROUGH -> delimited(2, 2)
+            MarkdownInlineKind.UNDERLINE -> delimited(3, 4)
+            MarkdownInlineKind.HIGHLIGHT -> delimited(2, 2)
+            MarkdownInlineKind.LINK,
+            MarkdownInlineKind.IMAGE,
+            -> when {
+                start < end && source[start] == '[' -> delimited(1, node.span.end - (start + 1 + node.text.length))
+                start + 1 < end && source[start] == '!' && source[start + 1] == '[' ->
+                    delimited(2, node.span.end - (start + 2 + node.text.length))
+                start < end && source[start] == '<' -> delimited(1, 1)
+                else -> start to end
+            }
+            else -> start to end
+        }
+    }
+
+    private fun append(text: String, base: InlineSpan) {
+        if (text.isNotEmpty()) output += base.copy(text = text)
+    }
 }
 
 /**

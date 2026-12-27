@@ -28,6 +28,7 @@ export * from './domain/people';
 export * from './domain/portals';
 export * from './domain/telemetry';
 export * from './domain/freshness';
+export * from './domain/forem';
 export * from './domain/reason';
 export * from './pdf/qr';
 export * from './pdf/report-integrity';

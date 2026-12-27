@@ -8,14 +8,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +32,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
@@ -45,8 +40,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -62,7 +55,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,17 +71,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
@@ -100,23 +90,26 @@ import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcConfirmDialog
 import bd.info.bsdc.app.core.designsystem.BsdcIconPillButton
-import bd.info.bsdc.app.core.designsystem.BsdcMotionSpecs
 import bd.info.bsdc.app.core.designsystem.BsdcResponsiveContainer
-import bd.info.bsdc.app.core.designsystem.BsdcRollingCounter
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
 import bd.info.bsdc.app.core.designsystem.BsdcVerifiedGlyph
 import bd.info.bsdc.app.core.designsystem.BsdcCodeSnippetBlock
-import bd.info.bsdc.app.core.designsystem.MarkdownEdit
-import bd.info.bsdc.app.core.designsystem.MarkdownInsert
+import bd.info.bsdc.app.core.designsystem.MasterpieceMarkdownEditor
 import bd.info.bsdc.app.core.designsystem.PostMarkdownRenderer
+import bd.info.bsdc.app.core.designsystem.rememberSaveableTextFieldValue
 import bd.info.bsdc.app.core.media.BsdcAdSlot
+import bd.info.bsdc.app.core.media.BsdcBillboardSlot
+import bd.info.bsdc.app.core.media.rememberBsdcBillboardPageKey
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.media.BsdcImgbbImage
 import bd.info.bsdc.app.core.media.BsdcMediaLightboxDialog
 import bd.info.bsdc.app.core.media.BsdcMediaRepository
+import bd.info.bsdc.app.core.media.BsdcMobileBillboardBanners
+import bd.info.bsdc.app.core.media.postBillboardPlacements
 import bd.info.bsdc.app.core.model.AdPlacement
+import bd.info.bsdc.app.core.model.BillboardPlacement
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.FeedPost
 import bd.info.bsdc.app.core.model.MediaPurpose
@@ -139,6 +132,7 @@ fun PostDetailScreen(
     language: AppLanguage,
     onBack: () -> Unit,
     onOpenProfile: (String) -> Unit = {},
+    onOpenPost: (FeedPost) -> Unit = {},
     onOpenExternal: (String) -> Unit = {},
     onEditPost: ((String) -> Unit)? = null,
     focusCommentId: String? = null,
@@ -147,19 +141,27 @@ fun PostDetailScreen(
     val tokens = BsdcThemeTokens.colors
     val context = LocalContext.current
     var editingComment by remember { mutableStateOf<FeedComment?>(null) }
-    var editingCommentText by remember { mutableStateOf(TextFieldValue("")) }
+    var editingCommentText by rememberSaveableTextFieldValue(
+        initialValue = TextFieldValue(""),
+        key = "editing-comment:$postSlugOrId",
+    )
     var editingCommentPreview by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val commentReactionVersions = remember { mutableMapOf<String, Int>() }
     val detailListState = rememberLazyListState()
 
     var post by remember { mutableStateOf(initialPost) }
+    val billboardPageKey = rememberBsdcBillboardPageKey(post?.id ?: postSlugOrId)
     var loadingPost by remember { mutableStateOf(initialPost == null) }
     var interaction by remember { mutableStateOf(PostInteractionState()) }
     var selectedPollOptionId by remember { mutableStateOf<String?>(null) }
     var comments by remember { mutableStateOf<List<FeedComment>>(emptyList()) }
     var loadingComments by remember { mutableStateOf(true) }
     var replyTarget by remember { mutableStateOf<FeedComment?>(null) }
-    var commentDraft by remember { mutableStateOf(TextFieldValue("")) }
+    var commentDraft by rememberSaveableTextFieldValue(
+        initialValue = TextFieldValue(""),
+        key = "comment-draft:$postSlugOrId",
+    )
     var commentPreview by remember { mutableStateOf(false) }
     var commentImage by remember { mutableStateOf<CommentImage?>(null) }
     var uploadingImage by remember { mutableStateOf(false) }
@@ -172,6 +174,8 @@ fun PostDetailScreen(
     var showTrashConfirm by remember { mutableStateOf(false) }
     var doubleTapBurstNonce by remember { mutableIntStateOf(0) }
     var doubleTapBurstKind by remember { mutableStateOf(ReactionKind.SUPPORT) }
+    var reactionMutationVersion by remember { mutableIntStateOf(0) }
+    var bookmarkMutationVersion by remember { mutableIntStateOf(0) }
     val haptic = LocalHapticFeedback.current
     val bn = language == AppLanguage.BN
 
@@ -202,21 +206,6 @@ fun PostDetailScreen(
         )
     }
 
-    /**
-     * Puts a MarkdownInsert result back into the comment draft, caret included —
-     * the same hand-off the post composer makes, so both fields behave alike.
-     */
-    fun applyCommentDraft(edit: MarkdownEdit?) {
-        if (edit == null) return
-        commentDraft = TextFieldValue(edit.text, TextRange(edit.start, edit.end))
-    }
-
-    /** The same hand-off for the edit dialog's box. */
-    fun applyEditingCommentText(edit: MarkdownEdit?) {
-        if (edit == null) return
-        editingCommentText = TextFieldValue(edit.text, TextRange(edit.start, edit.end))
-    }
-
     LaunchedEffect(bannerMessage) {
         if (bannerMessage != null) {
             delay(3_200L)
@@ -243,26 +232,43 @@ fun PostDetailScreen(
             return
         }
         val prevInteraction = interaction
-        val prevLikes = targetPost.likes
-        val removing = prevInteraction.reaction == kind
-        val nextReaction = if (removing) null else kind
-        val delta = when {
-            prevInteraction.reaction == null && nextReaction != null -> 1
-            prevInteraction.reaction != null && nextReaction == null -> -1
-            else -> 0
+        val prevLikes = (post ?: targetPost).likes
+        val removing = kind in prevInteraction.reactionKinds
+        val optimisticKinds = if (removing) {
+            prevInteraction.reactionKinds - kind
+        } else {
+            prevInteraction.reactionKinds + kind
         }
-        interaction = prevInteraction.copy(reaction = nextReaction)
-        if (delta != 0) {
-            post = targetPost.copy(likes = (targetPost.likes + delta).coerceAtLeast(0))
+        val delta = if (removing) -1 else 1
+        val optimisticCounts = prevInteraction.reactionCounts.toMutableMap()
+        if (optimisticCounts.isNotEmpty()) {
+            val nextCount = ((optimisticCounts[kind] ?: 0) + delta).coerceAtLeast(0)
+            if (nextCount == 0) optimisticCounts.remove(kind) else optimisticCounts[kind] = nextCount
         }
+        val mutationVersion = reactionMutationVersion + 1
+        reactionMutationVersion = mutationVersion
+        interaction = prevInteraction.withReactions(optimisticKinds, optimisticCounts)
+        post = targetPost.copy(likes = (prevLikes + delta).coerceAtLeast(0))
         scope.launch {
-            runCatching { repository.toggleReaction(targetPost.id, kind) }
-                .onSuccess { (reacted, resolved, total) ->
-                    interaction = interaction.copy(reaction = if (reacted) resolved else null)
-                    post = (post ?: targetPost).copy(likes = total)
+            runCatching { repository.setPostReaction(targetPost.id, kind) }
+                .onSuccess { result ->
+                    val summary = runCatching {
+                        repository.fetchPostReactionSummary(targetPost.id)
+                    }.getOrNull()
+                    if (mutationVersion != reactionMutationVersion) return@onSuccess
+                    interaction = interaction.let { current ->
+                        summary?.let(current::withReactionSummary)
+                            ?: current.withReactions(result.viewerReactions)
+                    }
+                    post = (post ?: targetPost).copy(likes = summary?.total ?: result.total)
                 }
                 .onFailure { err ->
-                    interaction = prevInteraction
+                    if (mutationVersion != reactionMutationVersion) return@onFailure
+                    interaction = interaction.copy(
+                        reaction = prevInteraction.reaction,
+                        viewerReactions = prevInteraction.viewerReactions,
+                        reactionCounts = prevInteraction.reactionCounts,
+                    )
                     post = (post ?: targetPost).copy(likes = prevLikes)
                     bannerMessage = err.message ?: if (bn) {
                         "রিঅ্যাকশন আপডেট করা যায়নি।"
@@ -280,6 +286,8 @@ fun PostDetailScreen(
         }
         val prev = interaction
         val nextSaved = !prev.bookmarked
+        val mutationVersion = bookmarkMutationVersion + 1
+        bookmarkMutationVersion = mutationVersion
         interaction = prev.copy(bookmarked = nextSaved)
         bannerMessage = if (nextSaved) {
             if (bn) "বুকমার্কে সংরক্ষিত হয়েছে।" else "Saved to bookmarks."
@@ -289,10 +297,12 @@ fun PostDetailScreen(
         scope.launch {
             runCatching { repository.toggleBookmark(targetPost) }
                 .onSuccess { saved ->
+                    if (mutationVersion != bookmarkMutationVersion) return@onSuccess
                     interaction = interaction.copy(bookmarked = saved)
                 }
                 .onFailure { err ->
-                    interaction = prev
+                    if (mutationVersion != bookmarkMutationVersion) return@onFailure
+                    interaction = interaction.copy(bookmarked = prev.bookmarked)
                     bannerMessage = err.message ?: "Could not update bookmark."
                 }
         }
@@ -302,7 +312,7 @@ fun PostDetailScreen(
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         doubleTapBurstKind = interaction.reaction ?: ReactionKind.SUPPORT
         doubleTapBurstNonce += 1
-        if (interaction.reaction == null) {
+        if (interaction.reactionKinds.isEmpty()) {
             applyOptimisticPostReaction(targetPost, ReactionKind.SUPPORT)
         }
     }
@@ -383,13 +393,25 @@ fun PostDetailScreen(
     }
 
     LaunchedEffect(postSlugOrId, viewerUid) {
+        // Invalidate requests belonging to the previously opened post/account.
+        reactionMutationVersion += 1
+        bookmarkMutationVersion += 1
+        commentReactionVersions.clear()
         if (post == null) loadingPost = true
         val fetched = repository.fetchPostBySlugOrId(postSlugOrId)
         if (fetched != null) {
-            post = fetched
-            if (viewerUid != null) {
-                interaction = repository.fetchInteractionState(listOf(fetched.id))[fetched.id]
-                    ?: PostInteractionState()
+            val summary = runCatching { repository.fetchPostReactionSummary(fetched.id) }.getOrNull()
+            post = fetched.copy(likes = summary?.total ?: fetched.likes)
+            val legacyState = if (viewerUid != null) {
+                repository.fetchInteractionState(
+                    listOf(fetched.id),
+                    includeReactionSummaries = false,
+                )[fetched.id]
+            } else {
+                null
+            }
+            interaction = (legacyState ?: PostInteractionState()).let { current ->
+                summary?.let(current::withReactionSummary) ?: current
             }
             loadingComments = true
             comments = runCatching { repository.fetchComments(fetched.id, viewerUid) }
@@ -542,142 +564,13 @@ fun PostDetailScreen(
                             )
                         }
                     }
-                    // The formatting a comment deserves, with the exact ops the post
-                    // composer uses (MarkdownInsert is pure and JVM-tested), plus a
-                    // preview so a member sees what the thread will render.
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
                     ) {
-                        val draftEnabled = viewerUid != null && !submittingComment
-                        TextButton(
-                            enabled = draftEnabled,
-                            onClick = {
-                                commentPreview = false
-                                applyCommentDraft(
-                                    MarkdownInsert.wrap(
-                                        commentDraft.text,
-                                        commentDraft.selection.start,
-                                        commentDraft.selection.end,
-                                        "**",
-                                        "**",
-                                        if (language == AppLanguage.BN) "বোল্ড" else "bold",
-                                    ),
-                                )
-                            },
-                        ) { Text("B", fontWeight = FontWeight.Bold) }
-                        TextButton(
-                            enabled = draftEnabled,
-                            onClick = {
-                                commentPreview = false
-                                applyCommentDraft(
-                                    MarkdownInsert.wrap(
-                                        commentDraft.text,
-                                        commentDraft.selection.start,
-                                        commentDraft.selection.end,
-                                        "*",
-                                        "*",
-                                        if (language == AppLanguage.BN) "ইটালিক" else "italic",
-                                    ),
-                                )
-                            },
-                        ) { Text("I", fontStyle = FontStyle.Italic) }
-                        TextButton(
-                            enabled = draftEnabled,
-                            onClick = {
-                                commentPreview = false
-                                applyCommentDraft(
-                                    MarkdownInsert.wrap(
-                                        commentDraft.text,
-                                        commentDraft.selection.start,
-                                        commentDraft.selection.end,
-                                        "~~",
-                                        "~~",
-                                        "",
-                                    ),
-                                )
-                            },
-                        ) { Text("S", textDecoration = TextDecoration.LineThrough) }
-                        TextButton(
-                            enabled = draftEnabled,
-                            onClick = {
-                                commentPreview = false
-                                applyCommentDraft(
-                                    MarkdownInsert.wrap(
-                                        commentDraft.text,
-                                        commentDraft.selection.start,
-                                        commentDraft.selection.end,
-                                        "`",
-                                        "`",
-                                        if (language == AppLanguage.BN) "কোড" else "code",
-                                    ),
-                                )
-                            },
-                        ) { Text("</>") }
-                        TextButton(
-                            enabled = draftEnabled,
-                            onClick = {
-                                commentPreview = false
-                                applyCommentDraft(
-                                    MarkdownInsert.link(
-                                        commentDraft.text,
-                                        commentDraft.selection.start,
-                                        commentDraft.selection.end,
-                                    ),
-                                )
-                            },
-                        ) { Text("🔗") }
-                        TextButton(
-                            enabled = draftEnabled,
-                            onClick = {
-                                commentPreview = false
-                                applyCommentDraft(
-                                    MarkdownInsert.linePrefix(
-                                        commentDraft.text,
-                                        commentDraft.selection.start,
-                                        commentDraft.selection.end,
-                                        "> ",
-                                    ),
-                                )
-                            },
-                        ) { Text(">") }
-                        TextButton(
-                            enabled = draftEnabled,
-                            onClick = {
-                                commentPreview = false
-                                applyCommentDraft(
-                                    MarkdownInsert.linePrefix(
-                                        commentDraft.text,
-                                        commentDraft.selection.start,
-                                        commentDraft.selection.end,
-                                        "- ",
-                                    ),
-                                )
-                            },
-                        ) { Text("•") }
-                        TextButton(
-                            enabled = draftEnabled,
-                            onClick = {
-                                commentPreview = false
-                                applyCommentDraft(
-                                    MarkdownInsert.linePrefix(
-                                        commentDraft.text,
-                                        commentDraft.selection.start,
-                                        commentDraft.selection.end,
-                                        "1. ",
-                                    ),
-                                )
-                            },
-                        ) { Text("1.") }
                         TextButton(onClick = { commentPreview = !commentPreview }) {
                             Icon(
-                                imageVector = if (commentPreview) {
-                                    Icons.Rounded.Edit
-                                } else {
-                                    Icons.Rounded.Visibility
-                                },
+                                imageVector = if (commentPreview) Icons.Rounded.Edit else Icons.Rounded.Visibility,
                                 contentDescription = if (language == AppLanguage.BN) {
                                     if (commentPreview) "লিখতে ফিরুন" else "প্রিভিউ"
                                 } else {
@@ -719,24 +612,26 @@ fun PostDetailScreen(
                                 }
                             }
                         } else {
-                        OutlinedTextField(
+                        MasterpieceMarkdownEditor(
                             value = commentDraft,
+                            saveableKey = "editor-state:comment-draft:$postSlugOrId",
                             onValueChange = { commentDraft = it },
-                            placeholder = {
-                                Text(
-                                    if (viewerUid == null) {
-                                        "Sign in to comment..."
-                                    } else if (language == AppLanguage.BN) {
-                                        "মন্তব্য লিখুন..."
-                                    } else {
-                                        "Add a thoughtful comment..."
-                                    },
-                                )
+                            placeholder = if (viewerUid == null) {
+                                "Sign in to comment..."
+                            } else if (language == AppLanguage.BN) {
+                                "মন্তব্য লিখুন..."
+                            } else {
+                                "Add a thoughtful comment..."
                             },
                             enabled = viewerUid != null && !submittingComment,
-                            shape = RoundedCornerShape(24.dp),
                             modifier = Modifier.weight(1f),
+                            minLines = 1,
                             maxLines = 4,
+                            shape = RoundedCornerShape(24.dp),
+                            showToolbar = true,
+                            showMetrics = false,
+                            showSlashCommands = false,
+                            bn = bn,
                         )
                         }
                         if (mediaRepository != null) {
@@ -824,6 +719,8 @@ fun PostDetailScreen(
             }
         } else {
             val isPostOwner = viewerUid != null && viewerUid == activePost.author?.uid
+            val isCompact = LocalConfiguration.current.screenWidthDp < 600
+            val billboardPlacements = postBillboardPlacements(isCompact)
             val orderedThread = remember(comments) { flattenCommentTree(comments) }
             val authorTarget = activePost.author?.username?.takeIf { it.isNotBlank() }
                 ?: activePost.author?.uid.orEmpty()
@@ -839,7 +736,7 @@ fun PostDetailScreen(
                 state = detailListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(activePost.id, interaction.reaction) {
+                    .pointerInput(activePost.id, interaction.reactionKinds) {
                         detectTapGestures(
                             onDoubleTap = { triggerPostDoubleTapBurst(activePost) },
                         )
@@ -850,6 +747,22 @@ fun PostDetailScreen(
                 bannerMessage?.let { msg ->
                     item("banner") {
                         BsdcStatusBanner(title = "Update", body = msg, tone = BsdcTone.INFO)
+                    }
+                }
+
+                item("mobile_pull") {
+                    if (BillboardPlacement.MOBILE_PULL in billboardPlacements) {
+                        BsdcMobileBillboardBanners(
+                            supabase = repository.restClient,
+                            imageLoader = imageLoader,
+                            language = language,
+                            onOpenExternal = onOpenExternal,
+                            path = "/p/${activePost.slug}",
+                            pageKey = billboardPageKey,
+                            tags = activePost.tags,
+                            includePopup = false,
+                            includeSlide = false,
+                        )
                     }
                 }
 
@@ -1002,7 +915,8 @@ fun PostDetailScreen(
                                 topic = activePost.tags.firstOrNull(),
                                 topics = articleTopics,
                                 slotIndex = 0,
-                                slotContext = "android_article_inline",
+                                slotContext = "android_article",
+                                pageKey = "post:${activePost.id}",
                                 onOpenExternal = onOpenExternal,
                             )
                         }
@@ -1060,9 +974,11 @@ fun PostDetailScreen(
                             totalLikes = activePost.likes,
                             totalComments = activePost.comments,
                             activeReaction = interaction.reaction,
+                            activeReactions = interaction.reactionKinds,
+                            reactionCounts = interaction.reactionCounts,
                             language = language,
                         )
-                        if (activePost.likes > 0 || activePost.comments > 0 || interaction.reaction != null) {
+                        if (activePost.likes > 0 || activePost.comments > 0 || interaction.reactionKinds.isNotEmpty()) {
                             HorizontalDivider(color = tokens.border.copy(alpha = 0.7f))
                         }
                         Row(
@@ -1072,6 +988,7 @@ fun PostDetailScreen(
                         ) {
                             ReactionButtonWithDock(
                                 activeReaction = interaction.reaction,
+                                activeReactions = interaction.reactionKinds,
                                 totalLikes = activePost.likes,
                                 language = language,
                                 showCount = false,
@@ -1113,9 +1030,57 @@ fun PostDetailScreen(
                         topic = activePost.tags.firstOrNull(),
                         topics = articleTopics,
                         slotIndex = if (inlineSplitIndex > 0) 1 else 0,
-                        slotContext = "android_article_footer",
+                        slotContext = "android_article",
+                        pageKey = "post:${activePost.id}",
                         onOpenExternal = onOpenExternal,
                     )
+                }
+
+                if (BillboardPlacement.POST_FOOTER in billboardPlacements) {
+                    item("billboard_post_footer") {
+                        BsdcBillboardSlot(
+                            placement = BillboardPlacement.POST_FOOTER,
+                            supabase = repository.restClient,
+                            imageLoader = imageLoader,
+                            language = language,
+                            path = "/p/${activePost.slug}",
+                            pageKey = billboardPageKey,
+                            tags = activePost.tags,
+                            onOpenExternal = onOpenExternal,
+                        )
+                    }
+                }
+
+                if (BillboardPlacement.POST_COMMENTS_TOP in billboardPlacements) {
+                    item("billboard_comments_top") {
+                        BsdcBillboardSlot(
+                            placement = BillboardPlacement.POST_COMMENTS_TOP,
+                            supabase = repository.restClient,
+                            imageLoader = imageLoader,
+                            language = language,
+                            path = "/p/${activePost.slug}",
+                            pageKey = billboardPageKey,
+                            tags = activePost.tags,
+                            onOpenExternal = onOpenExternal,
+                        )
+                    }
+                }
+
+                if (activePost.author != null) {
+                    item("post_author_sidebar") {
+                        PostAuthorSidebar(
+                            repository = repository,
+                            post = activePost,
+                            pageKey = billboardPageKey,
+                            viewerUid = viewerUid,
+                            imageLoader = imageLoader,
+                            language = language,
+                            onOpenExternal = onOpenExternal,
+                            onOpenProfile = onOpenProfile,
+                            onOpenPost = onOpenPost,
+                            onSignInRequired = { bannerMessage = "Sign in to follow this member." },
+                        )
+                    }
                 }
 
                 item("comments_heading") {
@@ -1155,35 +1120,73 @@ fun PostDetailScreen(
                             language = language,
                             onOpenProfile = onOpenProfile,
                             onShare = { shareComment(activePost, comment) },
-                            onLike = {
+                            onSelectReaction = { kind ->
                                 if (viewerUid == null) return@CommentRow
-                                val prevLiked = comment.liked
-                                val prevLikes = comment.likes
-                                val nextLiked = !prevLiked
-                                val nextLikes = (prevLikes + if (nextLiked) 1 else -1).coerceAtLeast(0)
+                                val prevComment = comment
+                                val removing = kind in comment.reactionKinds
+                                val nextKinds = if (removing) {
+                                    comment.reactionKinds - kind
+                                } else {
+                                    comment.reactionKinds + kind
+                                }
+                                val delta = if (removing) -1 else 1
+                                val nextLikes = (comment.likes + delta).coerceAtLeast(0)
+                                val nextCounts = comment.reactionCounts.toMutableMap()
+                                if (nextCounts.isNotEmpty()) {
+                                    val nextCount = ((nextCounts[kind] ?: 0) + delta).coerceAtLeast(0)
+                                    if (nextCount == 0) nextCounts.remove(kind) else nextCounts[kind] = nextCount
+                                }
+                                val version = (commentReactionVersions[comment.id] ?: 0) + 1
+                                commentReactionVersions[comment.id] = version
                                 comments = comments.map {
-                                    if (it.id == comment.id) it.copy(liked = nextLiked, likes = nextLikes) else it
+                                    if (it.id == comment.id) {
+                                        it.copy(
+                                            liked = ReactionKind.LIKE in nextKinds,
+                                            likes = nextLikes,
+                                            viewerReactions = nextKinds,
+                                            reactionCounts = nextCounts,
+                                        )
+                                    } else {
+                                        it
+                                    }
                                 }
                                 scope.launch {
-                                    runCatching { repository.toggleCommentLike(comment.id) }
-                                        .onSuccess { (liked, total) ->
-                                            comments = comments.map {
-                                                if (it.id == comment.id) {
-                                                    it.copy(liked = liked, likes = total)
+                                    runCatching { repository.setCommentReaction(comment.id, kind) }
+                                        .onSuccess { result ->
+                                            if (version != commentReactionVersions[comment.id]) return@onSuccess
+                                            val summary = runCatching {
+                                                repository.fetchCommentReactionSummary(comment.id)
+                                            }.getOrNull()
+                                            if (version != commentReactionVersions[comment.id]) return@onSuccess
+                                            comments = comments.map { current ->
+                                                if (current.id != comment.id) {
+                                                    current
+                                                } else if (summary != null) {
+                                                    current.withReactionSummary(summary)
                                                 } else {
-                                                    it
+                                                    current.copy(
+                                                        liked = ReactionKind.LIKE in result.viewerReactions,
+                                                        viewerReactions = result.viewerReactions,
+                                                        likes = result.total,
+                                                    )
                                                 }
                                             }
                                         }
                                         .onFailure { err ->
-                                            comments = comments.map {
-                                                if (it.id == comment.id) {
-                                                    it.copy(liked = prevLiked, likes = prevLikes)
+                                            if (version != commentReactionVersions[comment.id]) return@onFailure
+                                            comments = comments.map { current ->
+                                                if (current.id == comment.id) {
+                                                    current.copy(
+                                                        liked = prevComment.liked,
+                                                        likes = prevComment.likes,
+                                                        viewerReactions = prevComment.viewerReactions,
+                                                        reactionCounts = prevComment.reactionCounts,
+                                                    )
                                                 } else {
-                                                    it
+                                                    current
                                                 }
                                             }
-                                            bannerMessage = err.message ?: "Could not update comment like."
+                                            bannerMessage = err.message ?: "Could not update comment reaction."
                                         }
                                 }
                             },
@@ -1226,6 +1229,18 @@ fun PostDetailScreen(
                     }
                 }
             }
+            BsdcMobileBillboardBanners(
+                supabase = repository.restClient,
+                imageLoader = imageLoader,
+                language = language,
+                onOpenExternal = onOpenExternal,
+                path = "/p/${activePost.slug}",
+                pageKey = billboardPageKey,
+                tags = activePost.tags,
+                includePull = false,
+                includePopup = BillboardPlacement.MOBILE_POPUP in billboardPlacements,
+                includeSlide = BillboardPlacement.MOBILE_SLIDE in billboardPlacements,
+            )
             DoubleTapReactionBurstOverlay(
                 burstNonce = doubleTapBurstNonce,
                 kind = doubleTapBurstKind,
@@ -1404,71 +1419,18 @@ fun PostDetailScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    // The same formatting tools as the thread composer: an edit is
-                    // written with the same markdown a new comment is.
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
                     ) {
-                        TextButton(onClick = {
-                            editingCommentPreview = false
-                            applyEditingCommentText(
-                                MarkdownInsert.wrap(
-                                    editingCommentText.text,
-                                    editingCommentText.selection.start,
-                                    editingCommentText.selection.end,
-                                    "**",
-                                    "**",
-                                    if (bn) "বোল্ড" else "bold",
-                                ),
-                            )
-                        }) { Text("B", fontWeight = FontWeight.Bold) }
-                        TextButton(onClick = {
-                            editingCommentPreview = false
-                            applyEditingCommentText(
-                                MarkdownInsert.wrap(
-                                    editingCommentText.text,
-                                    editingCommentText.selection.start,
-                                    editingCommentText.selection.end,
-                                    "*",
-                                    "*",
-                                    if (bn) "ইটালিক" else "italic",
-                                ),
-                            )
-                        }) { Text("I", fontStyle = FontStyle.Italic) }
-                        TextButton(onClick = {
-                            editingCommentPreview = false
-                            applyEditingCommentText(
-                                MarkdownInsert.wrap(
-                                    editingCommentText.text,
-                                    editingCommentText.selection.start,
-                                    editingCommentText.selection.end,
-                                    "`",
-                                    "`",
-                                    if (bn) "কোড" else "code",
-                                ),
-                            )
-                        }) { Text("</>") }
-                        TextButton(onClick = {
-                            editingCommentPreview = false
-                            applyEditingCommentText(
-                                MarkdownInsert.link(
-                                    editingCommentText.text,
-                                    editingCommentText.selection.start,
-                                    editingCommentText.selection.end,
-                                ),
-                            )
-                        }) { Text("🔗") }
                         TextButton(onClick = { editingCommentPreview = !editingCommentPreview }) {
                             Icon(
-                                imageVector = if (editingCommentPreview) {
-                                    Icons.Rounded.Edit
+                                imageVector = if (editingCommentPreview) Icons.Rounded.Edit else Icons.Rounded.Visibility,
+                                contentDescription = if (bn) {
+                                    if (editingCommentPreview) "লিখতে ফিরুন" else "প্রিভিউ"
                                 } else {
-                                    Icons.Rounded.Visibility
+                                    if (editingCommentPreview) "Back to writing" else "Preview"
                                 },
-                                contentDescription = if (bn) "প্রিভিউ" else "Preview",
                                 modifier = Modifier.size(18.dp),
                                 tint = tokens.mutedText,
                             )
@@ -1497,13 +1459,18 @@ fun PostDetailScreen(
                             }
                         }
                     } else {
-                        androidx.compose.material3.OutlinedTextField(
+                        MasterpieceMarkdownEditor(
                             value = editingCommentText,
+                            saveableKey = "editor-state:editing-comment:$postSlugOrId",
                             onValueChange = { editingCommentText = it },
                             minLines = 3,
                             maxLines = 8,
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text(if (bn) "আপনার মন্তব্য" else "Your comment") },
+                            label = if (bn) "আপনার মন্তব্য" else "Your comment",
+                            showToolbar = true,
+                            showMetrics = false,
+                            showSlashCommands = false,
+                            bn = bn,
                         )
                     }
                 }
@@ -1586,7 +1553,7 @@ private fun CommentRow(
     language: AppLanguage,
     onOpenProfile: (String) -> Unit,
     onShare: () -> Unit,
-    onLike: () -> Unit,
+    onSelectReaction: (ReactionKind) -> Unit,
     onReply: () -> Unit,
     onToggleAnswer: () -> Unit,
     onEdit: () -> Unit = {},
@@ -1619,11 +1586,13 @@ private fun CommentRow(
                 .fillMaxWidth()
                 .then(
                     if (canInteract) {
-                        Modifier.pointerInput(comment.id, comment.liked) {
+                        Modifier.pointerInput(comment.id, comment.reactionKinds) {
                             detectTapGestures(
                                 onDoubleTap = {
                                     doubleTapHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (!comment.liked) onLike()
+                                    if (comment.reactionKinds.isEmpty()) {
+                                        onSelectReaction(ReactionKind.LIKE)
+                                    }
                                 },
                             )
                         }
@@ -1757,50 +1726,15 @@ private fun CommentRow(
                         .size(18.dp)
                         .clickable(onClick = onShare),
                 )
-                val commentHaptic = LocalHapticFeedback.current
-                val heartColor by animateColorAsState(
-                    targetValue = if (comment.liked) Color(0xFFF43F6E) else tokens.mutedText,
-                    animationSpec = tween(if (BsdcThemeTokens.reducedMotion) 0 else 160),
-                    label = "commentHeartColor",
+                ReactionButtonWithDock(
+                    activeReaction = primaryReactionOf(comment.reactionKinds),
+                    activeReactions = comment.reactionKinds,
+                    totalLikes = comment.likes,
+                    language = language,
+                    enabled = canInteract,
+                    showCount = true,
+                    onSelectReaction = onSelectReaction,
                 )
-                val heartScale by animateFloatAsState(
-                    targetValue = if (comment.liked && !BsdcThemeTokens.reducedMotion) 1.2f else 1f,
-                    animationSpec = BsdcMotionSpecs.ReactionPopSpring,
-                    label = "commentHeartScale",
-                )
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            if (comment.liked) Color(0x1FF43F6E) else Color.Transparent,
-                        )
-                        .clickable(enabled = canInteract) {
-                            commentHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onLike()
-                        }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = if (comment.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = if (language == AppLanguage.BN) "মন্তব্য পছন্দ" else "Like comment",
-                        tint = heartColor,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .graphicsLayer {
-                                scaleX = heartScale
-                                scaleY = heartScale
-                            },
-                    )
-                    BsdcRollingCounter(
-                        count = comment.likes.toLong(),
-                        language = language,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = heartColor,
-                        fontWeight = if (comment.liked) FontWeight.Bold else FontWeight.Medium,
-                    )
-                }
 
                 if (comment.depth < 3) {
                     Row(

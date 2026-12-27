@@ -36,6 +36,10 @@ class FeedPagingContractTest {
         "android-app", "core", "database", "src", "main", "kotlin", "bd", "info", "bsdc", "app",
         "core", "database", "BsdcDaos.kt",
     )
+    private val pager = readRepoFile(
+        "android-app", "feature", "feed", "src", "main", "kotlin", "bd", "info", "bsdc", "app",
+        "feature", "feed", "FeedPagingSource.kt",
+    )
 
     @Test
     fun loadFeedAcceptsACursorAndForwardsItToBothQueryShapes() {
@@ -119,10 +123,23 @@ class FeedPagingContractTest {
             repository.contains(".ifEmpty { database.postDao().listFeed(\"latest\", 45) }"),
         )
         assertTrue(repository.contains("isFromOfflineCache = true"))
+        assertTrue(
+            "a continuation must not turn the first Room snapshot into a second page",
+            repository.contains("if (cursor != null) {\n            return@withContext FeedLoadBundle("),
+        )
         assertTrue(screen.contains("status.fromCache = bundle.isFromOfflineCache"))
+        assertTrue(screen.contains("if (bundle.isFromOfflineCache) {"))
+        assertTrue(screen.contains("paging.reachedEnd = false"))
         assertTrue(screen.contains("if (!bundle.isFromOfflineCache) status.newPostCount = 0"))
         assertTrue(screen.contains("newPostCountTab != tab"))
         assertTrue(screen.contains("paging.reachedEnd = !bundle.isFromOfflineCache &&"))
+    }
+
+    @Test
+    fun thePagingAdapterDoesNotTurnAnOfflineSnapshotIntoATerminalPage() {
+        assertTrue(pager.contains("if (bundle.isFromOfflineCache) {"))
+        assertTrue(pager.contains("throw IllegalStateException(\"Offline cache is not a remote cursor page\")"))
+        assertTrue(pager.contains("CursorPage(items = bundle.posts, nextCursor = bundle.nextCursor)"))
     }
 
     @Test
@@ -165,10 +182,11 @@ class FeedPagingContractTest {
             "a page must not be appended with + (duplicate ids crash items(key = ...))",
             screen.contains("posts = posts + bundle.posts"),
         )
-        assertTrue(
-            "a failed page keeps the posts already on screen",
+        assertFalse(
+            "a failed or offline page is not proof that the feed ended",
             screen.contains("paging.reachedEnd = posts.isNotEmpty()"),
         )
+        assertTrue(screen.contains("paging.reachedEnd = false"))
         assertTrue(
             "the in-flight flag must be cleared even when the effect is cancelled",
             screen.contains("} finally {\n            paging.isLoadingMore = false\n        }"),

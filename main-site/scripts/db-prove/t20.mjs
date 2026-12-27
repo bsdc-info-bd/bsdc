@@ -134,8 +134,20 @@ const before = await makeDb({
     // This fixture intentionally replays a pre-trash schema. 0216 reads the
     // trash and follow columns added by later migrations, so it does not belong
     // in this historical before-picture (the complete schema is tested by t20
-    // itself and by t216).
+    // itself and by t216). 0217 is the same later recommendation pipeline and
+    // likewise cannot be applied to this intentionally pre-trash history.
     '0216_',
+    '0217_',
+    // The Forem/article, interaction and achievement migrations are later than
+    // this intentionally pre-trash fixture as well. They require deleted_at
+    // and the channel/revision schema; the complete history is covered by their
+    // own proofs and by the full replay.
+    '0218_',
+    '0219_',
+    '0220_',
+    '0221_',
+    '0222_',
+    '0223_',
   ],
 });
 await before.exec(`
