@@ -1312,8 +1312,8 @@ private fun ConversationThreadScreen(
                     )
                     IconButton(
                         enabled = draftBody.trim().isNotEmpty() && !enqueueInFlight,
-                        onClick = {
-                            if (enqueueInFlight) return@onClick
+                        onClick = sendMessage@ {
+                            if (enqueueInFlight) return@sendMessage
                             enqueueInFlight = true
                             val textToSend = draftBody.trim()
                             val editMsg = editingTarget
