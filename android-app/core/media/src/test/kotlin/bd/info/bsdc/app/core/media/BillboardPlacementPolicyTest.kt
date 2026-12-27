@@ -12,8 +12,8 @@ class BillboardPlacementPolicyTest {
         val wide = feedBillboardPlacements(false)
         assertEquals(
             listOf(
-                BillboardPlacement.MOBILE_PULL,
                 BillboardPlacement.FEED_FIRST,
+                BillboardPlacement.MOBILE_POPUP,
                 BillboardPlacement.FEED_SECOND,
             ),
             compact,

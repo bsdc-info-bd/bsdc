@@ -1,4 +1,4 @@
-import { ArrowUpRight, X } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { MediaImage } from '@/components/media/MediaImage';
 import { useBillboardSlot } from '@/hooks/use-billboards';
@@ -44,18 +44,18 @@ export interface BillboardViewProps {
   billboard: ServedBillboard;
   slotRef: (node: HTMLElement | null) => void;
   onClick: () => void;
-  onDismiss: () => void;
   className?: string | undefined;
 }
 
-/** Presentational card shared by inline, popup and slide billboard surfaces. */
-export function BillboardView({
-  billboard,
-  slotRef,
-  onClick,
-  onDismiss,
-  className,
-}: BillboardViewProps) {
+/**
+ * Presentational card shared by inline, sheet and slide billboard surfaces.
+ *
+ * There is deliberately no dismiss control: published billboards and ad
+ * campaigns are part of the page, not removable by the reader. Only a modal
+ * surface (the mobile bottom sheet) may be closed, and closing it is a
+ * presentation action — nothing is suppressed and no dismissal is recorded.
+ */
+export function BillboardView({ billboard, slotRef, onClick, className }: BillboardViewProps) {
   const href = safeBillboardUrl(billboard.ctaUrl);
   const image = safeBillboardImage(billboard.imageUrl);
   const accent = safeBillboardAccent(billboard.accentColor);
@@ -81,14 +81,6 @@ export function BillboardView({
         <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#4B5563]">
           {badge}
         </span>
-        <button
-          type="button"
-          aria-label="Dismiss billboard"
-          className="inline-flex size-6 items-center justify-center rounded-full text-[#6B7280] hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          onClick={onDismiss}
-        >
-          <X size={14} aria-hidden="true" />
-        </button>
       </div>
       {image && billboard.template !== 'inline' ? (
         <MediaImage
@@ -148,27 +140,14 @@ export function BillboardSlot({
   pageKey,
   className,
 }: BillboardSlotProps) {
-  const { billboard, ref, onClick, onDismiss } = useBillboardSlot(placement, {
+  const { billboard, ref, onClick } = useBillboardSlot(placement, {
     path,
     tags,
     slotIndex,
     pageKey,
   });
-  const [dismissed, setDismissed] = useState(false);
-  useEffect(() => {
-    setDismissed(false);
-  }, [billboard?.id]);
-  if (!billboard || dismissed) return null;
+  if (!billboard) return null;
   return (
-    <BillboardView
-      billboard={billboard}
-      slotRef={ref}
-      onClick={onClick}
-      onDismiss={() => {
-        setDismissed(true);
-        onDismiss();
-      }}
-      className={className}
-    />
+    <BillboardView billboard={billboard} slotRef={ref} onClick={onClick} className={className} />
   );
 }

@@ -7,9 +7,11 @@ const val MAX_BILLBOARDS_PER_PAGE: Int = 3
 const val MAX_PAID_ADS_PER_PAGE: Int = 3
 
 /**
- * Compact phones use the mobile surfaces plus the first two feed slots. Wider
- * screens use the feed lead and the two right-rail slots. Post details use
- * mobile surfaces on compact screens and article/author slots otherwise.
+ * Compact phones carry the feed slots and one modal bottom-sheet placement —
+ * the mobile surfaces (pull banner, popup dialog, slide banner) are replaced
+ * by the sheet. Wider screens use the feed lead and the two right-rail slots.
+ * Post details use the sheet on compact screens and article/author slots
+ * otherwise.
  *
  * The returned lists are complete, ordered allocations, not mutable counters.
  * Compose call sites render only placements in the list for the configuration.
@@ -17,8 +19,8 @@ const val MAX_PAID_ADS_PER_PAGE: Int = 3
 fun feedBillboardPlacements(isCompact: Boolean): List<BillboardPlacement> =
     if (isCompact) {
         listOf(
-            BillboardPlacement.MOBILE_PULL,
             BillboardPlacement.FEED_FIRST,
+            BillboardPlacement.MOBILE_POPUP,
             BillboardPlacement.FEED_SECOND,
         )
     } else {
@@ -31,11 +33,7 @@ fun feedBillboardPlacements(isCompact: Boolean): List<BillboardPlacement> =
 
 fun postBillboardPlacements(isCompact: Boolean): List<BillboardPlacement> =
     if (isCompact) {
-        listOf(
-            BillboardPlacement.MOBILE_PULL,
-            BillboardPlacement.MOBILE_POPUP,
-            BillboardPlacement.MOBILE_SLIDE,
-        )
+        listOf(BillboardPlacement.MOBILE_POPUP)
     } else {
         listOf(
             BillboardPlacement.POST_FOOTER,

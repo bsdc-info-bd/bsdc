@@ -113,14 +113,16 @@ export function RightRail() {
       aria-label="Billboards, active discussions, ads and trending guides"
       className="hidden w-full min-w-0 flex-col gap-4 xl:flex xl:w-[320px] xl:shrink-0"
     >
-      <div className="xl:sticky xl:top-20 xl:flex xl:max-h-[calc(100vh-6rem)] xl:flex-col xl:gap-4 xl:overflow-y-auto xl:pr-1 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
+      <div className="xl:sticky xl:top-20 xl:flex xl:max-h-[calc(100vh-6rem)] xl:flex-col xl:gap-4 xl:overflow-y-auto xl:overscroll-contain xl:pr-1 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
+        {/* Reader-requested order: the top billboard leads, active discussions
+            follow, the second billboard returns, then the ad campaign. */}
         {includesBillboardPlacement(placements, 'sidebar_right_1') ? (
           <BillboardSlot placement="sidebar_right_1" slotIndex={0} pageKey={pageKey} />
         ) : null}
+        <ActiveDiscussionsWidget />
         {includesBillboardPlacement(placements, 'sidebar_right_2') ? (
           <BillboardSlot placement="sidebar_right_2" slotIndex={1} pageKey={pageKey} />
         ) : null}
-        <ActiveDiscussionsWidget />
         <AdSlot placement="sidebar" slotIndex={1} slotContext="right_rail" />
         <TrendingGuidesWidget />
       </div>
