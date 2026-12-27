@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -195,7 +197,7 @@ fun MasterpieceMarkdownEditor(
                     }
                 }
                 event.key == Key.V && commandModifier -> {
-                    val pasted = clipboard.getText().text
+                    val pasted = clipboard.getText()?.text.orEmpty()
                     val sanitized = MarkdownEditorEngine.sanitizePaste(pasted)
                     if (sanitized == pasted) {
                         false

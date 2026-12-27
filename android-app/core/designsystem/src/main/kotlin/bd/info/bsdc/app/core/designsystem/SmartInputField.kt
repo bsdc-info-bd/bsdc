@@ -11,6 +11,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -74,6 +75,7 @@ fun SmartInputField(
                 }
             },
         )
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -95,7 +97,7 @@ fun SmartInputField(
         singleLine = singleLine,
         maxLines = maxLines,
         minLines = minLines,
-        interactionSource = interactionSource,
+        interactionSource = resolvedInteractionSource,
         shape = shape,
         colors = colors,
         onTextLayout = onTextLayout,
@@ -145,6 +147,7 @@ fun SmartInputField(
                 }
             },
         )
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -166,7 +169,7 @@ fun SmartInputField(
         singleLine = singleLine,
         maxLines = maxLines,
         minLines = minLines,
-        interactionSource = interactionSource,
+        interactionSource = resolvedInteractionSource,
         shape = shape,
         colors = colors,
         onTextLayout = onTextLayout,
