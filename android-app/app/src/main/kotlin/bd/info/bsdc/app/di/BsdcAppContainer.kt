@@ -145,6 +145,7 @@ class BsdcAppContainer(appContext: Context) {
             database = database,
             imageLoader = imageLoader,
             prefsStore = syncPrefsStore,
+            mediaRepository = mediaRepository,
         )
     }
 
@@ -173,6 +174,7 @@ class BsdcAppContainer(appContext: Context) {
         MessengerRepository(
             supabase = supabaseRestClient,
             database = database,
+            mediaRepository = mediaRepository,
         )
     }
 

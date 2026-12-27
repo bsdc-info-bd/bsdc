@@ -109,6 +109,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -138,12 +139,14 @@ import bd.info.bsdc.app.core.media.BsdcImgbbImage
 import bd.info.bsdc.app.core.media.BsdcMediaLightboxDialog
 import bd.info.bsdc.app.core.media.BsdcGalleryPickerSheet
 import bd.info.bsdc.app.core.media.BsdcMediaRepository
+import bd.info.bsdc.app.core.media.BsdcImageUrlResolver
 import bd.info.bsdc.app.core.media.GalleryCopy
 import bd.info.bsdc.app.core.media.GalleryFilter
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.BsdcGalleryImage
 import bd.info.bsdc.app.core.model.MediaPurpose
 import bd.info.bsdc.app.core.push.PushEventBus
+import bd.info.bsdc.app.core.sync.SyncScheduler
 import coil3.ImageLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -788,6 +791,7 @@ private fun ConversationThreadScreen(
     onOpenProfileHandle: (String) -> Unit,
 ) {
     val bn = language == AppLanguage.BN
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val cachedMessages by repository.observeCachedMessages(conversationId).collectAsStateWithLifecycle(emptyList())
@@ -799,6 +803,7 @@ private fun ConversationThreadScreen(
     var members by remember(conversationId) { mutableStateOf<List<ConversationMemberItem>>(emptyList()) }
     var liveStatus by remember(conversationId) { mutableStateOf(LiveChannelStatus.CONNECTING) }
     var typingUids by remember(conversationId) { mutableStateOf<List<String>>(emptyList()) }
+    var presenceUids by remember(conversationId) { mutableStateOf<List<String>>(emptyList()) }
     var channelHandle by remember(conversationId) { mutableStateOf<SupabaseRealtimeTransport.ChannelHandle?>(null) }
 
     var draftBody by rememberSaveable(conversationId) { mutableStateOf("") }
@@ -810,6 +815,7 @@ private fun ConversationThreadScreen(
     var selectedActionMsg by remember(conversationId) { mutableStateOf<ChatMessageItem?>(null) }
     var lightboxUrl by remember(conversationId) { mutableStateOf<String?>(null) }
     var uploadProgress by remember(conversationId) { mutableStateOf<Int?>(null) }
+    var enqueueInFlight by remember(conversationId) { mutableStateOf(false) }
     var errorBanner by remember(conversationId) { mutableStateOf<String?>(null) }
     var showLibrary by remember(conversationId) { mutableStateOf(false) }
     val library = GalleryCopy.forLanguage(bn)
@@ -848,7 +854,7 @@ private fun ConversationThreadScreen(
 
     suspend fun loadThread() {
         runCatching {
-            val msgs = repository.fetchConversationMessages(conversationId)
+            val msgs = repository.fetchConversationMessages(conversationId, viewerUid = viewerUid)
             val st = repository.fetchConversationState(conversationId)
             val pn = repository.fetchPinnedMessages(conversationId)
             val mem = repository.fetchMembers(conversationId)
@@ -899,6 +905,10 @@ private fun ConversationThreadScreen(
                     typingUids = uids
                 }
 
+                override fun onPresenceUsers(uids: List<String>) {
+                    presenceUids = uids
+                }
+
                 override fun onStatusChanged(status: LiveChannelStatus) {
                     liveStatus = status
                 }
@@ -915,7 +925,7 @@ private fun ConversationThreadScreen(
     LaunchedEffect(conversationId, liveStatus) {
         while (true) {
             delay(if (liveStatus == LiveChannelStatus.LIVE) 60_000L else 12_000L)
-            runCatching { repository.fetchConversationMessages(conversationId) }
+            runCatching { repository.fetchConversationMessages(conversationId, viewerUid = viewerUid) }
                 .onSuccess { serverMessages = it }
         }
     }
@@ -938,40 +948,69 @@ private fun ConversationThreadScreen(
             .onSuccess { searchHits = it }
     }
 
+    /** Enqueue first, then attempt the shared flush. A network failure is not a lost draft. */
+    fun enqueueAndFlushImage(
+        mediaUrl: String,
+        mediaName: String,
+        mediaAssetId: String? = null,
+    ) {
+        if (enqueueInFlight) return
+        enqueueInFlight = true
+        val caption = draftBody.trim()
+        val replyId = replyTarget?.id
+        scope.launch {
+            uploadProgress = 5
+            try {
+                val durableMediaUrl = if (BsdcImageUrlResolver.isLocalImageUri(mediaUrl)) {
+                    mediaRepository.persistImageForOutbox(Uri.parse(mediaUrl))
+                } else {
+                    mediaUrl
+                }
+                val clientId = repository.enqueueImageMessage(
+                    conversationId = conversationId,
+                    body = caption,
+                    mediaUrl = durableMediaUrl,
+                    mediaName = mediaName,
+                    mediaAssetId = mediaAssetId,
+                    replyToId = replyId,
+                )
+                // The row is durable now; clear the composer so a second tap cannot enqueue a
+                // second logical message. The outbox row remains visible until confirmation.
+                draftBody = ""
+                replyTarget = null
+                uploadProgress = null
+                val result = repository.retryOutboxMessage(clientId)
+                if (result.isFailure) {
+                    SyncScheduler.triggerOutboxFlush(context, clientId)
+                    errorBanner = if (bn) {
+                        "ছবি সারিবদ্ধ আছে; সংযোগ এলে স্বয়ংক্রিয়ভাবে পাঠানো হবে"
+                    } else {
+                        "Photo queued; it will upload and send when the connection returns"
+                    }
+                } else {
+                    errorBanner = null
+                    loadThread()
+                }
+            } catch (cancelled: CancellationException) {
+                uploadProgress = null
+                throw cancelled
+            } catch (err: Throwable) {
+                uploadProgress = null
+                errorBanner = err.message
+                    ?: if (bn) "ছবি পাঠানো যায়নি" else "Photo could not be queued"
+            } finally {
+                enqueueInFlight = false
+            }
+        }
+    }
+
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            uploadProgress = 5
-            runCatching {
-                val uploaded = mediaRepository.uploadImageUri(
-                    uri = uri,
-                    // A conversation's own shelf, since 0132: a photo sent in chat used
-                    // to be filed with the pictures attached to comments, which put it in
-                    // the wrong place in the member's library and gave the edge the wrong
-                    // size and promise for it.
-                    purpose = MediaPurpose.CHAT_IMAGE,
-                    onProgress = { pct -> uploadProgress = pct },
-                )
-                repository.sendMessageWithOutbox(
-                    conversationId = conversationId,
-                    body = draftBody.trim(),
-                    kind = "image",
-                    mediaUrl = uploaded.url,
-                    mediaName = "image-${System.currentTimeMillis()}.webp",
-                    replyToId = replyTarget?.id,
-                )
-            }.onSuccess {
-                uploadProgress = null
-                draftBody = ""
-                replyTarget = null
-                loadThread()
-            }.onFailure { err ->
-                uploadProgress = null
-                errorBanner = err.message ?: if (bn) "ছবি পাঠানো যায়নি" else "Photo upload failed"
-            }
-        }
+        val fileName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null }
+            ?: "image-${System.currentTimeMillis()}.webp"
+        enqueueAndFlushImage(uri.toString(), fileName)
     }
 
     /**
@@ -984,27 +1023,14 @@ private fun ConversationThreadScreen(
      * this is the same send, with the bytes skipped.
      */
     fun sendPickedPhoto(picked: List<BsdcGalleryImage>) {
-        val url = picked.firstOrNull()?.url.orEmpty()
-        if (url.isEmpty()) return
-        scope.launch {
-            runCatching {
-                repository.sendMessageWithOutbox(
-                    conversationId = conversationId,
-                    body = draftBody.trim(),
-                    kind = "image",
-                    mediaUrl = url,
-                    mediaName = "image-${System.currentTimeMillis()}.webp",
-                    replyToId = replyTarget?.id,
-                )
-            }.onSuccess {
-                draftBody = ""
-                replyTarget = null
-                loadThread()
-            }.onFailure { err ->
-                errorBanner = err.message
-                    ?: if (bn) "ছবি পাঠানো যায়নি" else "Photo send failed"
-            }
-        }
+        val image = picked.firstOrNull() ?: return
+        if (image.url.isEmpty()) return
+        val extension = image.mimeType.substringAfter('/', "webp").ifBlank { "webp" }
+        enqueueAndFlushImage(
+            mediaUrl = image.url,
+            mediaName = "picture.$extension",
+            mediaAssetId = image.id.takeIf { it.isNotBlank() },
+        )
     }
 
     BsdcGalleryPickerSheet(
@@ -1082,13 +1108,21 @@ private fun ConversationThreadScreen(
                         Text(headerTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val sub = when {
                             typingUids.isNotEmpty() -> if (bn) "টাইপ করছেন..." else "typing..."
+                            presenceUids.isNotEmpty() && liveStatus == LiveChannelStatus.LIVE -> {
+                                val count = BanglaDigitFormatter.formatCount(presenceUids.size.toLong(), language)
+                                if (bn) "$count জন অনলাইনে" else "$count online"
+                            }
                             liveStatus == LiveChannelStatus.LIVE -> if (bn) "লাইভ সংযুক্ত" else "Live"
                             else -> if (bn) "অফলাইন/সিঙ্ক হচ্ছে" else "Syncing"
                         }
                         Text(
                             text = sub,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (typingUids.isNotEmpty()) MaterialTheme.colorScheme.primary else BsdcThemeTokens.colors.mutedText,
+                            color = if (typingUids.isNotEmpty() || presenceUids.isNotEmpty()) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                BsdcThemeTokens.colors.mutedText
+                            },
                         )
                     }
                 },
@@ -1277,32 +1311,58 @@ private fun ConversationThreadScreen(
                         },
                     )
                     IconButton(
-                        enabled = draftBody.trim().isNotEmpty(),
+                        enabled = draftBody.trim().isNotEmpty() && !enqueueInFlight,
                         onClick = {
+                            if (enqueueInFlight) return@onClick
+                            enqueueInFlight = true
                             val textToSend = draftBody.trim()
                             val editMsg = editingTarget
                             val repMsg = replyTarget
-                            draftBody = ""
-                            editingTarget = null
-                            replyTarget = null
-                            channelHandle?.signalTyping(false)
+                            val isSnippet = snippetMode
+                            val lang = if (isSnippet) snippetLanguage else ""
                             scope.launch {
-                                if (editMsg != null) {
-                                    runCatching { repository.editMessage(editMsg.id, textToSend) }
-                                        .onSuccess { loadThread() }
-                                        .onFailure { errorBanner = it.message }
-                                } else {
-                                    val kind = if (snippetMode) "snippet" else "text"
-                                    val lang = if (snippetMode) snippetLanguage else ""
-                                    snippetMode = false
-                                    repository.sendMessageWithOutbox(
-                                        conversationId = conversationId,
-                                        body = textToSend,
-                                        kind = kind,
-                                        codeLanguage = lang,
-                                        replyToId = repMsg?.id,
-                                    )
-                                    loadThread()
+                                try {
+                                    if (editMsg != null) {
+                                        repository.editMessage(editMsg.id, textToSend)
+                                        draftBody = ""
+                                        editingTarget = null
+                                        replyTarget = null
+                                        channelHandle?.signalTyping(false)
+                                        loadThread()
+                                    } else {
+                                        val clientId = repository.enqueueTextMessage(
+                                            conversationId = conversationId,
+                                            body = textToSend,
+                                            kind = if (isSnippet) "snippet" else "text",
+                                            codeLanguage = lang,
+                                            replyToId = repMsg?.id,
+                                        )
+                                        // Clear only after Room has durably accepted the row.
+                                        draftBody = ""
+                                        editingTarget = null
+                                        replyTarget = null
+                                        snippetMode = false
+                                        channelHandle?.signalTyping(false)
+                                        val result = repository.retryOutboxMessage(clientId)
+                                        if (result.isFailure) {
+                                            SyncScheduler.triggerOutboxFlush(context, clientId)
+                                            errorBanner = if (bn) {
+                                                "বার্তা সারিবদ্ধ আছে; সংযোগ এলে পাঠানো হবে"
+                                            } else {
+                                                "Message queued; it will send when the connection returns"
+                                            }
+                                        } else {
+                                            errorBanner = null
+                                            loadThread()
+                                        }
+                                    }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (err: Throwable) {
+                                    errorBanner = err.message
+                                        ?: if (bn) "বার্তা পাঠানো যায়নি" else "Message could not be queued"
+                                } finally {
+                                    enqueueInFlight = false
                                 }
                             }
                         },
@@ -1458,7 +1518,8 @@ private fun ConversationThreadScreen(
                         onSwipeReply = { replyTarget = msg },
                         onRetryOutbox = { cid ->
                             scope.launch {
-                                repository.retryOutboxMessage(cid)
+                                val result = repository.retryOutboxMessage(cid)
+                                if (result.isFailure) SyncScheduler.triggerOutboxFlush(context, cid)
                                 loadThread()
                             }
                         },

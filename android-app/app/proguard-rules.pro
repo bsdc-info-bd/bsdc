@@ -50,6 +50,9 @@
 -dontwarn com.google.mlkit.**
 -dontwarn androidx.camera.**
 
+# WorkManager instantiates this connected-network recovery worker by class name.
+-keep class bd.info.bsdc.app.core.sync.MessengerOutboxWorker { *; }
+
 # Room Persistence (entities, DAOs, generated _Impl classes under R8 fullMode)
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class * { *; }

@@ -80,6 +80,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcNavCapsuleItem
 import bd.info.bsdc.app.core.designsystem.BsdcSmartAlertIsland
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.media.BsdcAvatar
+import bd.info.bsdc.app.core.media.BsdcMediaRepository
 import bd.info.bsdc.app.core.media.BsdcMediaGalleryStudioScreen
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.BsdcHosts
@@ -314,6 +315,7 @@ fun BsdcAppShell(
 
     suspend fun wipeLocalAccountData() {
         container.database.wipeUserScopedTables()
+        BsdcMediaRepository.clearOutboxImages(context.applicationContext)
         ComposerUploadStaging(context.applicationContext).deleteAll()
         // Wish list, recently viewed, and active order tracker state are per-device
         // and must not outlive the account on a shared phone.

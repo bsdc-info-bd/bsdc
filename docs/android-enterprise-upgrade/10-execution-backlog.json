@@ -91,16 +91,16 @@
       "id": "RESP-05",
       "title": "Messenger & Realtime",
       "priority": "P1",
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "RESP-04"
       ],
-      "acceptance": "See 08-response-05.md",
+      "acceptance": "See 08-response-05.md and 16-response-05-tlr.json",
       "evidence": [
-        "unit tests",
-        "lint",
-        "device matrix",
-        "updated CSV/JSON status"
+        "Durable outbox, realtime protocol/reconnect, exact-thread routing, bounded media, and focused unit/contract tests are authored.",
+        "The isolated Response 05 candidate passes whitespace, syntax-parser, module-boundary, large-file, existing TLR, release-verifier, and parity checks; these are static checks, not Android execution.",
+        "Fresh JVM/Android unit tests, Android compilation, lint, live send_message_once/Realtime verification, offline reconnect/process-death checks, exact-thread device navigation, and the 3 GB no-OOM run remain pending.",
+        "16-response-05-tlr.json maps eight touched feature rows, four lifecycle scenarios, and four open release gates; release_complete=false and all five acceptance criteria remain unchecked."
       ]
     },
     {

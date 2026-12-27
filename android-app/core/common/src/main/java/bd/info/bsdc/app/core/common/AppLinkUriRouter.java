@@ -122,14 +122,42 @@ public final class AppLinkUriRouter {
         if (data == null || data.isEmpty()) {
             return new LinkDestination.Ignored("The notification carried no destination.");
         }
-        String candidate = firstNonBlank(data.get("path"), data.get("url"), data.get("link"));
+        // The current push worker uses the flat schema (deep_link/type), while older
+        // notifications and installed clients still use path/url and kind/id.
+        String candidate = firstNonBlank(
+            data.get("deep_link"), data.get("url"), data.get("path"), data.get("link")
+        );
+        String rawKind = firstNonBlank(
+            data.get("type"), data.get("kind"), MessengerDestinationPolicy.metadataField(data, "kind")
+        );
+        String kind = rawKind == null ? "" : rawKind.trim().toLowerCase(Locale.ROOT);
+        String id = rawNonBlank(data.get("id"), data.get("conversation_id"));
+        if (id == null) id = "";
+        if (id.isEmpty() && MessengerDestinationPolicy.isMessengerPayload(data)) {
+            id = MessengerDestinationPolicy.explicitConversationId(data);
+        }
+        if (MessengerDestinationPolicy.hasConflict(data, id)) {
+            return new LinkDestination.Ignored("The notification named conflicting messenger destinations.");
+        }
+        // A flat messenger payload may use /notifications as its generic fallback while
+        // carrying the exact conversation separately. A URL and explicit id must agree;
+        // otherwise fail closed instead of opening whichever destination appeared first.
+        if (MessengerDestinationPolicy.isMessengerPayload(data) && !id.isEmpty()) {
+            if (!isSafePushId(id)) {
+                return new LinkDestination.Ignored("The notification named an unsafe conversation id.");
+            }
+            if (candidate == null || isInboxFallback(candidate)) {
+                return routeNativePath("/messages/" + id);
+            }
+            String pathId = messengerPathId(candidate);
+            if (pathId == null || !pathId.equalsIgnoreCase(id)) {
+                return new LinkDestination.Ignored("The notification named conflicting conversation destinations.");
+            }
+            return routeNativePath("/messages/" + id);
+        }
         if (candidate != null) {
             return resolveLink(candidate);
         }
-        String rawKind = data.get("kind");
-        String kind = rawKind == null ? "" : rawKind.trim();
-        String id = data.get("id");
-        if (id == null) id = "";
 
         // Every path below is built by concatenation, so the id is the whole of the
         // validation. Today the result is safe because the screen router matches known
@@ -147,6 +175,9 @@ public final class AppLinkUriRouter {
         // to be, so these fall through to Ignored rather than a substituted route.
         switch (kind) {
             case "message":
+            case "group_message":
+            case "reaction_message":
+            case "read_receipt":
                 return id.isEmpty()
                     ? new LinkDestination.Ignored("The notification named no conversation.")
                     : routeNativePath("/messages/" + id);
@@ -321,9 +352,25 @@ public final class AppLinkUriRouter {
         return sb.toString();
     }
 
+    private static boolean isInboxFallback(String candidate) {
+        return MessengerDestinationPolicy.isInboxFallback(candidate);
+    }
+
+    /** Returns the id only for one exact /messages/<id> path, not a child or encoded path. */
+    private static String messengerPathId(String candidate) {
+        return MessengerDestinationPolicy.conversationIdFromPath(candidate);
+    }
+
     private static String firstNonBlank(String... values) {
         for (String v : values) {
             if (v != null && !v.isBlank()) return v.trim();
+        }
+        return null;
+    }
+
+    private static String rawNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) return value;
         }
         return null;
     }

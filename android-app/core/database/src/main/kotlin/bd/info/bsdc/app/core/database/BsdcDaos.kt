@@ -77,14 +77,34 @@ interface OutboxMessageDao {
     @Query("SELECT * FROM pending_outbox_messages WHERE status IN ('PENDING', 'FAILED') AND retryCount < 6 ORDER BY createdAtEpochMs ASC")
     suspend fun listFlushable(): List<PendingOutboxMessageEntity>
 
+    /** Include interrupted and exhausted rows when reconciling against a confirmed server page. */
+    @Query("SELECT * FROM pending_outbox_messages WHERE conversationId = :conversationId ORDER BY createdAtEpochMs ASC")
+    suspend fun listForConversation(conversationId: String): List<PendingOutboxMessageEntity>
+
+    @Query("SELECT * FROM pending_outbox_messages WHERE clientMessageId = :clientId LIMIT 1")
+    suspend fun findByClientId(clientId: String): PendingOutboxMessageEntity?
+
     @Query("SELECT COUNT(*) FROM pending_outbox_messages WHERE status IN ('PENDING', 'FAILED') AND retryCount < 6")
     suspend fun countFlushable(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(message: PendingOutboxMessageEntity)
 
+    /** A process restart has no in-flight request to preserve; make the row retryable again. */
+    @Query("UPDATE pending_outbox_messages SET status = 'FAILED' WHERE status = 'SENDING'")
+    suspend fun recoverInterrupted()
+
     @Query("UPDATE pending_outbox_messages SET status = :status, retryCount = :retryCount WHERE clientMessageId = :clientId")
     suspend fun updateStatus(clientId: String, status: String, retryCount: Int)
+
+    /** Persist a completed upload before the first send attempt can lose its response. */
+    @Query("UPDATE pending_outbox_messages SET mediaUrl = :mediaUrl, mediaAssetId = :mediaAssetId, mediaName = :mediaName WHERE clientMessageId = :clientId")
+    suspend fun updateMedia(
+        clientId: String,
+        mediaUrl: String,
+        mediaAssetId: String?,
+        mediaName: String,
+    )
 
     @Query("DELETE FROM pending_outbox_messages WHERE clientMessageId = :clientId")
     suspend fun remove(clientId: String)
@@ -110,7 +130,9 @@ interface MessengerCacheDao {
     @Query("DELETE FROM messages_cache WHERE conversationId NOT IN (:keepIds)")
     suspend fun deleteMessagesForThreadsNotIn(keepIds: List<String>)
 
-    @Query("SELECT * FROM messages_cache WHERE conversationId = :conversationId ORDER BY createdAtEpochMs ASC LIMIT 500")
+    // Keep the latest bounded offline window. The repository reverses this page for the
+    // LazyColumn; a plain ASC LIMIT would pin the oldest history and hide new messages.
+    @Query("SELECT * FROM messages_cache WHERE conversationId = :conversationId ORDER BY createdAtEpochMs DESC LIMIT 200")
     fun observeMessages(conversationId: String): Flow<List<CachedMessageEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

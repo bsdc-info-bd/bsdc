@@ -48,7 +48,10 @@ class DeepLinkLifecycleContractTest {
         assertTrue(activity.contains("resolveIncomingIntent(intent)"))
         assertTrue(activity.contains("outState.putLong(STATE_PENDING_NONCE, pending.nonce)"))
         assertTrue(activity.contains("pendingDeepLink?.nonce == nonce"))
-        assertTrue(activity.contains("runCatching { incoming.extras }.getOrNull()"))
+        assertTrue(activity.contains("val extrasResult = runCatching { incoming.extras }"))
+        assertTrue(activity.contains("val extras = extrasResult.getOrNull()"))
+        assertTrue(activity.contains("if (extras != null)"))
+        assertTrue(activity.contains("Conflicting data URI and notification destinations."))
         assertTrue(activity.contains("runCatching { extras.get(key) as? String }.getOrNull()"))
         assertTrue(activity.contains("LinkDestinationCodec.encode(destination)"))
     }

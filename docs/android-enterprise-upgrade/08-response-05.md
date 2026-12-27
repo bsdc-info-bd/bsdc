@@ -46,13 +46,21 @@ Make messaging reliable on flaky networks and low-RAM devices.
 - Search tests
 - Room DAO tests
 
+## Execution status — implementation in progress
+
+The Response 05 slice now has a durable Room outbox with stable client IDs, connected-network recovery, realtime envelope/presence parsing and generation-guarded reconnects, exact-thread push aliases, bounded image reads/cache policy, and focused unit/contract tests. The isolated candidate passes whitespace, Kotlin/Java syntax, module-boundary, large-file, Response 02–04 TLR, aggregate traceability, release-verifier, and parity checks.
+
+These checks are not Android execution or acceptance evidence. Fresh JVM/Android unit tests, Android compilation, lint, live `send_message_once`/Realtime verification, offline reconnect/process-death tests, exact-thread device navigation, and the 3 GB no-OOM run remain pending. The five criteria below therefore stay unchecked and `release_complete` remains false in `16-response-05-tlr.json`.
+
+The inbox and conversation remain hosted by the existing Messages tab; this patch adds no new navigation route or screen-inventory entry. ImgBB remains the only remote media host, voice notes remain excluded, push-channel redesign remains out of scope, and polling fallback remains available when Realtime is unavailable.
+
 ## Acceptance criteria
 
-- [ ] Offline sends queue and flush once
-- [ ] No duplicate messages after reconnect
-- [ ] Typing/presence degrades gracefully
-- [ ] Conversation deep link opens exact thread
-- [ ] No OOM on 3 GB device test
+- [ ] **R05-AC-01:** Offline sends queue and flush once.
+- [ ] **R05-AC-02:** Reconnect creates no duplicate messages.
+- [ ] **R05-AC-03:** Typing/presence degrades gracefully when Realtime is unavailable.
+- [ ] **R05-AC-04:** A conversation deep link opens the exact thread, with malformed or conflicting destinations failing closed.
+- [ ] **R05-AC-05:** A 3 GB device test completes without OOM.
 
 ## Rollback
 

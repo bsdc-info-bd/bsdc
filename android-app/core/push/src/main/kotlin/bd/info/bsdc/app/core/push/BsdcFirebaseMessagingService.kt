@@ -10,6 +10,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
+import bd.info.bsdc.app.core.common.MessengerDestinationPolicy
 import bd.info.bsdc.app.core.network.AppUiPreferences
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -78,11 +79,15 @@ class BsdcFirebaseMessagingService : FirebaseMessagingService() {
         // The collapse key is the flat schema's `collapse_key` (the sanitized
         // conversation/post topic), then the legacy tag.
         val tag = PushNotificationRouter.collapseKeyOf(data)
-        val conversationId = PushNotificationRouter.extractConversationId(
+        val explicitConversationId = PushNotificationRouter.explicitConversationId(data)
+        val extractedConversationId = PushNotificationRouter.extractConversationId(
             relativePath,
-            data[PushNotificationRouter.EXTRA_CONVERSATION_ID]
-                ?: PushNotificationRouter.metadataField(data, PushNotificationRouter.EXTRA_CONVERSATION_ID),
+            explicitConversationId,
         )
+        // Validate every raw alias before sanitization. Otherwise an unsafe URL can become
+        // /notifications and appear to be a valid explicit-id fallback.
+        val conversationConflict = PushNotificationRouter.hasMessengerDestinationConflict(data)
+        val conversationId = if (conversationConflict) null else extractedConversationId
         val notificationIdPayload = (
             data[PushNotificationRouter.EXTRA_NOTIFICATION_ID]
                 ?: PushNotificationRouter.metadataField(
@@ -93,8 +98,8 @@ class BsdcFirebaseMessagingService : FirebaseMessagingService() {
 
         PushEventBus.emit(
             PushArrivalEvent(
-                kind = kind,
-                path = relativePath,
+                kind = if (conversationConflict) "invalid" else kind,
+                path = if (conversationConflict) "/notifications" else relativePath,
                 channelId = channelId,
                 conversationId = conversationId,
                 notificationId = notificationIdPayload,
@@ -106,11 +111,11 @@ class BsdcFirebaseMessagingService : FirebaseMessagingService() {
         // A new order rings the shop's alarm until it is accepted or stopped. The
         // alarm replaces the ordinary alert, so the same order does not ring twice.
         val alarmField = data["alarm"]
-        if (alarmField == OrderAlarmService.ALARM_STOP) {
+        if (!conversationConflict && alarmField == OrderAlarmService.ALARM_STOP) {
             OrderAlarmService.stop(applicationContext)
             return
         }
-        if (PushNotificationRouter.isOrderAlarm(alarmField, relativePath)) {
+        if (!conversationConflict && PushNotificationRouter.isOrderAlarm(alarmField, relativePath)) {
             OrderAlarmService.start(applicationContext, notificationIdPayload, title, body)
             return
         }
@@ -136,12 +141,24 @@ class BsdcFirebaseMessagingService : FirebaseMessagingService() {
             return
         }
 
+        val isInboxFallback = MessengerDestinationPolicy.isInboxFallback(relativePath)
+        val launchPath = when {
+            channelId == PushNotificationRouter.CHANNEL_MESSENGER && conversationConflict -> "/notifications"
+            channelId == PushNotificationRouter.CHANNEL_MESSENGER &&
+                !conversationId.isNullOrBlank() && isInboxFallback -> "/messages/$conversationId"
+            else -> relativePath
+        }
         val launchIntent = (packageManager.getLaunchIntentForPackage(packageName) ?: Intent()).apply {
             action = PushNotificationRouter.ACTION_OPEN_URL
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("url", relativePath)
-            putExtra("path", relativePath)
+            putExtra("deep_link", launchPath)
+            putExtra("url", launchPath)
+            putExtra("path", launchPath)
+            putExtra("type", kind)
             putExtra("kind", kind)
+            // A conflict has already nulled this value. Do not forward an explicit id with
+            // the /notifications fallback: the router would otherwise accept it as legacy.
+            conversationId?.let { putExtra(PushNotificationRouter.EXTRA_CONVERSATION_ID, it) }
         }
         val contentIntent = PendingIntent.getActivity(
             this,

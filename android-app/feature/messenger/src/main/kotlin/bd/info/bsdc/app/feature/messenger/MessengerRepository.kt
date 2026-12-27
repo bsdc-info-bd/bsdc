@@ -5,9 +5,11 @@ import bd.info.bsdc.app.core.database.BsdcDatabase
 import bd.info.bsdc.app.core.database.CachedMessageEntity
 import bd.info.bsdc.app.core.database.CachedThreadEntity
 import bd.info.bsdc.app.core.database.PendingOutboxMessageEntity
-import bd.info.bsdc.app.core.media.ImgbbUrlAllowlist
+import bd.info.bsdc.app.core.media.BsdcImageUrlResolver
+import bd.info.bsdc.app.core.media.BsdcMediaRepository
 import bd.info.bsdc.app.core.network.BsdcHttpClientFactory
 import bd.info.bsdc.app.core.network.SupabaseRestClient
+import bd.info.bsdc.app.core.sync.MessengerOutboxFlusher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -22,6 +24,21 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.Instant
 import java.util.UUID
+
+private val UUID_REGEX = Regex(
+    "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+)
+
+private fun String.isLocalImageUri(): Boolean =
+    startsWith("content://") || startsWith("file://") || startsWith("android.resource://")
+
+private fun chatMediaUrl(raw: String, allowLocal: Boolean = true): String {
+    val value = raw.trim()
+    if (value.isEmpty()) return ""
+    val allowed = (allowLocal && value.isLocalImageUri()) ||
+        BsdcImageUrlResolver.isAllowedChatImageUrl(value)
+    return if (allowed) value else ""
+}
 
 @Serializable
 private data class ConversationInboxRowDto(
@@ -112,6 +129,13 @@ private data class ConversationMessageRowDto(
 )
 
 @Serializable
+private data class ConfirmedClientMessageRowDto(
+    @SerialName("client_id") val clientId: String = "",
+    @SerialName("conversation_id") val conversationId: String = "",
+    @SerialName("sender_uid") val senderUid: String = "",
+)
+
+@Serializable
 data class ChatMemberCandidate(
     val uid: String = "",
     val username: String = "",
@@ -149,8 +173,17 @@ private data class JoinedMemberRowDto(
 class MessengerRepository(
     private val supabase: SupabaseRestClient,
     private val database: BsdcDatabase,
+    private val mediaRepository: BsdcMediaRepository? = null,
 ) {
     private val json = BsdcHttpClientFactory.sharedJson
+    private val outboxFlusher by lazy {
+        MessengerOutboxFlusher(
+            supabase = supabase,
+            database = database,
+            imageUploader = mediaRepository?.let { MessengerOutboxFlusher.uploaderFor(it) },
+            outboxDirectory = mediaRepository?.outboxDirectory,
+        )
+    }
 
     fun observeCachedThreads(): Flow<List<ConversationSummaryItem>> =
         database.messengerCacheDao().observeThreads().map { rows ->
@@ -180,17 +213,18 @@ class MessengerRepository(
 
     fun observeCachedMessages(conversationId: String): Flow<List<ChatMessageItem>> =
         database.messengerCacheDao().observeMessages(conversationId).map { rows ->
-            rows.map { r ->
+            rows.asReversed().map { r ->
                 val reactionsMap = runCatching {
                     json.decodeFromString<Map<String, Int>>(r.reactionsJson)
                 }.getOrDefault(emptyMap())
+                val mediaUrl = chatMediaUrl(r.imageUrl.orEmpty(), allowLocal = false)
                 ChatMessageItem(
                     id = r.messageId,
                     conversationId = r.conversationId,
                     senderUid = r.senderUid.ifBlank { null },
-                    kind = if (!r.imageUrl.isNullOrBlank()) "image" else "text",
+                    kind = if (mediaUrl.isNotBlank()) "image" else "text",
                     body = r.body,
-                    mediaUrl = r.imageUrl.orEmpty(),
+                    mediaUrl = mediaUrl,
                     mediaName = "",
                     codeLanguage = "",
                     replyTo = r.replyToId,
@@ -212,13 +246,14 @@ class MessengerRepository(
     fun observeOutbox(conversationId: String): Flow<List<ChatMessageItem>> =
         database.outboxMessageDao().observeForConversation(conversationId).map { rows ->
             rows.map { row ->
+                val mediaUrl = chatMediaUrl(row.mediaUrl)
                 ChatMessageItem(
                     id = "outbox-${row.clientMessageId}",
                     conversationId = row.conversationId,
                     senderUid = null,
-                    kind = row.kind,
+                    kind = if (row.kind == "image" && mediaUrl.isEmpty()) "text" else row.kind,
                     body = row.body,
-                    mediaUrl = row.mediaUrl,
+                    mediaUrl = mediaUrl,
                     mediaName = row.mediaName,
                     codeLanguage = row.codeLanguage,
                     replyTo = row.replyToMessageId,
@@ -309,13 +344,15 @@ class MessengerRepository(
             if (cachedThreads.isEmpty()) {
                 cacheDao.deleteAllMessages()
                 cacheDao.deleteAllThreads()
-                database.outboxMessageDao().deleteAll()
+                // An empty inbox is not proof that an offline outbox row was delivered. Keep
+                // every queued message so a later reconnect can retry its stable client id.
             } else {
                 if (cachedThreads.size < limit && cachedThreads.size <= 500) {
                     val activeIds = cachedThreads.map { it.conversationId }
                     cacheDao.deleteMessagesForThreadsNotIn(activeIds)
                     cacheDao.deleteThreadsNotIn(activeIds)
-                    database.outboxMessageDao().deleteForThreadsNotIn(activeIds)
+                    // Do not prune outbox rows from inbox pagination or partial membership
+                    // responses. Only a confirmed server row or account cleanup may remove them.
                 }
                 cacheDao.upsertThreads(cachedThreads)
             }
@@ -335,6 +372,7 @@ class MessengerRepository(
         before: String? = null,
         beforeId: String? = null,
         limit: Int = 60,
+        viewerUid: String? = null,
     ): List<ChatMessageItem> = withContext(Dispatchers.IO) {
         val raw = supabase.rpcText(
             functionName = "conversation_messages_page",
@@ -351,14 +389,13 @@ class MessengerRepository(
         val authors = fetchProfilesMap(authorUids)
 
         val messages = rows.map { r ->
-            val mediaOk = if (r.mediaUrl.isNotBlank() && ImgbbUrlAllowlist.isAllowedImageUrl(r.mediaUrl)) {
-                r.mediaUrl
-            } else ""
+            val mediaOk = chatMediaUrl(r.mediaUrl, allowLocal = false)
+            val allowedKind = if (MessengerEngine.isAllowedMessageKind(r.kind)) r.kind else "text"
             ChatMessageItem(
                 id = r.id,
                 conversationId = r.conversationId,
                 senderUid = r.senderUid,
-                kind = if (MessengerEngine.isAllowedMessageKind(r.kind)) r.kind else "text",
+                kind = if (allowedKind == "image" && mediaOk.isEmpty()) "text" else allowedKind,
                 body = r.body,
                 mediaUrl = mediaOk,
                 mediaName = r.mediaName,
@@ -378,19 +415,9 @@ class MessengerRepository(
                 pinned = r.pinned,
                 deliveryState = OutboxDeliveryState.CONFIRMED,
             )
-        }.reversed()
+        }.filter { it.conversationId == conversationId }.reversed()
 
-        // Reconcile outbox messages whose clientId now exists on the server
-        val confirmedIds = messages.mapNotNull { it.clientId }
-        if (confirmedIds.isNotEmpty()) {
-            val outboxList = database.outboxMessageDao().listFlushable()
-                .filter { it.conversationId == conversationId }
-                .map { it.clientMessageId }
-            val matched = MessengerEngine.findReconciledClientIds(confirmedIds, outboxList)
-            for (cid in matched) {
-                database.outboxMessageDao().remove(cid)
-            }
-        }
+        reconcileConfirmedOutbox(conversationId, messages, viewerUid)
 
         // Persist latest page into Room cache for offline reading
         if (before == null && messages.isNotEmpty()) {
@@ -418,6 +445,51 @@ class MessengerRepository(
         }
 
         messages
+    }
+
+    /**
+     * Reconcile by the stable key, not just by the page currently on screen. A confirmed message
+     * can be older than the latest page after a reconnect; leaving its row queued would render a
+     * second bubble even though Postgres correctly deduplicated the send.
+     */
+    private suspend fun reconcileConfirmedOutbox(
+        conversationId: String,
+        pageMessages: List<ChatMessageItem>,
+        viewerUid: String?,
+    ) {
+        val queued = database.outboxMessageDao().listForConversation(conversationId)
+        if (queued.isEmpty() || viewerUid.isNullOrBlank()) return
+        val confirmed = pageMessages
+            .filter { it.conversationId == conversationId && it.senderUid == viewerUid }
+            .mapNotNull { it.clientId?.takeIf(String::isNotBlank) }
+            .toMutableSet()
+        val missing = queued.map { it.clientMessageId }
+            .filter { it !in confirmed && UUID_REGEX.matches(it) }
+            .distinct()
+        if (missing.isNotEmpty()) {
+            val raw = runCatching {
+                supabase.getJsonText(
+                    table = "messages",
+                    queryPairs = listOf(
+                        "select" to "id,client_id,conversation_id,sender_uid",
+                        "client_id" to "in.(${missing.joinToString(",")})",
+                        "conversation_id" to "eq.$conversationId",
+                        "sender_uid" to "eq.$viewerUid",
+                        "limit" to missing.size.toString(),
+                    ),
+                    requireAuth = true,
+                )
+            }.getOrNull()
+            val serverRows = raw?.let {
+                runCatching { json.decodeFromString<List<ConfirmedClientMessageRowDto>>(it) }.getOrDefault(emptyList())
+            }.orEmpty()
+            serverRows.filter {
+                it.conversationId == conversationId && it.senderUid == viewerUid && it.clientId.isNotBlank()
+            }.forEach { confirmed += it.clientId }
+        }
+        queued.forEach { row ->
+            if (row.clientMessageId in confirmed) database.outboxMessageDao().remove(row.clientMessageId)
+        }
     }
 
     private suspend fun fetchProfilesMap(uids: List<String>): Map<String, MessengerPeerProfile> {
@@ -546,15 +618,101 @@ class MessengerRepository(
         mediaName: String = "",
         codeLanguage: String = "",
         replyToId: String? = null,
+        mediaAssetId: String? = null,
     ): Result<Boolean> = withContext(Dispatchers.IO) {
+        val clientId = enqueueMessage(
+            conversationId = conversationId,
+            body = body,
+            kind = kind,
+            mediaUrl = mediaUrl,
+            mediaName = mediaName,
+            codeLanguage = codeLanguage,
+            replyToId = replyToId,
+            mediaAssetId = mediaAssetId,
+            allowLocalImage = false,
+        )
+        // A durable row is written before any network operation. The returned Result describes
+        // the immediate attempt; a failure leaves the same row available for manual/background retry.
+        outboxFlusher.flushClient(clientId)
+    }
+
+    /** Persist a text/snippet before attempting its network send. */
+    suspend fun enqueueTextMessage(
+        conversationId: String,
+        body: String,
+        kind: String = "text",
+        codeLanguage: String = "",
+        replyToId: String? = null,
+    ): String = withContext(Dispatchers.IO) {
+        enqueueMessage(
+            conversationId = conversationId,
+            body = body,
+            kind = kind,
+            mediaUrl = "",
+            mediaName = "",
+            codeLanguage = codeLanguage,
+            replyToId = replyToId,
+            mediaAssetId = null,
+            allowLocalImage = false,
+        )
+    }
+
+    /**
+     * Persist an image before uploading it. The URI may be app-private; the flusher replaces it
+     * with the owned ImgBB URL/asset id and then sends with the original client id.
+     *
+     * This method deliberately returns the client id rather than the network result. Callers can
+     * clear the composer as soon as the durable row exists and still show a queued state when the
+     * subsequent upload or send fails.
+     */
+    suspend fun enqueueImageMessage(
+        conversationId: String,
+        body: String,
+        mediaUrl: String,
+        mediaName: String,
+        replyToId: String? = null,
+        mediaAssetId: String? = null,
+    ): String = withContext(Dispatchers.IO) {
+        enqueueMessage(
+            conversationId = conversationId,
+            body = body,
+            kind = "image",
+            mediaUrl = mediaUrl,
+            mediaName = mediaName,
+            codeLanguage = "",
+            replyToId = replyToId,
+            mediaAssetId = mediaAssetId,
+            allowLocalImage = true,
+        )
+    }
+
+    private suspend fun enqueueMessage(
+        conversationId: String,
+        body: String,
+        kind: String,
+        mediaUrl: String,
+        mediaName: String,
+        codeLanguage: String,
+        replyToId: String?,
+        mediaAssetId: String?,
+        allowLocalImage: Boolean,
+    ): String {
         require(MessengerEngine.isAllowedMessageKind(kind)) { "Unsupported message kind" }
+        val hasAsset = !mediaAssetId.isNullOrBlank()
+        if (hasAsset) {
+            require(UUID_REGEX.matches(mediaAssetId.orEmpty().trim())) { "Invalid media asset id" }
+        }
         if (mediaUrl.isNotBlank()) {
-            require(!MessengerEngine.isAudioAttachmentBlocked(mediaName) && ImgbbUrlAllowlist.isAllowedImageUrl(mediaUrl)) {
-                "Only ImgBB image URLs are allowed"
+            val audioBlocked = MessengerEngine.isAudioAttachmentBlocked(mediaName)
+            val localImage = allowLocalImage && kind == "image" &&
+                mediaUrl.isLocalImageUri() && !audioBlocked
+            require(localImage || (!audioBlocked &&
+                BsdcImageUrlResolver.isAllowedChatImageUrl(mediaUrl))) {
+                "Only ImgBB image URLs or a durable local image URI are allowed"
             }
         }
+        require(kind != "image" || hasAsset || mediaUrl.isNotBlank()) { "An image message needs a picture" }
         val clientId = UUID.randomUUID().toString()
-        val nowMs = System.currentTimeMillis()
         val entity = PendingOutboxMessageEntity(
             clientMessageId = clientId,
             conversationId = conversationId,
@@ -562,47 +720,21 @@ class MessengerRepository(
             body = body.trim().take(MessengerEngine.MAX_MESSAGE_BODY_CHARS),
             kind = kind,
             mediaUrl = mediaUrl,
+            mediaAssetId = mediaAssetId?.trim()?.takeIf { it.isNotEmpty() },
             mediaName = mediaName.take(160),
             codeLanguage = codeLanguage,
-            status = "SENDING",
+            status = "PENDING",
             retryCount = 0,
-            createdAtEpochMs = nowMs,
+            createdAtEpochMs = System.currentTimeMillis(),
         )
         database.outboxMessageDao().upsert(entity)
-        attemptSendOutboxEntity(entity)
+        return clientId
     }
 
     suspend fun retryOutboxMessage(clientId: String): Result<Boolean> = withContext(Dispatchers.IO) {
-        val list = database.outboxMessageDao().listFlushable()
-        val entity = list.firstOrNull { it.clientMessageId == clientId }
-            ?: return@withContext Result.success(true)
-        database.outboxMessageDao().updateStatus(clientId, "SENDING", entity.retryCount)
-        attemptSendOutboxEntity(entity)
-    }
-
-    private suspend fun attemptSendOutboxEntity(entity: PendingOutboxMessageEntity): Result<Boolean> {
-        val params = buildJsonObject {
-            put("p_conversation_id", entity.conversationId)
-            put("p_client_id", entity.clientMessageId)
-            put("p_body", entity.body)
-            put("p_kind", entity.kind)
-            put("p_media_url", entity.mediaUrl)
-            put("p_media_name", entity.mediaName)
-            put("p_code_language", entity.codeLanguage)
-            put("p_reply_to", entity.replyToMessageId?.let { JsonPrimitive(it) } ?: JsonNull)
-        }
-        return runCatching {
-            supabase.rpcText("send_message_once", params, requireAuth = true)
-            database.outboxMessageDao().remove(entity.clientMessageId)
-            supabase.wakePushDelivery("message")
-            true
-        }.onFailure {
-            database.outboxMessageDao().updateStatus(
-                entity.clientMessageId,
-                "FAILED",
-                entity.retryCount + 1,
-            )
-        }
+        // A manual retry is allowed even after the automatic retry ceiling; it still uses the
+        // original client id and therefore cannot create a second logical message.
+        outboxFlusher.flushClient(clientId, force = true)
     }
 
     suspend fun editMessage(messageId: String, newBody: String): Unit = withContext(Dispatchers.IO) {

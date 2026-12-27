@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.emptyDataOf
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -42,6 +43,8 @@ class FeedAutoSyncWorker(
 object SyncScheduler {
     private const val PERIODIC_SYNC_NAME = "bsdc_feed_auto_sync"
     private const val IMMEDIATE_SYNC_NAME = "bsdc_feed_immediate_sync"
+    private const val OUTBOX_FLUSH_NAME = "bsdc_outbox_flush"
+    private const val OUTBOX_FLUSH_PREFIX = "bsdc_outbox_flush_message_"
 
     fun applyPeriodicPolicy(context: Context, policy: SyncNetworkPolicy) {
         val wm = WorkManager.getInstance(context)
@@ -68,6 +71,29 @@ object SyncScheduler {
         wm.enqueueUniquePeriodicWork(
             PERIODIC_SYNC_NAME,
             ExistingPeriodicWorkPolicy.UPDATE,
+            request,
+        )
+    }
+
+    /**
+     * Resume durable sends when connectivity returns. A client-specific name prevents an older
+     * global recovery pass from swallowing a newly queued row; KEEP coalesces repeated triggers.
+     */
+    fun triggerOutboxFlush(context: Context, clientMessageId: String? = null) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val id = clientMessageId?.trim().orEmpty()
+        val request = OneTimeWorkRequestBuilder<MessengerOutboxWorker>()
+            .setConstraints(constraints)
+            .setInputData(
+                if (id.isEmpty()) emptyDataOf()
+                else workDataOf(MessengerOutboxWorker.KEY_CLIENT_MESSAGE_ID to id),
+            )
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            if (id.isEmpty()) OUTBOX_FLUSH_NAME else OUTBOX_FLUSH_PREFIX + id,
+            ExistingWorkPolicy.KEEP,
             request,
         )
     }

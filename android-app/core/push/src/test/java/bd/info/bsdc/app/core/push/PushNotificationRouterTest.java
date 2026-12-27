@@ -103,6 +103,17 @@ public final class PushNotificationRouterTest {
             "/p/hello-bsdc",
             PushNotificationRouter.sanitizeRelativePath(Map.of("path", "/p/hello-bsdc"))
         );
+        for (String hostile : new String[] {
+            "/../admin", "/%2e%2e/admin", "/%252e%252e/admin",
+            "/p/../admin", "/p/foo%2Fbar", "/p/foo%252Fbar",
+            "/p/foo%3Fbar", "/p/foo%20bar", "/\\evil.example"
+        }) {
+            assertEquals(
+                "hostile path must fall back: " + hostile,
+                "/notifications",
+                PushNotificationRouter.sanitizeRelativePath(Map.of("deep_link", hostile))
+            );
+        }
         assertEquals(
             "/streak?source=reminder",
             PushNotificationRouter.sanitizeRelativePath(Map.of("deep_link", "/streak?source=reminder"))
@@ -127,7 +138,128 @@ public final class PushNotificationRouterTest {
             PushNotificationRouter.extractConversationId("/messages/11111111-2222-3333-4444-555555555555", null)
         );
         assertNull(PushNotificationRouter.extractConversationId("/p/not-a-chat", null));
+        assertEquals(
+            "11111111-2222-3333-4444-555555555555",
+            PushNotificationRouter.extractConversationId(null, "11111111-2222-3333-4444-555555555555")
+        );
+        assertEquals(
+            "11111111-2222-3333-4444-555555555555",
+            PushNotificationRouter.extractConversationId(
+                "/notifications", "11111111-2222-3333-4444-555555555555"
+            )
+        );
+        assertNull(PushNotificationRouter.extractConversationId(
+            "/messages/22222222-2222-3333-4444-555555555555",
+            "11111111-2222-3333-4444-555555555555"
+        ));
+        assertNull(PushNotificationRouter.extractConversationId(
+            "/p/not-a-chat", "11111111-2222-3333-4444-555555555555"
+        ));
+        assertEquals(
+            "conv-42",
+            PushNotificationRouter.extractConversationId(null, "conv-42")
+        );
+        assertEquals(
+            "conv-42",
+            PushNotificationRouter.extractConversationId("/notifications", "conv-42")
+        );
+        assertNull(PushNotificationRouter.extractConversationId(
+            "/p/not-a-chat", "conv-42"
+        ));
+        assertNull(PushNotificationRouter.extractConversationId(
+            "/messages/11111111-2222-3333-4444-555555555555/other", null
+        ));
+        assertTrue(PushNotificationRouter.hasConversationConflict(
+            "/messages/22222222-2222-3333-4444-555555555555",
+            "11111111-2222-3333-4444-555555555555"
+        ));
+        assertTrue(PushNotificationRouter.hasConversationConflict(
+            "/p/not-a-chat", "conv-42"
+        ));
+        assertFalse(PushNotificationRouter.hasConversationConflict(
+            "/notifications", "conv-42"
+        ));
+        assertNull(PushNotificationRouter.extractConversationId(null, "../other"));
         assertTrue(PushNotificationRouter.stableNotificationId("tag", "ch", null) >= 1000);
+    }
+
+    @Test
+    public void rawDestinationCannotLaunderAConflictThroughFallback() {
+        Map<String, String> hostile = Map.of(
+            "deep_link", "https://evil.example/notifications",
+            "conversation_id", "conv-42"
+        );
+        assertEquals("https://evil.example/notifications", PushNotificationRouter.rawDestination(hostile));
+        assertTrue(PushNotificationRouter.hasConversationConflict(
+            PushNotificationRouter.rawDestination(hostile),
+            PushNotificationRouter.explicitConversationId(hostile)
+        ));
+        assertEquals(
+            "conv-42",
+            PushNotificationRouter.explicitConversationId(Map.of("kind", "message", "id", "conv-42"))
+        );
+        assertEquals(
+            "",
+            PushNotificationRouter.explicitConversationId(Map.of("kind", "post", "id", "post-1"))
+        );
+        assertTrue(PushNotificationRouter.hasMessengerDestinationConflict(hostile));
+        assertTrue(PushNotificationRouter.hasMessengerDestinationConflict(Map.of(
+            "kind", "message",
+            "deep_link", "/notifications",
+            "url", "/messages/conv-42"
+        )));
+        assertTrue(PushNotificationRouter.hasMessengerDestinationConflict(Map.of(
+            "kind", "message",
+            "deep_link", "https://evil.example/steal",
+            "url", "/messages/conv-42"
+        )));
+        assertFalse(PushNotificationRouter.hasMessengerDestinationConflict(Map.of(
+            "kind", "message",
+            "deep_link", "/notifications",
+            "url", "/messages/conv-42",
+            "conversation_id", "conv-42"
+        )));
+        assertFalse(PushNotificationRouter.hasMessengerDestinationConflict(Map.of(
+            "kind", "message",
+            "deep_link", "/messages/conv-42",
+            "url", "/messages/conv-42"
+        )));
+    }
+
+    @Test
+    public void metadataAndInboxAliasesUseTheSameConversationPolicy() {
+        assertEquals(
+            "conv-42",
+            PushNotificationRouter.explicitConversationId(Map.of(
+                "metadata_json", "{\"conversation_id\":\"conv-42\"}"
+            ))
+        );
+        assertEquals(
+            "conv-42",
+            PushNotificationRouter.extractConversationId("/messages", "conv-42")
+        );
+        assertEquals(
+            "conv-42",
+            PushNotificationRouter.extractConversationId(
+                "/notifications?next=/messages/conv-41", "conv-42"
+            )
+        );
+        assertFalse(PushNotificationRouter.hasConversationConflict("/messages", "conv-42"));
+        assertFalse(PushNotificationRouter.hasMessengerDestinationConflict(Map.of(
+            "url", "/notifications?next=/messages/conv-41"
+        )));
+        assertTrue(PushNotificationRouter.hasMessengerDestinationConflict(Map.of(
+            "type", "message", "deep_link", "/notifications",
+            "metadata_json", "{\"conversation_id\":\"conv-41\",\"conversation_id\":\"conv-42\"}"
+        )));
+        assertTrue(PushNotificationRouter.hasMessengerDestinationConflict(Map.of(
+            "type", "message", "id", "conv-41",
+            "metadata_json", "{\"conversation_id\":\"conv-42\"}"
+        )));
+        assertFalse(PushNotificationRouter.hasMessengerDestinationConflict(Map.of(
+            "type", "message", "deep_link", "/messages",
+            "conversation_id", "conv-42"
+        )));
     }
 
     @Test

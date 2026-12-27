@@ -142,19 +142,41 @@ class MainActivity : AppCompatActivity() {
     private fun resolveIncomingIntent(incoming: Intent?) {
         if (incoming == null) return
         val dataUri = incoming.dataString
-        if (!dataUri.isNullOrBlank()) {
-            enqueueDestination(AppLinkUriRouter.resolveLink(dataUri))
-            return
-        }
 
         // Exported Activities can be launched with hostile or incorrectly typed Bundle
         // values. Never let a malformed parcelable or a String cast take down link dispatch.
-        val extras = runCatching { incoming.extras }.getOrNull() ?: return
+        // A missing Bundle is normal for a URI-only deep link, so it is an empty payload.
+        val extrasResult = runCatching { incoming.extras }
+        if (extrasResult.isFailure && !dataUri.isNullOrBlank()) {
+            enqueueDestination(LinkDestination.Ignored("The notification extras could not be read."))
+            return
+        }
+        val extras = extrasResult.getOrNull()
         val payload = buildMap {
-            for (key in listOf("url", "path", "link", "kind", "id")) {
-                val value = runCatching { extras.get(key) as? String }.getOrNull()
-                if (!value.isNullOrBlank()) put(key, value)
+            if (extras != null) {
+                for (key in listOf(
+                    "deep_link", "url", "path", "link", "type", "kind", "id",
+                    "conversation_id", "metadata_json", "channel_id",
+                )) {
+                    val value = runCatching { extras.get(key) as? String }.getOrNull()
+                    if (!value.isNullOrBlank()) put(key, value)
+                }
             }
+        }
+        if (!dataUri.isNullOrBlank()) {
+            if (payload.isEmpty()) {
+                enqueueDestination(AppLinkUriRouter.resolveLink(dataUri))
+                return
+            }
+            // A data URI and push extras are two untrusted routing inputs. Resolve both;
+            // identical destinations are harmless, while any disagreement fails closed.
+            val fromData = AppLinkUriRouter.resolveLink(dataUri)
+            val fromPayload = AppLinkUriRouter.pushDestination(payload)
+            enqueueDestination(
+                if (fromData == fromPayload) fromPayload
+                else LinkDestination.Ignored("Conflicting data URI and notification destinations.")
+            )
+            return
         }
         if (payload.isNotEmpty()) {
             enqueueDestination(AppLinkUriRouter.pushDestination(payload))

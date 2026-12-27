@@ -1,6 +1,7 @@
 package bd.info.bsdc.app.core.media
 
 import android.content.ContentValues
+import android.net.Uri
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.Build
@@ -73,6 +74,11 @@ import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
 
+private fun imageRequestData(url: String): Any =
+    if (BsdcImageUrlResolver.isLocalImageUri(url)) Uri.parse(url) else url
+
+private const val MAX_DOWNLOAD_IMAGE_BYTES: Long = 25L * 1024L * 1024L
+
 private val mediaDownloadClient by lazy {
     OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -90,10 +96,17 @@ suspend fun saveImageToDevice(
     rawUrl: String,
 ): Result<String> = withContext(Dispatchers.IO) {
     runCatching {
-        val normalized = ImgbbUrlAllowlist.normalizeImageUrl(rawUrl).ifEmpty { rawUrl.trim() }
-        require(normalized.startsWith("https://")) { "Invalid image URL" }
+        val local = BsdcImageUrlResolver.isLocalImageUri(rawUrl.trim())
+        val normalized = if (local) {
+            rawUrl.trim()
+        } else {
+            ImgbbUrlAllowlist.normalizeImageUrl(rawUrl).ifEmpty { rawUrl.trim() }
+        }
+        require(
+            if (local) normalized.isNotEmpty() else ImgbbUrlAllowlist.isAllowedImageUrl(normalized),
+        ) { "Invalid image URL" }
 
-        val candidates = buildList {
+        val candidates = if (local) emptyList<String>() else buildList {
             add(normalized)
             if (ImgbbUrlAllowlist.isRepairableImageUrl(normalized)) {
                 add(ImgbbUrlAllowlist.edgeRepairUrl(BsdcHosts.SITE_ORIGIN, normalized))
@@ -101,25 +114,37 @@ suspend fun saveImageToDevice(
         }
 
         var downloadedBytes: ByteArray? = null
-        var contentType = ""
-        for (candidate in candidates) {
-            val res = runCatching {
-                val req = Request.Builder().url(candidate).get().build()
-                mediaDownloadClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                    val bytes = resp.body?.bytes() ?: ByteArray(0)
-                    require(bytes.isNotEmpty() && bytes.size <= 25 * 1024 * 1024) { "Empty or oversized image" }
-                    contentType = resp.header("Content-Type").orEmpty()
-                    bytes
+        var contentType = if (local) {
+            context.contentResolver.getType(Uri.parse(normalized)).orEmpty()
+        } else {
+            ""
+        }
+        if (local) {
+            downloadedBytes = context.contentResolver.openInputStream(Uri.parse(normalized))?.use {
+                ImageByteStreams.readBounded(it, MAX_DOWNLOAD_IMAGE_BYTES)
+            } ?: error("Could not open local image")
+        } else {
+            for (candidate in candidates) {
+                val res = runCatching {
+                    val req = Request.Builder().url(candidate).get().build()
+                    mediaDownloadClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                        val bytes = resp.body?.byteStream()?.let {
+                            ImageByteStreams.readBounded(it, MAX_DOWNLOAD_IMAGE_BYTES)
+                        } ?: ByteArray(0)
+                        contentType = resp.header("Content-Type").orEmpty()
+                        bytes
+                    }
+                }.getOrNull()
+                if (res != null) {
+                    downloadedBytes = res
+                    break
                 }
-            }.getOrNull()
-            if (res != null) {
-                downloadedBytes = res
-                break
             }
         }
 
         val bytes = downloadedBytes ?: error("Could not fetch image")
+        require(bytes.isNotEmpty()) { "Empty image" }
         val mime = when {
             contentType.contains("png", ignoreCase = true) || normalized.endsWith(".png", ignoreCase = true) -> "image/png"
             contentType.contains("webp", ignoreCase = true) || normalized.endsWith(".webp", ignoreCase = true) -> "image/webp"
@@ -299,9 +324,12 @@ fun BsdcImgbbImage(
             preferredUrl
         }
     }
-    val request = remember(context, activeUrl) {
+    val request = remember(context, activeUrl, targetWidthPx) {
         ImageRequest.Builder(context)
-            .data(activeUrl)
+            .data(imageRequestData(activeUrl))
+            // Decode for the composed thumbnail width, not an unbounded full-resolution image.
+            // The lightbox has its own full-image surface.
+            .size(targetWidthPx)
             .build()
     }
     val shape = remember(cornerRadiusDp) { RoundedCornerShape(cornerRadiusDp.dp) }
@@ -416,7 +444,10 @@ fun BsdcMediaLightboxDialog(
         ) {
             SubcomposeAsyncImage(
                 model = ImageRequest.Builder(context)
-                    .data(activeUrl)
+                    .data(imageRequestData(activeUrl))
+                    // Bound decoded pixels as well as the disk cache; a full-resolution picker
+                    // image must not be decoded at its original size in the lightbox.
+                    .size(1024, 1024)
                     .build(),
                 imageLoader = imageLoader,
                 contentDescription = caption.ifBlank { "BSDC Image" },

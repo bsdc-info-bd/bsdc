@@ -35,6 +35,7 @@ dependencies {
     api(project(":core:network"))
     api(project(":core:auth"))
     api(project(":core:database"))
+    implementation(project(":core:sync"))
 
     implementation(libs.androidx.core.ktx)
     api(libs.androidx.work.runtime.ktx)

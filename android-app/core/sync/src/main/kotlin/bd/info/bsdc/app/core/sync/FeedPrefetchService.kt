@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import bd.info.bsdc.app.core.database.BsdcDatabase
 import bd.info.bsdc.app.core.database.BsdcDatabaseMappers
+import bd.info.bsdc.app.core.media.BsdcMediaRepository
 import bd.info.bsdc.app.core.media.ImgbbUrlAllowlist
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.FeedPost
@@ -20,10 +21,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 @Serializable
 private data class JoinedPostAuthorDto(
@@ -99,8 +96,17 @@ class FeedPrefetchService(
     private val database: BsdcDatabase,
     private val imageLoader: ImageLoader,
     private val prefsStore: OfflineSyncPreferencesStore,
+    private val mediaRepository: BsdcMediaRepository? = null,
 ) {
     private val json = BsdcHttpClientFactory.sharedJson
+    private val outboxFlusher by lazy {
+        MessengerOutboxFlusher(
+            supabase = supabase,
+            database = database,
+            imageUploader = mediaRepository?.let { MessengerOutboxFlusher.uploaderFor(it) },
+            outboxDirectory = mediaRepository?.outboxDirectory,
+        )
+    }
 
     companion object {
         const val POST_SELECT_COMPACT =
@@ -234,37 +240,9 @@ class FeedPrefetchService(
         }
     }
 
-    suspend fun flushPendingOutbox() {
-        val pending = database.outboxMessageDao().listFlushable()
-        if (pending.isEmpty()) return
+    suspend fun flushPendingOutbox(): OutboxFlushSummary = outboxFlusher.flushPendingOutbox()
 
-        var sentAny = false
-        for (item in pending) {
-            database.outboxMessageDao().updateStatus(item.clientMessageId, "SENDING", item.retryCount)
-            val params = buildJsonObject {
-                put("p_conversation_id", item.conversationId)
-                put("p_client_id", item.clientMessageId)
-                put("p_body", item.body)
-                put("p_kind", item.kind)
-                put("p_media_url", item.mediaUrl)
-                put("p_media_name", item.mediaName)
-                put("p_code_language", item.codeLanguage)
-                put("p_reply_to", item.replyToMessageId?.let { JsonPrimitive(it) } ?: JsonNull)
-            }
-            val result = runCatching {
-                supabase.rpcText("send_message_once", params, requireAuth = true)
-            }
-            if (result.isSuccess) {
-                sentAny = true
-                database.outboxMessageDao().remove(item.clientMessageId)
-            } else {
-                database.outboxMessageDao().updateStatus(item.clientMessageId, "FAILED", item.retryCount + 1)
-            }
-        }
-        if (sentAny) {
-            supabase.wakePushDelivery("outbox-flush")
-        }
-    }
+    suspend fun flushClient(clientId: String): Result<Boolean> = outboxFlusher.flushClient(clientId)
 
     private fun networkSnapshot(): Pair<Boolean, Boolean> {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
