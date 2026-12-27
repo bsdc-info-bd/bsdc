@@ -499,6 +499,7 @@ export const en = {
     boundaryTitle: 'Something went wrong on this screen',
     boundaryBody:
       'The error has been recorded. You can retry this screen, or return to the home page.',
+    autoRetry: 'Retrying this screen automatically…',
     // Shown only when the page's own code could not be loaded, which in practice
     // means the tab is older than the deployment it is talking to.
     staleBuildTitle: 'This page needs a fresh copy',
@@ -1645,6 +1646,11 @@ export const en = {
     jobs: 'Jobs',
     projects: 'Projects',
     market: 'Marketplace',
+    more: 'More places',
+    events: 'Events',
+    freelance: 'Freelance',
+    shop: 'Shop',
+    playground: 'Playground',
     write: 'Create post',
     trending: 'Trending tags',
     trendingEmpty: 'Tags appear here once people start using them.',

@@ -81,16 +81,14 @@ export function BillboardView({
         <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#4B5563]">
           {badge}
         </span>
-        {billboard.dismissible ? (
-          <button
-            type="button"
-            aria-label="Dismiss billboard"
-            className="inline-flex size-6 items-center justify-center rounded-full text-[#6B7280] hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            onClick={onDismiss}
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
-        ) : null}
+        <button
+          type="button"
+          aria-label="Dismiss billboard"
+          className="inline-flex size-6 items-center justify-center rounded-full text-[#6B7280] hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          onClick={onDismiss}
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
       </div>
       {image && billboard.template !== 'inline' ? (
         <MediaImage

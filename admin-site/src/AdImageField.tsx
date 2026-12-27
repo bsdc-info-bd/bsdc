@@ -19,6 +19,7 @@ import {
   renderEditedAdImage,
   uploadAdCreativeImage,
   type AdImageEdit,
+  type AspectPreset,
   type CropRect,
   type DecodedAdImage,
   type Rotation,
@@ -158,18 +159,24 @@ export function AdImageField({
   );
 }
 
-function AdImageEditorModal({
+export function AdImageEditorModal({
   file,
   busy,
   error,
   onClose,
   onUpload,
+  title = 'Crop and prepare ad image',
+  presets = AD_ASPECT_PRESETS,
 }: {
   file: File;
   busy: boolean;
   error: string | null;
   onClose: () => void;
   onUpload: (file: File) => void;
+  /** Dialog heading; the billboard editor reuses this modal with its own label. */
+  title?: string;
+  /** Aspect presets offered for cropping; defaults to the campaign presets. */
+  presets?: readonly AspectPreset[];
 }): ReactElement {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [decoded, setDecoded] = useState<DecodedAdImage | null>(null);
@@ -222,7 +229,7 @@ function AdImageEditorModal({
   function selectPreset(id: string): void {
     setRatioId(id);
     if (!decoded) return;
-    const preset = AD_ASPECT_PRESETS.find((entry) => entry.id === id);
+    const preset = presets.find((entry) => entry.id === id);
     setEdit((prev) => ({
       ...prev,
       crop: fitCropToRatio(
@@ -268,7 +275,7 @@ function AdImageEditorModal({
       }));
       return;
     }
-    const preset = AD_ASPECT_PRESETS.find((entry) => entry.id === ratioId);
+    const preset = presets.find((entry) => entry.id === ratioId);
     let nextWidth = Math.min(1 - state.crop.x, Math.max(0.1, state.crop.width + dx));
     let nextHeight = Math.min(1 - state.crop.y, Math.max(0.1, state.crop.height + dy));
     if (preset?.ratio && decoded) {
@@ -303,7 +310,7 @@ function AdImageEditorModal({
     <div className="kit-modal-backdrop" role="dialog" aria-modal="true" aria-label="Edit ad image">
       <div className="kit-modal">
         <div className="kit-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-          <strong>Crop and prepare ad image</strong>
+          <strong>{title}</strong>
           <Button type="button" size="small" variant="quiet" disabled={busy} onClick={onClose}>
             Close
           </Button>

@@ -232,18 +232,25 @@ export function useBillboardSlot(
   }, [billboard, pageKey]);
 
   const onDismiss = useCallback(() => {
-    if (!billboard || !billboard.dismissible) return;
+    if (!billboard) return;
+    // Every billboard hides on request, dismissible or not: a unit without a
+    // working close control is a unit a member cannot remove, which reads as
+    // "stuck". Only dismissible units record a dismissal event — the database
+    // rejects dismiss events for non-dismissible rows — but the hide itself is
+    // remembered locally either way.
     setLocalHidden((previous) => [...previous, billboard.id]);
     rememberHiddenBillboard(billboard.id);
     session.hide(slotId, billboard.id);
-    void recordBillboardEvent(
-      billboard.id,
-      'dismiss',
-      0,
-      visibleNow.current,
-      undefined,
-      pageKey,
-    ).catch(() => undefined);
+    if (billboard.dismissible) {
+      void recordBillboardEvent(
+        billboard.id,
+        'dismiss',
+        0,
+        visibleNow.current,
+        undefined,
+        pageKey,
+      ).catch(() => undefined);
+    }
     void queryClient.invalidateQueries({ queryKey: ['billboards'] });
   }, [billboard, pageKey, queryClient, session, slotId]);
 

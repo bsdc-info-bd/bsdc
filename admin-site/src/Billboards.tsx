@@ -1,12 +1,11 @@
 import { marked } from 'marked';
 import {
-  createElement,
   useCallback,
   useEffect,
   useMemo,
   useState,
-  type ReactNode,
   type ReactElement,
+  type ReactNode,
 } from 'react';
 import {
   Badge,
@@ -25,13 +24,13 @@ import {
   useCorporateEnv,
   useToast,
 } from '@kit';
+import { SafeMarkup, safeUrl } from './safe-markup';
+import { BillboardImageField } from './BillboardImageField';
 import {
-  BILLBOARD_ALLOWED_MARKUP,
   BILLBOARD_PLACEMENTS,
   EMPTY_BILLBOARD,
   draftFromRow,
   draftPayload,
-  hasUnsafeBillboardUrlCharacters,
   validateBillboardDraft,
   type BillboardAdminRow,
   type BillboardDraft,
@@ -52,79 +51,6 @@ const PLACEMENT_LABELS: Record<BillboardPlacement, string> = {
   mobile_popup: 'Mobile · popup banner',
   mobile_slide: 'Mobile · slide banner',
 };
-
-const SAFE_CSS =
-  /^(color|background-color|border-color|border-radius|font-size|font-weight|line-height|letter-spacing|text-align|text-decoration|margin|margin-top|margin-right|margin-bottom|margin-left|padding|padding-top|padding-right|padding-bottom|padding-left|width|max-width|display|gap)$/i;
-
-function safeUrl(value: string, image = false): string | undefined {
-  const clean = value.trim();
-  if (!clean || hasUnsafeBillboardUrlCharacters(clean)) return undefined;
-  if (!image && clean.startsWith('/') && !clean.startsWith('//')) return clean;
-  return /^https:\/\//i.test(clean) ? clean : undefined;
-}
-
-function safeStyle(value: string): Record<string, string> | undefined {
-  const declarations: Record<string, string> = {};
-  for (const part of value.split(';')) {
-    const colon = part.indexOf(':');
-    if (colon < 1) continue;
-    const property = part.slice(0, colon).trim().toLowerCase();
-    const raw = part.slice(colon + 1).trim();
-    if (!SAFE_CSS.test(property) || /url\s*\(|expression\s*\(|javascript\s*:|@import/i.test(raw))
-      continue;
-    if (!/^[a-z0-9 .%#(),-]+$/i.test(raw)) continue;
-    const reactProperty = property.replace(/-([a-z])/g, (_, letter: string) =>
-      letter.toUpperCase(),
-    );
-    declarations[reactProperty] = raw;
-  }
-  return Object.keys(declarations).length > 0 ? declarations : undefined;
-}
-
-/** Render an allowlisted subset as React nodes; no author HTML is injected. */
-function SafeMarkup({ html }: { html: string }): ReactNode {
-  const root = useMemo(() => {
-    if (typeof DOMParser === 'undefined' || !html) return null;
-    return new DOMParser().parseFromString(html, 'text/html').body;
-  }, [html]);
-  if (!root) return null;
-
-  const render = (node: ChildNode, key: string): ReactNode => {
-    if (node.nodeType === Node.TEXT_NODE) return node.textContent;
-    if (node.nodeType !== Node.ELEMENT_NODE) return null;
-    const element = node as Element;
-    const tag = element.tagName.toLowerCase();
-    if (
-      ['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'link', 'meta'].includes(
-        tag,
-      )
-    )
-      return null;
-    const children = [...element.childNodes].map((child, index) =>
-      render(child, `${key}-${index}`),
-    );
-    if (!BILLBOARD_ALLOWED_MARKUP.has(tag)) return <>{children}</>;
-    const props: Record<string, unknown> = { key };
-    if (tag === 'a') {
-      const href = safeUrl(element.getAttribute('href') ?? '');
-      if (href)
-        Object.assign(props, {
-          href,
-          target: href.startsWith('/') ? undefined : '_blank',
-          rel: 'nofollow noopener noreferrer',
-        });
-    }
-    if (tag === 'img') {
-      const src = safeUrl(element.getAttribute('src') ?? '', true);
-      if (src)
-        Object.assign(props, { src, alt: element.getAttribute('alt') ?? '', loading: 'lazy' });
-    }
-    const style = safeStyle(element.getAttribute('style') ?? '');
-    if (style) props.style = style;
-    return createElement(tag, props, children);
-  };
-  return <>{[...root.childNodes].map((node, index) => render(node, `markup-${index}`))}</>;
-}
 
 /** Markdown is parsed first, then passed through the same safe React renderer. */
 function MarkdownPreview({ markdown }: { markdown: string }): ReactNode {
@@ -236,9 +162,22 @@ export function Billboards(): ReactElement {
   const reload = useCallback(() => setVersion((value) => value + 1), []);
   useEffect(() => {
     // Metrics are intentionally polled rather than exposed through a public
-    // realtime table: readers cannot subscribe to private event rows.
-    const timer = window.setInterval(reload, 15_000);
-    return () => window.clearInterval(timer);
+    // realtime table: readers cannot subscribe to private event rows. The poll
+    // is slow, gated on the tab actually being visible, and — because useAsync
+    // keeps the previous answer on screen — it never resets the editor or the
+    // inventory table while it runs.
+    const tick = (): void => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') reload();
+    };
+    const timer = window.setInterval(tick, 60_000);
+    const onVisibilityChange = (): void => {
+      if (document.visibilityState === 'visible') reload();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [reload]);
   const load = useCallback(async () => {
     const [rows, metrics] = await Promise.all([
@@ -504,17 +443,19 @@ export function Billboards(): ReactElement {
                   onChange={(event) => update('bodyHtml', event.target.value)}
                   hint="Allowlisted tags and layout-safe CSS only. Scripts, frames, handlers and unsafe URLs are rejected."
                 />
+                <BillboardImageField
+                  imageUrl={draft.imageUrl}
+                  imageAlt={draft.imageAlt}
+                  onChange={(next) => {
+                    setDraft((current) => ({
+                      ...current,
+                      imageUrl: next.imageUrl,
+                      imageAlt: next.imageAlt,
+                    }));
+                    setFormError('');
+                  }}
+                />
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                  <Field
-                    label="Image URL (HTTPS)"
-                    value={draft.imageUrl}
-                    onChange={(event) => update('imageUrl', event.target.value)}
-                  />
-                  <Field
-                    label="Image alt text"
-                    value={draft.imageAlt}
-                    onChange={(event) => update('imageAlt', event.target.value)}
-                  />
                   <Field
                     label="CTA label"
                     value={draft.ctaLabel}

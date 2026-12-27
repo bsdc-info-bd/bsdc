@@ -50,6 +50,19 @@ export type BillboardPlacement = (typeof BILLBOARD_PLACEMENTS)[number];
 export type BillboardTemplate = 'plain' | 'hero' | 'inline';
 export type BillboardStatus = 'active' | 'scheduled' | 'draft' | 'expired';
 
+import type { AspectPreset } from './ad-media';
+
+/** Billboard image upload limits, shared by the editor field and its tests. */
+export const BILLBOARD_IMAGE_LIMITS = { maxBytes: 10 * 1024 * 1024 } as const;
+
+/** Crop presets matched to the reader templates (hero banner, plain card, inline). */
+export const BILLBOARD_ASPECT_PRESETS: readonly AspectPreset[] = [
+  { id: 'free', label: 'Free', ratio: null },
+  { id: 'hero', label: 'Hero 1000:420', ratio: 1000 / 420 },
+  { id: 'plain', label: 'Card 16:9', ratio: 16 / 9 },
+  { id: 'inline', label: 'Inline 1:1', ratio: 1 },
+];
+
 export interface BillboardDraft {
   internalName: string;
   placement: BillboardPlacement;

@@ -11,6 +11,7 @@ import { meetsRole, useSession } from '../data/session';
 import { accessiblePortals, portalById, resolvePortalHref } from '../domain/portals';
 import { roleRank } from '../domain/staff';
 import { PortalRail } from './PortalRail';
+import { TabBoundary } from './TabBoundary';
 import { BrandMark, MenuIcon, SearchIcon, SunMoonIcon } from './icons';
 import { Banner, Button, Card, Field, Loading } from './primitives';
 import type { CommandPaletteAction } from './CommandPalette';
@@ -100,6 +101,9 @@ export function AppShell({
   const { env, state, signOut } = useSession();
   const [internalTabId, setInternalTabId] = useState(tabs[0]?.id ?? '');
   const resolvedTabId = activeTabId ?? internalTabId;
+  // Bumped by the screen boundary's "Reload screen" so a failed tab remounts
+  // with fresh state instead of only clearing the error box.
+  const [screenNonce, setScreenNonce] = useState(0);
   const setTabId = (id: string): void => {
     if (onTabChange) onTabChange(id);
     else setInternalTabId(id);
@@ -296,7 +300,15 @@ export function AppShell({
 
           <main id="kit-main-content" className="kit-main">
             <Gate minRole={minRole} note={note}>
-              {active ? active.render() : null}
+              {active ? (
+                <TabBoundary
+                  key={`${resolvedTabId}:${screenNonce}`}
+                  name={active.label}
+                  onRetry={() => setScreenNonce((value) => value + 1)}
+                >
+                  {active.render()}
+                </TabBoundary>
+              ) : null}
             </Gate>
           </main>
 
