@@ -6,6 +6,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.PagingSource
+import androidx.paging.PagingState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import bd.info.bsdc.app.core.model.FeedPost
@@ -23,6 +24,9 @@ data class CursorPage<T : Any>(val items: List<T>, val nextCursor: String? = nul
 class CursorPagingSource<T : Any>(
     private val loader: suspend (cursor: String?) -> CursorPage<T>,
 ) : PagingSource<String, T>() {
+    /** This cursor feed always refreshes from its first page. */
+    override fun getRefreshKey(state: PagingState<String, T>): String? = null
+
     override suspend fun load(params: LoadParams<String>): LoadResult<String, T> {
         if (params is LoadParams.Prepend) {
             return LoadResult.Error(UnsupportedOperationException("Feed pages are append-only"))

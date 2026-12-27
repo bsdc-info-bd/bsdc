@@ -725,7 +725,7 @@ class FeedRepository(
         val row = json.decodeFromString<ReactionSummaryDto?>(raw)
         val summary = parseReactionSummary(row)
         if (row != null && summary == null) error("invalid reaction summary")
-        return summary
+        return@withContext summary
     }
 
     suspend fun fetchCommentReactionSummary(commentId: String): ReactionSummary? = withContext(Dispatchers.IO) {
@@ -737,7 +737,7 @@ class FeedRepository(
         val row = json.decodeFromString<ReactionSummaryDto?>(raw)
         val summary = parseReactionSummary(row)
         if (row != null && summary == null) error("invalid reaction summary")
-        return summary
+        return@withContext summary
     }
 
     suspend fun setPostReaction(postId: String, reaction: ReactionKind): SetReactionResult = withContext(Dispatchers.IO) {
