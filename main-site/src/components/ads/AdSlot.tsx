@@ -1,10 +1,10 @@
-import { ArrowUpRight, BadgeCheck, EyeOff, Info, X } from 'lucide-react';
+import { ArrowUpRight, BadgeCheck, Info, X } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MediaImage } from '@/components/media/MediaImage';
 import { readableInkOn } from '@/design-system/color';
 import { useAdSlot } from '@/hooks/use-ads';
-import type { AdFeedbackReason, AdLayout, AdPlacement } from '@/lib/ads/ads-types';
+import type { AdLayout, AdPlacement } from '@/lib/ads/ads-types';
 import { cn } from '@/lib/cn';
 import { safeExternalUrl } from '@/lib/listings/listing-schema';
 
@@ -50,17 +50,6 @@ function resolveLayout(
   return 'card';
 }
 
-const FEEDBACK_OPTIONS: ReadonlyArray<{
-  reason: AdFeedbackReason;
-  en: string;
-  bn: string;
-}> = [
-  { reason: 'not_relevant', en: 'Not relevant to me', bn: 'আমার জন্য প্রাসঙ্গিক নয়' },
-  { reason: 'seen_too_often', en: 'Seen this too often', bn: 'বারবার দেখছি' },
-  { reason: 'already_bought', en: 'Already purchased / joined', bn: 'ইতিমধ্যেই যুক্ত আছি' },
-  { reason: 'inappropriate', en: 'Report inappropriate ad', bn: 'অনুপযুক্ত বিজ্ঞাপন রিপোর্ট' },
-];
-
 /**
  * Enterprise sponsored ad unit with adaptive Spatial Emerald 2.0 layouts
  * (`card`, `banner`, `compact`, `native`, `spotlight`, `inline_article`),
@@ -83,7 +72,7 @@ export function AdSlot({
   const { t, i18n } = useTranslation();
   const bn = i18n.language === 'bn';
   const [infoOpen, setInfoOpen] = useState(false);
-  const { ad, ref, onClick, hideAd } = useAdSlot(placement, {
+  const { ad, ref, onClick } = useAdSlot(placement, {
     topic,
     topics,
     city,
@@ -182,16 +171,6 @@ export function AdSlot({
           >
             {infoOpen ? <X size={13} aria-hidden="true" /> : <Info size={13} aria-hidden="true" />}
           </button>
-          {hideAd ? (
-            <button
-              type="button"
-              onClick={() => hideAd('hide')}
-              aria-label={bn ? 'বিজ্ঞাপন লুকান' : 'Hide this ad'}
-              className="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted transition hover:bg-surface hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <EyeOff size={13} aria-hidden="true" />
-            </button>
-          ) : null}
         </div>
       </div>
 
@@ -210,23 +189,11 @@ export function AdSlot({
                 ? 'বিএসডিসি-তে সক্রিয় একটি অনুমোদিত ক্যাম্পেইন থেকে নির্বাচিত।'
                 : 'Selected from active, verified BSDC sponsor inventory for this page.')}
           </p>
-          {hideAd ? (
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {FEEDBACK_OPTIONS.map((option) => (
-                <button
-                  key={option.reason}
-                  type="button"
-                  onClick={() => {
-                    setInfoOpen(false);
-                    hideAd(option.reason);
-                  }}
-                  className="rounded-full border border-border bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-text transition hover:border-primary hover:text-primary"
-                >
-                  {bn ? option.bn : option.en}
-                </button>
-              ))}
-            </div>
-          ) : null}
+          <p className="mt-1.5 text-muted">
+            {bn
+              ? 'স্পনসর কনটেন্ট পেজের অংশ — এটি লুকানো যায় না, তবে সবসময় স্পষ্টভাবে চিহ্নিত থাকে।'
+              : 'Sponsored content is part of the page and is not removable; it is always clearly labelled.'}
+          </p>
         </div>
       ) : null}
 

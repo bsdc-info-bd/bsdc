@@ -252,8 +252,13 @@ describe('AdSlot transparency popover, feedback, and spotlight layout', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Why am I seeing this ad' }));
     expect(screen.getByText('Matched article topics and region')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Not relevant to me' }));
-    expect(mocks.hideAd).toHaveBeenCalledWith('not_relevant');
+    // Sponsored units are part of the page: the popover explains placement but
+    // offers no hide control and no feedback-hide actions.
+    expect(screen.queryByRole('button', { name: 'Hide this ad' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Not relevant to me' })).toBeNull();
+    expect(
+      screen.getByText(/Sponsored content is part of the page and is not removable/),
+    ).toBeInTheDocument();
   });
 });
 

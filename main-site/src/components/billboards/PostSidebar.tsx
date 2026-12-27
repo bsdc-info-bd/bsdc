@@ -161,8 +161,8 @@ export function PostSidebar({
             </div>
           </section>
           <BillboardSlot placement="sidebar_right_1" slotIndex={0} pageKey={resolvedPageKey} />
-          <AdSlot placement="sidebar" slotIndex={0} slotContext="post_author_sidebar" />
           <ActiveDiscussionsWidget />
+          <AdSlot placement="sidebar" slotIndex={1} slotContext="post_author_sidebar" />
         </>
       )}
     </aside>

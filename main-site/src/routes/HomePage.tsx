@@ -288,7 +288,7 @@ function FeedLayout({
             (`defer-offscreen`), because it is now below the fold. */}
         <aside
           aria-label="Sections and tags"
-          className="defer-offscreen hidden lg:order-none lg:sticky lg:top-20 lg:block lg:self-start"
+          className="defer-offscreen hidden lg:order-none lg:sticky lg:top-20 lg:block lg:max-h-[calc(100dvh-5rem)] lg:self-start lg:overflow-y-auto lg:pr-1 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border"
         >
           {rail}
         </aside>

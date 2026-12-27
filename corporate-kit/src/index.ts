@@ -37,6 +37,7 @@ export * from './ui/primitives';
 export * from './ui/AppShell';
 export * from './ui/PublicShell';
 export * from './ui/PortalRail';
+export * from './ui/TabBoundary';
 export type { CommandPaletteAction } from './ui/CommandPalette';
 export * from './ui/useAsync';
 export * from './ui/toast';

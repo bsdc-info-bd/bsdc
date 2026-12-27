@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { AdSlot } from '@/components/ads/AdSlot';
 import { BillboardSlot } from '@/components/billboards/BillboardSlot';
 import { useBillboardBreakpoint } from '@/hooks/use-billboard-breakpoint';
 import {
@@ -101,7 +102,7 @@ export function TrendingGuidesWidget() {
   );
 }
 
-/** The 320px reading rail: discovery widgets above native house placements. */
+/** The 320px reading rail: native house placements, then discovery, then ads. */
 export function RightRail() {
   const breakpoint = useBillboardBreakpoint();
   const placements = billboardPlacementsForSurface('feed', breakpoint);
@@ -109,18 +110,21 @@ export function RightRail() {
   if (breakpoint !== 'wide') return null;
   return (
     <aside
-      aria-label="Active discussions, trending guides and billboards"
+      aria-label="Billboards, active discussions, ads and trending guides"
       className="hidden w-full min-w-0 flex-col gap-4 xl:flex xl:w-[320px] xl:shrink-0"
     >
-      <div className="xl:sticky xl:top-20 xl:flex xl:max-h-[calc(100vh-6rem)] xl:flex-col xl:gap-4 xl:overflow-y-auto">
-        <ActiveDiscussionsWidget />
-        <TrendingGuidesWidget />
+      <div className="xl:sticky xl:top-20 xl:flex xl:max-h-[calc(100vh-6rem)] xl:flex-col xl:gap-4 xl:overflow-y-auto xl:overscroll-contain xl:pr-1 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
+        {/* Reader-requested order: the top billboard leads, active discussions
+            follow, the second billboard returns, then the ad campaign. */}
         {includesBillboardPlacement(placements, 'sidebar_right_1') ? (
           <BillboardSlot placement="sidebar_right_1" slotIndex={0} pageKey={pageKey} />
         ) : null}
+        <ActiveDiscussionsWidget />
         {includesBillboardPlacement(placements, 'sidebar_right_2') ? (
-          <BillboardSlot placement="sidebar_right_2" slotIndex={0} pageKey={pageKey} />
+          <BillboardSlot placement="sidebar_right_2" slotIndex={1} pageKey={pageKey} />
         ) : null}
+        <AdSlot placement="sidebar" slotIndex={1} slotContext="right_rail" />
+        <TrendingGuidesWidget />
       </div>
     </aside>
   );

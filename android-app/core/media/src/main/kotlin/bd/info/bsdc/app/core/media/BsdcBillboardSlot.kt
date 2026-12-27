@@ -6,12 +6,9 @@ import android.graphics.Rect as AndroidRect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,13 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,10 +47,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import bd.info.bsdc.app.core.designsystem.PostMarkdownRenderer
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.BillboardEventKind
@@ -73,6 +67,13 @@ enum class BillboardPresentation {
     INLINE,
     POPUP,
     SLIDE,
+
+    /**
+     * Material 3 modal bottom sheet — the mobile presentation on phones,
+     * matching the web mobile surface. Swipe-down, backdrop tap or back
+     * closes the presentation only; the unit is never suppressed.
+     */
+    BOTTOM_SHEET,
 }
 
 private const val BILLBOARD_PREFS = "bsdc_billboards_prefs"
@@ -140,6 +141,7 @@ object BsdcBillboardHiddenStore {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BsdcBillboardSlot(
     placement: BillboardPlacement,
@@ -175,18 +177,14 @@ fun BsdcBillboardSlot(
     var items by remember(placement, path, tagsKey, resolvedPageKey, viewerToken) {
         mutableStateOf<List<BillboardModel>>(emptyList())
     }
-    var localHidden by remember(resolvedPageKey, viewerToken) { mutableStateOf<Set<String>>(emptySet()) }
-    var refreshTick by remember(resolvedPageKey, viewerToken) { mutableIntStateOf(0) }
-    val localHiddenKey = localHidden.sorted().joinToString(",")
     val lifecycleRevision = session.lifecycleRevision
 
     LaunchedEffect(
         placement, path, tagsKey, viewerToken, resolvedPageKey,
-        localHiddenKey, lifecycleRevision, refreshTick,
+        lifecycleRevision,
     ) {
         val excluded = (
-            BsdcBillboardHiddenStore.read(context) + localHidden + session.hiddenIds() +
-                session.exclusionsFor(slotId)
+            session.hiddenIds() + session.exclusionsFor(slotId)
             ).distinct()
         val result = supabase.fetchBillboards(
             placement = placement,
@@ -201,9 +199,8 @@ fun BsdcBillboardSlot(
         result.onSuccess { fetched -> items = fetched.filter { it.id !in excluded } }
     }
 
-    val visible = remember(items, localHidden, sessionRevision, session, context) {
-        val hidden = BsdcBillboardHiddenStore.read(context).toSet() + localHidden + session.hiddenIds()
-        items.filter { it.id !in hidden }
+    val visible = remember(items, sessionRevision, session) {
+        items.filter { it.id !in session.hiddenIds() }
     }
     val billboard = selectBsdcBillboardSlot(
         items = visible,
@@ -222,31 +219,14 @@ fun BsdcBillboardSlot(
     var presentationDismissed by remember(placement, resolvedPageKey, billboard?.id) {
         mutableStateOf(false)
     }
-    val scope = rememberCoroutineScope()
     if (billboard != null && !presentationDismissed) {
         val current = billboard
-        val dismissCurrent: (Boolean) -> Unit = { viewable ->
-            if (current.dismissible && !presentationDismissed) {
-                presentationDismissed = true
-                session.hide(slotId, current.id)
-                localHidden = localHidden + current.id
-                refreshTick += 1
-                BsdcBillboardHiddenStore.add(context, current.id)
-                scope.launch {
-                    supabase.recordBillboardEvent(
-                        billboardId = current.id,
-                        kind = BillboardEventKind.DISMISS,
-                        viewerToken = viewerToken,
-                        viewable = viewable,
-                        pageKey = resolvedPageKey,
-                    )
-                }
-            }
-        }
         val surfaceModifier = when (presentation) {
             BillboardPresentation.INLINE -> modifier
-            BillboardPresentation.POPUP -> Modifier.fillMaxWidth().padding(16.dp)
-            BillboardPresentation.SLIDE -> Modifier.fillMaxWidth().padding(12.dp)
+            // Modal surfaces fill the sheet; the sheet owns the padding.
+            BillboardPresentation.POPUP -> Modifier.fillMaxWidth()
+            BillboardPresentation.SLIDE -> Modifier.fillMaxWidth()
+            BillboardPresentation.BOTTOM_SHEET -> Modifier.fillMaxWidth()
         }
         val content: @Composable () -> Unit = {
             BsdcBillboardViewableSlot(
@@ -257,32 +237,22 @@ fun BsdcBillboardSlot(
                 viewerToken = viewerToken,
                 pageKey = resolvedPageKey,
                 onOpenExternal = onOpenExternal,
-                onDismiss = dismissCurrent,
                 modifier = surfaceModifier,
             )
         }
         when (presentation) {
             BillboardPresentation.INLINE -> content()
-            BillboardPresentation.POPUP -> Dialog(
-                onDismissRequest = { dismissCurrent(true) },
-                properties = DialogProperties(usePlatformDefaultWidth = false),
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    content()
-                }
-            }
-            BillboardPresentation.SLIDE -> Popup(
-                alignment = Alignment.BottomCenter,
-                onDismissRequest = {},
-                properties = PopupProperties(
-                    focusable = false,
-                    dismissOnBackPress = false,
-                    dismissOnClickOutside = false,
-                    clippingEnabled = false,
-                ),
+            // Modal presentation: a Material 3 modal bottom sheet on every
+            // non-inline surface. Closing it is a presentation action only —
+            // nothing is persisted, no dismissal is recorded and the unit
+            // carries no hide control, so inventory stays exactly as
+            // published (the reader cannot remove it, only close this sheet).
+            BillboardPresentation.POPUP,
+            BillboardPresentation.SLIDE,
+            BillboardPresentation.BOTTOM_SHEET,
+            -> ModalBottomSheet(
+                onDismissRequest = { presentationDismissed = true },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             ) {
                 content()
             }
@@ -299,7 +269,6 @@ private fun BsdcBillboardViewableSlot(
     viewerToken: String,
     pageKey: String,
     onOpenExternal: (String) -> Unit,
-    onDismiss: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -421,11 +390,6 @@ private fun BsdcBillboardViewableSlot(
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF4B5563),
                 )
-                if (billboard.dismissible) {
-                    IconButton(onClick = { onDismiss(isViewable) }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = if (language == AppLanguage.BN) "বিজ্ঞাপন লুকান" else "Dismiss billboard", modifier = Modifier.size(16.dp))
-                    }
-                }
             }
             if (image != null && billboard.template != BillboardTemplate.INLINE) {
                 AsyncImage(

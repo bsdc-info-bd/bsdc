@@ -87,7 +87,7 @@ export async function selectRows<T>(
 export type AsyncState<T> =
   | { readonly status: 'loading' }
   | { readonly status: 'error'; readonly message: string }
-  | { readonly status: 'ready'; readonly data: T };
+  | { readonly status: 'ready'; readonly data: T; readonly refreshing?: boolean };
 
 export function messageOf(error: unknown): string {
   if (error instanceof DataError) return error.message;

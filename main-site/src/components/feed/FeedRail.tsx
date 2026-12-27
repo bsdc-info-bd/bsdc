@@ -33,6 +33,18 @@ const PRIMARY = [
 ] as const;
 
 /**
+ * The second group: destinations a member asks for by name but that did not
+ * earn the first five slots. Enough to make the rail a real directory without
+ * turning it back into the eighty-link list it must never become.
+ */
+const MORE = [
+  { to: ROUTES.events, labelKey: 'rail.events', fallback: 'Events' },
+  { to: ROUTES.freelance, labelKey: 'rail.freelance', fallback: 'Freelance' },
+  { to: ROUTES.shop, labelKey: 'rail.shop', fallback: 'Shop' },
+  { to: ROUTES.playground, labelKey: 'rail.playground', fallback: 'Playground' },
+] as const;
+
+/**
  * The rail.
  *
  * It scrolls with the page on a phone (nothing is hidden behind a drawer nobody
@@ -44,28 +56,33 @@ const PRIMARY = [
 export function FeedRail({ className }: { className?: string }): ReactNode {
   const { t } = useTranslation();
 
+  type RailItem = { readonly to: string; readonly labelKey: string; readonly fallback: string };
+  const railLink = (item: RailItem): ReactNode => (
+    <NavLink
+      key={item.to}
+      to={item.to}
+      end={item.to === ROUTES.home}
+      className={({ isActive }) =>
+        cn(
+          'fab-tap flex items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors duration-150 ease-app',
+          isActive ? 'bg-success-soft font-semibold text-success' : 'text-text hover:bg-surface-2',
+        )
+      }
+    >
+      <span>{t(item.labelKey, { defaultValue: item.fallback })}</span>
+    </NavLink>
+  );
+
   return (
     <nav
       aria-label={t('rail.label', { defaultValue: 'Main' })}
       className={cn('flex flex-col gap-1', className)}
     >
-      {PRIMARY.map((item) => (
-        <NavLink
-          key={item.to}
-          to={item.to}
-          end={item.to === ROUTES.home}
-          className={({ isActive }) =>
-            cn(
-              'fab-tap flex items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors duration-150 ease-app',
-              isActive
-                ? 'bg-success-soft font-semibold text-success'
-                : 'text-text hover:bg-surface-2',
-            )
-          }
-        >
-          <span>{t(item.labelKey, { defaultValue: item.fallback })}</span>
-        </NavLink>
-      ))}
+      {PRIMARY.map(railLink)}
+      <p className="mt-3 px-3 text-[11px] font-semibold uppercase tracking-wide text-muted">
+        {t('rail.more', { defaultValue: 'More places' })}
+      </p>
+      {MORE.map(railLink)}
       <Link
         to={ROUTES.compose}
         className="fab-tap mt-2 flex items-center justify-center gap-2 rounded-lg border border-primary px-3 py-2 text-sm font-semibold text-success transition-colors duration-150 ease-app hover:bg-success-soft "

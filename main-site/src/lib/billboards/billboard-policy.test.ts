@@ -22,10 +22,10 @@ describe('native billboard page budgets', () => {
     expect(MAX_PAID_ADS_PER_PAGE).toBe(3);
   });
 
-  it('uses mobile pull plus feed slots on phones and right-rail slots on wide feeds', () => {
+  it('serves the bottom sheet plus feed slots on phones and right-rail slots on wide feeds', () => {
     expect(billboardPlacementsForSurface('feed', 'mobile')).toEqual([
-      'mobile_pull',
       'feed_first',
+      'mobile_popup',
       'feed_second',
     ]);
     expect(billboardPlacementsForSurface('feed', 'wide')).toEqual([
@@ -35,12 +35,8 @@ describe('native billboard page budgets', () => {
     ]);
   });
 
-  it('uses mobile post surfaces or article/author surfaces without overlap', () => {
-    expect(billboardPlacementsForSurface('post', 'mobile')).toEqual([
-      'mobile_pull',
-      'mobile_popup',
-      'mobile_slide',
-    ]);
+  it('uses the mobile bottom sheet on phones or article/author surfaces otherwise', () => {
+    expect(billboardPlacementsForSurface('post', 'mobile')).toEqual(['mobile_popup']);
     expect(billboardPlacementsForSurface('post', 'tablet')).toEqual([
       'post_footer',
       'post_comments_top',
@@ -53,7 +49,7 @@ describe('native billboard page budgets', () => {
   });
 
   it('gives profiles an explicit bounded allocation', () => {
-    expect(billboardPlacementsForSurface('profile', 'mobile')).toHaveLength(3);
+    expect(billboardPlacementsForSurface('profile', 'mobile')).toEqual(['mobile_popup']);
     expect(billboardPlacementsForSurface('profile', 'wide')).toEqual([
       'feed_first',
       'sidebar_right_1',
