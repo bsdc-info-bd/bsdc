@@ -11,14 +11,12 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
@@ -58,7 +56,6 @@ fun SmartInputField(
     interactionSource: MutableInteractionSource? = null,
     shape: Shape = OutlinedTextFieldDefaults.shape,
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
-    onTextLayout: (TextLayoutResult) -> Unit = {},
     accessibilityLabel: String? = null,
     errorDescription: String? = null,
     adjustForIme: Boolean = true,
@@ -75,7 +72,6 @@ fun SmartInputField(
                 }
             },
         )
-    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -97,10 +93,9 @@ fun SmartInputField(
         singleLine = singleLine,
         maxLines = maxLines,
         minLines = minLines,
-        interactionSource = resolvedInteractionSource,
+        interactionSource = interactionSource,
         shape = shape,
         colors = colors,
-        onTextLayout = onTextLayout,
     )
 }
 
@@ -130,7 +125,6 @@ fun SmartInputField(
     interactionSource: MutableInteractionSource? = null,
     shape: Shape = OutlinedTextFieldDefaults.shape,
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
-    onTextLayout: (TextLayoutResult) -> Unit = {},
     accessibilityLabel: String? = null,
     errorDescription: String? = null,
     adjustForIme: Boolean = true,
@@ -147,7 +141,6 @@ fun SmartInputField(
                 }
             },
         )
-    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -169,10 +162,9 @@ fun SmartInputField(
         singleLine = singleLine,
         maxLines = maxLines,
         minLines = minLines,
-        interactionSource = resolvedInteractionSource,
+        interactionSource = interactionSource,
         shape = shape,
         colors = colors,
-        onTextLayout = onTextLayout,
     )
 }
 

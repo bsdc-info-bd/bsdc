@@ -23,7 +23,12 @@ export default defineConfig({
     sourcemap: false,
     rollupOptions: {
       output: {
-        manualChunks: (id: string) => (id.includes('node_modules') ? 'vendor' : undefined),
+        manualChunks: (id: string) => {
+          // The Billboards route is lazy-loaded; keep its Markdown parser out
+          // of the eager vendor chunk so the initial bundle stays within budget.
+          if (id.includes('node_modules/marked')) return undefined;
+          return id.includes('node_modules') ? 'vendor' : undefined;
+        },
         entryFileNames: 'assets/index-[hash].js',
         chunkFileNames: 'assets/[name]-[hash].js',
       },

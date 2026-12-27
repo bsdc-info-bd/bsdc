@@ -22,6 +22,7 @@ const config = {
   VITE_FB2_AUTH_DOMAIN: 'browser-test.firebaseapp.com',
   VITE_FB2_PROJECT_ID: 'browser-test',
   VITE_FB2_APP_ID: 'browser-test',
+  VITE_FB2_DATABASE_URL: 'https://browser-test.firebaseio.com',
   VITE_SUPABASE_URL: 'https://browser-test.supabase.co',
   VITE_SUPABASE_PUBLISHABLE_KEY: 'browser-test',
   VITE_CORPORATE_VITALS: 'true',
