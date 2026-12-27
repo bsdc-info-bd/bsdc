@@ -6,7 +6,6 @@ import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.emptyDataOf
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -84,13 +83,14 @@ object SyncScheduler {
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
         val id = clientMessageId?.trim().orEmpty()
-        val request = OneTimeWorkRequestBuilder<MessengerOutboxWorker>()
+        val requestBuilder = OneTimeWorkRequestBuilder<MessengerOutboxWorker>()
             .setConstraints(constraints)
-            .setInputData(
-                if (id.isEmpty()) emptyDataOf()
-                else workDataOf(MessengerOutboxWorker.KEY_CLIENT_MESSAGE_ID to id),
+        if (id.isNotEmpty()) {
+            requestBuilder.setInputData(
+                workDataOf(MessengerOutboxWorker.KEY_CLIENT_MESSAGE_ID to id),
             )
-            .build()
+        }
+        val request = requestBuilder.build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             if (id.isEmpty()) OUTBOX_FLUSH_NAME else OUTBOX_FLUSH_PREFIX + id,
             ExistingWorkPolicy.KEEP,

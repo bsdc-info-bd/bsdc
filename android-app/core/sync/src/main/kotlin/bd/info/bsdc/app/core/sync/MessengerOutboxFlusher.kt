@@ -148,7 +148,7 @@ class MessengerOutboxFlusher(
         val uploaded = uploader(
             message.mediaUrl,
             message.mediaName.ifBlank { "image.webp" },
-            onProgress = {},
+            { _ -> },
         )
         val assetId = uploaded.assetId?.trim().orEmpty().takeIf { it.isNotEmpty() }
             ?: throw IllegalStateException("The uploaded picture has no owned media asset id")
