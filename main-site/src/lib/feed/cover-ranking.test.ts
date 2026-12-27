@@ -69,13 +69,27 @@ describe('coverLedOrder', () => {
       { candidate: candidate(lowReachCover.id), post: lowReachCover },
       { candidate: candidate(highReachCover.id), post: highReachCover },
     ]);
-    expect(ordered.map(({ post: item }) => item.id)).toEqual(['high-cover', 'low-cover', 'uncovered']);
+    expect(ordered.map(({ post: item }) => item.id)).toEqual([
+      'high-cover',
+      'low-cover',
+      'uncovered',
+    ]);
   });
 
   it('recognises gallery media as a cover and preserves non-cover order', () => {
     const first = post('first', '');
     const second = post('second', '');
-    first.media = [{ mediaId: 'm', url: 'https://img.example/m.jpg', thumbUrl: '', altText: '', position: 0, width: null, height: null }];
+    first.media = [
+      {
+        mediaId: 'm',
+        url: 'https://img.example/m.jpg',
+        thumbUrl: '',
+        altText: '',
+        position: 0,
+        width: null,
+        height: null,
+      },
+    ];
     expect(hasCover(first)).toBe(true);
     const ordered = coverLedOrder([
       { candidate: candidate(first.id), post: first },

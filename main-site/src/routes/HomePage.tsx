@@ -249,9 +249,12 @@ export default function HomePage() {
  * drawer that has to be discovered is a drawer that is not used.
  */
 const PERSONALIZATION_GRID: Record<ActivityLayout, string> = {
-  focused: 'lg:grid-cols-[13rem_minmax(0,700px)] xl:grid-cols-[minmax(0,13rem)_minmax(0,700px)_320px]',
-  balanced: 'lg:grid-cols-[13rem_minmax(0,700px)] xl:grid-cols-[minmax(0,13rem)_minmax(0,700px)_320px]',
-  explorer: 'lg:grid-cols-[13rem_minmax(0,700px)] xl:grid-cols-[minmax(0,13rem)_minmax(0,700px)_320px]',
+  focused:
+    'lg:grid-cols-[13rem_minmax(0,700px)] xl:grid-cols-[minmax(0,13rem)_minmax(0,700px)_320px]',
+  balanced:
+    'lg:grid-cols-[13rem_minmax(0,700px)] xl:grid-cols-[minmax(0,13rem)_minmax(0,700px)_320px]',
+  explorer:
+    'lg:grid-cols-[13rem_minmax(0,700px)] xl:grid-cols-[minmax(0,13rem)_minmax(0,700px)_320px]',
 };
 
 function FeedLayout({

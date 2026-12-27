@@ -34,8 +34,7 @@ export function transitionReaction(
   },
   reaction: Reaction,
 ): ReactionTransition {
-  const currentViewer = state.viewerReactions ??
-    (state.reaction === null ? [] : [state.reaction]);
+  const currentViewer = state.viewerReactions ?? (state.reaction === null ? [] : [state.reaction]);
   const removing = currentViewer.includes(reaction);
   const viewerReactions = removing
     ? currentViewer.filter((item) => item !== reaction)

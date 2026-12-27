@@ -12,22 +12,26 @@ describe('native billboard page session', () => {
     const session = new BillboardSlotPageSession();
     expect(session.claim('one', 'a')).toBe(true);
     expect(session.claim('two', 'b')).toBe(true);
-    expect(selectBillboardPageSlot(
-      rows,
-      0,
-      session.hiddenIds(),
-      session.exclusionsFor('one'),
-      session.claimFor('one'),
-      (id) => session.canUse('one', id),
-    )?.id).toBe('a');
-    expect(selectBillboardPageSlot(
-      rows,
-      0,
-      session.hiddenIds(),
-      session.exclusionsFor('two'),
-      undefined,
-      (id) => session.canUse('two', id),
-    )?.id).not.toBe('a');
+    expect(
+      selectBillboardPageSlot(
+        rows,
+        0,
+        session.hiddenIds(),
+        session.exclusionsFor('one'),
+        session.claimFor('one'),
+        (id) => session.canUse('one', id),
+      )?.id,
+    ).toBe('a');
+    expect(
+      selectBillboardPageSlot(
+        rows,
+        0,
+        session.hiddenIds(),
+        session.exclusionsFor('two'),
+        undefined,
+        (id) => session.canUse('two', id),
+      )?.id,
+    ).not.toBe('a');
   });
 
   it('enforces three active claims and releases capacity on unmount', () => {
@@ -47,14 +51,16 @@ describe('native billboard page session', () => {
     session.hide('one', 'a');
     expect(session.claimFor('one')).toBeUndefined();
     expect(session.canUse('two', 'a')).toBe(false);
-    expect(selectBillboardPageSlot(
-      rows,
-      0,
-      session.hiddenIds(),
-      session.exclusionsFor('two'),
-      undefined,
-      (id) => session.canUse('two', id),
-    )?.id).toBe('b');
+    expect(
+      selectBillboardPageSlot(
+        rows,
+        0,
+        session.hiddenIds(),
+        session.exclusionsFor('two'),
+        undefined,
+        (id) => session.canUse('two', id),
+      )?.id,
+    ).toBe('b');
   });
 
   it('refreshes siblings when a claim is replaced or released', () => {
@@ -69,9 +75,11 @@ describe('native billboard page session', () => {
   });
 
   it('isolates page and viewer sessions', () => {
-    expect(billboardSlotPageSessionKey('page-a', 'user-a'))
-      .not.toBe(billboardSlotPageSessionKey('page-b', 'user-a'));
-    expect(billboardSlotPageSessionKey('page-a', 'user-a'))
-      .not.toBe(billboardSlotPageSessionKey('page-a', 'user-b'));
+    expect(billboardSlotPageSessionKey('page-a', 'user-a')).not.toBe(
+      billboardSlotPageSessionKey('page-b', 'user-a'),
+    );
+    expect(billboardSlotPageSessionKey('page-a', 'user-a')).not.toBe(
+      billboardSlotPageSessionKey('page-a', 'user-b'),
+    );
   });
 });

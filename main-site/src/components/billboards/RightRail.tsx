@@ -44,7 +44,10 @@ export function ActiveDiscussionsWidget() {
         <ul className="flex flex-col gap-3">
           {discussions.data.map((post) => (
             <li key={post.id}>
-              <Link to={`/p/${post.slug}`} className="block text-sm font-medium leading-snug hover:text-primary">
+              <Link
+                to={`/p/${post.slug}`}
+                className="block text-sm font-medium leading-snug hover:text-primary"
+              >
                 {post.title || 'Untitled discussion'}
               </Link>
               <span className="mt-1 block text-xs text-muted">{post.comments_count} comments</span>
@@ -81,7 +84,10 @@ export function TrendingGuidesWidget() {
         <ul className="flex flex-col gap-2">
           {guides.data.map((tag) => (
             <li key={tag.slug}>
-              <Link to={tagPath(tag.slug)} className="flex items-center justify-between gap-2 text-sm hover:text-primary">
+              <Link
+                to={tagPath(tag.slug)}
+                className="flex items-center justify-between gap-2 text-sm hover:text-primary"
+              >
                 <span>#{tag.label_en || tag.label_bn || tag.slug}</span>
                 <span className="text-xs text-muted">{tag.posts_count}</span>
               </Link>

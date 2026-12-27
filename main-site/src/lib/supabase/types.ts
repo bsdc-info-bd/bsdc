@@ -34,7 +34,17 @@ export type DbReportStatus = 'open' | 'reviewing' | 'actioned' | 'dismissed';
 
 export interface BillboardServedRow {
   id: string;
-  placement: 'sidebar_left_1' | 'sidebar_right_1' | 'sidebar_right_2' | 'feed_first' | 'feed_second' | 'post_comments_top' | 'post_footer' | 'mobile_pull' | 'mobile_popup' | 'mobile_slide';
+  placement:
+    | 'sidebar_left_1'
+    | 'sidebar_right_1'
+    | 'sidebar_right_2'
+    | 'feed_first'
+    | 'feed_second'
+    | 'post_comments_top'
+    | 'post_footer'
+    | 'mobile_pull'
+    | 'mobile_popup'
+    | 'mobile_slide';
   template: 'plain' | 'hero' | 'inline';
   body_markdown: string;
   body_html: string;

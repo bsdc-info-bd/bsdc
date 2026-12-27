@@ -43,13 +43,18 @@ function ProfileSummary({
   const viewer = useAuthStore((state) => state.user);
   const destination = profilePath(username, uid);
   return (
-    <section className="rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] p-4" aria-label="Author profile">
+    <section
+      className="rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] p-4"
+      aria-label="Author profile"
+    >
       <div className="flex items-center gap-3">
         <Link to={destination} className="shrink-0" aria-label={`View ${name}'s profile`}>
           <Avatar src={avatarUrl} name={name} size="lg" />
         </Link>
         <div className="min-w-0">
-          <Link to={destination} className="block truncate font-bold hover:text-primary">{name}</Link>
+          <Link to={destination} className="block truncate font-bold hover:text-primary">
+            {name}
+          </Link>
           <p className="truncate text-xs text-muted">@{username || uid}</p>
           <p className="mt-1 text-xs text-muted">{followers} followers</p>
         </div>
@@ -60,7 +65,9 @@ function ProfileSummary({
           <FollowButton uid={uid} displayName={name} size="md" />
         ) : (
           <Link to={ROUTES.login}>
-            <Button variant="primary" className="w-full">Follow {name}</Button>
+            <Button variant="primary" className="w-full">
+              Follow {name}
+            </Button>
           </Link>
         )}
       </div>
@@ -105,7 +112,10 @@ export function PostSidebar({
   const avatar = profile.data?.avatarUrl || authorAvatarUrl;
 
   return (
-    <aside className={mobile ? 'flex flex-col gap-4' : 'flex w-full flex-col gap-4 xl:w-[320px]'} aria-label="Post author sidebar">
+    <aside
+      className={mobile ? 'flex flex-col gap-4' : 'flex w-full flex-col gap-4 xl:w-[320px]'}
+      aria-label="Post author sidebar"
+    >
       <ProfileSummary
         uid={authorUid}
         name={name}
@@ -116,19 +126,34 @@ export function PostSidebar({
       />
       {mobile ? null : (
         <>
-          <section className="rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] p-4" aria-label={`More from ${name}`}>
+          <section
+            className="rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] p-4"
+            aria-label={`More from ${name}`}
+          >
             <h2 className="text-sm font-bold">More from {name}</h2>
             <div className="mt-3 flex flex-col gap-3">
               {related.map((post, index) => {
                 const cover = post.coverUrl || post.media[0]?.url || '';
                 return (
-                  <article key={post.id} className={index === 0 ? 'border-b border-[#E5E5E5] pb-3' : ''}>
+                  <article
+                    key={post.id}
+                    className={index === 0 ? 'border-b border-[#E5E5E5] pb-3' : ''}
+                  >
                     <Link to={`/p/${post.slug}`} className="block">
                       {index === 0 && cover ? (
-                        <MediaImage src={cover} alt={post.title || 'Post cover'} slotWidth={640} className="mb-2 aspect-[1000/420] w-full rounded-lg object-cover" />
+                        <MediaImage
+                          src={cover}
+                          alt={post.title || 'Post cover'}
+                          slotWidth={640}
+                          className="mb-2 aspect-[1000/420] w-full rounded-lg object-cover"
+                        />
                       ) : null}
-                      <h3 className="text-sm font-semibold leading-snug hover:text-primary">{post.title || post.excerpt || 'Untitled post'}</h3>
-                      {post.excerpt ? <p className="mt-1 line-clamp-2 text-xs text-muted">{post.excerpt}</p> : null}
+                      <h3 className="text-sm font-semibold leading-snug hover:text-primary">
+                        {post.title || post.excerpt || 'Untitled post'}
+                      </h3>
+                      {post.excerpt ? (
+                        <p className="mt-1 line-clamp-2 text-xs text-muted">{post.excerpt}</p>
+                      ) : null}
                     </Link>
                   </article>
                 );

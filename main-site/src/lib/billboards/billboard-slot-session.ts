@@ -123,10 +123,9 @@ export function selectBillboardPageSlot<T extends { id: string }>(
   currentBillboardId?: string,
   canUse: (billboardId: string) => boolean = () => true,
 ): T | null {
-  const available = items.filter((item) =>
-    !hidden.has(item.id) &&
-    !claimedBySiblings.has(item.id) &&
-    canUse(item.id));
+  const available = items.filter(
+    (item) => !hidden.has(item.id) && !claimedBySiblings.has(item.id) && canUse(item.id),
+  );
   if (currentBillboardId) {
     const current = available.find((item) => item.id === currentBillboardId);
     if (current) return current;

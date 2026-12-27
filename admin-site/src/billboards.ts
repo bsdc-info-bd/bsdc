@@ -1,6 +1,25 @@
 export const BILLBOARD_ALLOWED_MARKUP = new Set([
-  'p', 'br', 'hr', 'strong', 'b', 'em', 'i', 'u', 'blockquote', 'ul', 'ol', 'li',
-  'a', 'code', 'pre', 'span', 'div', 'h2', 'h3', 'h4', 'img',
+  'p',
+  'br',
+  'hr',
+  'strong',
+  'b',
+  'em',
+  'i',
+  'u',
+  'blockquote',
+  'ul',
+  'ol',
+  'li',
+  'a',
+  'code',
+  'pre',
+  'span',
+  'div',
+  'h2',
+  'h3',
+  'h4',
+  'img',
 ]);
 
 const RAW_HTML_TAG = /<\s*\/?\s*([a-zA-Z][a-zA-Z0-9]*)(?=\s|\/?>)/g;
@@ -15,8 +34,16 @@ export function hasDisallowedBillboardMarkup(value: string): boolean {
 }
 
 export const BILLBOARD_PLACEMENTS = [
-  'sidebar_left_1', 'sidebar_right_1', 'sidebar_right_2', 'feed_first', 'feed_second',
-  'post_comments_top', 'post_footer', 'mobile_pull', 'mobile_popup', 'mobile_slide',
+  'sidebar_left_1',
+  'sidebar_right_1',
+  'sidebar_right_2',
+  'feed_first',
+  'feed_second',
+  'post_comments_top',
+  'post_footer',
+  'mobile_pull',
+  'mobile_popup',
+  'mobile_slide',
 ] as const;
 
 export type BillboardPlacement = (typeof BILLBOARD_PLACEMENTS)[number];
@@ -86,11 +113,27 @@ export interface BillboardMetricRow {
 }
 
 export const EMPTY_BILLBOARD: BillboardDraft = {
-  internalName: '', placement: 'sidebar_right_1', template: 'plain', bodyMarkdown: '',
-  bodyHtml: '', imageUrl: '', imageAlt: '', ctaLabel: '', ctaUrl: '', badgeLabel: 'Announcement',
-  accentColor: '', displayTo: 'all', targetTags: '', audienceSegment: 'all',
-  targetPlatforms: ['web', 'android'], excludedPaths: '', priorityWeight: 5, freqCapDaily: 3,
-  startsAt: '', endsAt: '', dismissible: true,
+  internalName: '',
+  placement: 'sidebar_right_1',
+  template: 'plain',
+  bodyMarkdown: '',
+  bodyHtml: '',
+  imageUrl: '',
+  imageAlt: '',
+  ctaLabel: '',
+  ctaUrl: '',
+  badgeLabel: 'Announcement',
+  accentColor: '',
+  displayTo: 'all',
+  targetTags: '',
+  audienceSegment: 'all',
+  targetPlatforms: ['web', 'android'],
+  excludedPaths: '',
+  priorityWeight: 5,
+  freqCapDaily: 3,
+  startsAt: '',
+  endsAt: '',
+  dismissible: true,
 };
 
 function dateInput(value: string | null): string {
@@ -112,12 +155,17 @@ export function draftFromRow(row: BillboardAdminRow): BillboardDraft {
     imageAlt: row.image_alt,
     ctaLabel: row.cta_label,
     ctaUrl: row.cta_url,
-    badgeLabel: row.badge_label === 'Sponsored' || row.badge_label === 'Announcement' ? row.badge_label : 'Announcement',
+    badgeLabel:
+      row.badge_label === 'Sponsored' || row.badge_label === 'Announcement'
+        ? row.badge_label
+        : 'Announcement',
     accentColor: row.accent_color,
     displayTo: row.display_to,
     targetTags: row.target_tags.join(', '),
     audienceSegment: row.audience_segment,
-    targetPlatforms: row.target_platforms.filter((item): item is 'web' | 'android' => item === 'web' || item === 'android'),
+    targetPlatforms: row.target_platforms.filter(
+      (item): item is 'web' | 'android' => item === 'web' || item === 'android',
+    ),
     excludedPaths: row.excluded_paths.join(', '),
     priorityWeight: row.priority_weight,
     freqCapDaily: row.freq_cap_daily,
@@ -134,7 +182,11 @@ function isoDate(value: string): string | null {
 }
 
 export function draftPayload(draft: BillboardDraft): Record<string, unknown> {
-  const list = (value: string): string[] => value.split(',').map((item) => item.trim()).filter(Boolean);
+  const list = (value: string): string[] =>
+    value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
   return {
     internal_name: draft.internalName.trim(),
     placement: draft.placement,
@@ -170,30 +222,49 @@ export function hasUnsafeBillboardUrlCharacters(value: string): boolean {
 export function validateBillboardDraft(draft: BillboardDraft): string[] {
   const problems: string[] = [];
   if (!draft.internalName.trim()) problems.push('Internal name is required.');
-  if (draft.bodyMarkdown.length > 10000 || draft.bodyHtml.length > 20000) problems.push('Body exceeds the safe field limit.');
+  if (draft.bodyMarkdown.length > 10000 || draft.bodyHtml.length > 20000)
+    problems.push('Body exceeds the safe field limit.');
   if (!['', 'Sponsored', 'Announcement'].includes(draft.badgeLabel)) {
     problems.push('Badge must be Sponsored, Announcement, or empty.');
   }
-  const unsafeMarkup = /<\s*(script|iframe|object|embed|style|link|meta|form|input)\b|<[^>]*[\s/]on[a-z]+\s*=|javascript\s*:|vbscript\s*:|data\s*:|srcdoc\s*=|formaction\s*=|http\s*:|url\s*\(|expression\s*\(|@import|behavior\s*:|-moz-binding/i;
-  if (unsafeMarkup.test(draft.bodyMarkdown) || unsafeMarkup.test(draft.bodyHtml) ||
-      hasDisallowedBillboardMarkup(draft.bodyMarkdown) || hasDisallowedBillboardMarkup(draft.bodyHtml)) {
+  const unsafeMarkup =
+    /<\s*(script|iframe|object|embed|style|link|meta|form|input)\b|<[^>]*[\s/]on[a-z]+\s*=|javascript\s*:|vbscript\s*:|data\s*:|srcdoc\s*=|formaction\s*=|http\s*:|url\s*\(|expression\s*\(|@import|behavior\s*:|-moz-binding/i;
+  if (
+    unsafeMarkup.test(draft.bodyMarkdown) ||
+    unsafeMarkup.test(draft.bodyHtml) ||
+    hasDisallowedBillboardMarkup(draft.bodyMarkdown) ||
+    hasDisallowedBillboardMarkup(draft.bodyHtml)
+  ) {
     problems.push('Body contains markup outside the approved safe subset.');
   }
   const imageUrl = draft.imageUrl.trim();
-  if (imageUrl && (hasUnsafeBillboardUrlCharacters(imageUrl) || !/^https:\/\/[^\s]+$/i.test(imageUrl))) {
+  if (
+    imageUrl &&
+    (hasUnsafeBillboardUrlCharacters(imageUrl) || !/^https:\/\/[^\s]+$/i.test(imageUrl))
+  ) {
     problems.push('Image URL must use HTTPS.');
   }
   const ctaUrl = draft.ctaUrl.trim();
-  if (ctaUrl && (hasUnsafeBillboardUrlCharacters(ctaUrl) ||
-      !(/^https:\/\/[^\s]+$/i.test(ctaUrl) || (ctaUrl.startsWith('/') && !ctaUrl.startsWith('//'))))) {
+  if (
+    ctaUrl &&
+    (hasUnsafeBillboardUrlCharacters(ctaUrl) ||
+      !(/^https:\/\/[^\s]+$/i.test(ctaUrl) || (ctaUrl.startsWith('/') && !ctaUrl.startsWith('//'))))
+  ) {
     problems.push('CTA must be an HTTPS or local path URL.');
   }
-  if (draft.accentColor && !/^#[0-9a-f]{6}$/i.test(draft.accentColor)) problems.push('Accent must be a six-digit hex colour.');
-  if (draft.priorityWeight < 1 || draft.priorityWeight > 10) problems.push('Rotation weight must be 1–10.');
-  if (draft.freqCapDaily < 1 || draft.freqCapDaily > 20) problems.push('Daily frequency cap must be 1–20.');
+  if (draft.accentColor && !/^#[0-9a-f]{6}$/i.test(draft.accentColor))
+    problems.push('Accent must be a six-digit hex colour.');
+  if (draft.priorityWeight < 1 || draft.priorityWeight > 10)
+    problems.push('Rotation weight must be 1–10.');
+  if (draft.freqCapDaily < 1 || draft.freqCapDaily > 20)
+    problems.push('Daily frequency cap must be 1–20.');
   if (draft.targetPlatforms.length === 0) problems.push('Choose Web or Android.');
-  if ((draft.startsAt && !Number.isFinite(new Date(draft.startsAt).getTime())) ||
-      (draft.endsAt && !Number.isFinite(new Date(draft.endsAt).getTime()))) problems.push('Schedule dates are invalid.');
-  if (draft.startsAt && draft.endsAt && new Date(draft.endsAt) <= new Date(draft.startsAt)) problems.push('End must be after start.');
+  if (
+    (draft.startsAt && !Number.isFinite(new Date(draft.startsAt).getTime())) ||
+    (draft.endsAt && !Number.isFinite(new Date(draft.endsAt).getTime()))
+  )
+    problems.push('Schedule dates are invalid.');
+  if (draft.startsAt && draft.endsAt && new Date(draft.endsAt) <= new Date(draft.startsAt))
+    problems.push('End must be after start.');
   return problems;
 }

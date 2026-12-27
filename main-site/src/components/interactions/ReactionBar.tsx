@@ -65,7 +65,8 @@ export function ReactionBar({
   const isSignedIn = useAuthStore(selectIsSignedIn);
   const [pickerOpen, setPickerOpen] = useState(false);
   const interactions = usePostInteractions(postId, likes);
-  const activeReactions = interactions.state.viewerReactions ??
+  const activeReactions =
+    interactions.state.viewerReactions ??
     (interactions.state.reaction === null ? [] : [interactions.state.reaction]);
   const active = primaryReaction(activeReactions);
   const hasActive = activeReactions.length > 0;

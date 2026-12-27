@@ -103,13 +103,17 @@ export function useComments(
       const previousComment = previous?.find((comment) => comment.id === commentId);
       let transition: ReturnType<typeof transitionReaction> | undefined;
       if (previousComment) {
-        const currentViewer = previousComment.viewerReactions ??
+        const currentViewer =
+          previousComment.viewerReactions ??
           (previousComment.liked ? (['like'] as Reaction[]) : []);
-        transition = transitionReaction({
-          reaction: primaryReaction(currentViewer),
-          viewerReactions: currentViewer,
-          reactionCounts: previousComment.reactionCounts,
-        }, reaction);
+        transition = transitionReaction(
+          {
+            reaction: primaryReaction(currentViewer),
+            viewerReactions: currentViewer,
+            reactionCounts: previousComment.reactionCounts,
+          },
+          reaction,
+        );
         queryClient.setQueryData<Comment[]>(queryKey, (current = []) =>
           current.map((comment) =>
             comment.id === commentId
@@ -150,7 +154,8 @@ export function useComments(
       } catch {
         // Restore the last confirmed comment fields when recovery is unavailable.
       }
-      if (context.version !== reactionVersions.current.get(commentId) || !context.previousComment) return;
+      if (context.version !== reactionVersions.current.get(commentId) || !context.previousComment)
+        return;
       const previousComment = context.previousComment;
       queryClient.setQueryData<Comment[]>(queryKey, (current = []) =>
         current.map((comment) =>
@@ -177,7 +182,8 @@ export function useComments(
                 liked: viewerReactions.includes('like'),
                 likes: result.summary?.total ?? result.total,
                 viewerReactions,
-                reactionCounts: result.summary?.counts ??
+                reactionCounts:
+                  result.summary?.counts ??
                   context?.transition?.reactionCounts ??
                   comment.reactionCounts,
               }

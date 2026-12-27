@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  AdSlotPageSession,
-  adSlotPageSessionKey,
-  selectAdSlot,
-} from './ad-slot-session';
+import { AdSlotPageSession, adSlotPageSessionKey, selectAdSlot } from './ad-slot-session';
 
 const rows = ['a', 'b', 'c', 'd'].map((creativeId) => ({ creativeId }));
 
@@ -43,7 +39,9 @@ describe('paid page-session allocation', () => {
     expect(session.claimFor('one')).toBeUndefined();
     expect(session.hiddenIds()).toEqual(new Set(['a']));
     expect(session.canUse('two', 'a')).toBe(false);
-    expect(selectAdSlot(rows, 0, session.hiddenIds(), session.exclusionsFor('two'))).toEqual(rows[1]);
+    expect(selectAdSlot(rows, 0, session.hiddenIds(), session.exclusionsFor('two'))).toEqual(
+      rows[1],
+    );
   });
 
   it('isolates page and identity sessions', () => {

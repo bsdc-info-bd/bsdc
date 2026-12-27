@@ -60,7 +60,9 @@ export function usePostInteractions(postId: string, initialLikes: number): PostI
         repo.fetchPostReactionSummary(postId),
       ]);
       const base = map.get(postId) ?? EMPTY_INTERACTION;
-      const viewerReactions = summary?.viewerReactions ?? base.viewerReactions ??
+      const viewerReactions =
+        summary?.viewerReactions ??
+        base.viewerReactions ??
         (base.reaction === null ? [] : [base.reaction]);
       return {
         ...base,
@@ -100,10 +102,7 @@ export function usePostInteractions(postId: string, initialLikes: number): PostI
         viewerReactions: transition.viewerReactions,
         reactionCounts: transition.reactionCounts,
       });
-      queryClient.setQueryData<number>(
-        likesKey,
-        Math.max(previousLikes + transition.delta, 0),
-      );
+      queryClient.setQueryData<number>(likesKey, Math.max(previousLikes + transition.delta, 0));
       return { previous, previousLikes, transition, generation };
     },
     onError: async (_error, _reaction, context) => {
@@ -141,7 +140,8 @@ export function usePostInteractions(postId: string, initialLikes: number): PostI
     onSuccess: (result, _reaction, context) => {
       if (context && context.generation !== reactionGeneration.current) return;
       const viewerReactions = [...(result.summary?.viewerReactions ?? result.viewerReactions)];
-      const reactionCounts = result.summary?.counts ??
+      const reactionCounts =
+        result.summary?.counts ??
         context?.transition.reactionCounts ??
         queryClient.getQueryData<InteractionState>(queryKey)?.reactionCounts ??
         {};

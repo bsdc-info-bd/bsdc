@@ -128,9 +128,12 @@ function reactionMutation(value: unknown): MultiReactionResult {
   const viewerValue = row['viewerReactions'];
   if (
     typeof row['reacted'] !== 'boolean' ||
-    typeof row['total'] !== 'number' || !Number.isInteger(row['total']) || row['total'] < 0 ||
+    typeof row['total'] !== 'number' ||
+    !Number.isInteger(row['total']) ||
+    row['total'] < 0 ||
     !isForemReaction(row['reaction']) ||
-    !Array.isArray(viewerValue) || !viewerValue.every(isForemReaction) ||
+    !Array.isArray(viewerValue) ||
+    !viewerValue.every(isForemReaction) ||
     new Set(viewerValue).size !== viewerValue.length
   ) {
     throw new Error('invalid reaction response');
@@ -144,7 +147,10 @@ function reactionMutation(value: unknown): MultiReactionResult {
 }
 
 /** Toggle one kind without discarding the member's other reaction kinds. */
-export async function setPostReaction(postId: string, reaction: Reaction): Promise<MultiReactionResult> {
+export async function setPostReaction(
+  postId: string,
+  reaction: Reaction,
+): Promise<MultiReactionResult> {
   const { data, error } = await getSupabase()
     .rpc('set_post_reaction', { p_post_id: postId, p_reaction: reaction })
     .returns<unknown>();
@@ -154,7 +160,10 @@ export async function setPostReaction(postId: string, reaction: Reaction): Promi
   return result;
 }
 
-export async function setCommentReaction(commentId: string, reaction: Reaction): Promise<MultiReactionResult> {
+export async function setCommentReaction(
+  commentId: string,
+  reaction: Reaction,
+): Promise<MultiReactionResult> {
   const { data, error } = await getSupabase()
     .rpc('set_comment_reaction', { p_comment_id: commentId, p_reaction: reaction })
     .returns<unknown>();
@@ -171,25 +180,31 @@ export async function fetchPostReactionSummary(postId: string): Promise<Reaction
   if (error) throw toDataError(error);
   const summary = parseForemReactionSummary(data);
   if (data !== null && summary === null) throw new Error('invalid reaction summary');
-  return summary === null ? null : {
-    total: summary.total,
-    counts: { ...summary.counts },
-    viewerReactions: [...summary.viewerReactions],
-  };
+  return summary === null
+    ? null
+    : {
+        total: summary.total,
+        counts: { ...summary.counts },
+        viewerReactions: [...summary.viewerReactions],
+      };
 }
 
-export async function fetchCommentReactionSummary(commentId: string): Promise<ReactionSummary | null> {
+export async function fetchCommentReactionSummary(
+  commentId: string,
+): Promise<ReactionSummary | null> {
   const { data, error } = await getSupabase()
     .rpc('comment_reaction_summary', { p_comment_id: commentId })
     .returns<unknown>();
   if (error) throw toDataError(error);
   const summary = parseForemReactionSummary(data);
   if (data !== null && summary === null) throw new Error('invalid reaction summary');
-  return summary === null ? null : {
-    total: summary.total,
-    counts: { ...summary.counts },
-    viewerReactions: [...summary.viewerReactions],
-  };
+  return summary === null
+    ? null
+    : {
+        total: summary.total,
+        counts: { ...summary.counts },
+        viewerReactions: [...summary.viewerReactions],
+      };
 }
 
 export async function toggleBookmark(postId: string): Promise<boolean> {
@@ -219,11 +234,7 @@ const COMMENT_SELECT = `
 
 type JoinedCommentRow = CommentRow & { profiles: AuthorJoin | null };
 
-function toComment(
-  row: JoinedCommentRow,
-  liked: boolean,
-  viewerReactions?: Reaction[],
-): Comment {
+function toComment(row: JoinedCommentRow, liked: boolean, viewerReactions?: Reaction[]): Comment {
   return {
     id: row.id,
     postId: row.post_id,

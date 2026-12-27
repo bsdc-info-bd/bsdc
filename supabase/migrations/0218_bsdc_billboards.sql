@@ -114,6 +114,19 @@ revoke all on public.billboard_events from public, anon, authenticated;
 revoke all on public.billboard_dismissals from public, anon, authenticated;
 grant all on public.billboards, public.billboard_events, public.billboard_dismissals to service_role;
 
+-- Keep the raw tables inaccessible to client roles. Delivery and telemetry are
+-- available only through the checked security-definer RPCs; service_role
+-- bypasses RLS for the administrative/backend paths.
+drop policy if exists billboards_no_direct_access on public.billboards;
+create policy billboards_no_direct_access on public.billboards
+  for all to public using (false) with check (false);
+drop policy if exists billboard_events_no_direct_access on public.billboard_events;
+create policy billboard_events_no_direct_access on public.billboard_events
+  for all to public using (false) with check (false);
+drop policy if exists billboard_dismissals_no_direct_access on public.billboard_dismissals;
+create policy billboard_dismissals_no_direct_access on public.billboard_dismissals
+  for all to public using (false) with check (false);
+
 drop trigger if exists billboards_touch on public.billboards;
 create trigger billboards_touch before update on public.billboards
 for each row execute function bsdc.touch_updated_at();

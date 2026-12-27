@@ -86,12 +86,13 @@ export function useBillboardSlot(
     // prevents independent random fetches from repeating a billboard and lets
     // a dismissed first item reveal the next eligible item.
     queryKey: ['billboards', placement, uid, path, tagsKey, pageKey],
-    queryFn: () => fetchBillboards(placement, {
-      path,
-      tags: tagsKey ? tagsKey.split(',') : [],
-      limit: 6,
-      pageKey,
-    }),
+    queryFn: () =>
+      fetchBillboards(placement, {
+        path,
+        tags: tagsKey ? tagsKey.split(',') : [],
+        limit: 6,
+        pageKey,
+      }),
     enabled: isConfigured.supabase,
     staleTime: 30_000,
     refetchInterval: 60_000,
@@ -119,10 +120,13 @@ export function useBillboardSlot(
     }
   }, [billboardId, queryClient, session, slotId]);
 
-  useEffect(() => () => {
-    session.release(slotId);
-    void queryClient.invalidateQueries({ queryKey: ['billboards'] });
-  }, [queryClient, session, slotId]);
+  useEffect(
+    () => () => {
+      session.release(slotId);
+      void queryClient.invalidateQueries({ queryKey: ['billboards'] });
+    },
+    [queryClient, session, slotId],
+  );
 
   useEffect(() => {
     reported.current = false;
@@ -141,12 +145,24 @@ export function useBillboardSlot(
 
     function sendWhenEligible(delayMs: number): void {
       if (
-        !active || timer.current !== null || reported.current || impressionPending.current ||
-        visibleSince.current === null || !visibleNow.current
-      ) return;
+        !active ||
+        timer.current !== null ||
+        reported.current ||
+        impressionPending.current ||
+        visibleSince.current === null ||
+        !visibleNow.current
+      )
+        return;
       timer.current = setTimeout(() => {
         timer.current = null;
-        if (!active || reported.current || impressionPending.current || visibleSince.current === null || !visibleNow.current) return;
+        if (
+          !active ||
+          reported.current ||
+          impressionPending.current ||
+          visibleSince.current === null ||
+          !visibleNow.current
+        )
+          return;
         impressionPending.current = true;
         const eventKey = impressionEventKey.current ?? createBillboardEventKey(id, 'impression');
         impressionEventKey.current = eventKey;
@@ -157,19 +173,21 @@ export function useBillboardSlot(
           true,
           eventKey,
           pageKey,
-        ).then((recorded) => {
-          if (!active) return;
-          impressionPending.current = false;
-          if (recorded) {
-            reported.current = true;
-          } else if (visibleNow.current) {
-            sendWhenEligible(2_000);
-          }
-        }).catch(() => {
-          if (!active) return;
-          impressionPending.current = false;
-          if (visibleNow.current) sendWhenEligible(2_000);
-        });
+        )
+          .then((recorded) => {
+            if (!active) return;
+            impressionPending.current = false;
+            if (recorded) {
+              reported.current = true;
+            } else if (visibleNow.current) {
+              sendWhenEligible(2_000);
+            }
+          })
+          .catch(() => {
+            if (!active) return;
+            impressionPending.current = false;
+            if (visibleNow.current) sendWhenEligible(2_000);
+          });
       }, delayMs);
     }
 
@@ -235,7 +253,8 @@ export function useBillboardSlot(
 export function useBillboardMetrics(enabled: boolean) {
   return useQuery({
     queryKey: ['billboard-metrics', enabled],
-    queryFn: async () => (await import('@/lib/billboards/billboard-repository')).fetchBillboardMetrics(),
+    queryFn: async () =>
+      (await import('@/lib/billboards/billboard-repository')).fetchBillboardMetrics(),
     enabled: enabled && isConfigured.supabase,
     refetchInterval: 15_000,
     staleTime: 10_000,

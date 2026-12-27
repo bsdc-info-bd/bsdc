@@ -92,8 +92,8 @@ export function useAdSlot(placement: AdPlacement, options: AdSlotOptions = {}): 
   const uid = useAuthStore((state) => state.user?.uid ?? null);
   const queryClient = useQueryClient();
   const reactId = useId();
-  const pageKey = options.pageKey?.trim() ||
-    (typeof window === 'undefined' ? '/' : window.location.pathname);
+  const pageKey =
+    options.pageKey?.trim() || (typeof window === 'undefined' ? '/' : window.location.pathname);
   const session = getAdSlotPageSession(adSlotPageSessionKey(pageKey, uid));
   const slotId = reactId;
   const subscribeToSession = useCallback(
@@ -116,9 +116,9 @@ export function useAdSlot(placement: AdPlacement, options: AdSlotOptions = {}): 
   const slotContext = options.slotContext?.trim() ?? '';
   const excludedBySiblings = session.exclusionsFor(slotId);
   const exclusionKey = [...excludedBySiblings].sort().join(',');
-  const hiddenKey = [
-    ...new Set([...persistedHidden, ...localHidden, ...session.hiddenIds()]),
-  ].sort().join(',');
+  const hiddenKey = [...new Set([...persistedHidden, ...localHidden, ...session.hiddenIds()])]
+    .sort()
+    .join(',');
   const topicsKey = (options.topics ?? [])
     .map((item) => item.trim().toLowerCase())
     .filter((item) => item.length > 0)

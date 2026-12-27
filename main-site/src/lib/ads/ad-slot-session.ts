@@ -121,10 +121,11 @@ export function selectAdSlot<T extends AdCreativeIdentity>(
   currentCreativeId?: string,
   canUse: (creativeId: string) => boolean = () => true,
 ): T | null {
-  const available = items.filter((item) =>
-    !hidden.has(item.creativeId) &&
-    !claimedBySiblings.has(item.creativeId) &&
-    canUse(item.creativeId)
+  const available = items.filter(
+    (item) =>
+      !hidden.has(item.creativeId) &&
+      !claimedBySiblings.has(item.creativeId) &&
+      canUse(item.creativeId),
   );
   if (currentCreativeId) {
     const current = available.find((item) => item.creativeId === currentCreativeId);

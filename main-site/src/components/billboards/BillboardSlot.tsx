@@ -49,14 +49,21 @@ export interface BillboardViewProps {
 }
 
 /** Presentational card shared by inline, popup and slide billboard surfaces. */
-export function BillboardView({ billboard, slotRef, onClick, onDismiss, className }: BillboardViewProps) {
+export function BillboardView({
+  billboard,
+  slotRef,
+  onClick,
+  onDismiss,
+  className,
+}: BillboardViewProps) {
   const href = safeBillboardUrl(billboard.ctaUrl);
   const image = safeBillboardImage(billboard.imageUrl);
   const accent = safeBillboardAccent(billboard.accentColor);
   const style: CSSProperties | undefined = accent ? { borderColor: accent } : undefined;
-  const badge = billboard.badgeLabel === 'Sponsored' || billboard.badgeLabel === 'Announcement'
-    ? billboard.badgeLabel
-    : billboard.badgeLabel || 'Announcement';
+  const badge =
+    billboard.badgeLabel === 'Sponsored' || billboard.badgeLabel === 'Announcement'
+      ? billboard.badgeLabel
+      : billboard.badgeLabel || 'Announcement';
 
   return (
     <aside
@@ -135,7 +142,14 @@ export function BillboardView({ billboard, slotRef, onClick, onDismiss, classNam
 }
 
 /** One native billboard. Paid campaigns continue to use AdSlot exclusively. */
-export function BillboardSlot({ placement, path, tags, slotIndex, pageKey, className }: BillboardSlotProps) {
+export function BillboardSlot({
+  placement,
+  path,
+  tags,
+  slotIndex,
+  pageKey,
+  className,
+}: BillboardSlotProps) {
   const { billboard, ref, onClick, onDismiss } = useBillboardSlot(placement, {
     path,
     tags,

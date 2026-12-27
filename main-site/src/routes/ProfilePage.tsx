@@ -704,10 +704,7 @@ export default function ProfilePage() {
         </Card>
 
         <div className="mt-4">
-          <ProfileBillboardSurface
-            path={profilePermalink}
-            tags={posts?.[0]?.tags ?? []}
-          />
+          <ProfileBillboardSurface path={profilePermalink} tags={posts?.[0]?.tags ?? []} />
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -754,7 +751,10 @@ export default function ProfilePage() {
         </div>
 
         {isSelf ? (
-          <section className="mt-6 rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] p-4 lg:hidden" aria-label="Your feed and discovery shortcuts">
+          <section
+            className="mt-6 rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] p-4 lg:hidden"
+            aria-label="Your feed and discovery shortcuts"
+          >
             <FeedRail />
             <TagSearch className="mt-4" />
             <TrendingTags className="mt-4" />

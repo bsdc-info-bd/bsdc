@@ -33,25 +33,24 @@ export function billboardPlacementsForSurface(
   let placements: readonly BillboardPlacement[];
   switch (surface) {
     case 'feed':
-      placements = breakpoint === 'mobile'
-        ? FEED_MOBILE
-        : breakpoint === 'wide'
-          ? FEED_WIDE
-          : FEED_COLUMNS;
+      placements =
+        breakpoint === 'mobile' ? FEED_MOBILE : breakpoint === 'wide' ? FEED_WIDE : FEED_COLUMNS;
       break;
     case 'post':
-      placements = breakpoint === 'mobile'
-        ? POST_MOBILE
-        : breakpoint === 'tablet'
-          ? POST_COLUMNS
-          : POST_AUTHOR;
+      placements =
+        breakpoint === 'mobile'
+          ? POST_MOBILE
+          : breakpoint === 'tablet'
+            ? POST_COLUMNS
+            : POST_AUTHOR;
       break;
     case 'profile':
-      placements = breakpoint === 'mobile'
-        ? POST_MOBILE
-        : breakpoint === 'wide'
-          ? PROFILE_WIDE
-          : PROFILE_COLUMNS;
+      placements =
+        breakpoint === 'mobile'
+          ? POST_MOBILE
+          : breakpoint === 'wide'
+            ? PROFILE_WIDE
+            : PROFILE_COLUMNS;
       break;
   }
   return placements.slice(0, MAX_BILLBOARDS_PER_PAGE);

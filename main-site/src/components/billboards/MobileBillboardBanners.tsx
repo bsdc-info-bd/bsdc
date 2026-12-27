@@ -19,7 +19,11 @@ interface MobileSurfaceProps extends MobileBillboardBannersProps {
 }
 
 function MobileSurface({ placement, path, tags, pageKey }: MobileSurfaceProps) {
-  const { billboard, ref, onClick, onDismiss } = useBillboardSlot(placement, { path, tags, pageKey });
+  const { billboard, ref, onClick, onDismiss } = useBillboardSlot(placement, {
+    path,
+    tags,
+    pageKey,
+  });
   const [closed, setClosed] = useState(false);
   useEffect(() => setClosed(false), [billboard?.id]);
 
@@ -110,8 +114,12 @@ export function MobileBillboardBanners({
           <BillboardSlot placement="mobile_pull" path={path} tags={tags} pageKey={pageKey} />
         </div>
       ) : null}
-      {includePopup ? <MobileSurface placement="mobile_popup" path={path} tags={tags} pageKey={pageKey} /> : null}
-      {includeSlide ? <MobileSurface placement="mobile_slide" path={path} tags={tags} pageKey={pageKey} /> : null}
+      {includePopup ? (
+        <MobileSurface placement="mobile_popup" path={path} tags={tags} pageKey={pageKey} />
+      ) : null}
+      {includeSlide ? (
+        <MobileSurface placement="mobile_slide" path={path} tags={tags} pageKey={pageKey} />
+      ) : null}
     </>
   );
 }

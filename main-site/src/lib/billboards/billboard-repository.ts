@@ -21,14 +21,13 @@ const PAGE_KEY_PATTERN = /^[A-Za-z0-9_-]{16,80}$/;
 export function billboardPageKey(path?: string): string {
   // Display paths can differ between a rail and an inline slot. In a browser,
   // the actual location is the page-session boundary; path is only an SSR fallback.
-  const cleanPath = typeof window === 'undefined'
-    ? (path?.trim() || '/')
-    : window.location.pathname;
+  const cleanPath = typeof window === 'undefined' ? path?.trim() || '/' : window.location.pathname;
   if (pageSessionPath !== cleanPath || !PAGE_KEY_PATTERN.test(pageSessionKey)) {
     pageSessionPath = cleanPath;
-    pageSessionKey = typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID()
-      : billboardEventKey(cleanPath, 'impression', '', String(Date.now()));
+    pageSessionKey =
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : billboardEventKey(cleanPath, 'impression', '', String(Date.now()));
   }
   return pageSessionKey;
 }
@@ -96,7 +95,10 @@ export async function fetchBillboards(
   const { data, error } = await getSupabase()
     .rpc('serve_billboards', {
       p_path: path,
-      p_tags: [...new Set((options.tags ?? []).map((tag) => tag.trim()).filter(Boolean))].slice(0, 16),
+      p_tags: [...new Set((options.tags ?? []).map((tag) => tag.trim()).filter(Boolean))].slice(
+        0,
+        16,
+      ),
       p_placement: placement,
       p_limit: Math.max(1, Math.min(6, options.limit ?? 1)),
       p_viewer_token: viewerToken(),
@@ -118,7 +120,9 @@ export function getHiddenBillboards(): string[] {
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        parsed.filter((id): id is string => typeof id === 'string').forEach((id) => memoryHidden.add(id));
+        parsed
+          .filter((id): id is string => typeof id === 'string')
+          .forEach((id) => memoryHidden.add(id));
       }
     }
   } catch {
@@ -159,9 +163,10 @@ export function billboardEventKey(
 
 /** A fresh key for a real viewing/action; callers retain it across retries. */
 export function createBillboardEventKey(id: string, kind: BillboardEventKind): string {
-  const nonce = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const nonce =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   return billboardEventKey(id, kind, '', nonce);
 }
 
@@ -191,7 +196,10 @@ export interface BillboardDraftPayload {
   p_data: Json;
 }
 
-export function billboardDraftPayload(id: string | null, draft: BillboardDraft): BillboardDraftPayload {
+export function billboardDraftPayload(
+  id: string | null,
+  draft: BillboardDraft,
+): BillboardDraftPayload {
   return {
     p_id: id,
     p_data: {
@@ -233,7 +241,11 @@ export async function listBillboards(): Promise<BillboardAdminRow[]> {
   return (data ?? []) as unknown as BillboardAdminRow[];
 }
 
-export async function reviewBillboard(id: string, approved: boolean, published: boolean): Promise<void> {
+export async function reviewBillboard(
+  id: string,
+  approved: boolean,
+  published: boolean,
+): Promise<void> {
   const { error } = await getSupabase().rpc('admin_billboard_review', {
     p_id: id,
     p_approved: approved,

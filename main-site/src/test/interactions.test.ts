@@ -39,13 +39,7 @@ describe('reaction vocabulary', () => {
   });
 
   it('exposes all nine wire values while keeping the picker at five values', () => {
-    expect(PICKER_REACTIONS).toEqual([
-      'like',
-      'insightful',
-      'celebrate',
-      'support',
-      'curious',
-    ]);
+    expect(PICKER_REACTIONS).toEqual(['like', 'insightful', 'celebrate', 'support', 'curious']);
     expect(REACTIONS).toEqual([
       'like',
       'insightful',
@@ -71,11 +65,14 @@ describe('reaction vocabulary', () => {
   });
 
   it('changes every optimistic count when one kind joins a multi-reaction set', () => {
-    const transition = transitionReaction({
-      reaction: 'support',
-      viewerReactions: ['support', 'fire'],
-      reactionCounts: { support: 1, fire: 1 },
-    }, 'curious');
+    const transition = transitionReaction(
+      {
+        reaction: 'support',
+        viewerReactions: ['support', 'fire'],
+        reactionCounts: { support: 1, fire: 1 },
+      },
+      'curious',
+    );
 
     expect(transition).toEqual({
       reaction: 'curious',
@@ -86,11 +83,14 @@ describe('reaction vocabulary', () => {
   });
 
   it('keeps other kinds and only removes the toggled kind count', () => {
-    const transition = transitionReaction({
-      reaction: 'fire',
-      viewerReactions: ['support', 'fire'],
-      reactionCounts: { support: 2, fire: 1 },
-    }, 'fire');
+    const transition = transitionReaction(
+      {
+        reaction: 'fire',
+        viewerReactions: ['support', 'fire'],
+        reactionCounts: { support: 2, fire: 1 },
+      },
+      'fire',
+    );
 
     expect(transition.reaction).toBe('support');
     expect(transition.viewerReactions).toEqual(['support']);
@@ -106,11 +106,14 @@ describe('reaction vocabulary', () => {
   });
 
   it('clears the primary reaction but decrements the global count of the removed kind', () => {
-    const transition = transitionReaction({
-      reaction: 'like',
-      viewerReactions: ['like'],
-      reactionCounts: { like: 3 },
-    }, 'like');
+    const transition = transitionReaction(
+      {
+        reaction: 'like',
+        viewerReactions: ['like'],
+        reactionCounts: { like: 3 },
+      },
+      'like',
+    );
 
     expect(transition.reaction).toBeNull();
     expect(transition.viewerReactions).toEqual([]);

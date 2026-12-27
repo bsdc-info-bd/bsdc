@@ -58,7 +58,11 @@ export function isForemReaction(value: unknown): value is ForemReaction {
 
 export function requireForemReaction(value: unknown, field = 'reaction'): ForemReaction {
   if (!isForemReaction(value)) {
-    throw new ForemContractError('invalid_reaction', `${field} must be a supported reaction`, field);
+    throw new ForemContractError(
+      'invalid_reaction',
+      `${field} must be a supported reaction`,
+      field,
+    );
   }
   return value;
 }
@@ -104,24 +108,37 @@ function httpsUrl(value: unknown, field: string): string | null {
 }
 
 function assertSafeJson(value: unknown, field: string, depth = 0): void {
-  if (depth > 12) throw new ForemContractError('invalid_frontmatter', 'frontmatter is too deep', field);
+  if (depth > 12)
+    throw new ForemContractError('invalid_frontmatter', 'frontmatter is too deep', field);
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
   if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw new ForemContractError('invalid_frontmatter', 'frontmatter contains a non-finite number', field);
+    if (!Number.isFinite(value))
+      throw new ForemContractError(
+        'invalid_frontmatter',
+        'frontmatter contains a non-finite number',
+        field,
+      );
     return;
   }
   if (Array.isArray(value)) {
-    if (value.length > 256) throw new ForemContractError('invalid_frontmatter', 'frontmatter array is too large', field);
+    if (value.length > 256)
+      throw new ForemContractError('invalid_frontmatter', 'frontmatter array is too large', field);
     for (const child of value) assertSafeJson(child, field, depth + 1);
     return;
   }
   const record = object(value);
-  if (record === null) throw new ForemContractError('invalid_frontmatter', 'frontmatter must be JSON', field);
+  if (record === null)
+    throw new ForemContractError('invalid_frontmatter', 'frontmatter must be JSON', field);
   const entries = Object.entries(record);
-  if (entries.length > 256) throw new ForemContractError('invalid_frontmatter', 'frontmatter object is too large', field);
+  if (entries.length > 256)
+    throw new ForemContractError('invalid_frontmatter', 'frontmatter object is too large', field);
   for (const [key, child] of entries) {
     if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
-      throw new ForemContractError('unsafe_frontmatter', 'frontmatter contains an unsafe key', field);
+      throw new ForemContractError(
+        'unsafe_frontmatter',
+        'frontmatter contains an unsafe key',
+        field,
+      );
     }
     assertSafeJson(child, field, depth + 1);
   }
@@ -162,14 +179,19 @@ export function parseForemFeedQuery(input: unknown): ForemFeedQuery {
   const rawCursor = value['cursor'];
   if (rawCursor !== undefined && rawCursor !== null) {
     const c = object(rawCursor);
-    if (c === null) throw new ForemContractError('invalid_cursor', 'cursor must be an object', 'cursor');
+    if (c === null)
+      throw new ForemContractError('invalid_cursor', 'cursor must be an object', 'cursor');
     if (typeof c['score'] !== 'number' || !Number.isFinite(c['score'])) {
       throw new ForemContractError('invalid_cursor', 'cursor score must be finite', 'cursor');
     }
     const publishedAt = stringField(c['publishedAt'], 'cursor.publishedAt', 40);
     const id = stringField(c['id'], 'cursor.id', 100);
     if (publishedAt === null || id === null || Number.isNaN(Date.parse(publishedAt))) {
-      throw new ForemContractError('invalid_cursor', 'cursor needs a valid timestamp and id', 'cursor');
+      throw new ForemContractError(
+        'invalid_cursor',
+        'cursor needs a valid timestamp and id',
+        'cursor',
+      );
     }
     cursor = { score: c['score'], publishedAt, id };
   }
@@ -205,7 +227,12 @@ const ARTICLE_KINDS = ['post', 'article', 'question', 'poll', 'snippet', 'media'
 const ARTICLE_STATUSES = ['draft', 'published'] as const;
 const ARTICLE_VISIBILITIES = ['public', 'followers', 'private'] as const;
 
-function oneOf<T extends string>(value: unknown, allowed: readonly T[], field: string, fallback: T): T {
+function oneOf<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  field: string,
+  fallback: T,
+): T {
   if (value === undefined || value === null || value === '') return fallback;
   if (typeof value !== 'string' || !(allowed as readonly string[]).includes(value)) {
     throw new ForemContractError('invalid_article_field', `${field} is not supported`, field);
@@ -265,24 +292,43 @@ export function parseForemArticleInput(
   const body = stringField(value['body'], 'body', FOREM_LIMITS.body, false) ?? '';
   const excerpt = stringField(value['excerpt'], 'excerpt', FOREM_LIMITS.excerpt) ?? '';
   const code = stringField(value['code'], 'code', FOREM_LIMITS.code, false) ?? '';
-  const codeLanguage = stringField(value['codeLanguage'], 'codeLanguage', FOREM_LIMITS.codeLanguage) ?? '';
+  const codeLanguage =
+    stringField(value['codeLanguage'], 'codeLanguage', FOREM_LIMITS.codeLanguage) ?? '';
   const kindWasSupplied = has(value, 'kind');
   if (!partial && (kind === 'article' || kind === 'question') && title.length < 3) {
     throw new ForemContractError('title_required', 'article title is required', 'title');
   }
-  if (partial && kindWasSupplied && has(value, 'title') && (kind === 'article' || kind === 'question') && title.length < 3) {
+  if (
+    partial &&
+    kindWasSupplied &&
+    has(value, 'title') &&
+    (kind === 'article' || kind === 'question') &&
+    title.length < 3
+  ) {
     throw new ForemContractError('title_required', 'article title is required', 'title');
   }
   if (!partial && kind === 'article' && body.trim() === '') {
     throw new ForemContractError('body_required', 'article body is required', 'body');
   }
-  if (partial && kindWasSupplied && has(value, 'body') && kind === 'article' && body.trim() === '') {
+  if (
+    partial &&
+    kindWasSupplied &&
+    has(value, 'body') &&
+    kind === 'article' &&
+    body.trim() === ''
+  ) {
     throw new ForemContractError('body_required', 'article body is required', 'body');
   }
   if (!partial && kind === 'snippet' && code.trim() === '') {
     throw new ForemContractError('code_required', 'snippet code is required', 'code');
   }
-  if (partial && kindWasSupplied && has(value, 'code') && kind === 'snippet' && code.trim() === '') {
+  if (
+    partial &&
+    kindWasSupplied &&
+    has(value, 'code') &&
+    kind === 'snippet' &&
+    code.trim() === ''
+  ) {
     throw new ForemContractError('code_required', 'snippet code is required', 'code');
   }
 
@@ -306,18 +352,33 @@ export function parseForemArticleInput(
 
   const readingTime = value['readingTime'] === undefined ? 1 : value['readingTime'];
   if (typeof readingTime !== 'number' || !Number.isFinite(readingTime)) {
-    throw new ForemContractError('invalid_article_field', 'readingTime must be a number', 'readingTime');
+    throw new ForemContractError(
+      'invalid_article_field',
+      'readingTime must be a number',
+      'readingTime',
+    );
   }
   put('readingTime', Math.min(Math.max(Math.trunc(readingTime), 1), 180), 1);
 
   if (present('frontmatter')) {
     const frontmatter = value['frontmatter'] ?? {};
     if (object(frontmatter) === null) {
-      throw new ForemContractError('invalid_frontmatter', 'frontmatter must be an object', 'frontmatter');
+      throw new ForemContractError(
+        'invalid_frontmatter',
+        'frontmatter must be an object',
+        'frontmatter',
+      );
     }
     assertSafeJson(frontmatter, 'frontmatter');
-    if (new TextEncoder().encode(JSON.stringify(frontmatter)).byteLength > FOREM_LIMITS.frontmatterBytes) {
-      throw new ForemContractError('invalid_frontmatter', 'frontmatter is too large', 'frontmatter');
+    if (
+      new TextEncoder().encode(JSON.stringify(frontmatter)).byteLength >
+      FOREM_LIMITS.frontmatterBytes
+    ) {
+      throw new ForemContractError(
+        'invalid_frontmatter',
+        'frontmatter is too large',
+        'frontmatter',
+      );
     }
     data['frontmatter'] = frontmatter;
   } else if (!partial) {
@@ -325,9 +386,19 @@ export function parseForemArticleInput(
   }
 
   const seriesPosition = value['seriesPosition'];
-  if (seriesPosition !== undefined && seriesPosition !== null &&
-      (typeof seriesPosition !== 'number' || !Number.isFinite(seriesPosition) || seriesPosition < 1 || seriesPosition > 10_000)) {
-    throw new ForemContractError('invalid_article_field', 'seriesPosition must be between 1 and 10000', 'seriesPosition');
+  if (
+    seriesPosition !== undefined &&
+    seriesPosition !== null &&
+    (typeof seriesPosition !== 'number' ||
+      !Number.isFinite(seriesPosition) ||
+      seriesPosition < 1 ||
+      seriesPosition > 10_000)
+  ) {
+    throw new ForemContractError(
+      'invalid_article_field',
+      'seriesPosition must be between 1 and 10000',
+      'seriesPosition',
+    );
   }
   if (present('seriesPosition')) data['seriesPosition'] = seriesPosition ?? null;
 
@@ -336,11 +407,19 @@ export function parseForemArticleInput(
     scheduledFor = stringField(value['scheduledFor'], 'scheduledFor', 40);
     if (scheduledFor !== null && scheduledFor !== '') {
       if (Number.isNaN(Date.parse(scheduledFor))) {
-        throw new ForemContractError('invalid_schedule', 'scheduledFor must be a timestamp', 'scheduledFor');
+        throw new ForemContractError(
+          'invalid_schedule',
+          'scheduledFor must be a timestamp',
+          'scheduledFor',
+        );
       }
       const due = Date.parse(scheduledFor);
       if (due <= Date.now() || due > Date.now() + FOREM_LIMITS.scheduleDays * 86_400_000) {
-        throw new ForemContractError('invalid_schedule', 'schedule must be in the future and within one year', 'scheduledFor');
+        throw new ForemContractError(
+          'invalid_schedule',
+          'schedule must be in the future and within one year',
+          'scheduledFor',
+        );
       }
       data['scheduledFor'] = scheduledFor;
       data['status'] = 'draft';
@@ -357,11 +436,19 @@ export function parseForemArticleInput(
   if (present('tags')) {
     const rawTags = value['tags'] ?? [];
     if (!Array.isArray(rawTags) || rawTags.length > 20) {
-      throw new ForemContractError('invalid_tags', 'tags must be an array of at most 20 entries', 'tags');
+      throw new ForemContractError(
+        'invalid_tags',
+        'tags must be an array of at most 20 entries',
+        'tags',
+      );
     }
     tags = rawTags.map((tag: unknown) => {
       const normalized = stringField(tag, 'tag', FOREM_LIMITS.tagLength);
-      if (normalized === null || normalized.length < 2 || !/^[a-zA-Z0-9][a-zA-Z0-9-]*$/.test(normalized)) {
+      if (
+        normalized === null ||
+        normalized.length < 2 ||
+        !/^[a-zA-Z0-9][a-zA-Z0-9-]*$/.test(normalized)
+      ) {
         throw new ForemContractError('invalid_tag', 'tag contains unsupported characters', 'tags');
       }
       return normalized.toLowerCase();
@@ -374,7 +461,11 @@ export function parseForemArticleInput(
   const id = uuidField(value['id'], 'id');
   const slug = stringField(value['slug'], 'slug', 120) ?? null;
   if (slug !== null && !/^[a-z0-9][a-z0-9-]{2,119}$/.test(slug)) {
-    throw new ForemContractError('invalid_article_field', 'slug contains unsupported characters', 'slug');
+    throw new ForemContractError(
+      'invalid_article_field',
+      'slug contains unsupported characters',
+      'slug',
+    );
   }
   return { id, slug: slug?.toLowerCase() ?? null, data, tags, scheduledFor };
 }
@@ -393,17 +484,25 @@ export function parseForemReactionSummary(input: unknown): ForemReactionSummary 
   const rawCounts = object(value['counts']);
   const rawViewer = value['viewerReactions'];
   if (
-    typeof total !== 'number' || !Number.isInteger(total) || total < 0 ||
-    rawCounts === null || !Array.isArray(rawViewer) ||
-    !rawViewer.every(isForemReaction) || new Set(rawViewer).size !== rawViewer.length
-  ) return null;
+    typeof total !== 'number' ||
+    !Number.isInteger(total) ||
+    total < 0 ||
+    rawCounts === null ||
+    !Array.isArray(rawViewer) ||
+    !rawViewer.every(isForemReaction) ||
+    new Set(rawViewer).size !== rawViewer.length
+  )
+    return null;
   const counts: Record<string, number> = {};
   let countTotal = 0;
   for (const [kind, count] of Object.entries(rawCounts)) {
     if (
-      !isForemReaction(kind) || typeof count !== 'number' ||
-      !Number.isInteger(count) || count <= 0
-    ) return null;
+      !isForemReaction(kind) ||
+      typeof count !== 'number' ||
+      !Number.isInteger(count) ||
+      count <= 0
+    )
+      return null;
     counts[kind] = count;
     countTotal += count;
   }

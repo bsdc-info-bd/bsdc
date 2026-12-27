@@ -185,13 +185,23 @@ export function PostCard({
               read the same sentence twice. */}
           {post.excerpt.length > 0 ? (
             post.title.length > 0 ? (
-              <p className={featured ? 'mt-1.5 line-clamp-2 text-sm font-bold text-text' : 'mt-1.5 line-clamp-2 text-sm text-muted'}>
+              <p
+                className={
+                  featured
+                    ? 'mt-1.5 line-clamp-2 text-sm font-bold text-text'
+                    : 'mt-1.5 line-clamp-2 text-sm text-muted'
+                }
+              >
                 {post.excerpt}
               </p>
             ) : (
               <Link
                 to={`/p/${post.slug}`}
-                className={featured ? 'mt-1.5 line-clamp-2 block text-sm font-bold text-text hover:text-text' : 'mt-1.5 line-clamp-2 block text-sm text-muted hover:text-text'}
+                className={
+                  featured
+                    ? 'mt-1.5 line-clamp-2 block text-sm font-bold text-text hover:text-text'
+                    : 'mt-1.5 line-clamp-2 block text-sm text-muted hover:text-text'
+                }
               >
                 {post.excerpt}
               </Link>
