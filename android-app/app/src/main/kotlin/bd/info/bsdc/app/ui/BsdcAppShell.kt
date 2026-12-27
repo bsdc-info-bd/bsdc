@@ -619,10 +619,10 @@ fun BsdcAppShell(
         navController = navController,
         startDestination = BsdcRoute.TabRoot,
         modifier = Modifier.fillMaxSize(),
-        enterTransition = { AppNavigation.enterTransition(reducedMotion) },
-        exitTransition = { AppNavigation.exitTransition(reducedMotion) },
-        popEnterTransition = { AppNavigation.popEnterTransition(reducedMotion) },
-        popExitTransition = { AppNavigation.popExitTransition(reducedMotion) },
+        enterTransition = { BsdcNavTransitions.enter(reducedMotion) },
+        exitTransition = { BsdcNavTransitions.exit(reducedMotion) },
+        popEnterTransition = { BsdcNavTransitions.popEnter(reducedMotion) },
+        popExitTransition = { BsdcNavTransitions.popExit(reducedMotion) },
     ) {
             composable<BsdcRoute.TabRoot> {
                 // Pressing back on a secondary tab unwinds cleanly to Home before exiting.
