@@ -1,3 +1,5 @@
+import { safeInternalPath } from '@/lib/member-insights/types';
+
 /**
  * The words a pushed notification is made of.
  *
@@ -112,7 +114,7 @@ export function parsePushContent(payload: unknown): PushContent[] {
       id: row.id,
       kind,
       body: typeof row.body === 'string' ? row.body : '',
-      url: typeof row.url === 'string' && row.url.startsWith('/') ? row.url : '/notifications',
+      url: safeInternalPath(row.url, '/notifications'),
       actorName: typeof row.actor_name === 'string' ? row.actor_name : '',
       actorAvatar: typeof row.actor_avatar === 'string' ? row.actor_avatar : '',
       language,

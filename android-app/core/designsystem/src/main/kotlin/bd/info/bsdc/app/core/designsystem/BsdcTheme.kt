@@ -14,7 +14,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.MotionPreference
-import bd.info.bsdc.app.core.model.ThemeMode
 
 val LocalReducedMotion = staticCompositionLocalOf { false }
 val LocalMotionPreference = staticCompositionLocalOf { MotionPreference.FULL_3D }
@@ -54,36 +53,28 @@ private fun readAnimationScale(context: android.content.Context): Float =
     )
 
 /**
- * BSDC ships one global white + emerald interface. The themeMode and
- * dynamicColor parameters remain source-compatible with older callers, but
- * legacy non-light values can never select another palette.
+ * BSDC Android's only app theme. Dark, system-following, dynamic, and high-contrast
+ * palettes are deliberately not part of the product. Language and reduced-motion
+ * preferences remain independent accessibility settings.
  */
 @Composable
 fun BsdcTheme(
-    themeMode: ThemeMode = ThemeMode.LIGHT,
-    dynamicColor: Boolean = false,
     language: AppLanguage = AppLanguage.BN,
     motionPreference: MotionPreference = MotionPreference.FULL_3D,
     content: @Composable () -> Unit,
 ) {
-    // Keep the arguments in the public API while deliberately ignoring them.
-    @Suppress("UNUSED_VARIABLE")
-    val legacyThemeRequest = themeMode to dynamicColor
-    val colorScheme = BsdcLightColorScheme
-    val extendedColors = LightExtendedColors
-
     val systemReduced = rememberPrefersReducedMotion()
     val effectiveMotion = if (systemReduced) MotionPreference.REDUCED else motionPreference
     val reducedMotion = effectiveMotion == MotionPreference.REDUCED
 
     CompositionLocalProvider(
-        LocalBsdcColors provides extendedColors,
+        LocalBsdcColors provides LightExtendedColors,
         LocalReducedMotion provides reducedMotion,
         LocalMotionPreference provides effectiveMotion,
         LocalAppLanguage provides language,
     ) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = BsdcLightColorScheme,
             typography = BsdcTypography,
             content = content,
         )

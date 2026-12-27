@@ -40,17 +40,38 @@ export const onRequestGet: PagesFunction<RpcEnv, 'file'> = async (context) => {
   if (!SECTIONS.includes(section)) return new Response('Not found', { status: 404 });
 
   const origin = siteOrigin(context.env, context.request);
-  const urls =
-    section === 'comments'
-      ? ((await rpc<Url[]>(context.env, 'comment_sitemap_urls', {
-          p_page: Number(page),
-          p_size: PAGE_SIZE,
-        })) ?? [])
-      : ((await rpc<Url[]>(context.env, 'sitemap_urls', {
-          p_section: section,
-          p_page: Number(page),
-          p_size: PAGE_SIZE,
-        })) ?? []);
+  let urls: Url[];
+  if (section === 'comments') {
+    urls =
+      (await rpc<Url[]>(context.env, 'comment_sitemap_urls', {
+        p_page: Number(page),
+        p_size: PAGE_SIZE,
+      })) ?? [];
+  } else if (section === 'tags') {
+    const dedicated =
+      (await rpc<Url[]>(context.env, 'tag_sitemap_urls', {
+        p_page: Number(page),
+        p_size: PAGE_SIZE,
+      })) ?? null;
+    // A null result means the RPC is unavailable, not that the catalog is
+    // empty. Keep the old posts-only sitemap available during a web-only
+    // deployment; a successful empty result remains an empty result.
+    urls =
+      dedicated ??
+      (await rpc<Url[]>(context.env, 'sitemap_urls', {
+        p_section: section,
+        p_page: Number(page),
+        p_size: PAGE_SIZE,
+      })) ??
+      [];
+  } else {
+    urls =
+      (await rpc<Url[]>(context.env, 'sitemap_urls', {
+        p_section: section,
+        p_page: Number(page),
+        p_size: PAGE_SIZE,
+      })) ?? [];
+  }
 
   if (urls.length === 0) return new Response('Not found', { status: 404 });
 

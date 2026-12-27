@@ -17,11 +17,21 @@ interface Section {
 
 export const onRequestGet: PagesFunction<RpcEnv> = async (context) => {
   const origin = siteOrigin(context.env, context.request);
-  const [baseSections, commentSections] = await Promise.all([
+  const [baseSections, commentSections, tagSections] = await Promise.all([
     rpc<Section[]>(context.env, 'sitemap_sections', { p_size: 1000 }),
     rpc<Section[]>(context.env, 'comment_sitemap_sections', { p_size: 1000 }).catch(() => []),
+    rpc<Section[]>(context.env, 'tag_sitemap_sections', { p_size: 1000 }).catch(() => null),
   ]);
-  const sections = [...(baseSections ?? []), ...(commentSections ?? [])];
+  // The dedicated tag section keeps the existing posts-bearing and SEO-override
+  // rules while adding metadata-aware pagination. Replace, rather than append
+  // to, the older tag section so a URL never appears in two sitemap files. If
+  // the new RPC is not deployed yet, retain the older section instead of
+  // silently removing every tag URL during a web-only deployment.
+  const sections = [
+    ...(baseSections ?? []).filter((section) => section.section !== 'tags' || tagSections === null),
+    ...(tagSections ?? []),
+    ...(commentSections ?? []),
+  ];
 
   const files: { loc: string; lastmod: string | null }[] = [
     { loc: `${origin}/sitemap-static.xml`, lastmod: null },

@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.compose
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,7 +16,6 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Publish
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -95,8 +95,8 @@ fun MkCreateEventScreen(
         item {
             BsdcCard {
                 Text(if (language == AppLanguage.BN) "নতুন ইভেন্ট তৈরি করুন" else "Host a Community Event", style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(value = draft.title, onValueChange = { draft = draft.copy(title = it) }, label = { Text("Event Title") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = draft.description, onValueChange = { draft = draft.copy(description = it) }, label = { Text("Description") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.title, onValueChange = { draft = draft.copy(title = it) }, label = { Text("Event Title") }, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.description, onValueChange = { draft = draft.copy(description = it) }, label = { Text("Description") }, minLines = 4, modifier = Modifier.fillMaxWidth())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("online", "in_person", "hybrid").forEach { mode ->
                         FilterChip(
@@ -107,25 +107,25 @@ fun MkCreateEventScreen(
                     }
                 }
                 if (draft.mode != "in_person") {
-                    OutlinedTextField(value = draft.joinUrl, onValueChange = { draft = draft.copy(joinUrl = it) }, label = { Text("Join URL (https://...)") }, modifier = Modifier.fillMaxWidth())
+                    SmartInputField(value = draft.joinUrl, onValueChange = { draft = draft.copy(joinUrl = it) }, label = { Text("Join URL (https://...)") }, modifier = Modifier.fillMaxWidth())
                 }
                 if (draft.mode != "online") {
-                    OutlinedTextField(value = draft.venue, onValueChange = { draft = draft.copy(venue = it) }, label = { Text("Venue Address") }, modifier = Modifier.fillMaxWidth())
+                    SmartInputField(value = draft.venue, onValueChange = { draft = draft.copy(venue = it) }, label = { Text("Venue Address") }, modifier = Modifier.fillMaxWidth())
                 }
-                OutlinedTextField(value = draft.city, onValueChange = { draft = draft.copy(city = it) }, label = { Text("City") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = draft.startsAtIso, onValueChange = { draft = draft.copy(startsAtIso = it) }, label = { Text("Starts At (ISO-8601)") }, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.city, onValueChange = { draft = draft.copy(city = it) }, label = { Text("City") }, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.startsAtIso, onValueChange = { draft = draft.copy(startsAtIso = it) }, label = { Text("Starts At (ISO-8601)") }, modifier = Modifier.fillMaxWidth())
                 bd.info.bsdc.app.core.designsystem.BsdcPickDateButton(
                     label = if (language == AppLanguage.BN) "শুরুর তারিখ ও সময় বাছুন" else "Pick start date & time",
                     onClick = { pickingStart = true },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(value = draft.endsAtIso, onValueChange = { draft = draft.copy(endsAtIso = it) }, label = { Text("Ends At (ISO-8601)") }, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.endsAtIso, onValueChange = { draft = draft.copy(endsAtIso = it) }, label = { Text("Ends At (ISO-8601)") }, modifier = Modifier.fillMaxWidth())
                 bd.info.bsdc.app.core.designsystem.BsdcPickDateButton(
                     label = if (language == AppLanguage.BN) "শেষের তারিখ ও সময় বাছুন" else "Pick end date & time",
                     onClick = { pickingEnd = true },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(value = draft.capacityText, onValueChange = { draft = draft.copy(capacityText = it) }, label = { Text("Capacity (optional)") }, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.capacityText, onValueChange = { draft = draft.copy(capacityText = it) }, label = { Text("Capacity (optional)") }, modifier = Modifier.fillMaxWidth())
                 BsdcButton(
                     label = if (coverUploading) "Uploading Cover..." else "Pick ImgBB Cover (Optional)",
                     secondary = true,

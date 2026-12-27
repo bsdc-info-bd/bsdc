@@ -51,7 +51,6 @@ import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.MotionPreference
-import bd.info.bsdc.app.core.model.ThemeMode
 import coil3.ImageLoader
 
 /**
@@ -71,7 +70,6 @@ fun BsdcAccountDrawerSheet(
     imageLoader: ImageLoader,
     allPermissionsGranted: Boolean,
     language: AppLanguage,
-    themeMode: ThemeMode,
     motionPreference: MotionPreference,
     onDismiss: () -> Unit,
     onOpenProfile: () -> Unit,
@@ -84,7 +82,6 @@ fun BsdcAccountDrawerSheet(
     onOpenMiniAi: () -> Unit = {},
     onOpenStreak: () -> Unit = {},
     onChangeLanguage: (AppLanguage) -> Unit,
-    onChangeTheme: (ThemeMode) -> Unit,
     onChangeMotion: (MotionPreference) -> Unit,
     onSignOut: () -> Unit,
     onRevokeAllSessions: () -> Unit,

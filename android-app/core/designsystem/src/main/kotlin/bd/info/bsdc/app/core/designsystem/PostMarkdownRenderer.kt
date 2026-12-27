@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,18 +40,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.BsdcHosts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Renders member markdown: block structure from [parseMarkdownBlocks], inline
@@ -65,16 +66,112 @@ fun PostMarkdownRenderer(
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodyLarge,
     imageBlock: (@Composable (url: String, alt: String) -> Unit)? = null,
+    /** Hosts with a restricted content subset can reject unsafe links and images. */
+    urlResolver: (String) -> String? = ::resolveMarkdownUrl,
+    /** Uses lazy block composition and background parsing for long documents. */
+    lazy: Boolean = false,
+    /** When supplied by the editor, block and inline rendering use this parsed AST. */
+    ast: MarkdownAst? = null,
 ) {
-    val tokens = BsdcThemeTokens.colors
-    val primaryText = MaterialTheme.colorScheme.onSurface
-    val blocks = remember(markdown) { parseMarkdownBlocks(markdown) }
+    if (ast != null && ast.source == markdown) {
+        PostMarkdownAstRenderer(
+            ast = ast,
+            modifier = modifier,
+            style = style,
+            imageBlock = imageBlock,
+            urlResolver = urlResolver,
+            lazy = lazy,
+        )
+        return
+    }
 
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        blocks.forEach { block ->
+    if (lazy) {
+        val blocks by produceState(
+            initialValue = emptyList<MarkdownBlock>(),
+            key1 = markdown,
+        ) {
+            value = withContext(Dispatchers.Default) { parseMarkdownBlocks(markdown) }
+        }
+        PostMarkdownBlockList(
+            blocks = blocks,
+            lazy = true,
+            tokens = BsdcThemeTokens.colors,
+            primaryText = MaterialTheme.colorScheme.onSurface,
+            style = style,
+            imageBlock = imageBlock,
+            urlResolver = urlResolver,
+            modifier = modifier,
+        )
+    } else {
+        val blocks = remember(markdown) { parseMarkdownBlocks(markdown) }
+        PostMarkdownBlockList(
+            blocks = blocks,
+            lazy = false,
+            tokens = BsdcThemeTokens.colors,
+            primaryText = MaterialTheme.colorScheme.onSurface,
+            style = style,
+            imageBlock = imageBlock,
+            urlResolver = urlResolver,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun PostMarkdownBlockList(
+    blocks: List<MarkdownBlock>,
+    lazy: Boolean,
+    tokens: BsdcExtendedColors,
+    primaryText: Color,
+    style: TextStyle,
+    imageBlock: (@Composable (url: String, alt: String) -> Unit)?,
+    urlResolver: (String) -> String?,
+    modifier: Modifier,
+) {
+    if (lazy) {
+        LazyColumn(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(items = blocks) { block ->
+                PostMarkdownBlockContent(
+                    block = block,
+                    tokens = tokens,
+                    primaryText = primaryText,
+                    style = style,
+                    imageBlock = imageBlock,
+                    urlResolver = urlResolver,
+                )
+            }
+        }
+    } else {
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            blocks.forEach { block ->
+                PostMarkdownBlockContent(
+                    block = block,
+                    tokens = tokens,
+                    primaryText = primaryText,
+                    style = style,
+                    imageBlock = imageBlock,
+                    urlResolver = urlResolver,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PostMarkdownBlockContent(
+    block: MarkdownBlock,
+    tokens: BsdcExtendedColors,
+    primaryText: Color,
+    style: TextStyle,
+    imageBlock: (@Composable (url: String, alt: String) -> Unit)?,
+    urlResolver: (String) -> String?,
+) {
             when (block) {
                 is MarkdownBlock.Heading -> {
                     val style = when (block.level) {
@@ -86,7 +183,7 @@ fun PostMarkdownRenderer(
                         else -> MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
                     }
                     Text(
-                        text = renderInlineMarkdown(block.text, tokens.brandStrong),
+                        text = renderInlineMarkdown(block.text, tokens.brandStrong, urlResolver),
                         style = style,
                         color = if (block.level >= 6) tokens.mutedText else primaryText,
                     )
@@ -106,6 +203,7 @@ fun PostMarkdownRenderer(
                         headerBg = tokens.surfaceElevated,
                         borderColor = tokens.border,
                         textColor = primaryText,
+                        urlResolver = urlResolver,
                     )
                 }
 
@@ -119,7 +217,7 @@ fun PostMarkdownRenderer(
                             .padding(start = 12.dp, top = 10.dp, end = 12.dp, bottom = 10.dp),
                     ) {
                         Text(
-                            text = renderInlineMarkdown(block.text, tokens.brandStrong),
+                            text = renderInlineMarkdown(block.text, tokens.brandStrong, urlResolver),
                             style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic),
                             color = tokens.mutedText,
                         )
@@ -138,7 +236,7 @@ fun PostMarkdownRenderer(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = renderInlineMarkdown(block.text, tokens.brandStrong),
+                            text = renderInlineMarkdown(block.text, tokens.brandStrong, urlResolver),
                             style = style,
                             color = primaryText,
                         )
@@ -157,7 +255,7 @@ fun PostMarkdownRenderer(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = renderInlineMarkdown(block.text, tokens.brandStrong),
+                            text = renderInlineMarkdown(block.text, tokens.brandStrong, urlResolver),
                             style = style,
                             color = primaryText,
                         )
@@ -190,7 +288,7 @@ fun PostMarkdownRenderer(
                             }
                         }
                         Text(
-                            text = renderInlineMarkdown(block.text, tokens.brandStrong),
+                            text = renderInlineMarkdown(block.text, tokens.brandStrong, urlResolver),
                             style = style,
                             color = if (block.checked) tokens.mutedText else primaryText,
                             textDecoration = if (block.checked) TextDecoration.LineThrough else TextDecoration.None,
@@ -206,26 +304,35 @@ fun PostMarkdownRenderer(
                 }
 
                 is MarkdownBlock.Image -> {
-                    if (imageBlock != null) {
-                        imageBlock(block.url, block.alt)
+                    val target = urlResolver(block.url)
+                    val alt = block.alt.ifBlank {
+                        if (BsdcThemeTokens.language == AppLanguage.BN) "ছবি" else "Picture"
+                    }
+                    if (target == null) {
+                        // Never hand an unsafe address to Coil or an external browser. Keep the
+                        // author's alt text visible so the document remains understandable.
+                        Text(
+                            text = if (block.alt.isBlank() && BsdcThemeTokens.language == AppLanguage.BN) {
+                                "ছবি পাওয়া যাচ্ছে না"
+                            } else if (block.alt.isBlank()) {
+                                "Image unavailable"
+                            } else {
+                                alt
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = tokens.mutedText,
+                        )
+                    } else if (imageBlock != null) {
+                        imageBlock(target, block.alt)
                     } else {
-                        // Without a host loader the picture still reads as a picture:
-                        // a tappable card that opens the address, never raw markdown.
                         val uriHandler = LocalUriHandler.current
-                        val target = resolveMarkdownUrl(block.url)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(tokens.surfaceElevated)
                                 .border(1.dp, tokens.border, RoundedCornerShape(12.dp))
-                                .then(
-                                    if (target != null) {
-                                        Modifier.clickable { uriHandler.openUri(target) }
-                                    } else {
-                                        Modifier
-                                    },
-                                )
+                                .clickable { uriHandler.openUri(target) }
                                 .padding(14.dp),
                         ) {
                             Row(
@@ -240,27 +347,19 @@ fun PostMarkdownRenderer(
                                 )
                                 Column {
                                     Text(
-                                        text = block.alt.ifBlank {
-                                            if (BsdcThemeTokens.language == AppLanguage.BN) {
-                                                "ছবি"
-                                            } else {
-                                                "Picture"
-                                            }
-                                        },
+                                        text = alt,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = primaryText,
                                     )
-                                    if (target != null) {
-                                        Text(
-                                            text = if (BsdcThemeTokens.language == AppLanguage.BN) {
-                                                "ছবি খুলুন"
-                                            } else {
-                                                "Open picture"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = tokens.brandStrong,
-                                        )
-                                    }
+                                    Text(
+                                        text = if (BsdcThemeTokens.language == AppLanguage.BN) {
+                                            "ছবি খুলুন"
+                                        } else {
+                                            "Open picture"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = tokens.brandStrong,
+                                    )
                                 }
                             }
                         }
@@ -269,20 +368,41 @@ fun PostMarkdownRenderer(
 
                 is MarkdownBlock.Paragraph -> {
                     Text(
-                        text = renderInlineMarkdown(block.text, tokens.brandStrong),
+                        text = renderInlineMarkdown(block.text, tokens.brandStrong, urlResolver),
                         style = style,
                         color = primaryText,
                     )
                 }
             }
-        }
-    }
 }
 
 @Composable
-private fun BsdcMarkdownTableBlock(
+internal fun BsdcMarkdownTableBlock(
     table: MarkdownBlock.Table,
     brandAccent: Color,
+    headerBg: Color,
+    borderColor: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+    urlResolver: (String) -> String? = ::resolveMarkdownUrl,
+) {
+    BsdcMarkdownTableBlock(
+        headers = table.headers.map { renderInlineMarkdown(it, brandAccent, urlResolver) },
+        alignments = table.alignments,
+        rows = table.rows.map { row -> row.map { renderInlineMarkdown(it, brandAccent, urlResolver) } },
+        headerBg = headerBg,
+        borderColor = borderColor,
+        textColor = textColor,
+        modifier = modifier,
+    )
+}
+
+/** Shared table painting for legacy blocks and source-ranged AST cells. */
+@Composable
+internal fun BsdcMarkdownTableBlock(
+    headers: List<AnnotatedString>,
+    alignments: List<TableAlignment>,
+    rows: List<List<AnnotatedString>>,
     headerBg: Color,
     borderColor: Color,
     textColor: Color,
@@ -300,23 +420,22 @@ private fun BsdcMarkdownTableBlock(
                 .background(headerBg)
                 .padding(vertical = 8.dp, horizontal = 6.dp),
         ) {
-            table.headers.forEachIndexed { idx, header ->
-                val align = when (table.alignments.getOrElse(idx) { TableAlignment.LEFT }) {
+            headers.forEachIndexed { idx, header ->
+                val align = when (alignments.getOrElse(idx) { TableAlignment.LEFT }) {
                     TableAlignment.CENTER -> TextAlign.Center
                     TableAlignment.RIGHT -> TextAlign.End
                     TableAlignment.LEFT -> TextAlign.Start
                 }
                 Text(
-                    text = renderInlineMarkdown(header, brandAccent),
+                    text = header,
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = textColor,
                     textAlign = align,
-                    modifier = Modifier
-                        .padding(horizontal = 10.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp),
                 )
             }
         }
-        table.rows.forEachIndexed { rIdx, row ->
+        rows.forEachIndexed { rIdx, row ->
             HorizontalDivider(color = borderColor.copy(alpha = 0.7f))
             Row(
                 modifier = Modifier
@@ -324,13 +443,13 @@ private fun BsdcMarkdownTableBlock(
                     .padding(vertical = 7.dp, horizontal = 6.dp),
             ) {
                 row.forEachIndexed { idx, cell ->
-                    val align = when (table.alignments.getOrElse(idx) { TableAlignment.LEFT }) {
+                    val align = when (alignments.getOrElse(idx) { TableAlignment.LEFT }) {
                         TableAlignment.CENTER -> TextAlign.Center
                         TableAlignment.RIGHT -> TextAlign.End
                         TableAlignment.LEFT -> TextAlign.Start
                     }
                     Text(
-                        text = renderInlineMarkdown(cell, brandAccent),
+                        text = cell,
                         style = MaterialTheme.typography.bodyMedium,
                         color = textColor,
                         textAlign = align,
@@ -469,11 +588,9 @@ fun BsdcCodeSnippetBlock(
  * so a mention behaves on Android exactly where it behaves on the web — and
  * `javascript:` and friends are never given to the browser.
  */
-private fun resolveMarkdownUrl(url: String): String? = when {
-    url.isEmpty() -> null
-    url.startsWith("/") -> BsdcHosts.SITE_ORIGIN.trimEnd('/') + url
-    url.startsWith("https://") || url.startsWith("http://") || url.startsWith("mailto:") -> url
-    else -> null
+internal fun resolveMarkdownUrl(url: String): String? {
+    val safe = MarkdownEditorEngine.sanitizeUrl(url) ?: return null
+    return if (safe.startsWith('/')) BsdcHosts.SITE_ORIGIN.trimEnd('/') + safe else safe
 }
 
 /**
@@ -481,45 +598,12 @@ private fun resolveMarkdownUrl(url: String): String? = when {
  * code, links and the mention/tag colour — the grammar the web shows, which this
  * function used to reduce to bold and code while printing the rest as source.
  */
-private fun renderInlineMarkdown(text: String, accentColor: Color): AnnotatedString =
-    buildAnnotatedString {
-        for (span in parseInlineMarkdown(text)) {
-            val target = resolveMarkdownUrl(span.url)
-            var spanStyle = SpanStyle()
-            if (span.bold) spanStyle = spanStyle.copy(fontWeight = FontWeight.Bold)
-            if (span.italic) spanStyle = spanStyle.copy(fontStyle = FontStyle.Italic)
-            val decorations = buildList {
-                if (span.strike) add(TextDecoration.LineThrough)
-                if (span.underline || target != null) add(TextDecoration.Underline)
-            }
-            if (decorations.isNotEmpty()) {
-                spanStyle = spanStyle.copy(textDecoration = TextDecoration.combine(decorations))
-            }
-            if (span.code) {
-                spanStyle = spanStyle.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Medium,
-                    color = accentColor,
-                    background = accentColor.copy(alpha = 0.10f),
-                )
-            } else {
-                if (span.mention || span.tag) {
-                    spanStyle = spanStyle.copy(color = accentColor, fontWeight = FontWeight.Medium)
-                }
-                if (target != null) {
-                    spanStyle = spanStyle.copy(color = accentColor)
-                }
-            }
-            if (target != null) {
-                withStyle(spanStyle) {
-                    // pushLink is the Builder member since LinkAnnotation landed;
-                    // Text resolves Url links (and site paths) on its own.
-                    pushLink(LinkAnnotation.Url(target))
-                    append(span.text)
-                    pop()
-                }
-            } else {
-                withStyle(spanStyle) { append(span.text) }
-            }
-        }
-    }
+private fun renderInlineMarkdown(
+    text: String,
+    accentColor: Color,
+    urlResolver: (String) -> String? = ::resolveMarkdownUrl,
+): AnnotatedString = renderInlineSpans(
+    spans = parseInlineMarkdown(text),
+    accentColor = accentColor,
+    urlResolver = urlResolver,
+)

@@ -96,8 +96,8 @@ class ComposerDraftRecoveryInstrumentedTest {
             currentSchema.close()
         }
 
-        // Version 5 differs from Room 4 only by this nullable column. Recreate that exact v4
-        // shape in SQLite, set user_version=4, then let Room run the app's real Migration(4, 5).
+        // Recreate the exact v4 shape in SQLite, set user_version=4, then let Room run both
+        // real migrations (draft options and the queued-image asset key).
         val legacyDatabase = SQLiteDatabase.openDatabase(
             context.getDatabasePath(databaseName).absolutePath,
             null,
@@ -105,6 +105,7 @@ class ComposerDraftRecoveryInstrumentedTest {
         )
         try {
             legacyDatabase.execSQL("ALTER TABLE `pending_drafts` DROP COLUMN `draftOptionsJson`")
+            legacyDatabase.execSQL("ALTER TABLE `pending_outbox_messages` DROP COLUMN `mediaAssetId`")
             legacyDatabase.version = 4
         } finally {
             legacyDatabase.close()
@@ -176,6 +177,6 @@ class ComposerDraftRecoveryInstrumentedTest {
 
     private fun openDatabase(name: String): BsdcDatabase =
         Room.databaseBuilder(context, BsdcDatabase::class.java, name)
-            .addMigrations(BsdcDatabase.MIGRATION_4_5)
+            .addMigrations(BsdcDatabase.MIGRATION_4_5, BsdcDatabase.MIGRATION_5_6)
             .build()
 }

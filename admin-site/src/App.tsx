@@ -87,6 +87,9 @@ import {
 
 const LazyCliConsole = lazy(() => import('./CliConsole'));
 const LazyBulkWorkbench = lazy(() => import('./BulkWorkbench'));
+const LazyBillboards = lazy(() =>
+  import('./Billboards').then((module) => ({ default: module.Billboards })),
+);
 
 /**
  * Central BSDC Admin Console:
@@ -151,6 +154,15 @@ export function App(): ReactElement {
         { id: 'approvals', label: 'Approvals', render: () => <Approvals /> },
         { id: 'marketplace', label: 'Marketplace', render: () => <Marketplace /> },
         { id: 'campaigns', label: 'Campaigns', render: () => <Campaigns /> },
+        {
+          id: 'billboards',
+          label: 'Billboards',
+          render: () => (
+            <Suspense fallback={<Loading label="Loading billboard editor." />}>
+              <LazyBillboards />
+            </Suspense>
+          ),
+        },
         { id: 'pages', label: 'Pages', render: () => <Pages /> },
         { id: 'redirects', label: 'Redirects', render: () => <Redirects /> },
         { id: 'sitemap', label: 'Sitemap', render: () => <Sitemap /> },

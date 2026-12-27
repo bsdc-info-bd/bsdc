@@ -103,6 +103,8 @@ data class PendingOutboxMessageEntity(
     val body: String,
     val kind: String = "text", // text, image, snippet
     val mediaUrl: String = "",
+    /** The owned library row used by send_message_once when a picture was picked or uploaded. */
+    val mediaAssetId: String? = null,
     val mediaName: String = "",
     val codeLanguage: String = "",
     val status: String, // PENDING, SENDING, FAILED

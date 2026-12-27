@@ -110,13 +110,18 @@ describe('Response 9 — Corporate Spatial Emerald 2.0, vf-site & Android :featu
     expect(router).toContain('AdminWebOnly');
   });
 
-  it('leaves only the 4 explicit browser Web-Push VAPID RPCs in parity baseline webOnlyRpcs', () => {
+  it('keeps only explicit browser Web-Push and central-admin billboard RPCs in the parity baseline', () => {
     const baseline = JSON.parse(readRepo('scripts/parity-baseline.json')) as {
       webOnlyRpcs: string[];
       androidOnlyRpcs: string[];
     };
     expect(baseline.androidOnlyRpcs).toEqual([]);
     expect(baseline.webOnlyRpcs).toEqual([
+      'admin_billboard_delete',
+      'admin_billboard_list',
+      'admin_billboard_metrics',
+      'admin_billboard_review',
+      'admin_billboard_upsert',
       'my_push_subscriptions',
       'push_public_config',
       'register_push_subscription',

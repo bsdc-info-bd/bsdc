@@ -74,12 +74,13 @@ function toBadgeDetail(row: unknown): AchievementBadgeDetail {
     related: asStringArray(r.related),
     requirementKey: typeof r.requirement_key === 'string' ? r.requirement_key : null,
     requirementValue: typeof r.requirement_value === 'number' ? r.requirement_value : null,
+    requirementTags: asStringArray(r.requirement_tags),
     createdAt: asTimestamp(r.created_at),
   };
 }
 
 const CATALOG_COLUMNS = 'slug,name,tagline,category,tier,glyph,gradient,criteria,holders_count';
-const DETAIL_COLUMNS = `${CATALOG_COLUMNS},description,how_to_earn,trivia,related,requirement_key,requirement_value,created_at`;
+const DETAIL_COLUMNS = `${CATALOG_COLUMNS},description,how_to_earn,trivia,related,requirement_key,requirement_value,requirement_tags,created_at`;
 
 /**
  * Every active badge, in catalog order. The long-form columns are left out

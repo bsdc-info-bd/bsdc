@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.market
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +26,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -180,7 +180,7 @@ private fun ProfileCard(
             }
         }
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
+        SmartInputField(
             value = description,
             onValueChange = { description = it.take(1000) },
             label = { Text(mkText(bn, "About your shop", "আপনার দোকান সম্পর্কে")) },
@@ -188,7 +188,7 @@ private fun ProfileCard(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
+        SmartInputField(
             value = mobile,
             onValueChange = { mobile = it },
             label = { Text(mkText(bn, "Contact mobile", "যোগাযোগের মোবাইল")) },
@@ -534,7 +534,7 @@ private fun DeliveryAndScheduleCard(
         }
         if (deliveryScope == "radius") {
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            SmartInputField(
                 value = radiusText,
                 onValueChange = { radiusText = it.filter(Char::isDigit).take(3) },
                 label = { Text(mkText(bn, "Radius (km, 1–500)", "ব্যাসার্ধ (কিমি, ১–৫০০)")) },
@@ -563,7 +563,7 @@ private fun DeliveryAndScheduleCard(
         }
         if (feeMode == "fixed") {
             Spacer(Modifier.height(6.dp))
-            OutlinedTextField(
+            SmartInputField(
                 value = fixedFeeText,
                 onValueChange = { fixedFeeText = it.filter(Char::isDigit).take(6) },
                 label = { Text(mkText(bn, "Fixed charge (taka, 0–100,000)", "নির্ধারিত চার্জ (টাকা, ০–১,০০,০০০)")) },
@@ -573,7 +573,7 @@ private fun DeliveryAndScheduleCard(
             )
         } else if (feeMode == "per_km") {
             Spacer(Modifier.height(6.dp))
-            OutlinedTextField(
+            SmartInputField(
                 value = perKmText,
                 onValueChange = { perKmText = it.filter(Char::isDigit).take(5) },
                 label = { Text(mkText(bn, "Per-km rate (taka / km, 0–10,000)", "প্রতি কিমি রেট (টাকা / কিমি, ০–১০,০০০)")) },
@@ -696,7 +696,7 @@ private fun DeliveryAndScheduleCard(
             color = BsdcThemeTokens.colors.mutedText,
         )
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
+        SmartInputField(
             value = minOrderText,
             onValueChange = { minOrderText = it.filter(Char::isDigit).take(6) },
             label = { Text(mkText(bn, "Minimum order (taka, 0–100000)", "সর্বনিম্ন অর্ডার (০–১০০০০০ টাকা)")) },
@@ -804,7 +804,7 @@ private fun DeliveryAndScheduleCard(
                     }
                     if (row.open) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
+                            SmartInputField(
                                 value = row.start,
                                 onValueChange = { next ->
                                     scheduleDays = scheduleDays.toMutableMap().apply {
@@ -815,7 +815,7 @@ private fun DeliveryAndScheduleCard(
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                             )
-                            OutlinedTextField(
+                            SmartInputField(
                                 value = row.end,
                                 onValueChange = { next ->
                                     scheduleDays = scheduleDays.toMutableMap().apply {

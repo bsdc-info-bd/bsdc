@@ -4,6 +4,7 @@
  * so it also protects the channel and achievement SEO functions from
  * accidental branch loss.
  */
+import { readFileSync } from 'node:fs';
 import { as, asAnon, check, expectFail, failureCount, makeDb, summary } from './lib.mjs';
 
 const db = await makeDb();
@@ -73,6 +74,41 @@ check(
   catalogShape.rows[0].array_rows === catalogShape.rows[0].total,
   'every catalog row has array-shaped earning steps and trivia',
   JSON.stringify(catalogShape.rows[0]),
+);
+
+const reactionCatalogQuery = `
+  select count(distinct requirement_key) filter (
+           where requirement_key like 'reaction:%'
+         )::integer as kinds,
+         count(*) filter (where requirement_key like 'reaction:%')::integer as ladders,
+         count(*) filter (
+           where slug = 'reaction-variety' and requirement_value = 9
+         )::integer as full_palette
+    from public.achievement_badges
+   where is_active
+`;
+const reactionCatalog = await db.query(reactionCatalogQuery);
+check(
+  reactionCatalog.rows[0].kinds === 9 && reactionCatalog.rows[0].ladders === 36,
+  'the catalog contains four rungs for each of the nine reaction kinds',
+  JSON.stringify(reactionCatalog.rows[0]),
+);
+check(
+  reactionCatalog.rows[0].full_palette === 1,
+  'Full Palette requires all nine reaction kinds',
+  JSON.stringify(reactionCatalog.rows[0]),
+);
+
+// Replaying the forward upgrade must not duplicate badges or change the catalog.
+await db.exec(readFileSync(
+  new URL('../../../supabase/migrations/0222_bsdc_nine_reaction_achievements.sql', import.meta.url),
+  'utf8',
+));
+const replayedReactionCatalog = await db.query(reactionCatalogQuery);
+check(
+  JSON.stringify(replayedReactionCatalog.rows[0]) === JSON.stringify(reactionCatalog.rows[0]),
+  '0222 replay preserves the nine-kind catalog and Full Palette threshold',
+  JSON.stringify(replayedReactionCatalog.rows[0]),
 );
 
 check(
@@ -257,6 +293,29 @@ await expectFail(
 await expectAnonInsertDenied(
   `insert into public.member_badges (uid, badge_slug) values ('${ada}', 'first-post')`,
   'anonymous callers cannot manufacture badge grants',
+);
+
+// Exercise the actual variety counter, not just the catalog threshold. The
+// member gives every wire kind on the existing readable post, then syncs.
+const varietyUid = 'achievement-variety';
+await db.exec(`
+  insert into public.profiles (uid, username, display_name, role, status)
+  values ('${varietyUid}', 'ach_variety', 'Achievement Variety', 'member', 'active');
+  insert into public.post_reactions (post_id, uid, reaction) values
+    ('${postId}', '${varietyUid}', 'like'),
+    ('${postId}', '${varietyUid}', 'insightful'),
+    ('${postId}', '${varietyUid}', 'celebrate'),
+    ('${postId}', '${varietyUid}', 'support'),
+    ('${postId}', '${varietyUid}', 'curious'),
+    ('${postId}', '${varietyUid}', 'unicorn'),
+    ('${postId}', '${varietyUid}', 'exploding_head'),
+    ('${postId}', '${varietyUid}', 'raised_hands'),
+    ('${postId}', '${varietyUid}', 'fire');
+`);
+await as(db, varietyUid, 'select public.sync_my_badges()', 'the nine-kind variety sync is executable');
+check(
+  await hasBadge(varietyUid, 'reaction-variety'),
+  'giving all nine reaction kinds awards Full Palette automatically',
 );
 
 const failures = failureCount();

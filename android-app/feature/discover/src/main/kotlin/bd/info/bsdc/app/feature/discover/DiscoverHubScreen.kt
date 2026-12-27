@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.discover
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -50,7 +51,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -442,7 +442,7 @@ fun DiscoverHubScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            OutlinedTextField(
+                            SmartInputField(
                                 value = searchInput,
                                 onValueChange = {
                                     searchInput = it
@@ -809,6 +809,7 @@ fun DiscoverHubScreen(
                         city = nearMeCity,
                         slotIndex = 0,
                         slotContext = "android_discover_search",
+                        pageKey = "discover",
                         onOpenExternal = onOpenExternal,
                     )
                 }
@@ -1612,35 +1613,35 @@ fun DiscoverHubScreen(
             title = { Text(job.title) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    SmartInputField(
                         value = applicantNameInput,
                         onValueChange = { applicantNameInput = it.take(60) },
                         label = { Text(if (bn) "আপনার নাম" else "Your name") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    SmartInputField(
                         value = applicantPhoneInput,
                         onValueChange = { applicantPhoneInput = it.take(20) },
                         label = { Text(if (bn) "ফোন" else "Phone") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    SmartInputField(
                         value = applicantEmailInput,
                         onValueChange = { applicantEmailInput = it.take(320) },
                         label = { Text(if (bn) "ইমেইল" else "Email") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    SmartInputField(
                         value = coverLetterInput,
                         onValueChange = { coverLetterInput = it },
                         label = { Text(if (bn) "কভার লেটার" else "Cover letter") },
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    SmartInputField(
                         value = resumeUrlInput,
                         onValueChange = { resumeUrlInput = it },
                         label = { Text(if (bn) "রিজিউমি লিংক (ঐচ্ছিক)" else "Resume URL (optional)") },

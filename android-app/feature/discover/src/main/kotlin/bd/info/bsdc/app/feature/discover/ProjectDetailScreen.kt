@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.discover
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -551,7 +552,7 @@ fun ProjectDetailScreen(
                             if (bn) "নিশ্চিত করতে প্রজেক্টের নাম “${activeProject.name}” লিখুন।"
                             else "Type \"${activeProject.name}\" to permanently delete this project and its stars.",
                         )
-                        androidx.compose.material3.OutlinedTextField(
+                        SmartInputField(
                             value = deleteTypedName,
                             onValueChange = { deleteTypedName = it },
                             singleLine = true,

@@ -27,6 +27,7 @@ const SettingsPage = lazy(() => import('@/routes/SettingsPage'));
 const ComposePage = lazy(() => import('@/routes/ComposePage'));
 const PostPage = lazy(() => import('@/routes/PostPage'));
 const TagPage = lazy(() => import('@/routes/TagPage'));
+const TagsPage = lazy(() => import('@/routes/TagsPage'));
 const NotificationsPage = lazy(() => import('@/routes/NotificationsPage'));
 const TrashPage = lazy(() => import('./routes/TrashPage'));
 const BookmarksPage = lazy(() => import('@/routes/BookmarksPage'));
@@ -294,6 +295,7 @@ const router = createBrowserRouter([
       // before the post address so React Router resolves the extra segments.
       { path: '/p/:slug/comments/:commentId', element: withSuspense(<PostPage />) },
       { path: '/p/:slug', element: withSuspense(<PostPage />) },
+      { path: ROUTES.tags, element: withSuspense(<TagsPage />) },
       { path: '/tag/:slug', element: withSuspense(<TagPage />) },
       { path: '/tag/:slug/:sort', element: withSuspense(<TagPage />) },
 

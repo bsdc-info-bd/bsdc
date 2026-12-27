@@ -102,7 +102,8 @@ describe('the address a tag lives at', () => {
   });
 
   it('falls back to the tag index rather than building an empty path', () => {
-    expect(tagPath('')).toBe('/tag');
+    expect(tagPath('')).toBe('/tags');
+    expect(tagPath('   ')).toBe('/tags');
   });
 });
 

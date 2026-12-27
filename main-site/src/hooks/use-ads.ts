@@ -2,7 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type * as AdsRepository from '@/lib/ads/ads-repository';
 import type * as FirebaseModule from '@/lib/firebase';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  adSlotPageSessionKey,
+  getAdSlotPageSession,
+  selectAdSlot,
+} from '@/lib/ads/ad-slot-session';
 import type {
   AdCampaignSettingsPatch,
   AdFeedbackReason,
@@ -65,6 +70,8 @@ export interface AdSlotOptions {
   /** Distinct index for multiple slots of the same placement on one screen. */
   slotIndex?: number | undefined;
   slotContext?: string | undefined;
+  /** Explicit page/session key; defaults to the current pathname. */
+  pageKey?: string | undefined;
   /** Disable 3-tier cross-placement backfill only when a surface wants strict placement lock. */
   allowFallback?: boolean | undefined;
 }
@@ -84,8 +91,19 @@ export function useAdSlot(placement: AdPlacement, options: AdSlotOptions = {}): 
   const language = i18n.language === 'bn' ? 'bn' : 'en';
   const uid = useAuthStore((state) => state.user?.uid ?? null);
   const queryClient = useQueryClient();
+  const reactId = useId();
+  const pageKey =
+    options.pageKey?.trim() || (typeof window === 'undefined' ? '/' : window.location.pathname);
+  const session = getAdSlotPageSession(adSlotPageSessionKey(pageKey, uid));
+  const slotId = reactId;
+  const subscribeToSession = useCallback(
+    (listener: () => void) => session.subscribe(listener),
+    [session],
+  );
+  useSyncExternalStore(subscribeToSession, session.getSnapshot, session.getSnapshot);
   const [node, setNode] = useState<HTMLElement | null>(null);
   const [localHidden, setLocalHidden] = useState<readonly string[]>([]);
+  const [persistedHidden, setPersistedHidden] = useState<readonly string[]>([]);
   const reported = useRef(false);
   const impressionPromise = useRef<Promise<boolean> | null>(null);
   const visibleSince = useRef<number | null>(null);
@@ -96,12 +114,20 @@ export function useAdSlot(placement: AdPlacement, options: AdSlotOptions = {}): 
   const allowFallback = options.allowFallback ?? true;
   const contentLanguage = options.contentLanguage;
   const slotContext = options.slotContext?.trim() ?? '';
+  const excludedBySiblings = session.exclusionsFor(slotId);
+  const exclusionKey = [...excludedBySiblings].sort().join(',');
+  const hiddenKey = [...new Set([...persistedHidden, ...localHidden, ...session.hiddenIds()])]
+    .sort()
+    .join(',');
   const topicsKey = (options.topics ?? [])
     .map((item) => item.trim().toLowerCase())
     .filter((item) => item.length > 0)
     .slice(0, 16)
     .join(',');
-  const batchLimit = Math.min(8, Math.max(4, slotIndex + 2));
+  // A single eight-creative batch is shared by every slot with the same
+  // context. Slot indices select different rows instead of triggering separate
+  // auctions with different limits and potentially duplicate creatives.
+  const batchLimit = 8;
 
   const query = useQuery({
     queryKey: [
@@ -114,10 +140,19 @@ export function useAdSlot(placement: AdPlacement, options: AdSlotOptions = {}): 
       topicsKey,
       city,
       allowFallback,
+      slotContext,
+      pageKey,
+      exclusionKey,
+      hiddenKey,
+      batchLimit,
     ],
     queryFn: async () => {
       const mod = await repository();
       const hiddenIds = mod.getHiddenCreativeIds();
+      setPersistedHidden(hiddenIds);
+      const excludedIds = [
+        ...new Set([...hiddenIds, ...session.hiddenIds(), ...session.exclusionsFor(slotId)]),
+      ];
       const parsedTopics = topicsKey.length > 0 ? topicsKey.split(',') : [];
       const rows = await mod.fetchAds(placement, batchLimit, {
         language,
@@ -127,7 +162,7 @@ export function useAdSlot(placement: AdPlacement, options: AdSlotOptions = {}): 
         ...(topic.length > 0 ? { topic } : {}),
         ...(parsedTopics.length > 0 ? { topics: parsedTopics } : {}),
         ...(city.length > 0 ? { city } : {}),
-        ...(hiddenIds.length > 0 ? { excludeCreatives: hiddenIds } : {}),
+        ...(excludedIds.length > 0 ? { excludeCreatives: excludedIds } : {}),
         ...(slotContext.length > 0 ? { slotContext } : {}),
       });
       return rows;
@@ -140,15 +175,21 @@ export function useAdSlot(placement: AdPlacement, options: AdSlotOptions = {}): 
     retry: 2,
   });
 
-  const hiddenSet = new Set(localHidden);
-  const visibleAds = (query.data ?? []).filter((item) => !hiddenSet.has(item.creativeId));
-  // Never duplicate the exact same creative across sibling slots on the same page.
-  const ad =
-    visibleAds.length === 0
-      ? null
-      : slotIndex < visibleAds.length
-        ? (visibleAds[slotIndex] ?? null)
-        : null;
+  const hiddenSet = new Set([...persistedHidden, ...localHidden, ...session.hiddenIds()]);
+  const ad = selectAdSlot(
+    query.data ?? [],
+    slotIndex,
+    hiddenSet,
+    excludedBySiblings,
+    session.claimFor(slotId),
+    (creativeId) => session.canUse(slotId, creativeId),
+  );
+  const adCreativeId = ad?.creativeId;
+
+  useEffect(() => {
+    if (adCreativeId) session.claim(slotId, adCreativeId);
+    return () => session.release(slotId);
+  }, [session, slotId, adCreativeId]);
 
   useEffect(() => {
     reported.current = false;
@@ -232,6 +273,7 @@ export function useAdSlot(placement: AdPlacement, options: AdSlotOptions = {}): 
     (reason: AdFeedbackReason = 'hide') => {
       if (ad === null) return;
       const creativeId = ad.creativeId;
+      session.hide(slotId, creativeId);
       setLocalHidden((prev) => (prev.includes(creativeId) ? prev : [...prev, creativeId]));
       void repository()
         .then(async (mod) => {
@@ -242,10 +284,10 @@ export function useAdSlot(placement: AdPlacement, options: AdSlotOptions = {}): 
         })
         .catch(() => undefined)
         .finally(() => {
-          void queryClient.invalidateQueries({ queryKey: ['ad-slot', placement] });
+          void queryClient.invalidateQueries({ queryKey: ['ad-slot'] });
         });
     },
-    [ad, placement, queryClient, uid],
+    [ad, queryClient, session, slotId, uid],
   );
 
   return { ad, isLoading: query.isLoading, ref: setNode, onClick, hideAd };

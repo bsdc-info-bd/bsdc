@@ -22,6 +22,8 @@ export interface SeoProps {
   publishedTime?: string;
   modifiedTime?: string;
   author?: string;
+  /** Optional RSS alternate for a post or tag feed. */
+  feedPath?: string;
   breadcrumbs?: readonly { readonly name: string; readonly path: string }[];
   /** Extra JSON-LD nodes merged into the page graph. */
   jsonLd?: Record<string, unknown>[];
@@ -54,6 +56,7 @@ export function Seo({
   publishedTime,
   modifiedTime,
   author,
+  feedPath,
   breadcrumbs,
   jsonLd = [],
 }: SeoProps) {
@@ -188,6 +191,14 @@ export function Seo({
       {cleanKeywords.length > 0 && <meta name="keywords" content={cleanKeywords.join(', ')} />}
       {author && <meta name="author" content={author} />}
       <link rel="canonical" href={canonical} />
+      {feedPath ? (
+        <link
+          rel="alternate"
+          type="application/rss+xml"
+          title={`${clippedTitle} — RSS`}
+          href={absoluteUrl(feedPath)}
+        />
+      ) : null}
       <meta
         name="robots"
         content={

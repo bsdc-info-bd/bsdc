@@ -39,6 +39,9 @@ class BsdcApplication : Application(), BsdcSyncProvider, PushRuntimeDependencies
         container = BsdcAppContainer(applicationContext)
         PushChannelManager.ensureChannels(applicationContext)
         PushRegistrationSyncWorker.enqueuePeriodic(applicationContext)
+        // Recover interrupted rows after process death and resume any image upload as soon as the
+        // network is available. The unique KEEP request coalesces repeated application launches.
+        SyncScheduler.triggerOutboxFlush(applicationContext)
 
         appScope.launch {
             val settings = container.syncPrefsStore.getSettings()

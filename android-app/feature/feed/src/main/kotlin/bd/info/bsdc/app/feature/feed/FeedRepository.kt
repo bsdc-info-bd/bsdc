@@ -6,12 +6,15 @@ import bd.info.bsdc.app.core.database.BsdcDatabaseMappers
 import bd.info.bsdc.app.core.media.ImgbbUrlAllowlist
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.FeedPost
+import bd.info.bsdc.app.core.model.MemberProfile
 import bd.info.bsdc.app.core.model.PollOptionModel
 import bd.info.bsdc.app.core.model.PostAuthorSummary
 import bd.info.bsdc.app.core.model.PostKind
 import bd.info.bsdc.app.core.model.PostMediaModel
 import bd.info.bsdc.app.core.model.ReactionKind
 import bd.info.bsdc.app.core.network.BsdcHttpClientFactory
+import bd.info.bsdc.app.core.network.ProfileRowCoercer
+import bd.info.bsdc.app.core.network.ProfileRowDto
 import bd.info.bsdc.app.core.network.SupabaseRestClient
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -161,6 +164,21 @@ private data class ToggleReactionDto(
 )
 
 @Serializable
+private data class ReactionSummaryDto(
+    val total: Int,
+    val counts: Map<String, Int>,
+    @SerialName("viewerReactions") val viewerReactions: List<String>,
+)
+
+@Serializable
+private data class SetReactionDto(
+    val reacted: Boolean,
+    val reaction: String,
+    val total: Int,
+    @SerialName("viewerReactions") val viewerReactions: List<String>,
+)
+
+@Serializable
 private data class CommentJoinedDto(
     val id: String = "",
     @SerialName("post_id") val postId: String = "",
@@ -192,7 +210,10 @@ private data class CommentJoinedDto(
 }
 
 @Serializable
-private data class CommentLikeRowDto(@SerialName("comment_id") val commentId: String = "")
+private data class CommentReactionRowDto(
+    @SerialName("comment_id") val commentId: String = "",
+    val reaction: String = "like",
+)
 
 @Serializable
 private data class ToggleCommentReactionDto(
@@ -368,8 +389,9 @@ class FeedRepository(
         remoteAttempt.onSuccess { page ->
             val now = System.currentTimeMillis()
             // Page one owns the cache slot; a continuation appends below it and keeps feedOrder
-            // continuous, so an offline member gets the whole scroll instead of only the last page
-            // they happened to reach.
+            // continuous. The offline fallback is deliberately bounded to the latest 45 rows
+            // (listFeed(cacheKey, 45)); a larger continuation cache is not an unlimited offline
+            // promise, and the screen still marks an offline bundle as not reached-end.
             val positionOffset = if (cursor == null) {
                 database.postDao().clearAlgorithm(cacheKey)
                 0
@@ -397,7 +419,19 @@ class FeedRepository(
             )
         }
 
-        // Offline fallback from Room cache
+        // A Room row has feedOrder, not the remote published_at cursor. The first 45 cached
+        // rows are a page-one snapshot, never a continuation page: returning them for `before`
+        // would append duplicates and could falsely terminate the remote feed.
+        if (cursor != null) {
+            return@withContext FeedLoadBundle(
+                posts = emptyList(),
+                interactions = emptyMap(),
+                reasonsByPostId = emptyMap(),
+                isFromOfflineCache = true,
+            )
+        }
+
+        // Offline fallback from Room cache (page one only).
         val cached = database.postDao().listFeed(cacheKey, 45)
             .ifEmpty { database.postDao().listFeed("latest", 45) }
             .map { BsdcDatabaseMappers.toDomain(it) }
@@ -585,7 +619,32 @@ class FeedRepository(
         FeedNewPostCount.parse(raw)
     }
 
-    suspend fun fetchInteractionState(postIds: List<String>): Map<String, PostInteractionState> {
+    private fun reactionKind(value: String?): ReactionKind? =
+        ReactionKind.entries.firstOrNull { it.wireName.equals(value, ignoreCase = true) }
+
+    /** Unknown wire values invalidate the envelope instead of disappearing from a count. */
+    private fun reactionKinds(values: List<String>): Set<ReactionKind>? {
+        val result = linkedSetOf<ReactionKind>()
+        for (value in values) {
+            val kind = reactionKind(value) ?: return null
+            // A set would otherwise hide a duplicate wire value and turn a
+            // malformed mutation envelope into apparently valid state.
+            if (!result.add(kind)) return null
+        }
+        return result
+    }
+
+    private fun validSummary(row: ReactionSummaryDto, kinds: Set<ReactionKind>): Boolean =
+        row.total >= 0 && row.counts.entries.all { (kind, count) ->
+            reactionKind(kind) != null && count > 0
+        } && row.counts.values.sum() == row.total &&
+        kinds.size == row.viewerReactions.size &&
+        kinds.all { kind -> (row.counts[kind.wireName] ?: 0) > 0 }
+
+    suspend fun fetchInteractionState(
+        postIds: List<String>,
+        includeReactionSummaries: Boolean = true,
+    ): Map<String, PostInteractionState> {
         if (postIds.isEmpty()) return emptyMap()
         return runCatching {
             val raw = supabase.rpcText(
@@ -596,13 +655,113 @@ class FeedRepository(
                 requireAuth = true,
             )
             val rows = json.decodeFromString<List<InteractionStateDto>>(raw)
-            rows.associate { row ->
-                val kind = ReactionKind.entries.firstOrNull {
-                    it.wireName.equals(row.reaction, ignoreCase = true)
+            val states = rows.associate { row ->
+                val reaction = row.reaction?.let {
+                    reactionKind(it) ?: error("invalid reaction response")
                 }
-                row.postId to PostInteractionState(reaction = kind, bookmarked = row.bookmarked)
+                row.postId to PostInteractionState(
+                    reaction = reaction,
+                    bookmarked = row.bookmarked,
+                )
+            }.toMutableMap()
+
+            // The legacy batch row deliberately has one primary value. Fetch the
+            // complete set only for rows where the viewer actually reacted, keeping
+            // the common no-reaction page to one RPC.
+            for (row in rows) {
+                if (!includeReactionSummaries || row.reaction == null) continue
+                val summaryRaw = runCatching {
+                    supabase.rpcText(
+                        "post_reaction_summary",
+                        buildJsonObject { put("p_post_id", row.postId) },
+                        requireAuth = false,
+                    )
+                }.getOrNull() ?: continue
+                val summary = runCatching {
+                    json.decodeFromString<ReactionSummaryDto?>(summaryRaw)
+                }.getOrNull()
+                val parsedSummary = summary?.let(::parseReactionSummary)
+                if (parsedSummary == null) {
+                    // A malformed or unavailable summary must not be presented as
+                    // the legacy primary value with a complete-looking viewer set.
+                    states.remove(row.postId)
+                    continue
+                }
+                states[row.postId] = PostInteractionState(bookmarked = row.bookmarked)
+                    .withReactionSummary(parsedSummary)
             }
+            states
         }.getOrDefault(emptyMap())
+    }
+
+    private fun parseReactionSummary(row: ReactionSummaryDto?): ReactionSummary? {
+        if (row == null) return null
+        val kinds = reactionKinds(row.viewerReactions) ?: return null
+        if (!validSummary(row, kinds)) return null
+        val counts = mutableMapOf<ReactionKind, Int>()
+        for ((wireName, count) in row.counts) {
+            val kind = reactionKind(wireName) ?: return null
+            counts[kind] = count
+        }
+        return ReactionSummary(row.total, counts, kinds)
+    }
+
+    private fun parseSetReaction(row: SetReactionDto): SetReactionResult {
+        val kinds = reactionKinds(row.viewerReactions) ?: error("invalid reaction response")
+        val resolved = reactionKind(row.reaction) ?: error("invalid reaction response")
+        if (row.total < 0 || row.reacted != (resolved in kinds)) {
+            error("invalid reaction response")
+        }
+        if (row.reacted) supabase.wakePushDelivery("reaction")
+        return SetReactionResult(row.reacted, resolved, row.total, kinds)
+    }
+
+    suspend fun fetchPostReactionSummary(postId: String): ReactionSummary? = withContext(Dispatchers.IO) {
+        val raw = supabase.rpcText(
+            "post_reaction_summary",
+            buildJsonObject { put("p_post_id", postId) },
+            requireAuth = false,
+        )
+        val row = json.decodeFromString<ReactionSummaryDto?>(raw)
+        val summary = parseReactionSummary(row)
+        if (row != null && summary == null) error("invalid reaction summary")
+        return@withContext summary
+    }
+
+    suspend fun fetchCommentReactionSummary(commentId: String): ReactionSummary? = withContext(Dispatchers.IO) {
+        val raw = supabase.rpcText(
+            "comment_reaction_summary",
+            buildJsonObject { put("p_comment_id", commentId) },
+            requireAuth = false,
+        )
+        val row = json.decodeFromString<ReactionSummaryDto?>(raw)
+        val summary = parseReactionSummary(row)
+        if (row != null && summary == null) error("invalid reaction summary")
+        return@withContext summary
+    }
+
+    suspend fun setPostReaction(postId: String, reaction: ReactionKind): SetReactionResult = withContext(Dispatchers.IO) {
+        val raw = supabase.rpcText(
+            "set_post_reaction",
+            buildJsonObject {
+                put("p_post_id", postId)
+                put("p_reaction", reaction.wireName)
+            },
+            requireAuth = true,
+        )
+        parseSetReaction(json.decodeFromString<SetReactionDto>(raw))
+    }
+
+    suspend fun setCommentReaction(commentId: String, reaction: ReactionKind): SetReactionResult = withContext(Dispatchers.IO) {
+        val raw = supabase.rpcText(
+            "set_comment_reaction",
+            buildJsonObject {
+                put("p_comment_id", commentId)
+                put("p_reaction", reaction.wireName)
+            },
+            requireAuth = true,
+        )
+        parseSetReaction(json.decodeFromString<SetReactionDto>(raw))
     }
 
     suspend fun toggleReaction(postId: String, reaction: ReactionKind): Triple<Boolean, ReactionKind, Int> =
@@ -974,23 +1133,30 @@ class FeedRepository(
                 requireAuth = false,
             )
             val rows = json.decodeFromString<List<CommentJoinedDto>>(raw)
-            val likedIds: Set<String> = if (viewerUid != null && rows.isNotEmpty()) {
-                val idsClause = rows.joinToString(",", prefix = "(", postfix = ")") { it.id }
-                val likesRaw = runCatching {
-                    supabase.getJsonText(
-                        table = "comment_reactions",
-                        queryPairs = listOf(
-                            "select" to "comment_id",
-                            "uid" to "eq.$viewerUid",
-                            "comment_id" to "in.$idsClause",
-                        ),
-                        requireAuth = true,
-                    )
-                }.getOrDefault("[]")
-                json.decodeFromString<List<CommentLikeRowDto>>(likesRaw).mapTo(HashSet()) { it.commentId }
-            } else {
-                emptySet()
-            }
+            val viewerReactionsByComment: Map<String, Set<ReactionKind>> =
+                if (viewerUid != null && rows.isNotEmpty()) {
+                    val idsClause = rows.joinToString(",", prefix = "(", postfix = ")") { it.id }
+                    val reactionsRaw = runCatching {
+                        supabase.getJsonText(
+                            table = "comment_reactions",
+                            queryPairs = listOf(
+                                "select" to "comment_id,reaction",
+                                "uid" to "eq.$viewerUid",
+                                "comment_id" to "in.$idsClause",
+                            ),
+                            requireAuth = true,
+                        )
+                    }.getOrDefault("[]")
+                    val grouped = mutableMapOf<String, MutableSet<ReactionKind>>()
+                    for (row in json.decodeFromString<List<CommentReactionRowDto>>(reactionsRaw)) {
+                        val kind = reactionKind(row.reaction)
+                            ?: error("invalid comment reaction response")
+                        grouped.getOrPut(row.commentId) { mutableSetOf() } += kind
+                    }
+                    grouped.mapValues { it.value.toSet() }
+                } else {
+                    emptyMap()
+                }
 
             rows.map { row ->
                 FeedComment(
@@ -1003,7 +1169,8 @@ class FeedRepository(
                     likes = row.likesCount,
                     replies = row.repliesCount,
                     isAnswer = row.isAnswer,
-                    liked = likedIds.contains(row.id),
+                    liked = viewerReactionsByComment[row.id]?.contains(ReactionKind.LIKE) == true,
+                    viewerReactions = viewerReactionsByComment[row.id].orEmpty(),
                     createdAt = row.createdAt,
                     editedAt = row.editedAt,
                     author = row.profiles?.takeIf { it.uid.isNotBlank() }?.let { prof ->
@@ -1162,6 +1329,64 @@ class FeedRepository(
         )
     }
 
+    suspend fun fetchAuthorProfile(uid: String): MemberProfile? = withContext(Dispatchers.IO) {
+        if (uid.isBlank()) return@withContext null
+        val raw = supabase.getJsonText(
+            table = "profiles",
+            queryPairs = listOf("select" to "*", "uid" to "eq.$uid", "limit" to "1"),
+            requireAuth = false,
+        )
+        json.decodeFromString<List<ProfileRowDto>>(raw).firstOrNull()?.let(ProfileRowCoercer::coerce)
+    }
+
+    suspend fun fetchAuthorPosts(uid: String, limit: Int = 6): List<FeedPost> = withContext(Dispatchers.IO) {
+        if (uid.isBlank()) return@withContext emptyList()
+        val raw = supabase.getJsonText(
+            table = "posts",
+            queryPairs = listOf(
+                "select" to POST_SELECT,
+                "author_uid" to "eq.$uid",
+                "status" to "eq.published",
+                "deleted_at" to "is.null",
+                "order" to "published_at.desc.nullslast",
+                "limit" to limit.coerceIn(1, 6).toString(),
+            ),
+            requireAuth = false,
+        )
+        decodeJoinedPosts(raw)
+    }
+
+    suspend fun fetchActiveDiscussions(limit: Int = 4): List<FeedPost> = withContext(Dispatchers.IO) {
+        val raw = supabase.getJsonText(
+            table = "posts",
+            queryPairs = listOf(
+                "select" to POST_SELECT,
+                "status" to "eq.published",
+                "deleted_at" to "is.null",
+                "comments_count" to "gt.0",
+                "order" to "comments_count.desc",
+                "limit" to limit.coerceIn(1, 6).toString(),
+            ),
+            requireAuth = false,
+        )
+        decodeJoinedPosts(raw)
+    }
+
+    suspend fun isFollowing(followerUid: String, followeeUid: String): Boolean = withContext(Dispatchers.IO) {
+        if (followerUid.isBlank() || followeeUid.isBlank()) return@withContext false
+        val raw = supabase.getJsonText(
+            table = "follows",
+            queryPairs = listOf(
+                "select" to "follower_uid",
+                "follower_uid" to "eq.$followerUid",
+                "followee_uid" to "eq.$followeeUid",
+                "limit" to "1",
+            ),
+            requireAuth = true,
+        )
+        json.decodeFromString<List<Map<String, String>>>(raw).isNotEmpty()
+    }
+
     suspend fun followUser(followerUid: String, followeeUid: String) = withContext(Dispatchers.IO) {
         supabase.postJson(
             table = "follows",
@@ -1174,6 +1399,16 @@ class FeedRepository(
             requireAuth = true,
         )
         supabase.wakePushDelivery("follow")
+    }
+
+    suspend fun unfollowUser(followerUid: String, followeeUid: String) = withContext(Dispatchers.IO) {
+        supabase.deleteRows(
+            table = "follows",
+            queryPairs = listOf(
+                "follower_uid" to "eq.$followerUid",
+                "followee_uid" to "eq.$followeeUid",
+            ),
+        )
     }
 
     suspend fun blockUser(blockerUid: String, blockedUid: String) = withContext(Dispatchers.IO) {

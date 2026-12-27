@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { useBadgeNudge } from '@/hooks/use-badge';
 import { BadgeNudgeCard } from '@/components/badge/BadgeNudgeCard';
 import { BadgeCard } from '@/components/achievements/BadgeCard';
+import { ProfileBillboardSurface } from '@/components/billboards/ProfileBillboardSurface';
 import { Seo } from '@/components/seo/Seo';
 import {
   Alert,
@@ -38,6 +39,8 @@ import { Lightbox } from '@/components/media/Lightbox';
 import { MediaImage } from '@/components/media/MediaImage';
 import type { GalleryItem } from '@/components/media/MediaGallery';
 import { FollowButton } from '@/components/social/FollowButton';
+import { FeedRail, TrendingTags } from '@/components/feed/FeedRail';
+import { TagSearch } from '@/components/feed/TagSearch';
 import { usePresence } from '@/hooks/use-presence';
 import {
   fetchProfileFollowers,
@@ -700,6 +703,10 @@ export default function ProfilePage() {
           </div>
         </Card>
 
+        <div className="mt-4">
+          <ProfileBillboardSurface path={profilePermalink} tags={posts?.[0]?.tags ?? []} />
+        </div>
+
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <StatCard
             icon={<FileText size={16} />}
@@ -742,6 +749,17 @@ export default function ProfilePage() {
             value={formatNumber(stats?.reputation ?? 0, language)}
           />
         </div>
+
+        {isSelf ? (
+          <section
+            className="mt-6 rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] p-4 lg:hidden"
+            aria-label="Your feed and discovery shortcuts"
+          >
+            <FeedRail />
+            <TagSearch className="mt-4" />
+            <TrendingTags className="mt-4" />
+          </section>
+        ) : null}
 
         <div className="mt-6">
           <Tabs items={items} activeId={tab} onChange={setTab} label={t('profile.tabs.about')} />

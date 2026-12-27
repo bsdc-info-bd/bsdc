@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.ui
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.MotionPreference
-import bd.info.bsdc.app.core.model.ThemeMode
 import bd.info.bsdc.app.feature.discover.DiscoverSection
 
 private data class CommandPaletteItem(
@@ -75,13 +74,12 @@ private data class CommandPaletteItem(
 /**
  * Native Android Spotlight Quick-Jump Command Palette matching Web's `CommandPalette.tsx`.
  * Provides bilingual fuzzy search across navigation, directories, quick-create,
- * the fixed light theme, Spatial 3D motion tiers, and language switching.
+ * Spatial 3D motion tiers, and language switching. Appearance is always fixed light.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BsdcCommandPaletteSheet(
     language: AppLanguage,
-    themeMode: ThemeMode,
     motionPreference: MotionPreference,
     signedIn: Boolean,
     onDismiss: () -> Unit,
@@ -92,7 +90,6 @@ fun BsdcCommandPaletteSheet(
     onOpenNews: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenSettings: () -> Unit,
-    onChangeTheme: (ThemeMode) -> Unit,
     onChangeMotion: (MotionPreference) -> Unit,
     onChangeLanguage: (AppLanguage) -> Unit,
 ) {
@@ -102,7 +99,7 @@ fun BsdcCommandPaletteSheet(
     val colors = BsdcThemeTokens.colors
     var query by remember { mutableStateOf("") }
 
-    val allItems = remember(language, themeMode, motionPreference, signedIn) {
+    val allItems = remember(language, motionPreference, signedIn) {
         buildList {
             if (signedIn) {
                 add(
@@ -264,18 +261,6 @@ fun BsdcCommandPaletteSheet(
             )
             add(
                 CommandPaletteItem(
-                    id = "theme-light",
-                    groupEn = "Preferences",
-                    groupBn = "পছন্দসমূহ",
-                    labelEn = "Theme: Light",
-                    labelBn = "থিম: হালকা",
-                    keywords = "theme light mode appearance",
-                    icon = Icons.Rounded.LightMode,
-                    onRun = { onChangeTheme(ThemeMode.LIGHT); onDismiss() },
-                ),
-            )
-            add(
-                CommandPaletteItem(
                     id = "motion-toggle",
                     groupEn = "Preferences",
                     groupBn = "পছন্দসমূহ",
@@ -352,7 +337,7 @@ fun BsdcCommandPaletteSheet(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
+            SmartInputField(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),

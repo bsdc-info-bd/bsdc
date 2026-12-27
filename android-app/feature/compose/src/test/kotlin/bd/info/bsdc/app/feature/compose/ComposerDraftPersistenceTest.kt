@@ -121,10 +121,12 @@ class ComposerDraftPersistenceTest {
             "core", "database", "BsdcDatabase.kt",
         )
 
-        assertTrue(databaseSource.contains("version = 5"))
+        assertTrue(databaseSource.contains("version = 6"))
         assertTrue(databaseSource.contains("Migration(4, 5)"))
+        assertTrue(databaseSource.contains("Migration(5, 6)"))
         assertTrue(databaseSource.contains("ALTER TABLE `pending_drafts` ADD COLUMN `draftOptionsJson` TEXT"))
-        assertTrue(databaseSource.contains(".addMigrations(MIGRATION_4_5)"))
+        assertTrue(databaseSource.contains("ALTER TABLE `pending_outbox_messages` ADD COLUMN `mediaAssetId` TEXT"))
+        assertTrue(databaseSource.contains(".addMigrations(MIGRATION_4_5, MIGRATION_5_6)"))
     }
 
     @Test

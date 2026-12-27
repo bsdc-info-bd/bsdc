@@ -1,5 +1,7 @@
 package bd.info.bsdc.app.core.media
 
+import java.net.URI
+
 /**
  * The one place that decides which URL an image request will actually use.
  *
@@ -23,11 +25,26 @@ object BsdcImageUrlResolver {
      * The URL an [BsdcImgbbImage] with these inputs will request, or `""` when the allowlist
      * rejects every candidate.
      */
+    fun isLocalImageUri(url: String): Boolean =
+        url.startsWith("content://") || url.startsWith("file://") || url.startsWith("android.resource://")
+
+    /** Messenger pictures are uploaded only to ImgBB; other image hosts remain valid for avatars. */
+    fun isAllowedChatImageUrl(url: String): Boolean {
+        val candidate = url.trim()
+        if (!ImgbbUrlAllowlist.isAllowedImageUrl(candidate)) return false
+        return runCatching {
+            ImgbbUrlAllowlist.isRepairableImgbbHost(URI(candidate).host)
+        }.getOrDefault(false)
+    }
+
     fun preferredUrl(
         fullUrl: String,
         thumbUrl: String,
         targetWidthPx: Int = DEFAULT_TARGET_WIDTH_PX,
     ): String {
+        // A queued outbox image is still app-private until its upload completes. Coil can decode
+        // that URI directly; only remote candidates belong to the ImgBB allowlist pipeline.
+        if (isLocalImageUri(fullUrl)) return fullUrl
         val raw = ImgbbUrlAllowlist.selectResponsiveUrl(fullUrl, thumbUrl, targetWidthPx)
         return ImgbbUrlAllowlist.normalizeImageUrl(raw).ifEmpty { raw.trim() }
     }

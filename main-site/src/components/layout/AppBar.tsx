@@ -16,6 +16,7 @@ const NAV_ITEMS = [
   { to: ROUTES.home, labelKey: 'nav.home' },
   { to: ROUTES.about, labelKey: 'nav.about' },
   { to: ROUTES.groups, labelKey: 'nav.groups' },
+  { to: ROUTES.tags, labelKey: 'tag.directoryTitle' },
   { to: ROUTES.events, labelKey: 'nav.events' },
   { to: ROUTES.learn, labelKey: 'nav.learn' },
   { to: ROUTES.jobs, labelKey: 'nav.jobs' },

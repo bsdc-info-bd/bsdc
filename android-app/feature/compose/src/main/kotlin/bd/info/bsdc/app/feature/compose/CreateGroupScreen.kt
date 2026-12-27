@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.compose
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -10,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Publish
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,7 +61,7 @@ fun MkCreateGroupScreen(
         item {
             BsdcCard {
                 Text(if (language == AppLanguage.BN) "নতুন কমিউনিটি গ্রুপ তৈরি করুন" else "Create a Community Group", style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(
+                SmartInputField(
                     value = draft.name,
                     onValueChange = { next ->
                         val nextSlug = if (!slugEdited) ComposerValidationEngine.slugify(next, "group") else draft.slug
@@ -70,7 +70,7 @@ fun MkCreateGroupScreen(
                     label = { Text("Group Name") },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                SmartInputField(
                     value = draft.slug,
                     onValueChange = {
                         slugEdited = true
@@ -79,7 +79,7 @@ fun MkCreateGroupScreen(
                     label = { Text("Group Handle (/g/...)") },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                SmartInputField(
                     value = draft.description,
                     onValueChange = { draft = draft.copy(description = it) },
                     label = { Text("Description") },

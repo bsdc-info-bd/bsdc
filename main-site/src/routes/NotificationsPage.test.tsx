@@ -13,6 +13,9 @@ vi.mock('@/hooks/use-interactions', () => ({ useNotifications: hooks.useNotifica
 vi.mock('@/components/seo/Seo', () => ({ Seo: () => null }));
 // The push card talks to a service worker and is not what this test is about.
 vi.mock('@/components/notifications/PushCard', () => ({ PushCard: () => null }));
+vi.mock('@/components/notifications/SmartNotificationsCard', () => ({
+  SmartNotificationsCard: () => null,
+}));
 
 vi.mock('react-i18next', async (importOriginal) => {
   const actual = await importOriginal<typeof I18nModule>();

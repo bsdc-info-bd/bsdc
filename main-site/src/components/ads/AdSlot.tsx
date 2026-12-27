@@ -19,6 +19,8 @@ export interface AdSlotProps {
   slotIndex?: number | undefined;
   /** Optional diagnostic label (e.g. 'article_inline', 'article_footer', 'marketplace'). */
   slotContext?: string | undefined;
+  /** Explicit page/session key; defaults to the current pathname. */
+  pageKey?: string | undefined;
   /** Visual preference hint when a cross-placement fallback fills an editorial article slot. */
   variant?: 'default' | 'editorial' | 'compact' | undefined;
   allowFallback?: boolean | undefined;
@@ -73,6 +75,7 @@ export function AdSlot({
   contentLanguage,
   slotIndex,
   slotContext,
+  pageKey,
   variant = 'default',
   allowFallback = true,
   className,
@@ -87,6 +90,7 @@ export function AdSlot({
     contentLanguage,
     slotIndex,
     slotContext,
+    pageKey,
     allowFallback,
   });
 

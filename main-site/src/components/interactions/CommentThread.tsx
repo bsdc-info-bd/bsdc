@@ -42,7 +42,7 @@ export function CommentThread({
 }: CommentThreadProps) {
   const { t } = useTranslation();
   const isSignedIn = useAuthStore(selectIsSignedIn);
-  const thread = useComments(postId, focusComment);
+  const thread = useComments(postId, focusComment, focusCommentId);
 
   useEffect(() => {
     if (!focusCommentId || thread.isLoading) return;
@@ -52,7 +52,7 @@ export function CommentThread({
     target.focus({ preventScroll: true });
   }, [focusCommentId, thread.comments, thread.isLoading]);
 
-  if (!allowComments) {
+  if (!allowComments && !focusCommentId) {
     return <Alert tone="info" title={t('interactions.commentsClosed')} />;
   }
 
@@ -62,19 +62,22 @@ export function CommentThread({
         {t('interactions.commentsHeading')}
       </h2>
 
-      {isSignedIn ? (
-        <CommentForm
-          placeholder={t('interactions.commentPlaceholder')}
-          submitLabel={t('interactions.publishComment')}
-          busy={thread.isPosting}
-          allowImage
-          onSubmit={async (body, image) => {
-            await thread.add(body, null, image);
-          }}
-        />
-      ) : (
-        <Alert tone="info" title={t('interactions.signInToComment')} />
-      )}
+      {!allowComments ? <Alert tone="info" title={t('interactions.commentsClosed')} /> : null}
+      {!focusCommentId && allowComments ? (
+        isSignedIn ? (
+          <CommentForm
+            placeholder={t('interactions.commentPlaceholder')}
+            submitLabel={t('interactions.publishComment')}
+            busy={thread.isPosting}
+            allowImage
+            onSubmit={async (body, image) => {
+              await thread.add(body, null, image);
+            }}
+          />
+        ) : (
+          <Alert tone="info" title={t('interactions.signInToComment')} />
+        )
+      ) : null}
 
       {thread.isLoading ? (
         <div className="flex flex-col gap-2" aria-busy="true">
@@ -104,6 +107,7 @@ export function CommentThread({
               postSlug={postSlug}
               focusCommentId={focusCommentId}
               focused={node.id === focusCommentId}
+              allowComments={allowComments}
             />
           </li>
         ))}
@@ -183,6 +187,7 @@ interface CommentItemProps {
   postSlug?: string;
   focusCommentId?: string | undefined;
   focused?: boolean;
+  allowComments?: boolean;
 }
 
 function CommentItem({
@@ -193,6 +198,7 @@ function CommentItem({
   postSlug = '',
   focusCommentId,
   focused = false,
+  allowComments = true,
 }: CommentItemProps) {
   const { t, i18n } = useTranslation();
   const language = i18n.language === 'en' ? 'en' : 'bn';
@@ -200,6 +206,10 @@ function CommentItem({
   const isSignedIn = useAuthStore(selectIsSignedIn);
   const [replying, setReplying] = useState(false);
   const [editing, setEditing] = useState(false);
+
+  useEffect(() => {
+    if (!allowComments) setReplying(false);
+  }, [allowComments]);
 
   const isOwn = viewerUid !== null && node.author?.uid === viewerUid;
   const canModerate = isOwn || viewerUid === postAuthorUid;
@@ -320,7 +330,7 @@ function CommentItem({
               <span className="fab-sr-only">{t('interactions.likeComment')}</span>
             </Button>
 
-            {isSignedIn && node.depth < 3 ? (
+            {isSignedIn && allowComments && node.depth < 3 ? (
               <Button
                 variant="ghost"
                 size="sm"
@@ -404,6 +414,7 @@ function CommentItem({
                     postSlug={postSlug}
                     focusCommentId={focusCommentId}
                     focused={child.id === focusCommentId}
+                    allowComments={allowComments}
                   />
                 </li>
               ))}

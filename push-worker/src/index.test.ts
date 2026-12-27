@@ -337,22 +337,84 @@ describe('the push engine', () => {
   });
 });
 
-describe('the cron', () => {
-  it('runs the same engine and never throws into the platform', async () => {
-    stub(null);
+describe('smart ingestion route', () => {
+  it('exposes the bearer-gated hub webhook without starting a delivery pass', async () => {
+    const calls: string[] = [];
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => new Response('', { status: 500 })),
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        const name = url.split('/rest/v1/rpc/')[1] ?? '';
+        calls.push(name);
+        if (name === 'personalization_instant_candidates') {
+          return new Response('[]', { status: 200 });
+        }
+        return new Response('not found', { status: 404 });
+      }),
     );
-    const waitUntil = vi.fn();
+    const response = await worker.fetch(
+      new Request('https://push.test/ingest', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${'a'.repeat(48)}` },
+        body: JSON.stringify({
+          kind: 'post',
+          id: '00000000-0000-4000-8000-000000000217',
+        }),
+      }),
+      await env(),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, candidates: 0, committed: 0 });
+    expect(calls).toEqual(['personalization_instant_candidates']);
+  });
+
+  it('refuses an unauthenticated ingestion call before database access', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const response = await worker.fetch(
+      new Request('https://push.test/ingest', {
+        method: 'POST',
+        headers: { authorization: 'Bearer wrong' },
+        body: JSON.stringify({
+          kind: 'post',
+          id: '00000000-0000-4000-8000-000000000217',
+        }),
+      }),
+      await env(),
+    );
+    expect(response.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('the cron', () => {
+  it('contains optional-stage failures and still runs ordinary delivery', async () => {
+    const rpc: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        const name = url.split('/rest/v1/rpc/')[1] ?? '';
+        rpc.push(name);
+        if (name === 'push_pending_devices') return new Response('[]', { status: 200 });
+        return new Response('', { status: 500 });
+      }),
+    );
+    let pending: Promise<unknown> | undefined;
+    const waitUntil = vi.fn((promise: Promise<unknown>) => {
+      pending = promise;
+    });
     // A failure must be logged and contained: a throwing cron is retried by the
-    // platform with the same result, which is a run loop.
+    // platform with the same result, which is a run loop. The optional reminder
+    // and smart planner both fail here; the ordinary engine must still answer.
     await expect(
       worker.scheduled(
         {
           cron: '* * * * *',
           type: 'scheduled',
-          scheduledTime: Date.now(),
+          scheduledTime: Date.parse('2026-12-23T00:00:00Z'),
           noRetry: () => undefined,
         } as unknown as ScheduledController,
         await env(),
@@ -360,6 +422,10 @@ describe('the cron', () => {
       ),
     ).resolves.toBeUndefined();
     expect(waitUntil).toHaveBeenCalledTimes(1);
+    await pending;
+    expect(rpc).toContain('create_due_streak_reminders');
+    expect(rpc).toContain('personalization_daily_candidates');
+    expect(rpc).toContain('push_pending_devices');
   });
 });
 

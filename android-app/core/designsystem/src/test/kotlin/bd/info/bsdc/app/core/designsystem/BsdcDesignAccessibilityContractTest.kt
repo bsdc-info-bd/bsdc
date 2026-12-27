@@ -23,6 +23,7 @@ class BsdcDesignAccessibilityContractTest {
         assertContrast("light warning", LightExtendedColors.warn, LightExtendedColors.warnSoft)
         assertContrast("light tag violet", LightExtendedColors.tagViolet, LightExtendedColors.tagVioletSoft)
         assertContrast("light tag teal", LightExtendedColors.tagTeal, LightExtendedColors.tagTealSoft)
+        assertContrast("light muted text", LightExtendedColors.mutedText, BsdcPalette.LightBg)
     }
 
     @Test

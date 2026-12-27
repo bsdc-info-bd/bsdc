@@ -4,6 +4,7 @@ import { Tabs, type TabItem } from '@/design-system';
 import { useFeed } from '@/hooks/use-feed';
 import type { FeedAlgorithm } from '@/lib/feed/ranking';
 import { FeedList } from './FeedList';
+import { MAX_PAID_ADS_PER_PAGE } from '@/lib/billboards/billboard-policy';
 
 const ALGORITHMS: FeedAlgorithm[] = ['ranked', 'following', 'latest'];
 
@@ -13,10 +14,12 @@ export interface FeedTabsProps {
    * left out rather than shown as an empty room.
    */
   signedIn?: boolean;
+  /** Paid slots available in the feed; a page-level sidebar may reserve one. */
+  maxAds?: number | undefined;
 }
 
 /** For you / Following / Latest. One query at a time: the active tab's. */
-export function FeedTabs({ signedIn = true }: FeedTabsProps) {
+export function FeedTabs({ signedIn = true, maxAds = MAX_PAID_ADS_PER_PAGE }: FeedTabsProps) {
   const { t } = useTranslation();
   const [active, setActive] = useState<FeedAlgorithm>('ranked');
   useEffect(() => {
@@ -30,6 +33,7 @@ export function FeedTabs({ signedIn = true }: FeedTabsProps) {
       feed={feed}
       emptyTitle={t(`feed.empty.${active}.title`)}
       emptyDescription={t(`feed.empty.${active}.description`)}
+      maxAds={maxAds}
     />
   );
 

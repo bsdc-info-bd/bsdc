@@ -95,9 +95,10 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Visual metadata for each PostgreSQL `bsdc_reaction` enum value
- * (`like`, `support`, `celebrate`, `insightful`, `curious`).
- * Maps 1:1 to `public.toggle_reaction(p_post_id, p_reaction)` with zero schema drift.
+ * Visual metadata for each PostgreSQL `bsdc_reaction` enum value.
+ * The wire vocabulary is shared with Web and the Forem contract. The dock uses
+ * `BSDC_LEGACY_REACTION_VISUALS` for its original five-value picker; the complete
+ * list also lets newer server values render without a schema drift.
  */
 @Immutable
 data class ReactionVisualMeta(
@@ -114,7 +115,7 @@ data class ReactionVisualMeta(
 }
 
 /**
- * Facebook-inspired expressive ordering across all 5 canonical `bsdc_reaction` values.
+ * Expressive ordering across all nine canonical `bsdc_reaction` values.
  */
 val BSDC_REACTION_VISUALS: List<ReactionVisualMeta> = listOf(
     ReactionVisualMeta(
@@ -167,7 +168,51 @@ val BSDC_REACTION_VISUALS: List<ReactionVisualMeta> = listOf(
         tintColor = Color(0xFF7C4DFF),
         softBgLight = Color(0xFFF0EAFF),
     ),
+    ReactionVisualMeta(
+        kind = ReactionKind.UNICORN,
+        labelEn = "Unicorn",
+        labelBn = "ইউনিকর্ন",
+        highlightColor = Color(0xFFFFC7F2),
+        baseColor = Color(0xFFD65DB1),
+        deepColor = Color(0xFF7A2568),
+        tintColor = Color(0xFFC44A9D),
+        softBgLight = Color(0xFFFCE8F6),
+    ),
+    ReactionVisualMeta(
+        kind = ReactionKind.EXPLODING_HEAD,
+        labelEn = "Exploding head",
+        labelBn = "চমকে যাওয়া মাথা",
+        highlightColor = Color(0xFFFFD39A),
+        baseColor = Color(0xFFF57C32),
+        deepColor = Color(0xFF9A3412),
+        tintColor = Color(0xFFEA580C),
+        softBgLight = Color(0xFFFFF0E2),
+    ),
+    ReactionVisualMeta(
+        kind = ReactionKind.RAISED_HANDS,
+        labelEn = "Raised hands",
+        labelBn = "উত্থিত হাত",
+        highlightColor = Color(0xFF9AF2D0),
+        baseColor = Color(0xFF16A085),
+        deepColor = Color(0xFF0B5D50),
+        tintColor = Color(0xFF0F9D82),
+        softBgLight = Color(0xFFE4F8F1),
+    ),
+    ReactionVisualMeta(
+        kind = ReactionKind.FIRE,
+        labelEn = "Fire",
+        labelBn = "আগুন",
+        highlightColor = Color(0xFFFFC46B),
+        baseColor = Color(0xFFEF4444),
+        deepColor = Color(0xFF991B1B),
+        tintColor = Color(0xFFDC2626),
+        softBgLight = Color(0xFFFFEDE7),
+    ),
 )
+
+/** The original five-value picker remains the interaction surface on older clients. */
+val BSDC_LEGACY_REACTION_VISUALS: List<ReactionVisualMeta> =
+    BSDC_REACTION_VISUALS.take(5)
 
 fun reactionMetaOf(kind: ReactionKind): ReactionVisualMeta =
     BSDC_REACTION_VISUALS.firstOrNull { it.kind == kind } ?: BSDC_REACTION_VISUALS.first()
@@ -213,6 +258,10 @@ fun ReactionEmojiOrb(
             ReactionKind.CELEBRATE -> 7f * sin(bobPhase * 1.5f)
             ReactionKind.INSIGHTFUL -> 3f * cos(bobPhase)
             ReactionKind.CURIOUS -> -6f + 4f * sin(bobPhase)
+            ReactionKind.UNICORN -> 5f * sin(bobPhase * 1.25f)
+            ReactionKind.EXPLODING_HEAD -> -7f + 5f * cos(bobPhase)
+            ReactionKind.RAISED_HANDS -> 6f * sin(bobPhase * 1.5f)
+            ReactionKind.FIRE -> -4f + 5f * sin(bobPhase * 1.75f)
         }
     } else {
         0f
@@ -301,6 +350,17 @@ fun ReactionEmojiOrb(
             ReactionKind.CELEBRATE -> drawCuteCelebrateFace(cx, cy, r)
             ReactionKind.INSIGHTFUL -> drawCuteWowFace(cx, cy, r)
             ReactionKind.CURIOUS -> drawCuteCuriousFace(cx, cy, r)
+            ReactionKind.UNICORN -> {
+                drawSparkleStar(Offset(cx, cy), r * 0.42f, Color.White)
+                drawSparkleStar(Offset(cx - r * 0.38f, cy + r * 0.26f), r * 0.16f, Color(0xFFFFE7A8))
+                drawSparkleStar(Offset(cx + r * 0.38f, cy - r * 0.26f), r * 0.13f, Color(0xFFFFD1F2))
+            }
+            ReactionKind.EXPLODING_HEAD -> drawCuteWowFace(cx, cy, r)
+            ReactionKind.RAISED_HANDS -> {
+                drawCuteThumbsUp(cx - r * 0.20f, cy, r * 0.68f)
+                drawCuteThumbsUp(cx + r * 0.30f, cy + r * 0.10f, r * 0.52f)
+            }
+            ReactionKind.FIRE -> drawCuteFire(cx, cy, r)
         }
     }
 }
@@ -562,6 +622,43 @@ private fun DrawScope.drawCuteCuriousFace(cx: Float, cy: Float, r: Float) {
     drawSparkleStar(Offset(cx + r * 0.48f, cy - r * 0.46f), r * 0.13f, Color(0xFFFFF1A8))
 }
 
+private fun DrawScope.drawCuteFire(cx: Float, cy: Float, r: Float) {
+    val flame = Path().apply {
+        moveTo(cx, cy - r * 0.52f)
+        cubicTo(
+            cx + r * 0.12f, cy - r * 0.20f,
+            cx + r * 0.42f, cy - r * 0.08f,
+            cx + r * 0.38f, cy + r * 0.18f,
+        )
+        cubicTo(
+            cx + r * 0.34f, cy + r * 0.48f,
+            cx - r * 0.34f, cy + r * 0.50f,
+            cx - r * 0.38f, cy + r * 0.18f,
+        )
+        cubicTo(
+            cx - r * 0.42f, cy - r * 0.05f,
+            cx - r * 0.12f, cy - r * 0.12f,
+            cx, cy - r * 0.52f,
+        )
+        close()
+    }
+    drawPath(flame, color = Color(0xFF7A1F12))
+    drawPath(
+        path = flame,
+        brush = Brush.verticalGradient(
+            colors = listOf(Color(0xFFFFE08A), Color(0xFFFFF7E0)),
+            startY = cy - r * 0.52f,
+            endY = cy + r * 0.50f,
+        ),
+    )
+    drawOval(
+        color = Color(0xFFFFB13B),
+        topLeft = Offset(cx - r * 0.16f, cy + r * 0.10f),
+        size = Size(r * 0.32f, r * 0.30f),
+    )
+    drawSparkleStar(Offset(cx + r * 0.38f, cy - r * 0.38f), r * 0.12f, Color.White)
+}
+
 private fun DrawScope.drawSparkleStar(center: Offset, radius: Float, color: Color) {
     val p = Path().apply {
         moveTo(center.x, center.y - radius)
@@ -580,7 +677,7 @@ private fun DrawScope.drawSparkleStar(center: Offset, radius: Float, color: Colo
  * - **Quick tap**: Toggles `LIKE` (or clears the active reaction) with a spring pop, haptic tick,
  *   and radial colorful micro-particle burst.
  * - **Press-hold & drag**: Opens the frosted glass floating dock above your finger. Dragging
- *   across the 5 custom cute 3D emoji orbs magnifies the hovered orb to `1.68x`, lifts it upward,
+ *   across the five custom cute 3D emoji orbs magnifies the hovered orb to `1.68x`, lifts it upward,
  *   shows a curved BN/EN floating label pill, and ticks a haptic pulse on every crossing. Lift
  *   your finger to commit immediately!
  * - **Press-hold & lift**: Pins the dock open so you can comfortably tap any emoji, tap outside,
@@ -595,7 +692,11 @@ fun ReactionButtonWithDock(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     showCount: Boolean = true,
+    /** Complete viewer set; null preserves the legacy single-value API. */
+    activeReactions: Set<ReactionKind>? = null,
 ) {
+    val selectedReactions = activeReactions ?: activeReaction?.let { setOf(it) }.orEmpty()
+    val primaryActiveReaction = primaryReactionOf(selectedReactions)
     val tokens = BsdcThemeTokens.colors
     val reduced = BsdcThemeTokens.reducedMotion
     val haptic = LocalHapticFeedback.current
@@ -607,16 +708,16 @@ fun ReactionButtonWithDock(
     var burstTrigger by remember { mutableIntStateOf(0) }
     var burstColor by remember { mutableStateOf(reactionMetaOf(ReactionKind.LIKE).baseColor) }
 
-    val activeMeta = remember(activeReaction) {
-        activeReaction?.let { reactionMetaOf(it) }
+    val activeMeta = remember(primaryActiveReaction) {
+        primaryActiveReaction?.let { reactionMetaOf(it) }
     }
 
     // Pop bounce whenever viewer picks or changes a reaction.
     val iconScale = remember { Animatable(1f) }
-    var prevReaction by remember { mutableStateOf(activeReaction) }
-    LaunchedEffect(activeReaction) {
-        if (activeReaction != prevReaction && activeReaction != null && !reduced) {
-            burstColor = reactionMetaOf(activeReaction).baseColor
+    var prevReaction by remember { mutableStateOf(primaryActiveReaction) }
+    LaunchedEffect(primaryActiveReaction) {
+        if (primaryActiveReaction != prevReaction && primaryActiveReaction != null && !reduced) {
+            burstColor = reactionMetaOf(primaryActiveReaction).baseColor
             burstTrigger += 1
             iconScale.snapTo(0.72f)
             iconScale.animateTo(
@@ -628,12 +729,12 @@ fun ReactionButtonWithDock(
                 animationSpec = BsdcMotionSpecs.ReactionPopSpring,
             )
         }
-        prevReaction = activeReaction
+        prevReaction = primaryActiveReaction
     }
 
     // Haptic tick whenever finger slides onto a different emoji inside the dock.
     LaunchedEffect(hoveredIndex) {
-        if (showDock && hoveredIndex in BSDC_REACTION_VISUALS.indices) {
+        if (showDock && hoveredIndex in BSDC_LEGACY_REACTION_VISUALS.indices) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
     }
@@ -682,7 +783,7 @@ fun ReactionButtonWithDock(
                     role = Role.Button
                     contentDescription = semanticText
                 }
-                .pointerInput(enabled, activeReaction, slotStepPx) {
+                .pointerInput(enabled, primaryActiveReaction, selectedReactions, slotStepPx) {
                     if (!enabled) return@pointerInput
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -696,8 +797,8 @@ fun ReactionButtonWithDock(
                         if (upBeforeLongPress != null) {
                             // Crisp single tap → toggle Like (or undo current reaction).
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val target = activeReaction ?: ReactionKind.LIKE
-                            if (activeReaction == null && !reduced) {
+                            val target = primaryActiveReaction ?: ReactionKind.LIKE
+                            if (primaryActiveReaction == null && !reduced) {
                                 burstColor = reactionMetaOf(target).baseColor
                                 burstTrigger += 1
                             }
@@ -736,13 +837,13 @@ fun ReactionButtonWithDock(
                                 -1
                             } else {
                                 val idx = (relativeX / slotStepPx).toInt()
-                                if (idx in BSDC_REACTION_VISUALS.indices) idx else -1
+                                if (idx in BSDC_LEGACY_REACTION_VISUALS.indices) idx else -1
                             }
                         }
 
                         if (openedDock) {
                             if (draggedAcrossDock) {
-                                val picked = BSDC_REACTION_VISUALS.getOrNull(hoveredIndex)?.kind
+                                val picked = BSDC_LEGACY_REACTION_VISUALS.getOrNull(hoveredIndex)?.kind
                                 showDock = false
                                 dockPinnedOpen = false
                                 hoveredIndex = -1
@@ -840,7 +941,8 @@ fun ReactionButtonWithDock(
                 ),
             ) {
                 FloatingReactionGlassDock(
-                    activeReaction = activeReaction,
+                    activeReaction = primaryActiveReaction,
+                    activeReactions = selectedReactions,
                     hoveredIndex = hoveredIndex,
                     language = language,
                     onPick = { kind ->
@@ -864,6 +966,7 @@ private fun FloatingReactionGlassDock(
     hoveredIndex: Int,
     language: AppLanguage,
     onPick: (ReactionKind) -> Unit,
+    activeReactions: Set<ReactionKind> = activeReaction?.let { setOf(it) }.orEmpty(),
 ) {
     val tokens = BsdcThemeTokens.colors
     val reduced = BsdcThemeTokens.reducedMotion
@@ -882,7 +985,7 @@ private fun FloatingReactionGlassDock(
         animationSpec = tween(if (reduced) 0 else 130),
         label = "dockTrayAlpha",
     )
-    val hasHover = hoveredIndex in BSDC_REACTION_VISUALS.indices
+    val hasHover = hoveredIndex in BSDC_LEGACY_REACTION_VISUALS.indices
     val dockShape = remember { RoundedCornerShape(999.dp) }
 
     Box(
@@ -909,7 +1012,7 @@ private fun FloatingReactionGlassDock(
         ) {
             Spacer(
                 modifier = Modifier
-                    .width((BSDC_REACTION_VISUALS.size * 52 + 16).dp)
+                    .width((BSDC_LEGACY_REACTION_VISUALS.size * 52 + 16).dp)
                     .height(if (hasHover) 46.dp else 54.dp),
             )
         }
@@ -920,9 +1023,9 @@ private fun FloatingReactionGlassDock(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            BSDC_REACTION_VISUALS.forEachIndexed { index, meta ->
+            BSDC_LEGACY_REACTION_VISUALS.forEachIndexed { index, meta ->
                 val isHovered = hoveredIndex == index
-                val isActive = activeReaction == meta.kind
+                val isActive = meta.kind in activeReactions
 
                 // Staggered Facebook-style wave entrance animation!
                 val waveScale = remember { Animatable(if (reduced) 1f else 0.15f) }
@@ -1099,15 +1202,25 @@ fun ReactionSummaryStrip(
     modifier: Modifier = Modifier,
     ringColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     onOpenComments: (() -> Unit)? = null,
+    activeReactions: Set<ReactionKind>? = null,
+    reactionCounts: Map<ReactionKind, Int> = emptyMap(),
 ) {
-    if (totalLikes <= 0 && totalComments <= 0 && activeReaction == null) return
+    val selectedReactions = activeReactions ?: activeReaction?.let { setOf(it) }.orEmpty()
+    val primaryActiveReaction = primaryReactionOf(selectedReactions)
+    if (totalLikes <= 0 && totalComments <= 0 && selectedReactions.isEmpty()) return
     val tokens = BsdcThemeTokens.colors
     val bn = language == AppLanguage.BN
 
-    // Always place the viewer's chosen reaction first, plus lively companion orbs on popular posts.
-    val visibleOrbs = remember(activeReaction, totalLikes) {
+    // Viewer choices come first; the server's per-kind counts then supply the
+    // most representative companion orbs instead of inferring kinds from a total.
+    val visibleOrbs = remember(selectedReactions, totalLikes, reactionCounts) {
         buildList {
-            if (activeReaction != null) add(activeReaction)
+            selectedReactions.sortedBy { ReactionKind.entries.indexOf(it) }.forEach { kind ->
+                if (kind !in this) add(kind)
+            }
+            reactionCounts.filterValues { it > 0 }.toList()
+                .sortedByDescending { it.second }
+                .forEach { (kind, _) -> if (kind !in this) add(kind) }
             if (ReactionKind.LIKE !in this && (totalLikes > 0 || isEmpty())) add(ReactionKind.LIKE)
             if (totalLikes >= 2 && ReactionKind.SUPPORT !in this) add(ReactionKind.SUPPORT)
             if (totalLikes >= 5 && ReactionKind.CELEBRATE !in this) add(ReactionKind.CELEBRATE)
@@ -1121,7 +1234,7 @@ fun ReactionSummaryStrip(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (totalLikes > 0 || activeReaction != null) {
+        if (totalLikes > 0 || primaryActiveReaction != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1148,8 +1261,8 @@ fun ReactionSummaryStrip(
                         }
                     }
                 }
-                val displayCount = totalLikes.coerceAtLeast(if (activeReaction != null) 1 else 0)
-                if (activeReaction != null && displayCount == 1) {
+                val displayCount = totalLikes.coerceAtLeast(if (primaryActiveReaction != null) 1 else 0)
+                if (primaryActiveReaction != null && displayCount == 1) {
                     Text(
                         text = if (bn) "আপনি" else "You",
                         style = MaterialTheme.typography.labelMedium,

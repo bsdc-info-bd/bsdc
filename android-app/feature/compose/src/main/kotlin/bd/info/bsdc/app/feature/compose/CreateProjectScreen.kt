@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.compose
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,7 +17,6 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Publish
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -176,12 +176,12 @@ fun MkCreateProjectScreen(
         item {
             BsdcCard {
                 Text(if (language == AppLanguage.BN) "ওপেন-সোর্স প্রজেক্ট যোগ করুন" else "Showcase an Open-Source Project", style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(value = draft.name, onValueChange = { draft = draft.copy(name = it) }, label = { Text("Project Name") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = draft.tagline, onValueChange = { draft = draft.copy(tagline = it) }, label = { Text("Short Tagline") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = draft.description, onValueChange = { draft = draft.copy(description = it) }, label = { Text("Description") }, minLines = 4, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = draft.repoUrl, onValueChange = { draft = draft.copy(repoUrl = it) }, label = { Text("GitHub / Repo URL") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = draft.demoUrl, onValueChange = { draft = draft.copy(demoUrl = it) }, label = { Text("Live Demo URL") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = draft.techText, onValueChange = { draft = draft.copy(techText = it) }, label = { Text("Tech Stack (comma-separated)") }, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.name, onValueChange = { draft = draft.copy(name = it) }, label = { Text("Project Name") }, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.tagline, onValueChange = { draft = draft.copy(tagline = it) }, label = { Text("Short Tagline") }, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.description, onValueChange = { draft = draft.copy(description = it) }, label = { Text("Description") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.repoUrl, onValueChange = { draft = draft.copy(repoUrl = it) }, label = { Text("GitHub / Repo URL") }, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.demoUrl, onValueChange = { draft = draft.copy(demoUrl = it) }, label = { Text("Live Demo URL") }, modifier = Modifier.fillMaxWidth())
+                SmartInputField(value = draft.techText, onValueChange = { draft = draft.copy(techText = it) }, label = { Text("Tech Stack (comma-separated)") }, modifier = Modifier.fillMaxWidth())
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

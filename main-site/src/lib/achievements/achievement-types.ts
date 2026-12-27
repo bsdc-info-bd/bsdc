@@ -62,6 +62,7 @@ export interface AchievementBadgeDetail extends AchievementBadge {
   related: string[];
   requirementKey: string | null;
   requirementValue: number | null;
+  requirementTags: string[];
   createdAt: string;
 }
 

@@ -1,3 +1,5 @@
+import { ROUTES } from '@/lib/site';
+
 /**
  * The tags worth showing, and what to call them.
  *
@@ -117,6 +119,6 @@ export const TRENDING_QUERY =
  */
 export function tagPath(slug: string): string {
   const trimmed = slug.trim().toLowerCase();
-  if (trimmed.length === 0) return '/tag';
+  if (trimmed.length === 0) return ROUTES.tags;
   return `/tag/${encodeURIComponent(trimmed)}`;
 }

@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.market
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -542,7 +542,7 @@ private fun ProductEditor(
 
         uploadError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 
-        OutlinedTextField(
+        SmartInputField(
             value = draft.name,
             onValueChange = { onChange(draft.copy(name = it.take(120))) },
             label = { Text(mkText(bn, "Product name", "পণ্যের নাম")) },
@@ -550,7 +550,7 @@ private fun ProductEditor(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        SmartInputField(
             value = draft.description,
             onValueChange = { onChange(draft.copy(description = it.take(2000))) },
             label = { Text(mkText(bn, "Description", "বিবরণ")) },
@@ -558,7 +558,7 @@ private fun ProductEditor(
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
+            SmartInputField(
                 value = draft.priceText,
                 onValueChange = { onChange(draft.copy(priceText = it)) },
                 label = { Text(mkText(bn, "Price (৳)", "দাম (৳)")) },
@@ -567,7 +567,7 @@ private fun ProductEditor(
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
-            OutlinedTextField(
+            SmartInputField(
                 value = draft.stockText,
                 onValueChange = { onChange(draft.copy(stockText = it.filter { ch -> ch.isDigit() }.take(6))) },
                 label = { Text(mkText(bn, "Stock", "স্টক")) },
@@ -658,7 +658,7 @@ private fun CategoryDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(title) },
         text = {
-            OutlinedTextField(
+            SmartInputField(
                 value = name,
                 onValueChange = { name = it.take(60) },
                 label = { Text(mkText(bn, "Category name", "ক্যাটাগরির নাম")) },

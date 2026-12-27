@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.discover
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,7 +21,6 @@ import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -239,7 +239,7 @@ fun StreakScreen(
                                     onCheckedChange = { preferences = preferences.copy(reminderEnabled = it); saved = false },
                                 )
                             }
-                            OutlinedTextField(
+                            SmartInputField(
                                 value = preferences.reminderTime,
                                 onValueChange = { preferences = preferences.copy(reminderTime = it.take(5)); saved = false },
                                 label = { Text(copy(bn, "Reminder time", "রিমাইন্ডার সময়")) },
@@ -480,7 +480,7 @@ fun MiniAiScreen(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
+                    SmartInputField(
                         value = input,
                         onValueChange = { input = it.take(500) },
                         placeholder = { Text(copy(bn, "Ask about your streak, learning or jobs…", "আপনার স্ট্রীক, শেখা বা চাকরি সম্পর্কে জিজ্ঞাসা করুন…")) },

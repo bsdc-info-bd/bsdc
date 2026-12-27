@@ -313,7 +313,10 @@ check(
 
 const reactionLookup = await planUses(
   `select comment_id from public.comment_reactions where uid = '${owner}'`,
-  'comment_reactions_uid_idx',
+  // 0220's covering (uid, comment_id, reaction) index is the planner's
+  // preferred index for this thread lookup; the legacy uid index remains for
+  // older plans, but the contract is indexed access, not one index name.
+  'comment_reactions_member_idx',
 );
 check(
   reactionLookup.ok,

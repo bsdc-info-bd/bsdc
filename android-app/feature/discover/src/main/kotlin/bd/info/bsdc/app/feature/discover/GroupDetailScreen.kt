@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.discover
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,7 +32,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -702,7 +702,7 @@ fun GroupDetailScreen(
                                     }
                                 }
                                 item {
-                                    OutlinedTextField(
+                                    SmartInputField(
                                         value = memberQuery,
                                         onValueChange = { memberQuery = it },
                                         label = { Text(if (bn) "সদস্য খুঁজুন" else "Search members") },
@@ -1012,14 +1012,14 @@ private fun ChannelRowControls(
         var name by remember { mutableStateOf(channel.name) }
         var topic by remember { mutableStateOf(channel.topic.orEmpty()) }
         Column(modifier = Modifier.padding(top = 8.dp)) {
-            OutlinedTextField(
+            SmartInputField(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text(if (bn) "নাম" else "Name") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            SmartInputField(
                 value = topic,
                 onValueChange = { topic = it },
                 label = { Text(if (bn) "টপিক" else "Topic") },
@@ -1090,21 +1090,21 @@ private fun AddChannelDialog(
         title = { Text(if (bn) "নতুন চ্যানেল" else "New channel") },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
+                SmartInputField(
                     value = slug,
                     onValueChange = { slug = it },
                     label = { Text(if (bn) "ঠিকানা" else "Address") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                SmartInputField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(if (bn) "নাম" else "Name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                SmartInputField(
                     value = topic,
                     onValueChange = { topic = it },
                     label = { Text(if (bn) "টপিক" else "Topic") },

@@ -3,17 +3,15 @@ package bd.info.bsdc.app.core.network
 import android.content.Context
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.MotionPreference
-import bd.info.bsdc.app.core.model.ThemeMode
 
 /**
  * Shared UI preference store accessible by `:app` (MainActivity) and `:core:push`
- * background workers/services so FCM registration, locales, theme, and Spatial
- * Emerald 2.0 motion tiers always match the user's choice.
+ * background workers/services so FCM registration, locales, and Spatial
+ * Emerald 2.0 motion tiers always match the user's choice. The app palette is fixed light.
  */
 object AppUiPreferences {
     private const val PREFS_NAME = "bsdc_ui_prefs"
     private const val KEY_LANGUAGE = "app_language"
-    private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_MOTION_PREF = "motion_preference"
 
     /**
@@ -37,14 +35,6 @@ object AppUiPreferences {
     fun setLanguage(context: Context, language: AppLanguage) {
         val prefs = BsdcSecurePrefs.open(context, PREFS_NAME)
         prefs.edit().putString(KEY_LANGUAGE, language.tag).apply()
-    }
-
-    /** Legacy non-light values are normalized to the single light interface. */
-    fun getThemeMode(context: Context): ThemeMode = ThemeMode.LIGHT
-
-    fun setThemeMode(context: Context, mode: ThemeMode) {
-        val prefs = BsdcSecurePrefs.open(context, PREFS_NAME)
-        prefs.edit().putString(KEY_THEME_MODE, "light").apply()
     }
 
     fun getMotionPreference(context: Context): MotionPreference {

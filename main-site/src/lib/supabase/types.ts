@@ -32,6 +32,32 @@ export type DbMediaPurpose =
 export type DbMediaProvider = 'imgbb' | 'external' | 'supabase';
 export type DbReportStatus = 'open' | 'reviewing' | 'actioned' | 'dismissed';
 
+export interface BillboardServedRow {
+  id: string;
+  placement:
+    | 'sidebar_left_1'
+    | 'sidebar_right_1'
+    | 'sidebar_right_2'
+    | 'feed_first'
+    | 'feed_second'
+    | 'post_comments_top'
+    | 'post_footer'
+    | 'mobile_pull'
+    | 'mobile_popup'
+    | 'mobile_slide';
+  template: 'plain' | 'hero' | 'inline';
+  body_markdown: string;
+  body_html: string;
+  image_url: string;
+  image_alt: string;
+  cta_label: string;
+  cta_url: string;
+  badge_label: string;
+  accent_color: string;
+  dismissible: boolean;
+  priority_weight: number;
+}
+
 export type ProfileRow = {
   uid: string;
   username: string | null;
@@ -180,6 +206,15 @@ export type TagRow = {
   label_bn: string;
   description: string;
   posts_count: number;
+  created_at: string;
+  updated_at: string;
+  is_builtin: boolean;
+  created_by: string | null;
+};
+
+export type TagFollowRow = {
+  uid: string;
+  tag_slug: string;
   created_at: string;
 };
 
@@ -342,7 +377,16 @@ export type ChannelPostCountRow = {
   post_count: number;
 };
 
-export type DbReaction = 'like' | 'insightful' | 'celebrate' | 'support' | 'curious';
+export type DbReaction =
+  | 'like'
+  | 'insightful'
+  | 'celebrate'
+  | 'support'
+  | 'curious'
+  | 'unicorn'
+  | 'exploding_head'
+  | 'raised_hands'
+  | 'fire';
 
 export type DbNotificationKind =
   | 'follow'
@@ -413,7 +457,18 @@ export type CommentRow = {
   image_height: number | null;
 };
 
-export type CommentReactionRow = { comment_id: string; uid: string; created_at: string };
+export type CommentReactionRow = {
+  comment_id: string;
+  uid: string;
+  reaction: DbReaction;
+  created_at: string;
+};
+
+export type ReactionSummary = {
+  total: number;
+  counts: Partial<Record<DbReaction, number>>;
+  viewerReactions: DbReaction[];
+};
 
 export type BookmarkCollectionRow = {
   id: string;
@@ -1963,6 +2018,12 @@ export type Database = {
         Update: Partial<Omit<TagRow, 'slug'>>;
         Relationships: [];
       };
+      tag_follows: {
+        Row: TagFollowRow;
+        Insert: Pick<TagFollowRow, 'uid' | 'tag_slug'> & Partial<TagFollowRow>;
+        Update: Partial<Omit<TagFollowRow, 'uid' | 'tag_slug'>>;
+        Relationships: [];
+      };
       posts: {
         Row: PostRow;
         Insert: PostInsert;
@@ -2466,8 +2527,8 @@ export type Database = {
       };
       comment_reactions: {
         Row: CommentReactionRow;
-        Insert: Pick<CommentReactionRow, 'comment_id' | 'uid'>;
-        Update: Partial<CommentReactionRow>;
+        Insert: Pick<CommentReactionRow, 'comment_id' | 'uid'> & { reaction?: DbReaction };
+        Update: Partial<Pick<CommentReactionRow, 'reaction' | 'created_at'>>;
         Relationships: [];
       };
       bookmark_collections: {
@@ -2917,6 +2978,55 @@ export type Database = {
         Args: { p_comment_id: string };
         Returns: ToggleCommentReactionRow[];
       };
+      set_post_reaction: {
+        Args: { p_post_id: string; p_reaction: DbReaction };
+        Returns: Json;
+      };
+      set_comment_reaction: {
+        Args: { p_comment_id: string; p_reaction: DbReaction };
+        Returns: Json;
+      };
+      post_reaction_summary: {
+        Args: { p_post_id: string };
+        Returns: ReactionSummary | null;
+      };
+      comment_reaction_summary: {
+        Args: { p_comment_id: string };
+        Returns: ReactionSummary | null;
+      };
+      save_article: {
+        Args: {
+          p_id?: string | null;
+          p_slug?: string | null;
+          p_data?: Json;
+          p_tags?: string[] | null;
+          p_scheduled_for?: string | null;
+        };
+        Returns: Json;
+      };
+      forem_article: { Args: { p_slug: string }; Returns: Json };
+      forem_feed: {
+        Args: {
+          p_mode?: string;
+          p_limit?: number;
+          p_tag?: string | null;
+          p_cursor_score?: number | null;
+          p_cursor_at?: string | null;
+          p_cursor_id?: string | null;
+        };
+        Returns: Json;
+      };
+      forem_comments: { Args: { p_post_id: string; p_limit?: number }; Returns: Json };
+      toggle_reading_list: { Args: { p_post_id: string }; Returns: boolean };
+      my_reading_list: { Args: { p_limit?: number }; Returns: Json };
+      create_threaded_comment: {
+        Args: { p_post_id: string; p_parent_id?: string | null; p_body?: string };
+        Returns: Json;
+      };
+      toggle_tag_follow: {
+        Args: { p_tag_slug: string };
+        Returns: boolean;
+      };
       mark_answer: { Args: { p_comment_id: string }; Returns: boolean };
       toggle_bookmark: {
         Args: { p_post_id: string; p_collection_id?: string | null };
@@ -3007,6 +3117,42 @@ export type Database = {
       shop_products: { Args: { p_limit?: number }; Returns: ShopProductRow[] };
       shop_ledger_entries: { Args: { p_limit?: number }; Returns: LedgerEntryRow[] };
       shop_payouts: { Args: { p_limit?: number }; Returns: ShopPayoutRow[] };
+      serve_billboards: {
+        Args: {
+          p_path?: string;
+          p_tags?: string[];
+          p_placement?: string;
+          p_limit?: number;
+          p_viewer_token?: string;
+          p_platform?: 'web' | 'android';
+          p_at?: string;
+          p_page_key?: string;
+        };
+        Returns: BillboardServedRow[];
+      };
+      record_billboard_event: {
+        Args: {
+          p_billboard_id: string;
+          p_kind: 'impression' | 'click' | 'dismiss';
+          p_viewer_token?: string;
+          p_event_key?: string;
+          p_dwell_ms?: number;
+          p_viewable?: boolean;
+          p_page_key?: string;
+        };
+        Returns: boolean;
+      };
+      admin_billboard_upsert: {
+        Args: { p_id: string | null; p_data: Json };
+        Returns: string;
+      };
+      admin_billboard_list: { Args: { p_limit?: number }; Returns: Json };
+      admin_billboard_review: {
+        Args: { p_id: string; p_approved: boolean; p_published: boolean };
+        Returns: boolean;
+      };
+      admin_billboard_delete: { Args: { p_id: string }; Returns: boolean };
+      admin_billboard_metrics: { Args: Record<never, never>; Returns: Json };
       serve_ads: {
         Args: {
           p_placement: DbAdPlacement;
@@ -3657,6 +3803,26 @@ export type Database = {
           bypass_order_alarm: boolean;
           bypass_security: boolean;
           notification_digest_mode: string;
+        }>;
+      };
+      my_smart_notification_preferences: {
+        Args: Record<string, never>;
+        Returns: Array<{
+          enabled: boolean;
+          daily_target: number;
+          fallback_enabled: boolean;
+        }>;
+      };
+      update_smart_notification_preferences: {
+        Args: {
+          p_enabled?: boolean | null;
+          p_daily_target?: number | null;
+          p_fallback_enabled?: boolean | null;
+        };
+        Returns: Array<{
+          enabled: boolean;
+          daily_target: number;
+          fallback_enabled: boolean;
         }>;
       };
       my_member_insights: {

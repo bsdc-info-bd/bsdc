@@ -1,0 +1,402 @@
+{
+  "schema_version": 1,
+  "backlog_item": "RESP-05",
+  "scope_note": "Response 05 is in progress. This ledger records the durable-outbox, realtime, exact-thread, media-safety, and low-RAM slice. Authored source contracts and tests do not imply Android execution, live backend/Realtime behavior, or device acceptance.",
+  "release_complete": false,
+  "acceptance_ids": [
+    "R05-AC-01",
+    "R05-AC-02",
+    "R05-AC-03",
+    "R05-AC-04",
+    "R05-AC-05"
+  ],
+  "traceability": [
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0268",
+        "AND-0269",
+        "AND-0289"
+      ],
+      "source_refs": [
+        "android-app/core/sync/src/main/kotlin/bd/info/bsdc/app/core/sync/MessengerOutboxFlusher.kt",
+        "android-app/core/sync/src/main/kotlin/bd/info/bsdc/app/core/sync/OutboxFlushCoordinator.kt",
+        "android-app/core/sync/src/main/kotlin/bd/info/bsdc/app/core/sync/MessengerOutboxWorker.kt",
+        "android-app/feature/messenger/src/main/kotlin/bd/info/bsdc/app/feature/messenger/MessengerRepository.kt",
+        "supabase/migrations/0132_every_picture_a_member_uploads_is_one_they_can_find_again.sql"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/sync/src/test/kotlin/bd/info/bsdc/app/core/sync/OutboxFlushCoordinatorTest.kt",
+          "case": "interrupted sending row is recovered and retried with the same client id"
+        },
+        {
+          "path": "android-app/core/sync/src/test/kotlin/bd/info/bsdc/app/core/sync/OutboxFlushCoordinatorTest.kt",
+          "case": "failed attempt remains queued and retry reuses the request key"
+        },
+        {
+          "path": "android-app/core/sync/src/test/kotlin/bd/info/bsdc/app/core/sync/OutboxFlushCoordinatorTest.kt",
+          "case": "concurrent foreground and background flushes send one row once"
+        },
+        {
+          "path": "android-app/core/sync/src/test/kotlin/bd/info/bsdc/app/core/sync/OutboxFlushCoordinatorTest.kt",
+          "case": "local removal failure does not turn a committed send into a retry"
+        }
+      ],
+      "acceptance_ids": [
+        "R05-AC-01",
+        "R05-AC-02"
+      ],
+      "evidence_status": "authored_unit_contracts_android_execution_and_live_backend_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0264",
+        "AND-0267",
+        "AND-0285"
+      ],
+      "source_refs": [
+        "android-app/feature/messenger/src/main/kotlin/bd/info/bsdc/app/feature/messenger/SupabaseRealtimeTransport.kt",
+        "android-app/feature/messenger/src/main/kotlin/bd/info/bsdc/app/feature/messenger/RealtimeFrameProtocol.kt",
+        "android-app/feature/messenger/src/main/kotlin/bd/info/bsdc/app/feature/messenger/RealtimePresenceProtocol.kt",
+        "android-app/feature/messenger/src/main/kotlin/bd/info/bsdc/app/feature/messenger/MessengerScreens.kt",
+        "supabase/migrations/0205_bsdc_smart_notifications_and_prefs.sql"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/messenger/src/test/kotlin/bd/info/bsdc/app/feature/messenger/RealtimeFrameProtocolTest.kt",
+          "case": "wire topics preserve backend authorized logical names"
+        },
+        {
+          "path": "android-app/feature/messenger/src/test/kotlin/bd/info/bsdc/app/feature/messenger/RealtimeFrameProtocolTest.kt",
+          "case": "join reply uses envelope ref and topic"
+        },
+        {
+          "path": "android-app/feature/messenger/src/test/kotlin/bd/info/bsdc/app/feature/messenger/RealtimePresenceProtocolTest.kt",
+          "case": "diff adds joins and removes leaves including empty metas"
+        },
+        {
+          "path": "android-app/feature/messenger/src/test/kotlin/bd/info/bsdc/app/feature/messenger/RealtimePresenceProtocolTest.kt",
+          "case": "malformed diff leaves the last known state intact"
+        }
+      ],
+      "acceptance_ids": [
+        "R05-AC-03"
+      ],
+      "evidence_status": "authored_parser_and_lifecycle_contracts_live_realtime_and_device_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0266"
+      ],
+      "source_refs": [
+        "android-app/feature/messenger/src/main/kotlin/bd/info/bsdc/app/feature/messenger/SupabaseRealtimeTransport.kt",
+        "android-app/feature/messenger/src/main/kotlin/bd/info/bsdc/app/feature/messenger/MessengerScreens.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/messenger/src/test/kotlin/bd/info/bsdc/app/feature/messenger/RealtimeFrameProtocolTest.kt",
+          "case": "null and malformed primitive fields are ignored safely"
+        }
+      ],
+      "acceptance_ids": [
+        "R05-AC-03"
+      ],
+      "evidence_status": "polling_fallback_retained_unstable_network_device_check_pending"
+    },
+    {
+      "kind": "feature",
+      "ids": [
+        "AND-0276"
+      ],
+      "source_refs": [
+        "android-app/core/media/src/main/kotlin/bd/info/bsdc/app/core/media/BsdcMediaRepository.kt",
+        "android-app/core/media/src/main/kotlin/bd/info/bsdc/app/core/media/BsdcImageComponents.kt",
+        "android-app/core/media/src/main/java/bd/info/bsdc/app/core/media/ImageByteStreams.java",
+        "android-app/core/media/src/main/kotlin/bd/info/bsdc/app/core/media/MediaCachePolicy.kt",
+        "android-app/core/media/src/main/kotlin/bd/info/bsdc/app/core/media/BsdcImageUrlResolver.kt",
+        "android-app/core/sync/src/main/kotlin/bd/info/bsdc/app/core/sync/MessengerOutboxFlusher.kt",
+        "android-app/feature/messenger/src/main/kotlin/bd/info/bsdc/app/feature/messenger/MessengerRepository.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/media/src/test/java/bd/info/bsdc/app/core/media/ImageByteStreamsTest.java",
+          "case": "rejectsOversizedInputBeforeReturningIt"
+        },
+        {
+          "path": "android-app/core/media/src/test/kotlin/bd/info/bsdc/app/core/media/BsdcImageUrlResolverTest.kt",
+          "case": "chatMediaAcceptsOnlyImgbbRemoteHosts"
+        },
+        {
+          "path": "android-app/core/media/src/test/kotlin/bd/info/bsdc/app/core/media/MediaCachePolicyTest.kt",
+          "case": "three gigabyte class devices use bounded memory and disk caches"
+        }
+      ],
+      "acceptance_ids": [
+        "R05-AC-01",
+        "R05-AC-05"
+      ],
+      "evidence_status": "authored_bounded_media_contracts_live_upload_and_device_pending"
+    },
+    {
+      "kind": "tlr",
+      "ids": [
+        "R05-DEEP-LINK"
+      ],
+      "source_refs": [
+        "android-app/core/common/src/main/java/bd/info/bsdc/app/core/common/AppLinkUriRouter.java",
+        "android-app/core/common/src/main/java/bd/info/bsdc/app/core/common/MessengerDestinationPolicy.java",
+        "android-app/core/push/src/main/java/bd/info/bsdc/app/core/push/PushNotificationRouter.java",
+        "android-app/core/push/src/main/kotlin/bd/info/bsdc/app/core/push/BsdcFirebaseMessagingService.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/MainActivity.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java",
+          "case": "handlesCustomBsdcSchemeAndPushPayloads"
+        },
+        {
+          "path": "android-app/core/push/src/test/java/bd/info/bsdc/app/core/push/PushNotificationRouterTest.java",
+          "case": "blocksExternalPhishingPathsAndExtractsConversationUuid"
+        },
+        {
+          "path": "android-app/core/push/src/test/java/bd/info/bsdc/app/core/push/PushNotificationRouterTest.java",
+          "case": "rawDestinationCannotLaunderAConflictThroughFallback"
+        },
+        {
+          "path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/MessengerDeepLinkContractTest.kt",
+          "case": "message permalink preserves the exact conversation and auth requirement"
+        },
+        {
+          "path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/MessengerDeepLinkContractTest.kt",
+          "case": "inbox and malformed thread paths never open a partial conversation"
+        },
+        {
+          "path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java",
+          "case": "messengerPolicyHandlesMetadataQueryValuesAndAliasCombinations"
+        },
+        {
+          "path": "android-app/core/push/src/test/java/bd/info/bsdc/app/core/push/PushNotificationRouterTest.java",
+          "case": "metadataAndInboxAliasesUseTheSameConversationPolicy"
+        }
+      ],
+      "acceptance_ids": [
+        "R05-AC-04"
+      ],
+      "evidence_status": "authored_routing_contracts_exact_thread_device_navigation_pending"
+    },
+    {
+      "kind": "tlr",
+      "ids": [
+        "R05-LOW-RAM"
+      ],
+      "source_refs": [
+        "android-app/core/media/src/main/kotlin/bd/info/bsdc/app/core/media/MediaCachePolicy.kt",
+        "android-app/core/media/src/main/kotlin/bd/info/bsdc/app/core/media/BsdcMediaRepository.kt",
+        "android-app/core/media/src/main/kotlin/bd/info/bsdc/app/core/media/BsdcImageComponents.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/media/src/test/kotlin/bd/info/bsdc/app/core/media/MediaCachePolicyTest.kt",
+          "case": "three gigabyte class devices use bounded memory and disk caches"
+        },
+        {
+          "path": "android-app/core/media/src/test/kotlin/bd/info/bsdc/app/core/media/MediaCachePolicyTest.kt",
+          "case": "low ram flag constrains cache even with a large reported memory class"
+        }
+      ],
+      "acceptance_ids": [
+        "R05-AC-05"
+      ],
+      "evidence_status": "authored_cache_policy_tests_physical_3gb_no_oom_run_pending"
+    }
+  ],
+  "lifecycle": [
+    {
+      "id": "R05-LIFE-OFFLINE-RECONNECT",
+      "scenario": "An offline text or image send is committed to Room, survives process recovery, and retries with the same client id without creating a second logical message.",
+      "status": "unit_contract_authored_offline_process_death_and_live_backend_pending",
+      "source_refs": [
+        "android-app/core/sync/src/main/kotlin/bd/info/bsdc/app/core/sync/MessengerOutboxFlusher.kt",
+        "android-app/core/sync/src/main/kotlin/bd/info/bsdc/app/core/sync/MessengerOutboxWorker.kt",
+        "android-app/feature/messenger/src/main/kotlin/bd/info/bsdc/app/feature/messenger/MessengerRepository.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/sync/src/test/kotlin/bd/info/bsdc/app/core/sync/OutboxFlushCoordinatorTest.kt",
+          "case": "cancelled attempt stays recoverable and reuses the same key"
+        },
+        {
+          "path": "android-app/core/sync/src/test/kotlin/bd/info/bsdc/app/core/sync/OutboxFlushCoordinatorTest.kt",
+          "case": "manual retry can override automatic retry ceiling without changing key"
+        }
+      ],
+      "acceptance_ids": [
+        "R05-AC-01",
+        "R05-AC-02"
+      ]
+    },
+    {
+      "id": "R05-LIFE-REALTIME-DEGRADES",
+      "scenario": "Malformed presence/typing frames and socket loss clear or retain only safe ephemeral state while the existing polling path remains available.",
+      "status": "parser_contract_authored_live_realtime_and_device_pending",
+      "source_refs": [
+        "android-app/feature/messenger/src/main/kotlin/bd/info/bsdc/app/feature/messenger/SupabaseRealtimeTransport.kt",
+        "android-app/feature/messenger/src/main/kotlin/bd/info/bsdc/app/feature/messenger/RealtimePresenceProtocol.kt",
+        "android-app/feature/messenger/src/main/kotlin/bd/info/bsdc/app/feature/messenger/MessengerScreens.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/feature/messenger/src/test/kotlin/bd/info/bsdc/app/feature/messenger/RealtimePresenceProtocolTest.kt",
+          "case": "malformed diff leaves the last known state intact"
+        },
+        {
+          "path": "android-app/feature/messenger/src/test/kotlin/bd/info/bsdc/app/feature/messenger/RealtimeFrameProtocolTest.kt",
+          "case": "payload ref fallback does not accept another topic or request"
+        }
+      ],
+      "acceptance_ids": [
+        "R05-AC-03"
+      ]
+    },
+    {
+      "id": "R05-LIFE-EXACT-THREAD",
+      "scenario": "A flat push payload with an inbox fallback and a conversation id opens that exact thread; malformed paths and conflicting ids do not open a partial or different thread.",
+      "status": "routing_contract_authored_device_navigation_pending",
+      "source_refs": [
+        "android-app/core/common/src/main/java/bd/info/bsdc/app/core/common/AppLinkUriRouter.java",
+        "android-app/core/push/src/main/java/bd/info/bsdc/app/core/push/PushNotificationRouter.java",
+        "android-app/core/push/src/main/kotlin/bd/info/bsdc/app/core/push/BsdcFirebaseMessagingService.kt",
+        "android-app/app/src/main/kotlin/bd/info/bsdc/app/ui/BsdcNavGraph.kt",
+        "android-app/core/common/src/main/java/bd/info/bsdc/app/core/common/MessengerDestinationPolicy.java"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java",
+          "case": "handlesCustomBsdcSchemeAndPushPayloads"
+        },
+        {
+          "path": "android-app/core/push/src/test/java/bd/info/bsdc/app/core/push/PushNotificationRouterTest.java",
+          "case": "blocksExternalPhishingPathsAndExtractsConversationUuid"
+        },
+        {
+          "path": "android-app/app/src/test/kotlin/bd/info/bsdc/app/ui/MessengerDeepLinkContractTest.kt",
+          "case": "inbox and malformed thread paths never open a partial conversation"
+        },
+        {
+          "path": "android-app/core/common/src/test/java/bd/info/bsdc/app/core/common/AppLinkUriRouterTest.java",
+          "case": "messengerPolicyHandlesMetadataQueryValuesAndAliasCombinations"
+        },
+        {
+          "path": "android-app/core/push/src/test/java/bd/info/bsdc/app/core/push/PushNotificationRouterTest.java",
+          "case": "metadataAndInboxAliasesUseTheSameConversationPolicy"
+        }
+      ],
+      "acceptance_ids": [
+        "R05-AC-04"
+      ]
+    },
+    {
+      "id": "R05-LIFE-3GB-NO-OOM",
+      "scenario": "On a 3 GB device, picker/upload reads and Coil memory/disk caches remain bounded while an image message is queued, uploaded, and opened in the lightbox.",
+      "status": "policy_tests_authored_physical_3gb_device_pending",
+      "source_refs": [
+        "android-app/core/media/src/main/kotlin/bd/info/bsdc/app/core/media/MediaCachePolicy.kt",
+        "android-app/core/media/src/main/kotlin/bd/info/bsdc/app/core/media/BsdcMediaRepository.kt",
+        "android-app/core/media/src/main/kotlin/bd/info/bsdc/app/core/media/BsdcImageComponents.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/media/src/test/java/bd/info/bsdc/app/core/media/ImageByteStreamsTest.java",
+          "case": "rejectsOversizedInputBeforeReturningIt"
+        },
+        {
+          "path": "android-app/core/media/src/test/kotlin/bd/info/bsdc/app/core/media/MediaCachePolicyTest.kt",
+          "case": "three gigabyte class devices use bounded memory and disk caches"
+        }
+      ],
+      "acceptance_ids": [
+        "R05-AC-05"
+      ]
+    }
+  ],
+  "release_gates": [
+    {
+      "id": "R05-GATE-ANDROID-CI",
+      "gate": "Fresh JVM unit tests, Android compilation, lint, and debug/release builds pass on the exact PR head.",
+      "status": "passed_ci",
+      "evidence": "Android push and pull-request runs on the integrated Response 05 head pass Response 01-05 validators, module JVM unit tests, lint, debug and unsigned-release APK assembly, native manifest/map checks, and debug APK upload. The pull-request run also completes its API 36 emulator connectedDebugAndroidTest step; hosted artifact download is blocked in this sandbox, so no individual instrumentation result is claimed here. Signed release/Play AAB publication and production deployment remain skipped. See the PR Android check for the current head's run IDs.",
+      "source_refs": [
+        ".github/workflows/android.yml",
+        "android-app/feature/messenger/build.gradle.kts",
+        "android-app/core/sync/build.gradle.kts"
+      ],
+      "test_refs": [],
+      "acceptance_ids": [
+        "R05-AC-01",
+        "R05-AC-02",
+        "R05-AC-03",
+        "R05-AC-04",
+        "R05-AC-05"
+      ]
+    },
+    {
+      "id": "R05-GATE-LIVE-BACKEND",
+      "gate": "The deployed send_message_once idempotency contract and Supabase Realtime behavior pass live retry/reconnect checks.",
+      "status": "pending_backend",
+      "evidence": "Migration 0132 and Android RPC parameters were statically aligned; no live RPC or Realtime call was made for this candidate.",
+      "source_refs": [
+        "supabase/migrations/0132_every_picture_a_member_uploads_is_one_they_can_find_again.sql",
+        "android-app/core/network/src/main/kotlin/bd/info/bsdc/app/core/network/SupabaseRestClient.kt",
+        "android-app/feature/messenger/src/main/kotlin/bd/info/bsdc/app/feature/messenger/SupabaseRealtimeTransport.kt"
+      ],
+      "test_refs": [],
+      "acceptance_ids": [
+        "R05-AC-01",
+        "R05-AC-02",
+        "R05-AC-03"
+      ]
+    },
+    {
+      "id": "R05-GATE-DEVICE",
+      "gate": "Offline queue/reconnect, process death, exact-thread navigation, and typing/presence fallback pass on a physical device or emulator.",
+      "status": "pending_device",
+      "evidence": "These device scenarios have not been executed for the Response 05 candidate.",
+      "source_refs": [
+        "android-app/core/sync/src/main/kotlin/bd/info/bsdc/app/core/sync/MessengerOutboxWorker.kt",
+        "android-app/feature/messenger/src/main/kotlin/bd/info/bsdc/app/feature/messenger/MessengerScreens.kt",
+        "android-app/core/push/src/main/java/bd/info/bsdc/app/core/push/PushNotificationRouter.java"
+      ],
+      "test_refs": [],
+      "acceptance_ids": [
+        "R05-AC-01",
+        "R05-AC-02",
+        "R05-AC-03",
+        "R05-AC-04"
+      ]
+    },
+    {
+      "id": "R05-GATE-3GB",
+      "gate": "A 3 GB device test completes image queue/upload/lightbox flows without OOM.",
+      "status": "pending_device",
+      "evidence": "Bounded-read and cache-policy tests are authored; no 3 GB device or emulator evidence exists yet.",
+      "source_refs": [
+        "android-app/core/media/src/main/kotlin/bd/info/bsdc/app/core/media/MediaCachePolicy.kt",
+        "android-app/core/media/src/main/kotlin/bd/info/bsdc/app/core/media/BsdcMediaRepository.kt",
+        "android-app/core/media/src/main/kotlin/bd/info/bsdc/app/core/media/BsdcImageComponents.kt"
+      ],
+      "test_refs": [
+        {
+          "path": "android-app/core/media/src/test/kotlin/bd/info/bsdc/app/core/media/MediaCachePolicyTest.kt",
+          "case": "three gigabyte class devices use bounded memory and disk caches"
+        }
+      ],
+      "acceptance_ids": [
+        "R05-AC-05"
+      ]
+    }
+  ]
+}

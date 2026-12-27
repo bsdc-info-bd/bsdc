@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.verify
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
@@ -38,7 +39,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -311,7 +311,7 @@ fun VerifyHubScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            OutlinedTextField(
+                            SmartInputField(
                                 value = docInput,
                                 onValueChange = { docInput = it },
                                 label = {
@@ -458,7 +458,7 @@ fun VerifyHubScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                             }
-                            OutlinedTextField(
+                            SmartInputField(
                                 value = reportIdInput,
                                 onValueChange = { reportIdInput = it },
                                 label = {

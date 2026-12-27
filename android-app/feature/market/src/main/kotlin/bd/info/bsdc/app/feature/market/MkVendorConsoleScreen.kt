@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.market
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
@@ -33,7 +34,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -345,7 +345,7 @@ fun MkVendorConsoleScreen(
             onDismissRequest = { pendingCancel = null },
             title = { Text(mkText(bn, "Decline this order?", "এই অর্ডার বাতিল করবেন?")) },
             text = {
-                OutlinedTextField(
+                SmartInputField(
                     value = reason,
                     onValueChange = { reason = it },
                     label = { Text(mkText(bn, "Reason for the customer", "গ্রাহকের জন্য কারণ")) },

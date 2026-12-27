@@ -1238,3 +1238,13 @@ X-044, X-045, V-035, U-034, Z-020.
 The registry is reconciled in `docs/feature-registry.md`, which is generated
 by `node scripts/count-registry.mjs` and therefore tells the truth about the
 commit it was run on rather than about the commit somebody remembers.
+
+## Forem reaction compatibility addendum (0219–0223)
+
+The Response 6 five-way picker above is the historical compatibility UI. The
+current wire contract also accepts four newer values; see
+[`docs/forem-reaction-parity.md`](./forem-reaction-parity.md) for the nine-value
+contract, the forward `0222` achievement upgrade, the `0223` permission/copy
+repair, client behavior, security boundaries, and the verification gates that
+remain open. No role-grant expansion or live corporate RTDB authorization is
+implied by this addendum.

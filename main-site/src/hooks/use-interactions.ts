@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 // The repository pulls in the Supabase client, so it is imported lazily:
 // the app bar renders on first paint and must not drag the SDK with it.
 const repository = () => import('@/lib/interactions/interaction-repository');
@@ -7,6 +7,8 @@ const social = () => import('@/lib/data/follow-repository');
 import type { FollowSuggestion } from '@/lib/data/follow-repository';
 import {
   EMPTY_INTERACTION,
+  primaryReaction,
+  transitionReaction,
   type AppNotification,
   type InteractionState,
   type Reaction,
@@ -21,7 +23,7 @@ export function useInteractionState(postIds: readonly string[]): Map<string, Int
 
   const { data } = useQuery({
     queryKey: ['interaction-state', uid, key],
-    queryFn: async () => (await repository()).fetchInteractionState(postIds),
+    queryFn: async () => (await repository()).fetchInteractionState(postIds, true),
     enabled: uid !== null && postIds.length > 0,
     staleTime: 30_000,
   });
@@ -45,13 +47,28 @@ export interface PostInteractions {
 export function usePostInteractions(postId: string, initialLikes: number): PostInteractions {
   const uid = useAuthStore((state) => state.user?.uid ?? null);
   const queryClient = useQueryClient();
+  const reactionGeneration = useRef(0);
+  const bookmarkGeneration = useRef(0);
   const queryKey = ['interaction', uid, postId];
 
   const { data } = useQuery({
     queryKey,
     queryFn: async () => {
-      const map = await (await repository()).fetchInteractionState([postId]);
-      return map.get(postId) ?? EMPTY_INTERACTION;
+      const repo = await repository();
+      const [map, summary] = await Promise.all([
+        repo.fetchInteractionState([postId]),
+        repo.fetchPostReactionSummary(postId),
+      ]);
+      const base = map.get(postId) ?? EMPTY_INTERACTION;
+      const viewerReactions =
+        summary?.viewerReactions ??
+        base.viewerReactions ??
+        (base.reaction === null ? [] : [base.reaction]);
+      return {
+        ...base,
+        viewerReactions: [...viewerReactions],
+        reactionCounts: summary?.counts ?? base.reactionCounts ?? {},
+      } satisfies InteractionState;
     },
     enabled: uid !== null,
     staleTime: 30_000,
@@ -68,45 +85,106 @@ export function usePostInteractions(postId: string, initialLikes: number): PostI
   const state = data ?? EMPTY_INTERACTION;
 
   const reactMutation = useMutation({
-    mutationFn: async (reaction: Reaction) => (await repository()).toggleReaction(postId, reaction),
+    mutationFn: async (reaction: Reaction) => {
+      const repo = await repository();
+      const result = await repo.setPostReaction(postId, reaction);
+      const summary = await repo.fetchPostReactionSummary(postId).catch(() => null);
+      return { ...result, summary };
+    },
     onMutate: (reaction) => {
-      const previous = state;
-      const removing = previous.reaction === reaction;
+      const generation = ++reactionGeneration.current;
+      const previous = queryClient.getQueryData<InteractionState>(queryKey) ?? state;
+      const previousLikes = queryClient.getQueryData<number>(likesKey) ?? initialLikes;
+      const transition = transitionReaction(previous, reaction);
       queryClient.setQueryData<InteractionState>(queryKey, {
         ...previous,
-        reaction: removing ? null : reaction,
+        reaction: transition.reaction,
+        viewerReactions: transition.viewerReactions,
+        reactionCounts: transition.reactionCounts,
       });
-      queryClient.setQueryData<number>(likesKey, (current = initialLikes) => {
-        if (removing) return Math.max(current - 1, 0);
-        return previous.reaction === null ? current + 1 : current;
-      });
-      return { previous };
+      queryClient.setQueryData<number>(likesKey, Math.max(previousLikes + transition.delta, 0));
+      return { previous, previousLikes, transition, generation };
     },
-    onError: (_error, _reaction, context) => {
-      if (context) queryClient.setQueryData(queryKey, context.previous);
-      void queryClient.invalidateQueries({ queryKey: likesKey });
+    onError: async (_error, _reaction, context) => {
+      if (!context || context.generation !== reactionGeneration.current) return;
+      try {
+        const repo = await repository();
+        const [map, summary] = await Promise.all([
+          repo.fetchInteractionState([postId]),
+          repo.fetchPostReactionSummary(postId),
+        ]);
+        if (context.generation !== reactionGeneration.current) return;
+        if (summary) {
+          const base = map.get(postId) ?? context.previous;
+          queryClient.setQueryData<InteractionState>(queryKey, (current) => ({
+            ...(current ?? base),
+            reaction: primaryReaction(summary.viewerReactions),
+            viewerReactions: [...summary.viewerReactions],
+            reactionCounts: summary.counts,
+            bookmarked: current?.bookmarked ?? base.bookmarked,
+          }));
+          queryClient.setQueryData(likesKey, summary.total);
+          return;
+        }
+      } catch {
+        // Use the last confirmed snapshot when the recovery read is unavailable.
+      }
+      if (context.generation === reactionGeneration.current) {
+        queryClient.setQueryData<InteractionState>(queryKey, (current) => ({
+          ...context.previous,
+          bookmarked: current?.bookmarked ?? context.previous.bookmarked,
+        }));
+        queryClient.setQueryData(likesKey, context.previousLikes);
+      }
     },
-    onSuccess: (result) => {
+    onSuccess: (result, _reaction, context) => {
+      if (context && context.generation !== reactionGeneration.current) return;
+      const viewerReactions = [...(result.summary?.viewerReactions ?? result.viewerReactions)];
+      const reactionCounts =
+        result.summary?.counts ??
+        context?.transition.reactionCounts ??
+        queryClient.getQueryData<InteractionState>(queryKey)?.reactionCounts ??
+        {};
       queryClient.setQueryData<InteractionState>(queryKey, (current = EMPTY_INTERACTION) => ({
         ...current,
-        reaction: result.reacted ? result.reaction : null,
+        reaction: primaryReaction(viewerReactions),
+        viewerReactions,
+        reactionCounts,
       }));
-      queryClient.setQueryData(likesKey, result.total);
+      queryClient.setQueryData(likesKey, result.summary?.total ?? result.total);
     },
   });
 
   const bookmarkMutation = useMutation({
     mutationFn: async () => (await repository()).toggleBookmark(postId),
     onMutate: () => {
-      const previous = state;
+      const generation = ++bookmarkGeneration.current;
+      const previous = queryClient.getQueryData<InteractionState>(queryKey) ?? state;
       queryClient.setQueryData<InteractionState>(queryKey, {
         ...previous,
         bookmarked: !previous.bookmarked,
       });
-      return { previous };
+      return { previous, generation };
     },
-    onError: (_error, _vars, context) => {
-      if (context) queryClient.setQueryData(queryKey, context.previous);
+    onError: async (_error, _vars, context) => {
+      if (!context || context.generation !== bookmarkGeneration.current) return;
+      try {
+        const repo = await repository();
+        const map = await repo.fetchInteractionState([postId]);
+        if (context.generation !== bookmarkGeneration.current) return;
+        const bookmarked = map.get(postId)?.bookmarked ?? context.previous.bookmarked;
+        queryClient.setQueryData<InteractionState>(queryKey, (current = EMPTY_INTERACTION) => ({
+          ...current,
+          bookmarked,
+        }));
+      } catch {
+        if (context.generation === bookmarkGeneration.current) {
+          queryClient.setQueryData<InteractionState>(queryKey, (current = EMPTY_INTERACTION) => ({
+            ...current,
+            bookmarked: context.previous.bookmarked,
+          }));
+        }
+      }
     },
     onSuccess: (bookmarked) => {
       queryClient.setQueryData<InteractionState>(queryKey, (current = EMPTY_INTERACTION) => ({

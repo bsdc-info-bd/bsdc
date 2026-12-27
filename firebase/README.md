@@ -11,6 +11,19 @@ Only `bsdc-bd` is configured here. The corporate apps authenticate against
 `bsdc-second` and their realtime channels live under a `corporate/` root that
 this repository does not govern, so nothing in `firebase.json` deploys to them.
 
+### Corporate realtime authorization/deployment gate
+
+`corporate-kit/src/data/realtime.ts` reads and writes
+`corporate/channels/{channelId}/messages` in `bsdc-second`. That transport is
+**not release-authorized by this repository**. Before enabling or deploying it,
+an owner must provide and review the live `bsdc-second` Realtime Database
+ruleset, map each channel to its Postgres membership/role policy, deploy that
+ruleset to `bsdc-second` separately, and verify allowed and denied channel
+access with corporate test identities. The `bsdc-bd` files above must never be
+used as a substitute: they govern a different project and a different data
+layout. Until those external steps are recorded and verified, corporate chat
+integration remains an open release gate; no permissive rules are implied here.
+
 ## Files
 
 - `firestore.rules` — deny by default. `users/{uid}` is readable only by its own

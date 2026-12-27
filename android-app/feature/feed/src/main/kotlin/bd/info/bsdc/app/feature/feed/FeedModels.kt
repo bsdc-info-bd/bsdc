@@ -18,8 +18,55 @@ enum class FeedTab(
 }
 
 data class PostInteractionState(
+    /** Legacy primary value retained for existing single-reaction callers. */
     val reaction: ReactionKind? = null,
     val bookmarked: Boolean = false,
+    /** Complete viewer set returned by the Forem summary RPC. */
+    val viewerReactions: Set<ReactionKind> = emptySet(),
+    /** Per-kind public totals when a summary has been loaded. */
+    val reactionCounts: Map<ReactionKind, Int> = emptyMap(),
+) {
+    /** Alias for callers that use the shorter Android name. */
+    val reactions: Set<ReactionKind> get() = viewerReactions
+
+    /**
+     * Older callers construct this type with only [reaction]. Treat that as a
+     * one-element set until the summary RPC has supplied the complete set.
+     */
+    val reactionKinds: Set<ReactionKind>
+        get() = if (viewerReactions.isEmpty()) reaction?.let { setOf(it) }.orEmpty() else viewerReactions
+
+    fun withReactions(
+        kinds: Set<ReactionKind>,
+        counts: Map<ReactionKind, Int> = reactionCounts,
+    ): PostInteractionState = copy(
+        reaction = primaryReactionOf(kinds),
+        viewerReactions = kinds,
+        reactionCounts = counts,
+    )
+
+    fun withReactionSummary(summary: ReactionSummary): PostInteractionState =
+        withReactions(summary.viewerReactions, summary.counts)
+}
+
+/**
+ * Like is the stable primary icon; other kinds use lexical wire order, matching
+ * the legacy SQL row and the Web interaction state rather than enum order.
+ */
+fun primaryReactionOf(kinds: Set<ReactionKind>): ReactionKind? =
+    kinds.firstOrNull { it == ReactionKind.LIKE } ?: kinds.minByOrNull { it.wireName }
+
+data class ReactionSummary(
+    val total: Int,
+    val counts: Map<ReactionKind, Int>,
+    val viewerReactions: Set<ReactionKind>,
+)
+
+data class SetReactionResult(
+    val reacted: Boolean,
+    val reaction: ReactionKind,
+    val total: Int,
+    val viewerReactions: Set<ReactionKind>,
 )
 
 /**
@@ -55,11 +102,25 @@ data class FeedComment(
     val likes: Int = 0,
     val replies: Int = 0,
     val isAnswer: Boolean = false,
+    /** Legacy flag retained for callers that only understand a like. */
     val liked: Boolean = false,
     val createdAt: String = "",
     val editedAt: String? = null,
     val author: PostAuthorSummary? = null,
-)
+    /** New fields are appended to preserve positional constructor compatibility. */
+    val viewerReactions: Set<ReactionKind> = emptySet(),
+    val reactionCounts: Map<ReactionKind, Int> = emptyMap(),
+) {
+    val reactionKinds: Set<ReactionKind>
+        get() = if (viewerReactions.isEmpty() && liked) setOf(ReactionKind.LIKE) else viewerReactions
+
+    fun withReactionSummary(summary: ReactionSummary): FeedComment = copy(
+        liked = ReactionKind.LIKE in summary.viewerReactions,
+        viewerReactions = summary.viewerReactions,
+        reactionCounts = summary.counts,
+        likes = summary.total,
+    )
+}
 
 data class FeedTrashItem(
     val kind: String,

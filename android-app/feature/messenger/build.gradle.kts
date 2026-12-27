@@ -51,6 +51,7 @@ dependencies {
     api(project(":core:auth"))
     api(project(":core:media"))
     api(project(":core:database"))
+    api(project(":core:sync"))
     implementation(project(":core:push"))
 
     implementation(libs.androidx.core.ktx)

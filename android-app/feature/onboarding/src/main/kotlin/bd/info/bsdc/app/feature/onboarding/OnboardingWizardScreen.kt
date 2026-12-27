@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.onboarding
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -323,14 +323,14 @@ fun OnboardingWizardScreen(
                         text = if (bn) "আপনার পরিচয় ও ইউজারনেম" else "Your Identity & Handle",
                         style = MaterialTheme.typography.titleLarge,
                     )
-                    OutlinedTextField(
+                    SmartInputField(
                         value = displayName,
                         onValueChange = { displayName = it.take(60) },
                         label = { Text(if (bn) "প্রদর্শিত নাম" else "Display Name") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    SmartInputField(
                         value = username,
                         onValueChange = { username = it.lowercase().take(24) },
                         label = { Text(if (bn) "ইউজারনেম (৩–২৪ অক্ষর)" else "Username handle (3–24 chars)") },
@@ -339,7 +339,7 @@ fun OnboardingWizardScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     HandleStatusRow(state = handleState, language = language)
-                    OutlinedTextField(
+                    SmartInputField(
                         value = bio,
                         onValueChange = { bio = it.take(280) },
                         label = { Text(if (bn) "সংক্ষিপ্ত পরিচয়" else "Short Bio") },
@@ -354,7 +354,7 @@ fun OnboardingWizardScreen(
                         text = if (bn) "শহর, লিংক ও ভাষা" else "City, Website & Language",
                         style = MaterialTheme.typography.titleLarge,
                     )
-                    OutlinedTextField(
+                    SmartInputField(
                         value = location,
                         onValueChange = { location = it.take(80) },
                         label = { Text(if (bn) "শহর / জেলা" else "City / Region") },
@@ -390,7 +390,7 @@ fun OnboardingWizardScreen(
                             color = BsdcThemeTokens.colors.warn,
                         )
                     }
-                    OutlinedTextField(
+                    SmartInputField(
                         value = website,
                         onValueChange = { website = it.take(200) },
                         label = { Text(if (bn) "ওয়েবসাইট / GitHub" else "Website / GitHub URL") },
@@ -421,7 +421,7 @@ fun OnboardingWizardScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedTextField(
+                        SmartInputField(
                             value = customSkill,
                             onValueChange = { customSkill = it.take(32) },
                             label = { Text(if (bn) "নিজস্ব স্কিল যোগ করুন" else "Add custom skill") },

@@ -30,6 +30,7 @@ describe('corporate environment', () => {
       'VITE_FB2_AUTH_DOMAIN',
       'VITE_FB2_PROJECT_ID',
       'VITE_FB2_APP_ID',
+      'VITE_FB2_DATABASE_URL',
       'VITE_SUPABASE_URL',
       'VITE_SUPABASE_PUBLISHABLE_KEY',
     ]);
@@ -37,6 +38,15 @@ describe('corporate environment', () => {
 
   it('reports nothing missing once the deployment is complete', () => {
     expect(missingConfig(full)).toEqual([]);
+  });
+
+  it('does not let corporate realtime start without its database URL', () => {
+    expect(
+      missingConfig({
+        ...full,
+        firebase: { ...full.firebase, databaseURL: '' },
+      }),
+    ).toEqual(['VITE_FB2_DATABASE_URL']);
   });
 
   it('keeps the app identity it was given and falls back to the public site url', () => {

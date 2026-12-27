@@ -105,6 +105,7 @@ export const APP_ROUTES: readonly string[] = [
   '/verify/:code',
   '/p/:slug/comments/:commentId',
   '/p/:slug',
+  '/tags',
   '/tag/:slug',
   '/tag/:slug/:sort',
   // The automatic achievement system: catalog, one document per badge,

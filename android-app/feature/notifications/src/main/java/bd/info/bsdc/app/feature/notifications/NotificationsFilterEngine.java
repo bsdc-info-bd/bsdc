@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.notifications;
 
+import bd.info.bsdc.app.core.common.RelativePathGuard;
 import java.util.Locale;
 
 /**
@@ -70,11 +71,10 @@ public final class NotificationsFilterEngine {
         if ("follow".equalsIgnoreCase(kind) && actorUsername != null && !actorUsername.isBlank()) {
             return "/@" + actorUsername.trim().replace("@", "");
         }
-        if (rawTargetUrl != null) {
-            String trimmed = rawTargetUrl.trim().replace("\\", "");
-            if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
-                return trimmed;
-            }
+        // The app link router is the final authority; inbox rows must not
+        // bypass its repeated percent-decoding and traversal checks.
+        if (rawTargetUrl != null && RelativePathGuard.isSafe(rawTargetUrl)) {
+            return rawTargetUrl.trim();
         }
         return "/notifications";
     }

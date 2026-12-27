@@ -51,6 +51,30 @@ export function Footer() {
           <h2 className="text-sm font-semibold">{t('footer.sections.community')}</h2>
           <ul className="mt-2 space-y-1.5">
             <li>
+              <Link
+                to={ROUTES.tags}
+                className="fab-tap inline-flex items-center text-sm text-muted hover:text-text"
+              >
+                {t('tag.directoryTitle')}
+              </Link>
+            </li>
+            <li>
+              <Link
+                to={ROUTES.badges}
+                className="fab-tap inline-flex items-center text-sm text-muted hover:text-text"
+              >
+                {t('nav.badges')}
+              </Link>
+            </li>
+            <li>
+              <Link
+                to={ROUTES.leaderboard}
+                className="fab-tap inline-flex items-center text-sm text-muted hover:text-text"
+              >
+                {t('leaderboard.title')}
+              </Link>
+            </li>
+            <li>
               <ExternalLink
                 href={SITE.repository}
                 className="fab-tap inline-flex items-center text-sm"

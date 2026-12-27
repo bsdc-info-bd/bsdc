@@ -82,6 +82,49 @@ public class AppLinkUriRouterTest {
             AppLinkUriRouter.pushDestination(Map.of("kind", "message", "id", "conv-42"))
         );
         assertEquals(
+            new LinkDestination.NativeRoute("/messages/conv-42"),
+            AppLinkUriRouter.pushDestination(Map.of("type", "message", "conversation_id", "conv-42"))
+        );
+        assertEquals(
+            new LinkDestination.NativeRoute("/messages/conv-42"),
+            AppLinkUriRouter.pushDestination(Map.of("deep_link", "/messages/conv-42", "type", "message"))
+        );
+        assertEquals(
+            new LinkDestination.NativeRoute("/messages/conv-42"),
+            AppLinkUriRouter.pushDestination(Map.of(
+                "deep_link", "/notifications", "type", "message", "conversation_id", "conv-42"
+            ))
+        );
+        assertEquals(
+            new LinkDestination.NativeRoute("/messages/conv-42"),
+            AppLinkUriRouter.pushDestination(Map.of(
+                "deep_link", "/messages/conv-42?from=push", "type", "message", "conversation_id", "conv-42"
+            ))
+        );
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "deep_link", "/messages/conv-41", "type", "message", "conversation_id", "conv-42"
+        )) instanceof LinkDestination.Ignored);
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "deep_link", "/messages/conv-42/other", "type", "message", "conversation_id", "conv-42"
+        )) instanceof LinkDestination.Ignored);
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "deep_link", "/p/hello", "type", "message", "conversation_id", "conv-42"
+        )) instanceof LinkDestination.Ignored);
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "type", "message", "deep_link", "/notifications", "url", "/messages/conv-42"
+        )) instanceof LinkDestination.Ignored);
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "type", "message", "deep_link", "https://evil.example/steal",
+            "url", "/messages/conv-42", "conversation_id", "conv-42"
+        )) instanceof LinkDestination.Ignored);
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "type", "message", "id", "conv-41", "conversation_id", "conv-42"
+        )) instanceof LinkDestination.Ignored);
+        assertEquals(
+            new LinkDestination.NativeRoute("/p/hello"),
+            AppLinkUriRouter.pushDestination(Map.of("kind", "post", "id", "post-1", "url", "/p/hello"))
+        );
+        assertEquals(
             new LinkDestination.NativeRoute("/p/hello"),
             AppLinkUriRouter.pushDestination(Map.of("url", "/p/hello"))
         );
@@ -214,6 +257,89 @@ public class AppLinkUriRouterTest {
             new LinkDestination.NativeRoute("/streak?source=reminder"),
             AppLinkUriRouter.resolveLink("/streak?source=reminder")
         );
+    }
+
+    @Test
+    public void messengerPolicyHandlesMetadataQueryValuesAndAliasCombinations() {
+        assertEquals(
+            new LinkDestination.NativeRoute("/messages/conv-42"),
+            AppLinkUriRouter.pushDestination(Map.of(
+                "deep_link", "/notifications",
+                "metadata_json", "{\"conversation_id\":\"conv-42\"}"
+            ))
+        );
+        assertEquals(
+            new LinkDestination.NativeRoute("/messages/conv-42"),
+            AppLinkUriRouter.pushDestination(Map.of(
+                "deep_link", "/messages/conv-42?from=push",
+                "metadata_json", "{\"kind\":\"message\",\"conversation_id\":\"conv-42\"}"
+            ))
+        );
+        assertEquals(
+            new LinkDestination.NativeRoute("/messages/conv-42"),
+            AppLinkUriRouter.pushDestination(Map.of(
+                "type", "message", "deep_link", "/messages",
+                "conversation_id", "conv-42"
+            ))
+        );
+        assertEquals(
+            new LinkDestination.NativeRoute("/messages/conv-42"),
+            AppLinkUriRouter.pushDestination(Map.of(
+                "type", "message", "deep_link", "/notifications",
+                "url", "/messages/conv-42", "conversation_id", "conv-42"
+            ))
+        );
+        assertEquals(
+            new LinkDestination.NativeRoute("/messages/conv-42"),
+            AppLinkUriRouter.pushDestination(Map.of(
+                "type", "message",
+                "deep_link", "/notifications?next=/messages/conv-41",
+                "conversation_id", "conv-42"
+            ))
+        );
+
+        // Query text and nested metadata are data, not alternate routing instructions.
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "url", "/notifications?next=/messages/conv-41"
+        )) instanceof LinkDestination.NativeRoute);
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "url", "bsdc://messages/conv-42"
+        )) instanceof LinkDestination.Ignored);
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "url", "https://www.bsdc.info.bd/messages", "id", "conv-42"
+        )) instanceof LinkDestination.Ignored);
+        assertEquals(
+            new LinkDestination.NativeRoute("/p/hello"),
+            AppLinkUriRouter.pushDestination(Map.of(
+                "url", "/p/hello",
+                "metadata_json", "{\"note\":{\"conversation_id\":\"conv-41\"}}"
+            ))
+        );
+
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "type", "message", "deep_link", "/notifications", "metadata_json", "{bad"
+        )) instanceof LinkDestination.Ignored);
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "deep_link", "/notifications",
+            "metadata_json", "{\"conversation_id\":\"conv-41\",\"conversation_id\":\"conv-42\"}"
+        )) instanceof LinkDestination.Ignored);
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "type", "message", "id", "conv-41", "conversation_id", "conv-42"
+        )) instanceof LinkDestination.Ignored);
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "type", "message", "deep_link", "/messages/conv-41",
+            "url", "/messages/conv-42"
+        )) instanceof LinkDestination.Ignored);
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "type", "post", "kind", "message", "conversation_id", "conv-42"
+        )) instanceof LinkDestination.Ignored);
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "type", "message", "channel_id", "bsdc_orders",
+            "deep_link", "/messages/conv-42"
+        )) instanceof LinkDestination.Ignored);
+        assertTrue(AppLinkUriRouter.pushDestination(Map.of(
+            "channel_id", "bsdc_messenger", "type", "post", "id", "post-1"
+        )) instanceof LinkDestination.Ignored);
     }
 
     @Test

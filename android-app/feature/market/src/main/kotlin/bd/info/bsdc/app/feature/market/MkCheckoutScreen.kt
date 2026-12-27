@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.market
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,7 +35,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -411,7 +411,7 @@ fun MkCheckoutScreen(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
+                    SmartInputField(
                         value = customerName,
                         onValueChange = { customerName = it },
                         label = { Text(mkText(bn, "Full name", "পুরো নাম")) },
@@ -420,7 +420,7 @@ fun MkCheckoutScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
+                    SmartInputField(
                         value = phone,
                         onValueChange = { phone = it },
                         label = { Text(mkText(bn, "Mobile (01XXXXXXXXX)", "মোবাইল (01XXXXXXXXX)")) },
@@ -430,7 +430,7 @@ fun MkCheckoutScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
+                    SmartInputField(
                         value = addressLine,
                         onValueChange = { addressLine = it },
                         label = { Text(mkText(bn, "House, road, area", "বাসা, রাস্তা, এলাকা")) },
@@ -438,7 +438,7 @@ fun MkCheckoutScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
+                    SmartInputField(
                         value = landmark,
                         onValueChange = { landmark = it },
                         label = { Text(mkText(bn, "Landmark (optional)", "ল্যান্ডমার্ক (ঐচ্ছিক)")) },
@@ -472,7 +472,7 @@ fun MkCheckoutScreen(
                         )
                     }
                     Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
+                    SmartInputField(
                         value = placeQuery,
                         onValueChange = { placeQuery = it },
                         label = { Text(mkText(bn, "Search a place (OpenStreetMap)", "জায়গা খুঁজুন (OpenStreetMap)")) },
@@ -631,7 +631,7 @@ fun MkCheckoutScreen(
             }
 
             item {
-                OutlinedTextField(
+                SmartInputField(
                     value = note,
                     onValueChange = { note = it },
                     label = { Text(mkText(bn, "Note for the shop (optional)", "দোকানের জন্য নোট (ঐচ্ছিক)")) },

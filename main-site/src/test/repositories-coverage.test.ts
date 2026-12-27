@@ -115,15 +115,19 @@ import {
   deleteCommentForever,
   fetchBookmarkedPosts,
   fetchCommentById,
+  fetchCommentReactionSummary,
   fetchComments,
   fetchInteractionState,
   fetchNotifications,
+  fetchPostReactionSummary,
   fetchProfileComments,
   fetchUnreadCount,
   markAnswer,
   markNotificationsRead,
   recordShare,
   restoreComment,
+  setCommentReaction,
+  setPostReaction,
   toggleBookmark,
   toggleCommentReaction,
   toggleReaction,
@@ -653,15 +657,20 @@ describe('interaction repository (reactions, comments, inbox, bookmarks)', () =>
           error: null,
         }),
       )
-      .mockReturnValueOnce(queryChain({ data: [{ comment_id: 'c1' }], error: null }));
+      .mockReturnValueOnce(
+        queryChain({ data: [{ comment_id: 'c1', reaction: 'like' }], error: null }),
+      );
     const authedComments = await fetchComments('p1', 'u2');
     expect(authedComments[0]?.liked).toBe(true);
+    expect(authedComments[0]?.viewerReactions).toEqual(['like']);
     expect(authedComments[0]?.image).toBeNull();
     expect(authedComments[0]?.author).toBeNull();
 
     mocks.from
       .mockReturnValueOnce(queryChain({ data: sampleComment, error: null }))
-      .mockReturnValueOnce(queryChain({ data: { comment_id: 'c1' }, error: null }));
+      .mockReturnValueOnce(
+        queryChain({ data: [{ comment_id: 'c1', reaction: 'like' }], error: null }),
+      );
     const permalinkComment = await fetchCommentById('p1', 'c1', 'u2');
     expect(permalinkComment?.id).toBe('c1');
     expect(permalinkComment?.liked).toBe(true);
@@ -757,6 +766,117 @@ describe('interaction repository (reactions, comments, inbox, bookmarks)', () =>
     await expect(toggleBookmark('p1')).rejects.toThrow('db:fail');
     mocks.rpc.mockReturnValueOnce(rpcErr('fail'));
     await expect(recordShare('p1', 'copy')).rejects.toThrow('db:fail');
+  });
+
+  it('enriches reacted batch rows with complete summaries only in opt-in mode', async () => {
+    mocks.rpc
+      .mockReturnValueOnce(rpcOk([{ post_id: 'p1', reaction: 'like', bookmarked: true }]))
+      .mockReturnValueOnce(
+        rpcOk({
+          total: 3,
+          counts: { like: 2, fire: 1 },
+          viewerReactions: ['like', 'fire'],
+        }),
+      );
+    const map = await fetchInteractionState(['p1'], true);
+    expect(map.get('p1')).toEqual({
+      reaction: 'like',
+      bookmarked: true,
+      viewerReactions: ['like', 'fire'],
+      reactionCounts: { like: 2, fire: 1 },
+    });
+    expect(mocks.rpc).toHaveBeenNthCalledWith(2, 'post_reaction_summary', { p_post_id: 'p1' });
+  });
+
+  it('rejects an unknown reaction in the legacy batch envelope', async () => {
+    mocks.rpc.mockReturnValueOnce(
+      rpcOk([{ post_id: 'p1', reaction: 'not-a-reaction', bookmarked: false }]),
+    );
+    await expect(fetchInteractionState(['p1'])).rejects.toThrow(
+      'invalid interaction state response',
+    );
+  });
+
+  it('loads complete comment viewer kinds instead of treating non-like reactions as absent', async () => {
+    mocks.from
+      .mockReturnValueOnce(queryChain({ data: [sampleComment], error: null }))
+      .mockReturnValueOnce(
+        queryChain({
+          data: [{ comment_id: 'c1', reaction: 'fire' }],
+          error: null,
+        }),
+      );
+    const fireOnly = await fetchComments('p1', 'u2');
+    expect(fireOnly[0]?.liked).toBe(false);
+    expect(fireOnly[0]?.viewerReactions).toEqual(['fire']);
+
+    mocks.from
+      .mockReturnValueOnce(queryChain({ data: [sampleComment], error: null }))
+      .mockReturnValueOnce(
+        queryChain({
+          data: [
+            { comment_id: 'c1', reaction: 'like' },
+            { comment_id: 'c1', reaction: 'fire' },
+          ],
+          error: null,
+        }),
+      );
+    const multiple = await fetchComments('p1', 'u2');
+    expect(multiple[0]?.liked).toBe(true);
+    expect(multiple[0]?.viewerReactions).toEqual(['like', 'fire']);
+  });
+
+  it('accepts complete multi-kind responses and rejects malformed reaction envelopes', async () => {
+    mocks.rpc.mockReturnValueOnce(
+      rpcOk({
+        reacted: true,
+        reaction: 'fire',
+        total: 2,
+        viewerReactions: ['like', 'fire'],
+      }),
+    );
+    await expect(setPostReaction('p1', 'fire')).resolves.toEqual({
+      reacted: true,
+      reaction: 'fire',
+      total: 2,
+      viewerReactions: ['like', 'fire'],
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith('set_post_reaction', {
+      p_post_id: 'p1',
+      p_reaction: 'fire',
+    });
+
+    mocks.rpc.mockReturnValueOnce(
+      rpcOk({
+        reacted: true,
+        reaction: 'fire',
+        total: 1,
+        viewerReactions: ['unknown'],
+      }),
+    );
+    await expect(setCommentReaction('c1', 'fire')).rejects.toThrow('invalid reaction response');
+
+    mocks.rpc.mockReturnValueOnce(
+      rpcOk({
+        total: 2,
+        counts: { like: 1, fire: 1 },
+        viewerReactions: ['like', 'fire'],
+      }),
+    );
+    await expect(fetchPostReactionSummary('p1')).resolves.toEqual({
+      total: 2,
+      counts: { like: 1, fire: 1 },
+      viewerReactions: ['like', 'fire'],
+    });
+
+    mocks.rpc.mockReturnValueOnce(
+      rpcOk({
+        total: 2,
+        counts: { like: 1 },
+        viewerReactions: [],
+      }),
+    );
+    await expect(fetchCommentReactionSummary('c1')).rejects.toThrow('invalid reaction summary');
   });
 });
 

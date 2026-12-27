@@ -794,7 +794,7 @@ jobs:
                 console.warn("::warning title=bsdc-push unconfigured::" + msg);
               }
 
-              // Wrangler's custom_domain setting must result in a live DNS+TLS origin,
+              // The Wrangler custom_domain setting must result in a live DNS+TLS origin,
               // not merely a successful script upload. Probe every role before green.
               const meshOrigins = ["push", "mail", "web", "fcm", "digest", "msg", "load-1", "load-2"]
                 .map((role) => `https://${role}.api.bsdc.info.bd/health`);

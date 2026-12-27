@@ -1,9 +1,9 @@
 package bd.info.bsdc.app.core.push;
 
+import bd.info.bsdc.app.core.common.MessengerDestinationPolicy;
 import bd.info.bsdc.app.core.common.RelativePathGuard;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -47,8 +47,11 @@ public final class PushNotificationRouter {
     public static final String KEY_LEGACY_KIND = "kind";
     public static final String KEY_LEGACY_URL = "url";
 
-    private static final Pattern CONVERSATION_PATH_PATTERN = Pattern.compile(
-        "^/messages/([0-9a-fA-F-]{8,64})(?:[/?#].*)?$"
+    // Real conversation rows use UUIDs, while older installed clients and tests still use
+    // safe slugs. Keep that compatibility without allowing separators or path traversal.
+    private static final String CONVERSATION_ID_PATTERN = "[A-Za-z0-9][A-Za-z0-9_-]{0,127}";
+    private static final Pattern EXPLICIT_CONVERSATION_PATTERN = Pattern.compile(
+        "^" + CONVERSATION_ID_PATTERN + "$"
     );
     private static final Pattern ORDER_ALARM_QUERY_PATTERN = Pattern.compile(
         "(?:^|[?&])alarm=new(?:&|#|$)"
@@ -84,48 +87,7 @@ public final class PushNotificationRouter {
      * Returns {@code ""} when it is absent, malformed, or not a string.
      */
     public static String metadataField(Map<String, String> data, String key) {
-        if (data == null || key == null || key.isEmpty()) return "";
-        String raw = data.get(KEY_METADATA_JSON);
-        if (raw == null || raw.isBlank() || raw.length() > 1200) return "";
-        // A tiny scanner for the flat string fields produced by JSON.stringify:
-        // {"kind":"order","tag":"...","topic":"..."}. It never builds an object
-        // graph and never throws on malformed input — a malformed metadata map
-        // is simply a field that is not there.
-        String needle = "\"" + key + "\"";
-        int at = raw.indexOf(needle);
-        while (at >= 0) {
-            int cursor = at + needle.length();
-            cursor = skipWhitespace(raw, cursor);
-            if (cursor < raw.length() && raw.charAt(cursor) == ':') {
-                cursor = skipWhitespace(raw, cursor + 1);
-                if (cursor < raw.length() && raw.charAt(cursor) == '"') {
-                    StringBuilder value = new StringBuilder();
-                    boolean escaped = false;
-                    for (int index = cursor + 1; index < raw.length(); index += 1) {
-                        char ch = raw.charAt(index);
-                        if (escaped) {
-                            value.append(ch);
-                            escaped = false;
-                        } else if (ch == '\\') {
-                            escaped = true;
-                        } else if (ch == '"') {
-                            return value.toString().trim();
-                        } else {
-                            value.append(ch);
-                        }
-                    }
-                    return "";
-                }
-            }
-            at = raw.indexOf(needle, at + 1);
-        }
-        return "";
-    }
-
-    private static int skipWhitespace(String text, int from) {
-        int cursor = from;
-        while (cursor < text.length() && Character.isWhitespace(text.charAt(cursor))) cursor += 1;
-        return cursor;
+        return MessengerDestinationPolicy.metadataField(data, key);
     }
 
     /**
@@ -219,14 +181,61 @@ public final class PushNotificationRouter {
         return CHANNEL_GENERAL;
     }
 
-    /** Extracts conversation UUID when a notification targets `/messages/<uuid>`. */
-    public static String extractConversationId(String url, String explicitConversationId) {
-        if (explicitConversationId != null && !explicitConversationId.isBlank()) {
-            return explicitConversationId.trim();
+    /** The first raw destination alias, retained so sanitization cannot hide a conflict. */
+    public static String rawDestination(Map<String, String> data) {
+        if (data == null) return "";
+        for (String key : new String[]{KEY_DEEP_LINK, KEY_LEGACY_URL, "path", "link"}) {
+            String candidate = data.get(key);
+            if (candidate != null && !candidate.isBlank()) return candidate.trim();
         }
-        if (url == null || url.isBlank()) return null;
-        Matcher m = CONVERSATION_PATH_PATTERN.matcher(url.trim());
-        return m.matches() ? m.group(1) : null;
+        return "";
+    }
+
+    /** Reads the explicit conversation key, including the legacy messenger id alias. */
+    public static String explicitConversationId(Map<String, String> data) {
+        return MessengerDestinationPolicy.explicitConversationId(data);
+    }
+
+    /** Extracts a conversation id only when the URL and explicit payload field agree. */
+    public static String extractConversationId(String url, String explicitConversationId) {
+        String explicit = explicitConversationId == null ? "" : explicitConversationId.trim();
+        boolean explicitValid = EXPLICIT_CONVERSATION_PATTERN.matcher(explicit).matches();
+        String path = url == null ? "" : url.trim();
+        String fromUrl = MessengerDestinationPolicy.conversationIdFromPath(path);
+        if (fromUrl != null) {
+            // A mismatched or malformed explicit id is not permission to choose a thread.
+            return !explicit.isEmpty() && (!explicitValid || !fromUrl.equalsIgnoreCase(explicit))
+                ? null : fromUrl;
+        }
+        // The flat schema may use an inbox fallback and carry conversation_id separately.
+        // Do not honor that id for an unrelated post/profile destination.
+        return explicitValid && isInboxFallbackPath(path) ? explicit : null;
+    }
+
+    /**
+     * Validates every messenger destination alias before the service chooses a fallback.
+     * A safe alias must never launder an unsafe or different alias from the same payload.
+     */
+    public static boolean hasMessengerDestinationConflict(Map<String, String> data) {
+        return MessengerDestinationPolicy.hasConflict(data, explicitConversationId(data));
+    }
+
+    /** True when a messenger payload contains conflicting or malformed thread destinations. */
+    public static boolean hasConversationConflict(String url, String explicitConversationId) {
+        String explicit = explicitConversationId == null ? "" : explicitConversationId.trim();
+        if (explicit.isEmpty()) return false;
+        String path = url == null ? "" : url.trim();
+        String fromUrl = MessengerDestinationPolicy.conversationIdFromPath(path);
+        if (fromUrl != null) {
+            return !EXPLICIT_CONVERSATION_PATTERN.matcher(explicit).matches()
+                || !fromUrl.equalsIgnoreCase(explicit);
+        }
+        return !EXPLICIT_CONVERSATION_PATTERN.matcher(explicit).matches()
+            || !isInboxFallbackPath(path);
+    }
+
+    private static boolean isInboxFallbackPath(String path) {
+        return path.isEmpty() || MessengerDestinationPolicy.isInboxFallback(path);
     }
 
     /**

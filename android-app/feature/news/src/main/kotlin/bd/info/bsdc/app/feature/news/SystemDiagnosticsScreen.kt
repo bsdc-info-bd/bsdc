@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.news
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -26,7 +27,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -57,7 +57,6 @@ import bd.info.bsdc.app.core.model.LinkDestination
 import bd.info.bsdc.app.core.model.MotionPreference
 import bd.info.bsdc.app.core.model.PrivacyPrefs
 import bd.info.bsdc.app.core.model.SyncNetworkPolicy
-import bd.info.bsdc.app.core.model.ThemeMode
 import bd.info.bsdc.app.core.sync.OfflineSyncSettings
 import kotlinx.coroutines.launch
 
@@ -65,13 +64,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun SystemDiagnosticsAndSettingsScreen(
     language: AppLanguage,
-    themeMode: ThemeMode,
     syncSettings: OfflineSyncSettings,
     cachedPostCount: Int,
     incomingDestination: LinkDestination,
     versionName: String,
     versionCode: Int,
-    onChangeTheme: (ThemeMode) -> Unit,
     onChangeLanguage: (AppLanguage) -> Unit,
     onChangeSyncPolicy: (SyncNetworkPolicy) -> Unit,
     onTriggerSync: () -> Unit,
@@ -397,7 +394,7 @@ fun SystemDiagnosticsAndSettingsScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    SmartInputField(
                         value = testUrl,
                         onValueChange = { testUrl = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -453,7 +450,7 @@ fun SystemDiagnosticsAndSettingsScreen(
                             },
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        OutlinedTextField(
+                        SmartInputField(
                             value = deleteAnswer,
                             onValueChange = { deleteAnswer = it },
                             singleLine = true,

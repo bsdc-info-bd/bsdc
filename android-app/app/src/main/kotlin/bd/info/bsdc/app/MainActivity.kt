@@ -13,14 +13,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.os.LocaleListCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import bd.info.bsdc.app.core.common.AppLinkUriRouter
-import bd.info.bsdc.app.core.designsystem.BsdcTheme
+import bd.info.bsdc.app.ui.DeepLinkRouter
+import bd.info.bsdc.app.core.designsystem.AppTheme
 import bd.info.bsdc.app.core.model.AppLanguage
 import bd.info.bsdc.app.core.model.LinkDestination
 import bd.info.bsdc.app.core.model.LinkDestinationCodec
 import bd.info.bsdc.app.core.model.MotionPreference
 import bd.info.bsdc.app.core.model.PendingDeepLink
-import bd.info.bsdc.app.core.model.ThemeMode
 import bd.info.bsdc.app.core.network.AppUiPreferences
 import bd.info.bsdc.app.ui.BsdcAppShell
 
@@ -30,7 +29,6 @@ class MainActivity : AppCompatActivity() {
     private var destinationNonce by mutableLongStateOf(0L)
     private var pendingDeepLink by mutableStateOf<PendingDeepLink?>(null)
     private var appLanguage by mutableStateOf(AppLanguage.BN)
-    private var themeMode by mutableStateOf(ThemeMode.LIGHT)
     private var motionPreference by mutableStateOf(MotionPreference.FULL_3D)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,7 +38,6 @@ class MainActivity : AppCompatActivity() {
         enableHighestRefreshRate()
 
         appLanguage = AppUiPreferences.getLanguage(this)
-        themeMode = AppUiPreferences.getThemeMode(this)
         motionPreference = AppUiPreferences.getMotionPreference(this)
         val desiredTags = appLanguage.tag
         if (AppCompatDelegate.getApplicationLocales().toLanguageTags() != desiredTags) {
@@ -54,8 +51,7 @@ class MainActivity : AppCompatActivity() {
         val container = (application as BsdcApplication).container
 
         setContent {
-            BsdcTheme(
-                themeMode = themeMode,
+            AppTheme(
                 language = appLanguage,
                 motionPreference = motionPreference,
             ) {
@@ -64,7 +60,6 @@ class MainActivity : AppCompatActivity() {
                     incomingDestination = activeDestination,
                     pendingDeepLink = pendingDeepLink,
                     language = appLanguage,
-                    themeMode = themeMode,
                     motionPreference = motionPreference,
                     onChangeLanguage = { next ->
                         AppUiPreferences.setLanguage(this, next)
@@ -72,12 +67,6 @@ class MainActivity : AppCompatActivity() {
                         AppCompatDelegate.setApplicationLocales(
                             LocaleListCompat.forLanguageTags(next.tag),
                         )
-                    },
-                    onChangeTheme = {
-                        // Keep the public callback source-compatible, but never
-                        // restore a legacy non-light preference as the fixed light theme.
-                        AppUiPreferences.setThemeMode(this, ThemeMode.LIGHT)
-                        themeMode = ThemeMode.LIGHT
                     },
                     onChangeMotion = { next ->
                         AppUiPreferences.setMotionPreference(this, next)
@@ -142,22 +131,44 @@ class MainActivity : AppCompatActivity() {
     private fun resolveIncomingIntent(incoming: Intent?) {
         if (incoming == null) return
         val dataUri = incoming.dataString
-        if (!dataUri.isNullOrBlank()) {
-            enqueueDestination(AppLinkUriRouter.resolveLink(dataUri))
-            return
-        }
 
         // Exported Activities can be launched with hostile or incorrectly typed Bundle
         // values. Never let a malformed parcelable or a String cast take down link dispatch.
-        val extras = runCatching { incoming.extras }.getOrNull() ?: return
+        // A missing Bundle is normal for a URI-only deep link, so it is an empty payload.
+        val extrasResult = runCatching { incoming.extras }
+        if (extrasResult.isFailure && !dataUri.isNullOrBlank()) {
+            enqueueDestination(LinkDestination.Ignored("The notification extras could not be read."))
+            return
+        }
+        val extras = extrasResult.getOrNull()
         val payload = buildMap {
-            for (key in listOf("url", "path", "link", "kind", "id")) {
-                val value = runCatching { extras.get(key) as? String }.getOrNull()
-                if (!value.isNullOrBlank()) put(key, value)
+            if (extras != null) {
+                for (key in listOf(
+                    "deep_link", "url", "path", "link", "type", "kind", "id",
+                    "conversation_id", "metadata_json", "channel_id",
+                )) {
+                    val value = runCatching { extras.get(key) as? String }.getOrNull()
+                    if (!value.isNullOrBlank()) put(key, value)
+                }
             }
         }
+        if (!dataUri.isNullOrBlank()) {
+            if (payload.isEmpty()) {
+                enqueueDestination(DeepLinkRouter.resolve(dataUri))
+                return
+            }
+            // A data URI and push extras are two untrusted routing inputs. Resolve both;
+            // identical destinations are harmless, while any disagreement fails closed.
+            val fromData = DeepLinkRouter.resolve(dataUri)
+            val fromPayload = DeepLinkRouter.resolvePush(payload)
+            enqueueDestination(
+                if (fromData == fromPayload) fromPayload
+                else LinkDestination.Ignored("Conflicting data URI and notification destinations.")
+            )
+            return
+        }
         if (payload.isNotEmpty()) {
-            enqueueDestination(AppLinkUriRouter.pushDestination(payload))
+            enqueueDestination(DeepLinkRouter.resolvePush(payload))
         }
     }
 

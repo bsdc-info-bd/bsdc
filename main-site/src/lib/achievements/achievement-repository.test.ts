@@ -64,6 +64,7 @@ const DETAIL_ROW = {
   related: ['age-730d', 'age-180d'],
   requirement_key: 'age_days',
   requirement_value: 365,
+  requirement_tags: ['react', 'typescript'],
   created_at: '2026-12-01T00:00:00+00:00',
 };
 
@@ -123,6 +124,7 @@ describe('fetchBadge', () => {
       related: ['age-730d', 'age-180d'],
       requirementKey: 'age_days',
       requirementValue: 365,
+      requirementTags: ['react', 'typescript'],
       createdAt: '2026-12-01T00:00:00+00:00',
     });
   });

@@ -59,6 +59,23 @@ class BsdcImageUrlResolverTest {
     }
 
     @Test
+    fun queuedLocalImageUriIsPreservedForCoil() {
+        val local = "content://media/picker/123"
+        assertEquals(local, BsdcImageUrlResolver.preferredUrl(local, "", 640))
+        assertEquals(true, BsdcImageUrlResolver.isLocalImageUri(local))
+        assertEquals(false, BsdcImageUrlResolver.isLocalImageUri(full))
+    }
+
+    @Test
+    fun chatMediaAcceptsOnlyImgbbRemoteHosts() {
+        assertEquals(true, BsdcImageUrlResolver.isAllowedChatImageUrl(full))
+        assertEquals(true, BsdcImageUrlResolver.isAllowedChatImageUrl("https://i2.ibb.co.com/avatar.jpg"))
+        assertEquals(false, BsdcImageUrlResolver.isAllowedChatImageUrl("https://lh3.googleusercontent.com/a/photo"))
+        assertEquals(false, BsdcImageUrlResolver.isAllowedChatImageUrl("https://res.cloudinary.com/demo/image.jpg"))
+        assertEquals(false, BsdcImageUrlResolver.isAllowedChatImageUrl("http://i.ibb.co/plain-http.jpg"))
+    }
+
+    @Test
     fun emptyInputResolvesToEmpty() {
         assertEquals("", BsdcImageUrlResolver.preferredUrl("", "", 640))
     }

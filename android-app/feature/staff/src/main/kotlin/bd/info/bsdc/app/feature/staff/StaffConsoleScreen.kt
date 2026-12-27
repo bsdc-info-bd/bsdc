@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.feature.staff
 
+import bd.info.bsdc.app.core.designsystem.SmartInputField
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -551,7 +551,7 @@ fun StaffConsoleScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            OutlinedTextField(
+                            SmartInputField(
                                 value = peopleQuery,
                                 onValueChange = { peopleQuery = it.take(64) },
                                 label = { Text(if (bn) "নাম বা @হ্যান্ডেল খুঁজুন" else "Search member / @handle") },
@@ -790,8 +790,8 @@ fun StaffConsoleScreen(
                         BsdcCard {
                             Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Marketplace setting override", fontWeight = FontWeight.Bold)
-                                OutlinedTextField(value = settingKey, onValueChange = { settingKey = it }, label = { Text("Key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                OutlinedTextField(value = settingVal, onValueChange = { settingVal = it }, label = { Text("Value") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                SmartInputField(value = settingKey, onValueChange = { settingKey = it }, label = { Text("Key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                SmartInputField(value = settingVal, onValueChange = { settingVal = it }, label = { Text("Value") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                 BsdcButton(
                                     label = "Save setting",
                                     enabled = destructiveUnlocked && settingKey.isNotBlank() && !busyAction,
@@ -980,7 +980,7 @@ fun StaffConsoleScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(prompt.description, style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(
+                    SmartInputField(
                         value = reasonText,
                         onValueChange = { reasonText = it.take(400) },
                         label = { Text("Reason (min 5 chars)") },

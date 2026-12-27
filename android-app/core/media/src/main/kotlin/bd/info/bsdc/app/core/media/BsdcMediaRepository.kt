@@ -1,5 +1,6 @@
 package bd.info.bsdc.app.core.media
 
+import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
 import bd.info.bsdc.app.core.auth.DataAccessBootstrapManager
@@ -41,6 +42,7 @@ import okio.BufferedSink
 import okio.Path.Companion.toOkioPath
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 
 @Serializable
 private data class EdgeMediaUploadResponse(
@@ -106,7 +108,21 @@ class ImgbbEdgeMediaTransport(
         if (!response.isSuccessful || parsed == null || !parsed.ok) {
             throw MediaUploadException(parsed?.errorKey ?: "media.errors.failed", bodyStr)
         }
-        if (parsed.provider != "imgbb" || !ImgbbUrlAllowlist.isAllowedImageUrl(parsed.url)) {
+        val urlAllowed = if (purpose == MediaPurpose.CHAT_IMAGE) {
+            BsdcImageUrlResolver.isAllowedChatImageUrl(parsed.url)
+        } else {
+            ImgbbUrlAllowlist.isAllowedImageUrl(parsed.url)
+        }
+        val thumbAllowed = if (parsed.thumbUrl.isBlank()) {
+            true
+        } else if (purpose == MediaPurpose.CHAT_IMAGE) {
+            BsdcImageUrlResolver.isAllowedChatImageUrl(parsed.thumbUrl)
+        } else {
+            ImgbbUrlAllowlist.isAllowedImageUrl(parsed.thumbUrl)
+        }
+        if (parsed.provider != "imgbb" || !urlAllowed || !thumbAllowed ||
+            (purpose == MediaPurpose.CHAT_IMAGE && parsed.kind != "image")
+        ) {
             throw MediaUploadException("media.errors.unsupported", "Only ImgBB image URLs are accepted")
         }
 
@@ -265,10 +281,32 @@ class BsdcMediaRepository(
     private val bootstrapManager: DataAccessBootstrapManager,
     supabase: SupabaseRestClient,
 ) {
+    companion object {
+        /** Context-based cleanup avoids initializing the repository during account sign-out. */
+        suspend fun clearOutboxImages(context: Context): Unit = withContext(Dispatchers.IO) {
+            val directory = File(context.filesDir, "messenger_outbox")
+            directory.listFiles()?.forEach { runCatching { it.delete() } }
+            runCatching { directory.delete() }
+            Unit
+        }
+    }
+
+    /** The only directory whose generated picker copies may be deleted by outbox recovery. */
+    val outboxDirectory: File
+        get() = File(context.filesDir, "messenger_outbox")
+
     private val transport = ImgbbEdgeMediaTransport(config, okHttpClient, supabase)
 
     fun createImageLoader(maxCacheMb: Int = 150): ImageLoader {
-        val boundedBytes = maxCacheMb.coerceIn(32, 1024).toLong() * 1024L * 1024L
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val memoryInfo = ActivityManager.MemoryInfo().also { activityManager?.getMemoryInfo(it) }
+        val deviceMemory = MediaCachePolicy.DeviceMemory(
+            totalMemBytes = memoryInfo?.totalMem,
+            memoryClassMb = activityManager?.memoryClass ?: 256,
+            lowRam = activityManager?.isLowRamDevice == true,
+        )
+        val boundedMb = MediaCachePolicy.diskCacheMb(maxCacheMb, deviceMemory)
+        val boundedBytes = boundedMb.toLong() * 1024L * 1024L
         val siteBase = config.siteUrl.trim().trimEnd('/')
         val canonicalBase = BsdcHosts.SITE_ORIGIN.trimEnd('/')
         val guardedOkHttp = okHttpClient.newBuilder()
@@ -294,7 +332,7 @@ class BsdcMediaRepository(
             }
             .memoryCache {
                 MemoryCache.Builder()
-                    .maxSizePercent(context, 0.25)
+                    .maxSizePercent(context, MediaCachePolicy.memoryCachePercent(deviceMemory))
                     .build()
             }
             .diskCache {
@@ -323,13 +361,43 @@ class BsdcMediaRepository(
         cursor = cursor,
     )
 
+    /** Copy a picker URI into app-private storage before it is committed to the durable outbox. */
+    suspend fun persistImageForOutbox(uri: Uri): String = withContext(Dispatchers.IO) {
+        val bytes = try {
+            context.contentResolver.openInputStream(uri)?.use {
+                ImageByteStreams.readBounded(it, ImageSignatureInspector.MAX_IMAGE_BYTES)
+            } ?: throw MediaUploadException("media.errors.empty", "Unable to open selected image")
+        } catch (err: IOException) {
+            throw MediaUploadException("media.errors.tooLarge", err.message ?: "Image is too large")
+        }
+        if (bytes.isEmpty()) throw MediaUploadException("media.errors.empty")
+        if (!ImageSignatureInspector.looksLikeImageBytes(bytes)) {
+            throw MediaUploadException("media.errors.unsupported")
+        }
+
+        val directory = outboxDirectory.apply { mkdirs() }
+        val target = File(directory, "${UUID.randomUUID()}.img")
+        try {
+            target.writeBytes(bytes)
+        } catch (err: Throwable) {
+            runCatching { target.delete() }
+            throw err
+        }
+        Uri.fromFile(target).toString()
+    }
+
     suspend fun uploadImageUri(
         uri: Uri,
         purpose: MediaPurpose,
         onProgress: (Int) -> Unit = {},
     ): MediaUploadResult = withContext(Dispatchers.IO) {
-        val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw MediaUploadException("media.errors.empty", "Unable to open selected image")
+        val rawBytes = try {
+            context.contentResolver.openInputStream(uri)?.use {
+                ImageByteStreams.readBounded(it, ImageSignatureInspector.MAX_IMAGE_BYTES)
+            } ?: throw MediaUploadException("media.errors.empty", "Unable to open selected image")
+        } catch (err: IOException) {
+            throw MediaUploadException("media.errors.tooLarge", err.message ?: "Image is too large")
+        }
 
         val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "bsdc_image.webp"
         uploadRawBytes(

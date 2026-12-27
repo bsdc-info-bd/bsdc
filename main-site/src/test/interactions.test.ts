@@ -5,7 +5,10 @@ import {
   EMPTY_INTERACTION,
   isCommentVisibleForPermalink,
   isPublicProfileCommentPost,
+  PICKER_REACTIONS,
+  primaryReaction,
   REACTIONS,
+  transitionReaction,
   type Comment,
 } from '@/lib/interactions/interaction-types';
 
@@ -35,8 +38,87 @@ describe('reaction vocabulary', () => {
     expect(new Set(REACTIONS).size).toBe(REACTIONS.length);
   });
 
+  it('exposes all nine wire values while keeping the picker at five values', () => {
+    expect(PICKER_REACTIONS).toEqual(['like', 'insightful', 'celebrate', 'support', 'curious']);
+    expect(REACTIONS).toEqual([
+      'like',
+      'insightful',
+      'celebrate',
+      'support',
+      'curious',
+      'unicorn',
+      'exploding_head',
+      'raised_hands',
+      'fire',
+    ]);
+    expect(REACTIONS.slice(0, 5)).toEqual(PICKER_REACTIONS);
+  });
+
   it('treats an unknown post as neither reacted nor saved', () => {
     expect(EMPTY_INTERACTION).toEqual({ reaction: null, bookmarked: false });
+  });
+
+  it('projects like first and otherwise uses lexical wire order', () => {
+    expect(primaryReaction(['support', 'fire'])).toBe('fire');
+    expect(primaryReaction(['fire', 'like', 'support'])).toBe('like');
+    expect(primaryReaction([])).toBeNull();
+  });
+
+  it('changes every optimistic count when one kind joins a multi-reaction set', () => {
+    const transition = transitionReaction(
+      {
+        reaction: 'support',
+        viewerReactions: ['support', 'fire'],
+        reactionCounts: { support: 1, fire: 1 },
+      },
+      'curious',
+    );
+
+    expect(transition).toEqual({
+      reaction: 'curious',
+      viewerReactions: ['support', 'fire', 'curious'],
+      reactionCounts: { support: 1, fire: 1, curious: 1 },
+      delta: 1,
+    });
+  });
+
+  it('keeps other kinds and only removes the toggled kind count', () => {
+    const transition = transitionReaction(
+      {
+        reaction: 'fire',
+        viewerReactions: ['support', 'fire'],
+        reactionCounts: { support: 2, fire: 1 },
+      },
+      'fire',
+    );
+
+    expect(transition.reaction).toBe('support');
+    expect(transition.viewerReactions).toEqual(['support']);
+    expect(transition.reactionCounts).toEqual({ support: 2 });
+    expect(transition.delta).toBe(-1);
+  });
+
+  it('does not fabricate per-kind counts for legacy single-reaction state', () => {
+    const transition = transitionReaction({ reaction: 'like' }, 'fire');
+    expect(transition.viewerReactions).toEqual(['like', 'fire']);
+    expect(transition.reactionCounts).toEqual({});
+    expect(transition.delta).toBe(1);
+  });
+
+  it('clears the primary reaction but decrements the global count of the removed kind', () => {
+    const transition = transitionReaction(
+      {
+        reaction: 'like',
+        viewerReactions: ['like'],
+        reactionCounts: { like: 3 },
+      },
+      'like',
+    );
+
+    expect(transition.reaction).toBeNull();
+    expect(transition.viewerReactions).toEqual([]);
+    expect(transition.reactionCounts).toEqual({ like: 2 });
+    expect(transition.delta).toBe(-1);
   });
 });
 

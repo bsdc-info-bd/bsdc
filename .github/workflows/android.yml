@@ -81,6 +81,12 @@ jobs:
           node --test scripts/verify-response-04-tlr.test.mjs
           node scripts/verify-response-04-tlr.mjs
 
+      - name: Enforce Response 05 messenger and realtime TLR
+        working-directory: android-app
+        run: |
+          node --test scripts/verify-response-05-tlr.test.mjs
+          node scripts/verify-response-05-tlr.mjs
+
       - name: Provision Android SDK (API 36)
         env:
           CMDLINE_TOOLS_URL: https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
