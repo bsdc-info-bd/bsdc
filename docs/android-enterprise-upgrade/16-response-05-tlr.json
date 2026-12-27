@@ -327,8 +327,8 @@
     {
       "id": "R05-GATE-ANDROID-CI",
       "gate": "Fresh JVM unit tests, Android compilation, lint, and debug/release builds pass on the exact PR head.",
-      "status": "pending_ci",
-      "evidence": "No Android SDK/Gradle execution is available for this candidate; syntax and isolated static checks are not Android build evidence.",
+      "status": "passed_ci",
+      "evidence": "Android push and pull-request runs on the integrated Response 05 head pass Response 01-05 validators, module JVM unit tests, lint, debug and unsigned-release APK assembly, native manifest/map checks, and debug APK upload. The pull-request run also completes its API 36 emulator connectedDebugAndroidTest step; hosted artifact download is blocked in this sandbox, so no individual instrumentation result is claimed here. Signed release/Play AAB publication and production deployment remain skipped. See the PR Android check for the current head's run IDs.",
       "source_refs": [
         ".github/workflows/android.yml",
         "android-app/feature/messenger/build.gradle.kts",
