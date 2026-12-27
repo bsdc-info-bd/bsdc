@@ -53,7 +53,7 @@ export function recordScreenError(path: string, error: unknown, at: number = Dat
       : typeof error === 'string'
         ? error
         : typeof error === 'object' && error !== null && 'message' in error
-          ? String((error).message)
+          ? String(error.message)
           : 'Unknown rendering error';
   const record: ScreenErrorRecord = { at, path, message: message.slice(0, 500) };
 
