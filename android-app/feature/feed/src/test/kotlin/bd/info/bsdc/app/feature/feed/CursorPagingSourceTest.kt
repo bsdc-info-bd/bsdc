@@ -1,7 +1,7 @@
 package bd.info.bsdc.app.feature.feed
 
-import androidx.paging.LoadResult
 import androidx.paging.PagingSource.LoadParams
+import androidx.paging.PagingSource.LoadResult
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -16,7 +16,7 @@ class CursorPagingSourceTest {
             CursorPage(items = listOf("post"), nextCursor = "next")
         }
 
-        val result = source.load(LoadParams.Append(key = "current", requestSize = 20))
+        val result = source.load(LoadParams.Append(key = "current", loadSize = 20, placeholdersEnabled = false))
 
         assertEquals("current", received)
         assertTrue(result is LoadResult.Page)
@@ -29,7 +29,7 @@ class CursorPagingSourceTest {
             throw IllegalStateException("offline")
         }
 
-        val result = source.load(LoadParams.Append(key = "current", requestSize = 20))
+        val result = source.load(LoadParams.Append(key = "current", loadSize = 20, placeholdersEnabled = false))
 
         assertTrue(result is LoadResult.Error)
     }
