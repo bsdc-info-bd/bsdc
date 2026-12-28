@@ -87,3 +87,32 @@ export function resetScreenErrorsForTests(): void {
     // Storage failures leave nothing to clean.
   }
 }
+
+let ringInstalled = false;
+
+/**
+ * Listen for uncaught errors (React renders its minified error and the full
+ * stack as one) and store the stack beside the path so the ring buffer answer
+ * "which component looped?" without a support conversation. Installed once
+ * from the app entry; a listener must never throw.
+ */
+export function installGlobalErrorRecorder(pathOf: () => string): void {
+  if (ringInstalled || typeof window === 'undefined') return;
+  ringInstalled = true;
+  window.addEventListener('error', (event) => {
+    try {
+      const message = event.message || 'Unknown uncaught error';
+      const stack = event.error instanceof Error ? (event.error.stack ?? '') : '';
+      const record: ScreenErrorRecord & { stack?: string } = {
+        at: Date.now(),
+        path: pathOf(),
+        message: message.slice(0, 500),
+        stack: stack.slice(0, 2000),
+      };
+      writeRing([...readRing(), record]);
+      window.BSDC_LAST_ROUTE_ERROR = record;
+    } catch {
+      // Never let the recorder break the app.
+    }
+  });
+}

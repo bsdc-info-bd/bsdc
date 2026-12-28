@@ -152,6 +152,9 @@ const before = await makeDb({
     // complete history; the billboard contract is proven by t218 on the full
     // replay.
     '0224_',
+    // 0226 rebuilds the billboard upsert function, which needs the billboards
+    // table from 0218; like 0224 it is proven by t218 on the full replay.
+    '0226_',
   ],
 });
 await before.exec(`

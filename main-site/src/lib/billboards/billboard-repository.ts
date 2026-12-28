@@ -110,17 +110,63 @@ export async function fetchBillboards(
   return (data ?? []).map(toServedBillboard);
 }
 
-// Billboards are part of the page and are never dismissable. Readers who hid
-// units under the old dismissable policy must see every unit again, so any
-// persisted hide list is erased on load and nothing writes one anymore.
+// Billboards and ads are part of the page and are never dismissable. Readers
+// who hid units under the old dismissable policy must see every unit again,
+// so every persisted hide state is erased on boot: the localStorage and
+// sessionStorage keys any earlier build used, and the IndexedDB stores the
+// offline layer may hold. Nothing writes these keys anymore.
 const LEGACY_HIDDEN_KEY = 'bsdc:billboards:hidden:v1';
-if (typeof window !== 'undefined') {
+const LEGACY_HIDDEN_PATTERNS = [
+  'bsdc:billboards:hidden',
+  'bsdc.billboards.hidden',
+  'bsdc_ads:hidden',
+  'bsdc:hiddenAds',
+  'dismissed_ads',
+  'hidden_billboards',
+];
+function purgeLegacyHiddenStates(): void {
+  if (typeof window === 'undefined') return;
   try {
     window.localStorage.removeItem(LEGACY_HIDDEN_KEY);
+    for (let index = window.localStorage.length - 1; index >= 0; index -= 1) {
+      const key = window.localStorage.key(index);
+      if (key === null) continue;
+      if (LEGACY_HIDDEN_PATTERNS.some((pattern) => key.toLowerCase().includes(pattern))) {
+        window.localStorage.removeItem(key);
+      }
+    }
+    for (let index = window.sessionStorage.length - 1; index >= 0; index -= 1) {
+      const key = window.sessionStorage.key(index);
+      if (key === null) continue;
+      if (LEGACY_HIDDEN_PATTERNS.some((pattern) => key.toLowerCase().includes(pattern))) {
+        window.sessionStorage.removeItem(key);
+      }
+    }
   } catch {
     // Storage unavailable: nothing to clean up.
   }
+  const idb = window.indexedDB;
+  if (idb === undefined) return;
+  try {
+    const open = idb.open('bsdc-offline');
+    open.onupgradeneeded = () => open.transaction?.abort();
+    open.onsuccess = () => {
+      const db = open.result;
+      for (const name of ['billboard-hidden', 'dismissed-ads', 'hidden-ads']) {
+        if (![...db.objectStoreNames].includes(name)) continue;
+        try {
+          db.transaction(name, 'readwrite').objectStore(name).clear();
+        } catch {
+          // The store is owned by another version; skip it.
+        }
+      }
+      db.close();
+    };
+  } catch {
+    // IndexedDB blocked: the local storage sweep already ran.
+  }
 }
+purgeLegacyHiddenStates();
 
 /** Stable, opaque idempotency keys: retries do not inflate metrics. */
 export function billboardEventKey(

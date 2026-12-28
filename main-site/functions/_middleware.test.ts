@@ -364,11 +364,13 @@ describe('/api/health diagnostics, /api/security/session auth check, and CSP hea
     expect(res.status).toBe(401);
   });
 
-  it('allows Nominatim geocoding and Yahoo OAuth avatars in main-site/public/_headers CSP', () => {
+  it('allows Nominatim geocoding and arbitrary HTTPS images (Yahoo OAuth avatars included) in main-site/public/_headers CSP', () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const headers = readFileSync(resolve(here, '../public/_headers'), 'utf8');
     expect(headers).toContain('https://nominatim.openstreetmap.org');
-    expect(headers).toContain('https://*.yimg.com');
+    // Round-3 billboard trust model: staff-authored creative may reference any
+    // HTTPS image host, which subsumes the old per-host entries (*.yimg.com).
+    expect(headers).toMatch(/img-src [^;]*\bhttps:/);
     expect(headers).not.toContain('onesignal');
   });
 

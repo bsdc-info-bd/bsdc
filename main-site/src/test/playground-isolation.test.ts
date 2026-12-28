@@ -16,8 +16,11 @@ describe('isolated playground response', () => {
     expect(playgroundRunner().headers.get('content-security-policy')).toContain("'unsafe-eval'");
     const headers = readFileSync('public/_headers', 'utf8');
     const script = headers.split(';').find((item) => item.includes('script-src')) ?? '';
+    // Billboard creative executes staff-authored inline scripts ('unsafe-inline'
+    // is required), but JavaScript eval() stays runner-only: 'wasm-unsafe-eval'
+    // is WebAssembly-only and does not match this assertion.
     expect(script).not.toContain("'unsafe-eval'");
-    expect(script).not.toContain("'unsafe-inline'");
+    expect(script).toContain("'unsafe-inline'");
   });
   it('serves a noncached external-script document without user code', async () => {
     const response = playgroundRunner();

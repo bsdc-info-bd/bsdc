@@ -21,10 +21,23 @@ describe('billboard draft contract', () => {
     expect(payload).not.toHaveProperty('budget');
   });
 
-  it('rejects unsafe body markup and badges', () => {
+  it('accepts trusted scripts in body fields and still validates badges', () => {
+    // Billboard creative is staff-authored and stored through the role-gated
+    // upsert RPC — scripts, styles, SVG and frames are accepted as written.
     expect(
-      validateBillboardDraft({ ...EMPTY_BILLBOARD, bodyMarkdown: '<script>alert(1)</script>' }),
-    ).toContain('Body contains markup outside the approved safe subset.');
+      validateBillboardDraft({
+        ...EMPTY_BILLBOARD,
+        internalName: 'Trusted script',
+        bodyHtml: '<script>alert(1)</script>',
+      }),
+    ).toEqual([]);
+    expect(
+      validateBillboardDraft({
+        ...EMPTY_BILLBOARD,
+        internalName: 'Trusted markdown script',
+        bodyMarkdown: '<script>alert(1)</script>',
+      }),
+    ).toEqual([]);
     expect(
       validateBillboardDraft({ ...EMPTY_BILLBOARD, badgeLabel: 'Sponsored' as never }),
     ).not.toContain('Badge must be Sponsored, Announcement, or empty.');
@@ -33,21 +46,15 @@ describe('billboard draft contract', () => {
     ).toContain('Badge must be Sponsored, Announcement, or empty.');
   });
 
-  it('allowlists raw HTML in Markdown and accepts case-insensitive HTTPS URLs', () => {
+  it('accepts raw HTML5 in both authoring fields and case-insensitive HTTPS URLs', () => {
     expect(
       validateBillboardDraft({
         ...EMPTY_BILLBOARD,
-        internalName: 'Markup validation',
-        bodyMarkdown: 'Before <svg>bad</svg> after',
+        internalName: 'Trusted creative',
+        bodyMarkdown: 'Before <svg onload="hi"></svg> after',
+        bodyHtml: '<style>p{}</style><iframe src="https://www.youtube.com/embed/x"></iframe>',
       }),
-    ).toContain('Body contains markup outside the approved safe subset.');
-    expect(
-      validateBillboardDraft({
-        ...EMPTY_BILLBOARD,
-        internalName: 'Raw HTML validation',
-        bodyHtml: '<svg>bad</svg>',
-      }),
-    ).toContain('Body contains markup outside the approved safe subset.');
+    ).toEqual([]);
     expect(
       validateBillboardDraft({
         ...EMPTY_BILLBOARD,

@@ -180,21 +180,20 @@ await expectFail(
   `select public.record_billboard_event('${permanentId}', 'dismiss', '', '${eventKey('005')}', 0, true)`,
   '22023', 'a non-dismissible billboard rejects dismissal events',
 );
-await expectFail(
+// Body markup is trusted staff-authored creative: scripts, handlers, frames
+// and unknown elements are all accepted for the renderer's execution wrapper.
+const trustedHtmlId = await as(
   db, manager,
-  `select public.admin_billboard_upsert(null, $payload$${JSON.stringify({ ...base, body_html: '<script>alert(1)</script>' })}$payload$)`,
-  '22023', 'unsafe custom markup is rejected by the authoring RPC',
+  `select public.admin_billboard_upsert(null, $payload$${JSON.stringify({
+    ...base,
+    internal_name: 'Trusted creative unit',
+    body_html: '<style>.bb{color:#0a7f4f}</style><svg viewBox="0 0 10 10"><circle r="4"/></svg><script>window.__bb=1</script>',
+    body_markdown: 'Before <iframe src="https://www.youtube.com/embed/x"></iframe> after',
+  })}$payload$) as id`,
+  'manager authors trusted creative: script, style, svg, handlers and iframes',
 );
-await expectFail(
-  db, manager,
-  `select public.admin_billboard_upsert(null, $payload$${JSON.stringify({ ...base, body_html: '<svg onload=alert(1)><p>bad</p></svg>' })}$payload$)`,
-  '22023', 'unknown custom HTML elements are rejected by the authoring RPC',
-);
-await expectFail(
-  db, manager,
-  `select public.admin_billboard_upsert(null, $payload$${JSON.stringify({ ...base, body_markdown: 'Before <svg>bad</svg> after' })}$payload$)`,
-  '22023', 'unknown raw HTML elements in Markdown are rejected by the authoring RPC',
-);
+check(Boolean(trustedHtmlId?.rows[0]?.id), 'trusted staff creative saves without rejection');
+await review(trustedHtmlId?.rows[0]?.id);
 const uppercaseUrls = await as(
   db, manager,
   `select public.admin_billboard_upsert(null, $payload$${JSON.stringify({

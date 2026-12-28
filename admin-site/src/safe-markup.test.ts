@@ -1,52 +1,26 @@
-import { createElement, isValidElement, type ReactElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { safeElement } from './safe-markup';
+import { safeUrl } from './safe-markup';
 
-describe('safeElement', () => {
-  it('never hands children to a void element, even an empty array', () => {
-    // React throws "img is a self-closing/void element tag and must neither
-    // have `children` nor use `dangerouslySetInnerHTML`" (minified error #137
-    // in the browser) for this exact pattern, because an empty array is still
-    // a non-null children prop. The old SafeMarkup produced it for every
-    // billboard body that contained an image.
-    expect(() =>
-      renderToStaticMarkup(createElement('img', { src: 'https://i.ibb.co/x/y.png' }, [])),
-    ).toThrow();
-
-    const element = safeElement('img', { src: 'https://i.ibb.co/x/y.png' }, []);
-    expect(isValidElement(element)).toBe(true);
-    expect((element as ReactElement).props.children).toBeUndefined();
-    expect(renderToStaticMarkup(element as ReactElement)).toBe(
-      '<img src="https://i.ibb.co/x/y.png"/>',
+describe('safeUrl', () => {
+  it('accepts HTTPS URLs for images and CTAs', () => {
+    expect(safeUrl('https://i.ibb.co/demo/creative.webp', true)).toBe(
+      'https://i.ibb.co/demo/creative.webp',
     );
+    expect(safeUrl('https://www.bsdc.info.bd/campaign')).toBe('https://www.bsdc.info.bd/campaign');
+    expect(safeUrl('HTTPS://www.bsdc.info.bd/upper')).toBe('HTTPS://www.bsdc.info.bd/upper');
   });
 
-  it('never hands children to br or hr either', () => {
-    for (const tag of ['br', 'hr']) {
-      const element = safeElement(tag, {}, ['leftover']);
-      expect(isValidElement(element)).toBe(true);
-      expect((element as ReactElement).props.children).toBeUndefined();
-    }
+  it('accepts root-relative destinations for the CTA but not for images', () => {
+    expect(safeUrl('/p/launch')).toBe('/p/launch');
+    expect(safeUrl('/p/launch', true)).toBeUndefined();
+    expect(safeUrl('//evil.example/path')).toBeUndefined();
   });
 
-  it('passes real children to container elements', () => {
-    const element = safeElement('p', {}, ['Hello']);
-    expect(isValidElement(element)).toBe(true);
-    expect(renderToStaticMarkup(element as ReactElement)).toBe('<p>Hello</p>');
-  });
-
-  it('omits the children prop when a container has no visible children', () => {
-    const element = safeElement('p', {}, []);
-    expect(isValidElement(element)).toBe(true);
-    expect((element as ReactElement).props.children).toBeUndefined();
-    expect(renderToStaticMarkup(element as ReactElement)).toBe('<p></p>');
-  });
-
-  it('unwraps children of tags outside the allowlist', () => {
-    const unwrapped = safeElement('table', {}, ['kept']);
-    expect(isValidElement(unwrapped)).toBe(true);
-    expect((unwrapped as ReactElement).props.children).toEqual(['kept']);
-    expect(safeElement('table', {}, [])).toBeNull();
+  it('rejects non-HTTPS schemes and control characters', () => {
+    expect(safeUrl('javascript:alert(1)')).toBeUndefined();
+    expect(safeUrl('http://www.bsdc.info.bd/insecure')).toBeUndefined();
+    expect(safeUrl('/p\tevil')).toBeUndefined();
+    expect(safeUrl('/p\\evil')).toBeUndefined();
+    expect(safeUrl('')).toBeUndefined();
   });
 });
