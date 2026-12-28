@@ -245,6 +245,8 @@ export type PostRow = {
   deleted_at: string | null;
   created_at: string;
   updated_at: string;
+  pin_rank: number | null;
+  pinned_at: string | null;
 };
 
 export type PostInsert = Pick<PostRow, 'author_uid' | 'kind' | 'slug'> &

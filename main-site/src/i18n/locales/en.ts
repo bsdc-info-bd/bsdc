@@ -1657,6 +1657,7 @@ export const en = {
     trendingEmpty: 'Tags appear here once people start using them.',
   },
   feed: {
+    pinned: 'Pinned',
     heading: 'Your feed',
     description: 'Ranked by what you follow, the topics you read and how fresh a post is.',
     tabsLabel: 'Feed algorithm',
@@ -1671,7 +1672,6 @@ export const en = {
     retry: 'Try again',
     errorTitle: 'The feed could not be loaded',
     errorBody: 'Check your connection and try again.',
-    newPosts: '{{total}} new posts',
     composePrompt: 'Write a post, ask a question, share a snippet…',
     composeImage: 'Add a picture',
     answer: 'Answer it',

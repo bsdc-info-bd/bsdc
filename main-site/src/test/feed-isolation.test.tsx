@@ -11,7 +11,6 @@ import { DEFAULT_CLAIMS, useAuthStore } from '@/store/auth-store';
 const mocks = vi.hoisted(() => ({
   fetchCandidates: vi.fn(),
   fetchFeedPreferences: vi.fn(),
-  fetchNewPostCount: vi.fn(),
   hydratePosts: vi.fn(),
   recordImpression: vi.fn(),
   saveFeedPreferences: vi.fn(),
@@ -20,7 +19,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/feed/feed-repository', () => ({
   fetchCandidates: mocks.fetchCandidates,
   fetchFeedPreferences: mocks.fetchFeedPreferences,
-  fetchNewPostCount: mocks.fetchNewPostCount,
   hydratePosts: mocks.hydratePosts,
   recordImpression: mocks.recordImpression,
   saveFeedPreferences: mocks.saveFeedPreferences,
@@ -100,7 +98,6 @@ function makeWrapper(client: QueryClient) {
 beforeEach(() => {
   vi.clearAllMocks();
   useAuthStore.getState().reset();
-  mocks.fetchNewPostCount.mockResolvedValue(0);
   mocks.recordImpression.mockResolvedValue(undefined);
   mocks.fetchFeedPreferences.mockResolvedValue({
     algorithm: 'ranked',

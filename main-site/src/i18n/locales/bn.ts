@@ -1640,6 +1640,7 @@ export const bn: Translation = {
     trendingEmpty: 'মানুষ ট্যাগ ব্যবহার শুরু করলে সেগুলো এখানে দেখা যাবে।',
   },
   feed: {
+    pinned: 'পিন করা হয়েছে',
     heading: 'আপনার ফিড',
     description: 'আপনি কাকে অনুসরণ করেন, কোন বিষয় পড়েন এবং পোস্ট কত নতুন তার ভিত্তিতে সাজানো।',
     tabsLabel: 'ফিড অ্যালগরিদম',
@@ -1654,7 +1655,6 @@ export const bn: Translation = {
     retry: 'আবার চেষ্টা করুন',
     errorTitle: 'ফিড লোড করা যায়নি',
     errorBody: 'সংযোগ যাচাই করে আবার চেষ্টা করুন।',
-    newPosts: '{{total}}টি নতুন পোস্ট',
     composePrompt: 'একটি পোস্ট লিখুন, প্রশ্ন করুন বা স্নিপেট শেয়ার করুন…',
     composeImage: 'ছবি যোগ করুন',
     answer: 'উত্তর দিন',
