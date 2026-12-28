@@ -37,7 +37,7 @@ function pushServiceWorkerPlugin(): Plugin {
           emptyOutDir: false,
           sourcemap: false,
           minify: 'esbuild',
-          target: 'es2022',
+          target: 'es2019',
           rollupOptions: {
             input: fileURLToPath(new URL('./src/sw.ts', import.meta.url)),
             output: {
@@ -64,7 +64,7 @@ export default defineConfig({
   },
   preview: { host: '0.0.0.0', port: 4173 },
   build: {
-    target: 'es2022',
+    target: 'es2019',
     sourcemap: false,
     cssCodeSplit: true,
     chunkSizeWarningLimit: 600,
