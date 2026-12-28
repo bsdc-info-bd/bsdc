@@ -110,34 +110,15 @@ export async function fetchBillboards(
   return (data ?? []).map(toServedBillboard);
 }
 
-const HIDDEN_KEY = 'bsdc:billboards:hidden:v1';
-const memoryHidden = new Set<string>();
-
-export function getHiddenBillboards(): string[] {
-  if (typeof window === 'undefined') return [...memoryHidden];
+// Billboards are part of the page and are never dismissable. Readers who hid
+// units under the old dismissable policy must see every unit again, so any
+// persisted hide list is erased on load and nothing writes one anymore.
+const LEGACY_HIDDEN_KEY = 'bsdc:billboards:hidden:v1';
+if (typeof window !== 'undefined') {
   try {
-    const raw = window.localStorage.getItem(HIDDEN_KEY);
-    if (raw) {
-      const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        parsed
-          .filter((id): id is string => typeof id === 'string')
-          .forEach((id) => memoryHidden.add(id));
-      }
-    }
+    window.localStorage.removeItem(LEGACY_HIDDEN_KEY);
   } catch {
-    // The server dismissal remains authoritative when storage is unavailable.
-  }
-  return [...memoryHidden];
-}
-
-export function rememberHiddenBillboard(id: string): void {
-  memoryHidden.add(id);
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(HIDDEN_KEY, JSON.stringify([...memoryHidden].slice(-100)));
-  } catch {
-    // Keep the in-memory dismissal for this session.
+    // Storage unavailable: nothing to clean up.
   }
 }
 

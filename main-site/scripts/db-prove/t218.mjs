@@ -164,9 +164,13 @@ check(firstImpression?.rows[0]?.recorded === true && replayImpression?.rows[0]?.
 const capped = await serveMember('feed_first');
 check(capped?.rows.length === 0, 'the daily impression frequency cap suppresses further delivery');
 await as(db, member, `select public.record_billboard_event('${feedId}', 'click', '', '${eventKey('003')}', 1200, true) as recorded`, 'an asynchronous click is recorded');
-const dismissed = await as(db, member, `select public.record_billboard_event('${feedId}', 'dismiss', '', '${eventKey('004')}', 0, true) as recorded`, 'a dismissible billboard can be dismissed');
+await expectFail(
+  db, member,
+  `select public.record_billboard_event('${feedId}', 'dismiss', '', '${eventKey('004')}', 0, true)`,
+  '22023', 'billboards are part of the page: a dismissible billboard also rejects dismissal events',
+);
 const suppression = await db.query(`select count(*)::integer as count from public.billboard_dismissals where billboard_id = '${feedId}'`);
-check(dismissed?.rows[0]?.recorded === true && suppression.rows[0].count === 1, 'dismissal writes durable viewer suppression');
+check(suppression.rows[0].count === 0, 'no viewer suppression is ever written');
 
 // Non-dismissible inventory and content changes have explicit server guards.
 const permanentId = await create('Permanent announcement', { placement: 'mobile_slide', dismissible: false });
@@ -207,8 +211,9 @@ check(
   'the RPC and table constraints accept uppercase HTTPS without rejecting Markdown autolinks',
   uppercaseUrls?.error?.message ?? '',
 );
-// A page session is shared by sibling slots: verified units suppress one another,
-// the three-active-unit budget is enforced by SQL, and dismissal frees a slot.
+// A page session is shared by sibling slots: the verified allocation is
+// re-served on every refetch so live slots never blink out, the fresh-unit
+// budget is enforced by SQL, and legacy dismissal rows never suppress delivery.
 const sessionIds = [];
 for (const name of ['Session unit one', 'Session unit two', 'Session unit three', 'Session replacement']) {
   const id = await create(name, { placement: 'feed_second', freq_cap_daily: 20 });
@@ -238,26 +243,36 @@ for (const [index, id] of sessionShown.entries()) {
     `a verified impression is stored for page session unit ${index + 1}`,
   );
 }
-const sessionCapped = await serveSession();
-check(sessionCapped?.rows.length === 0, 'SQL suppresses repeat delivery and enforces the three-unit page cap');
-const dismissedSessionId = sessionShown[0];
-await asAnon(
-  db,
-  `select public.record_billboard_event(
-    '${dismissedSessionId}', 'dismiss', '${sessionToken}', '${eventKey('110')}', 0, true, '${sessionPageKey}'
-  ) as recorded`,
-  'a page-session unit can be dismissed',
-);
-const sessionReplacement = await serveSession();
+const sessionRefetch = await serveSession();
+const refetchIds = sessionRefetch?.rows.map((row) => row.id) ?? [];
 check(
-  sessionReplacement?.rows.length === 1 && !sessionShown.includes(sessionReplacement.rows[0].id),
-  'dismissal releases page capacity for a different replacement',
-  JSON.stringify(sessionReplacement?.rows ?? sessionReplacement),
+  refetchIds.length === 3 && sessionShown.every((id) => refetchIds.includes(id)),
+  'a poll refetch re-serves exactly the verified page-session allocation',
+  JSON.stringify(sessionRefetch?.rows ?? sessionRefetch),
 );
+// Rotation shuffles the first batch, so the fresh outsider is whichever unit
+// the first three did not verify — not a fixed creation index.
+const freshOutsider = sessionIds.find((id) => !sessionShown.includes(id));
+check(
+  typeof freshOutsider === 'string' && !refetchIds.includes(freshOutsider),
+  'a fresh unit cannot join a page session whose budget is already spent',
+);
+const legacyDismissalId = sessionShown[0];
+await db.query(
+  `insert into public.billboard_dismissals (billboard_id, viewer_key)
+   values ('${legacyDismissalId}', bsdc.billboard_viewer_key('${sessionToken}'))`,
+);
+const afterLegacyDismissal = await serveSession();
+check(
+  (afterLegacyDismissal?.rows.map((row) => row.id) ?? []).includes(legacyDismissalId),
+  'a legacy dismissal row never suppresses delivery',
+  JSON.stringify(afterLegacyDismissal?.rows ?? afterLegacyDismissal),
+);
+await db.query(`delete from public.billboard_dismissals`);
 const freshSession = await serveSession('page-session-proof-0002');
 check(
   freshSession?.rows.some((row) => sessionShown.slice(1).includes(row.id)),
-  'a different page key starts a fresh suppression session',
+  'a different page key starts a fresh allocation session',
 );
 await expectFail(
   db, member,
@@ -278,7 +293,7 @@ const metrics = await as(db, manager, `select * from public.admin_billboard_metr
 const scheduledMetric = metrics?.rows.find((row) => row.id === scheduledId);
 const feedMetric = metrics?.rows.find((row) => row.id === feedId);
 check(scheduledMetric?.status === 'scheduled', 'metrics expose Scheduled status');
-check(feedMetric?.status === 'draft' && Number(feedMetric?.impressions) === 1 && Number(feedMetric?.clicks) === 1 && Number(feedMetric?.dismissals) === 1, 'metrics expose Draft status and event totals');
+check(feedMetric?.status === 'draft' && Number(feedMetric?.impressions) === 1 && Number(feedMetric?.clicks) === 1 && Number(feedMetric?.dismissals) === 0, 'metrics expose Draft status and event totals');
 
 const defaultTemplate = await db.query(`select column_default from information_schema.columns where table_schema = 'public' and table_name = 'billboards' and column_name = 'template'`);
 check(defaultTemplate.rows[0]?.column_default === "'plain'::text", 'the template default is a valid plain card');

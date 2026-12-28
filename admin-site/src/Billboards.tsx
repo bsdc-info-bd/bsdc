@@ -98,7 +98,6 @@ function Preview({
           <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase' }}>
             {draft.badgeLabel || 'Announcement'}
           </span>
-          {draft.dismissible ? <span aria-label="Dismiss preview">×</span> : null}
         </div>
         {image && draft.template !== 'inline' ? (
           <img
@@ -539,14 +538,6 @@ export function Billboards(): ReactElement {
                     Android
                   </label>
                 </fieldset>
-                <label className="kit-row">
-                  <input
-                    type="checkbox"
-                    checked={draft.dismissible}
-                    onChange={(event) => update('dismissible', event.target.checked)}
-                  />{' '}
-                  Allow dismissal with remembered state
-                </label>
                 {formError ? (
                   <Banner tone="bad" title="Could not save">
                     <p className="kit-small">{formError}</p>

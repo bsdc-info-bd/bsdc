@@ -78,10 +78,6 @@ enum class BillboardPresentation {
 
 private const val BILLBOARD_PREFS = "bsdc_billboards_prefs"
 private const val VIEWER_KEY = "viewer_token_v1"
-private const val HIDDEN_KEY = "hidden_billboards_v1"
-private val UUID_PATTERN = Regex(
-    "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-)
 private val VIEWER_TOKEN_PATTERN = Regex("^[A-Za-z0-9_-]{16,80}$")
 
 /** Anonymous viewers get a stable token; signed-in viewers are keyed by Firebase UID server-side. */
@@ -124,22 +120,6 @@ object BsdcBillboardPageKeys {
 @Composable
 fun rememberBsdcBillboardPageKey(key: String? = null): String =
     remember(key) { UUID.randomUUID().toString() }
-
-object BsdcBillboardHiddenStore {
-    fun read(context: Context): List<String> = runCatching {
-        BsdcSecurePrefs.open(context, BILLBOARD_PREFS).getString(HIDDEN_KEY, "").orEmpty()
-            .split(',').map { it.trim() }.filter { UUID_PATTERN.matches(it) }.distinct().takeLast(100)
-    }.getOrDefault(emptyList())
-
-    fun add(context: Context, id: String) {
-        if (!UUID_PATTERN.matches(id)) return
-        runCatching {
-            val next = (read(context) + id).distinct().takeLast(100)
-            BsdcSecurePrefs.open(context, BILLBOARD_PREFS).edit()
-                .putString(HIDDEN_KEY, next.joinToString(",")).apply()
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
