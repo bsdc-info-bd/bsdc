@@ -135,6 +135,10 @@ fun BsdcBillboardSlot(
     slotIndex: Int = 0,
     presentation: BillboardPresentation = BillboardPresentation.INLINE,
     pageKey: String? = null,
+    /** Invoked when a modal presentation actually opens with a unit. */
+    onPresentationOpened: (() -> Unit)? = null,
+    /** Invoked when the reader closes a modal presentation. */
+    onPresentationClosed: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val viewerToken = remember(context) { BsdcBillboardViewerToken.getOrCreate(context) }
@@ -231,9 +235,13 @@ fun BsdcBillboardSlot(
             BillboardPresentation.SLIDE,
             BillboardPresentation.BOTTOM_SHEET,
             -> ModalBottomSheet(
-                onDismissRequest = { presentationDismissed = true },
+                onDismissRequest = {
+                    presentationDismissed = true
+                    onPresentationClosed?.invoke()
+                },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             ) {
+                LaunchedEffect(current.id) { onPresentationOpened?.invoke() }
                 content()
             }
         }

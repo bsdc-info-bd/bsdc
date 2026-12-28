@@ -32,24 +32,11 @@ class FeedStatusStateTest {
     }
 
     @Test
-    fun newPostCountStartsAtZeroSoThePillStaysHidden() {
-        val state = FeedStatusState()
-        assertEquals(0, state.newPostCount)
-
-        state.newPostCount = 7
-        assertEquals(7, state.newPostCount)
-
-        state.newPostCount = 0
-        assertEquals(0, state.newPostCount)
-    }
-
-    @Test
-    fun cacheNoticeIsIndependentOfTheToastAndThePill() {
+    fun cacheNoticeIsIndependentOfTheToast() {
         val state = FeedStatusState()
         state.fromCache = true
         assertTrue(state.fromCache)
         assertNull(state.message)
-        assertEquals(0, state.newPostCount)
 
         state.message = "Post link copied to clipboard."
         assertTrue("serving from cache must survive a toast", state.fromCache)
@@ -107,14 +94,13 @@ class FeedStatusStateTest {
         val handle = Snapshot.registerGlobalWriteObserver { writes.add(it) }
         try {
             state.message = "Sign in to bookmark posts offline."
-            state.newPostCount = 3
             state.fromCache = true
         } finally {
             handle.dispose()
         }
         assertEquals(
             "each field write must be a snapshot write, otherwise readers never recompose",
-            3,
+            2,
             writes.size,
         )
     }

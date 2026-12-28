@@ -24,7 +24,6 @@ import { FeedRail, TrendingTags } from '@/components/feed/FeedRail';
 import { RightRail } from '@/components/billboards/RightRail';
 import { TagSearch } from '@/components/feed/TagSearch';
 import { ProfileCompletenessCard } from '@/components/suggestions/SmartSuggestionsCard';
-import { ActivityPersonalizationCard } from '@/components/personalization/ActivityPersonalizationCard';
 import { useActivityPersonalization } from '@/hooks/use-activity-personalization';
 import type { ActivityLayout } from '@/lib/personalization/activity';
 import { cn } from '@/lib/cn';
@@ -51,7 +50,7 @@ export default function HomePage() {
   const language = i18n.language === 'bn' ? 'bn' : 'en';
   const isSignedIn = useAuthStore(selectIsSignedIn);
   const myProfile = useProfileStore((state) => state.profile);
-  const { personalization, isLoading, isError, refetch } = useActivityPersonalization();
+  const { personalization } = useActivityPersonalization();
 
   if (isSignedIn) {
     return (
@@ -92,12 +91,8 @@ export default function HomePage() {
           }
           personalization={personalization.layout}
         >
-          <ActivityPersonalizationCard
-            personalization={personalization}
-            isLoading={isLoading}
-            isError={isError}
-            onRetry={refetch}
-          />
+          {/* The activity card moved into a bottom sheet opened from the
+              account menu — the feed leads the page now. */}
           <SectionHeading title={t('feed.heading')} description={t('feed.description')} />
           <div className="mt-4">
             <ComposeBox />

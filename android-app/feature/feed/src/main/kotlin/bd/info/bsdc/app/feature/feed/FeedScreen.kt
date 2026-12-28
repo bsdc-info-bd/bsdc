@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -130,6 +131,8 @@ fun FeedScreen(
     repository: FeedRepository,
     imageLoader: ImageLoader,
     viewerUid: String?,
+    /** Server-verified admin/owner, from the app shell's role resolution. */
+    viewerIsAdmin: Boolean = false,
     language: AppLanguage,
     onOpenPost: (FeedPost) -> Unit,
     onOpenTrashChanged: ((Boolean) -> Unit)? = null,
@@ -172,7 +175,6 @@ fun FeedScreen(
     // write this and one small strip reads it: keeping the state in a holder means a bookmark
     // tap recomposes FeedStatusStrip, not the whole body and every visible post card.
     val status = rememberFeedStatusState()
-    var newPostCountTab by remember { mutableStateOf<FeedTab?>(null) }
     // Cursor, in-flight flag and end-of-feed for the next page. Same shape as the status strip:
     // the body writes these, only the footer row reads them.
     val paging = rememberFeedPagingState()
@@ -182,6 +184,8 @@ fun FeedScreen(
 
     var lightboxData by remember { mutableStateOf<Pair<String, String>?>(null) }
     var actionSheetPost by remember { mutableStateOf<FeedPost?>(null) }
+    var pinSheetPost by remember { mutableStateOf<FeedPost?>(null) }
+    var pinBusy by remember { mutableStateOf(false) }
     var trashConfirmPost by remember { mutableStateOf<FeedPost?>(null) }
     var reportTargetPost by remember { mutableStateOf<FeedPost?>(null) }
     var trashSheetOpen by remember { mutableStateOf(false) }
@@ -332,12 +336,6 @@ fun FeedScreen(
     }
 
     suspend fun load(tab: FeedTab, refreshMode: Boolean) {
-        if (newPostCountTab != tab) {
-            // Counts are relative to a feed's newest visible post. Never carry another tab's
-            // count across the switch, but keep this tab's last verified value during offline reloads.
-            status.newPostCount = 0
-            newPostCountTab = tab
-        }
         if (refreshMode) isRefreshing = true else isLoading = true
         // Clear the previous page one's cursor before awaiting, so the trigger cannot start a
         // continuation for the tab being replaced while this load is still in flight.
@@ -357,7 +355,6 @@ fun FeedScreen(
         }
         reconcileDisplayedLikes()
         status.fromCache = bundle.isFromOfflineCache
-        if (!bundle.isFromOfflineCache) status.newPostCount = 0
         paging.nextCursor = bundle.nextCursor
         // An offline page is the cache, not the end of the feed: saying "you are all caught up"
         // over 45 cached rows would be a lie the member cannot check.
@@ -454,17 +451,6 @@ fun FeedScreen(
         load(selectedTab, refreshMode = false)
     }
 
-    LaunchedEffect(selectedTab, posts.firstOrNull()?.publishedAt) {
-        val newest = posts.firstOrNull()?.publishedAt.orEmpty()
-        if (newest.isBlank()) return@LaunchedEffect
-        while (true) {
-            delay(25_000L)
-            // A transient timeout is not proof that there are zero new posts. Keep the last
-            // verified count until a successful RPC response replaces it.
-            repository.fetchNewPostCount(newest)?.let { status.newPostCount = it }
-        }
-    }
-
     BsdcResponsiveContainer(
         maxWidth = 760.dp,
         modifier = modifier.fillMaxSize(),
@@ -540,7 +526,6 @@ fun FeedScreen(
         FeedStatusStrip(
             state = status,
             language = language,
-            onRefresh = { scope.launch { load(selectedTab, refreshMode = true) } },
         )
 
         BsdcMobileBillboardBanners(
@@ -563,7 +548,12 @@ fun FeedScreen(
         ) {
             val hiddenCount = hiddenPostIds.size
             val visiblePosts = remember(posts, hiddenCount) {
-                FeedCoverRanking.coverLed(posts.filter { hiddenPostIds[it.id] != true })
+                // Admin pins lead the feed in strict rank order (1 -> 2 -> 3),
+                // ahead of every ranked position; the rest keep the cover-led
+                // order. Mirrors the web feed's orderFeedWithPinned.
+                orderPinnedFirst(
+                    FeedCoverRanking.coverLed(posts.filter { hiddenPostIds[it.id] != true }),
+                )
             }
 
             // Which post index a suggestion rail renders *after*. Empty when the shell hands in no
@@ -978,6 +968,28 @@ fun FeedScreen(
                         },
                     )
                 }
+                // Admin-only pin management. The admin_pin_post RPC enforces
+                // the role server-side; this gate is the UI half of the check.
+                if (viewerIsAdmin) {
+                    BsdcActionSheetItem(
+                        label = if (bn) {
+                            if (target.pinRank != null) "পিন ম্যানেজ করুন" else "পিন করুন"
+                        } else {
+                            if (target.pinRank != null) "Manage pin" else "Pin post"
+                        },
+                        subtitle = if (bn) {
+                            "ফিডের একদম উপরে প্রায়োরিটি র‍্যাঙ্ক ১-৩"
+                        } else {
+                            "Lead the feed with priority rank 1-3"
+                        },
+                        icon = Icons.Rounded.PushPin,
+                        tone = BsdcTone.INFO,
+                        onClick = {
+                            actionSheetPost = null
+                            pinSheetPost = target
+                        },
+                    )
+                }
                 BsdcActionSheetItem(
                     label = if (isSaved) {
                         if (bn) "বুকমার্ক থেকে সরান" else "Remove bookmark"
@@ -1082,6 +1094,81 @@ fun FeedScreen(
                         onClick = {
                             actionSheetPost = null
                             reportTargetPost = target
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    // Admin pin dialog: assign rank 1-3 or unpin. The server enforces the
+    // admin role, keeps one pin per rank and shifts colliding pins down; a
+    // pin pushed past rank 3 is released. This sheet only presents the choice.
+    pinSheetPost?.let { target ->
+        ModalBottomSheet(
+            onDismissRequest = { pinSheetPost = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = if (bn) "পিন র‍্যাঙ্ক বেছে নিন" else "Choose a pin rank",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+                for (rank in 1..3) {
+                    val isCurrent = target.pinRank == rank
+                    BsdcActionSheetItem(
+                        label = if (bn) "র‍্যাঙ্ক $rank" else "Rank $rank",
+                        subtitle = when {
+                            isCurrent && bn -> "এই পোস্ট এখন এই র‍্যাঙ্কে আছে"
+                            isCurrent -> "This post holds this rank"
+                            else -> null
+                        },
+                        icon = Icons.Rounded.PushPin,
+                        tone = if (isCurrent) BsdcTone.OK else BsdcTone.NEUTRAL,
+                        onClick = {
+                            if (pinBusy) return@BsdcActionSheetItem
+                            pinBusy = true
+                            scope.launch {
+                                val ok = repository.setPostPin(target.id, rank)
+                                pinBusy = false
+                                pinSheetPost = null
+                                status.message = if (ok) {
+                                    if (bn) "র‍্যাঙ্ক $rank পিন হয়েছে।" else "Pinned at rank $rank."
+                                } else {
+                                    if (bn) "পিন আপডেট করা যায়নি।" else "Could not update the pin."
+                                }
+                                if (ok) load(selectedTab, refreshMode = true)
+                            }
+                        },
+                    )
+                }
+                if (target.pinRank != null) {
+                    BsdcActionSheetItem(
+                        label = if (bn) "আনপিন করুন" else "Unpin",
+                        icon = Icons.Rounded.PushPin,
+                        tone = BsdcTone.BAD,
+                        onClick = {
+                            if (pinBusy) return@BsdcActionSheetItem
+                            pinBusy = true
+                            scope.launch {
+                                val ok = repository.setPostPin(target.id, null)
+                                pinBusy = false
+                                pinSheetPost = null
+                                status.message = if (ok) {
+                                    if (bn) "পিন তুলে নেওয়া হয়েছে।" else "Unpinned."
+                                } else {
+                                    if (bn) "পিন আপডেট করা যায়নি।" else "Could not update the pin."
+                                }
+                                if (ok) load(selectedTab, refreshMode = true)
+                            }
                         },
                     )
                 }
@@ -1294,6 +1381,27 @@ private fun FeedPostCard(
                         cornerRadiusDp = 8,
                         onTapOpenLightbox = { onOpenImageLightbox(leadImage) },
                         onDoubleTap = { triggerDoubleTapBurst() },
+                    )
+                }
+            }
+            if (post.pinRank != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp, start = 12.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PushPin,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = if (bn) "পিন করা হয়েছে" else "Pinned",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }

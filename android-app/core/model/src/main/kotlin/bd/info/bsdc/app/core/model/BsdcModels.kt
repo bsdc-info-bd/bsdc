@@ -556,6 +556,8 @@ data class FeedPost(
     val allowComments: Boolean = true,
     val publishedAt: String = "",
     val createdAt: String = "",
+    /** Admin pin rank 1..3; null when unpinned. Mirrors the web feed's pinRank. */
+    val pinRank: Int? = null,
     val author: PostAuthorSummary? = null,
     val tags: List<String> = emptyList(),
     val media: List<PostMediaModel> = emptyList(),

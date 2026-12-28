@@ -5,6 +5,7 @@ import { useAlertIslandStore } from '@/lib/alerts/smart-alerts';
 import { cn } from '@/lib/cn';
 import { chromeFor } from '@/lib/layout/chrome';
 import { useOrderAlarmStore } from '@/lib/mk/order-alarm';
+import { ActivitySheet } from '@/components/personalization/ActivitySheet';
 import { useCommandPaletteHotkey } from '@/hooks/use-command-palette-hotkey';
 import { useNotificationRealtime } from '@/hooks/use-notification-realtime';
 import { usePublishPresence } from '@/hooks/use-presence';
@@ -105,6 +106,7 @@ export function AppShell() {
       </main>
       {chrome.footer ? <Footer /> : null}
       {chrome.bottomNav ? <BottomNav /> : null}
+      <ActivitySheet />
       {commandPaletteMounted || commandPaletteOpen ? (
         <Suspense fallback={null}>
           <CommandPalette />

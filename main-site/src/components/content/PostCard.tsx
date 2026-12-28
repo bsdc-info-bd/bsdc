@@ -1,5 +1,6 @@
-import { Clock, Eye, Hash, MessageSquare } from 'lucide-react';
+import { Clock, Eye, Hash, MessageSquare, MoreVertical, Pin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useEffect, useRef, useState } from 'react';
 import { VerifiedNameGlyph } from '@/components/badge/VerifiedNameGlyph';
 import { Link } from 'react-router-dom';
 import { MediaGallery } from '@/components/media/MediaGallery';
@@ -12,6 +13,8 @@ import { placementFor } from '@/lib/media/arrangement';
 import { toGalleryItems } from '@/lib/media/gallery-items';
 import { isRepairableMediaHost } from '@/lib/media/hosts';
 import { channelPath, groupPath, profilePath } from '@/lib/site';
+import { PinPostDialog } from '@/components/content/PinPostDialog';
+import { useAuthStore } from '@/store/auth-store';
 import { tagTone } from '@/lib/tags/tag-color';
 import type { FeedTopComment } from '@/lib/interactions/interaction-repository';
 
@@ -102,6 +105,22 @@ export function PostCard({
   const placement = placementFor(pictures);
   const galleryLabel = t('media.gallery.postImages');
 
+  // Admin-only pin management. The database enforces the role server-side;
+  // this gate only keeps the control out of non-admins' hands in the UI.
+  const role = useAuthStore((state) => state.claims?.role);
+  const isAdmin = role === 'admin' || role === 'owner';
+  const [pinMenuOpen, setPinMenuOpen] = useState(false);
+  const [pinDialogOpen, setPinDialogOpen] = useState(false);
+  const pinMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!pinMenuOpen) return;
+    function onDocClick(event: MouseEvent) {
+      if (!pinMenuRef.current?.contains(event.target as Node)) setPinMenuOpen(false);
+    }
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [pinMenuOpen]);
+
   return (
     <article
       className={cn(
@@ -149,6 +168,41 @@ export function PostCard({
                 <p className="text-2xs text-muted">
                   {formatRelativeTime(new Date(when), language)}
                 </p>
+                {isAdmin ? (
+                  <div ref={pinMenuRef} className="relative ms-auto shrink-0">
+                    <button
+                      type="button"
+                      aria-label={t('post.managePin', 'Manage pin')}
+                      aria-expanded={pinMenuOpen}
+                      aria-haspopup="menu"
+                      onClick={() => setPinMenuOpen((open) => !open)}
+                      className="rounded-full p-1.5 text-muted transition hover:bg-[#F3F4F6] hover:text-green-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600"
+                    >
+                      <MoreVertical size={16} aria-hidden="true" />
+                    </button>
+                    {pinMenuOpen ? (
+                      <div
+                        role="menu"
+                        className="absolute end-0 top-9 z-20 w-52 overflow-hidden rounded-lg border border-[#E5E5E5] bg-white shadow-lg"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-sm hover:bg-green-50"
+                          onClick={() => {
+                            setPinMenuOpen(false);
+                            setPinDialogOpen(true);
+                          }}
+                        >
+                          <Pin size={15} aria-hidden="true" />
+                          {post.pinRank
+                            ? t('post.managePin', 'Manage pin')
+                            : t('post.pinPost', 'Pin post')}
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             </>
           ) : null}
@@ -300,6 +354,9 @@ export function PostCard({
           ) : null}
         </div>
       </div>
+      {isAdmin ? (
+        <PinPostDialog post={pinDialogOpen ? post : null} onClose={() => setPinDialogOpen(false)} />
+      ) : null}
     </article>
   );
 }

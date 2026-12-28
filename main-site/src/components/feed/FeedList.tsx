@@ -1,4 +1,4 @@
-import { CheckCircle2, Compass, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { CheckCircle2, Compass, Pin, SlidersHorizontal } from 'lucide-react';
 import { Fragment, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdSlot } from '@/components/ads/AdSlot';
@@ -15,7 +15,6 @@ import {
   MAX_PAID_ADS_PER_PAGE,
 } from '@/lib/billboards/billboard-policy';
 import { billboardPageKey } from '@/lib/billboards/billboard-repository';
-import { formatNumber } from '@/lib/format';
 import { ROUTES } from '@/lib/site';
 
 export interface FeedListProps {
@@ -33,8 +32,7 @@ export function FeedList({
   emptyDescription,
   maxAds = MAX_PAID_ADS_PER_PAGE,
 }: FeedListProps) {
-  const { t, i18n } = useTranslation();
-  const language = i18n.language === 'en' ? 'en' : 'bn';
+  const { t } = useTranslation();
   const breakpoint = useBillboardBreakpoint();
   const billboardPlacements = billboardPlacementsForSurface('feed', breakpoint);
   const pageKey = billboardPageKey();
@@ -122,14 +120,6 @@ export function FeedList({
         includeSlide={includesBillboardPlacement(billboardPlacements, 'mobile_slide')}
         pageKey={pageKey}
       />
-      {feed.newPostCount > 0 ? (
-        <div className="sticky top-16 z-20 flex justify-center">
-          <Button size="sm" variant="secondary" onClick={feed.refresh}>
-            <RefreshCw aria-hidden className="size-4" />
-            {t('feed.newPosts', { total: formatNumber(feed.newPostCount, language) })}
-          </Button>
-        </div>
-      ) : null}
 
       {feed.onlyOwnByPreferences ? (
         <Alert tone="info" title={t('feed.filteredOthersTitle')}>
@@ -163,6 +153,12 @@ export function FeedList({
               />
             ) : null}
             <div ref={feed.observe(post.id)}>
+              {typeof post.pinRank === 'number' ? (
+                <p className="mb-1 flex items-center gap-1 text-xs font-semibold text-primary">
+                  <Pin aria-hidden className="size-3.5" />
+                  {t('feed.pinned', { count: post.pinRank })}
+                </p>
+              ) : null}
               {/* The first card is the page's LCP element, so its picture is the one
                   worth telling the browser not to defer. */}
               <PostCard

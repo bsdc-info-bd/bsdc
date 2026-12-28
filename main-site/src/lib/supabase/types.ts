@@ -245,6 +245,8 @@ export type PostRow = {
   deleted_at: string | null;
   created_at: string;
   updated_at: string;
+  pin_rank: number | null;
+  pinned_at: string | null;
 };
 
 export type PostInsert = Pick<PostRow, 'author_uid' | 'kind' | 'slug'> &
@@ -3150,6 +3152,10 @@ export type Database = {
       admin_billboard_review: {
         Args: { p_id: string; p_approved: boolean; p_published: boolean };
         Returns: boolean;
+      };
+      admin_pin_post: {
+        Args: { p_post_id: string; p_rank: number | null };
+        Returns: undefined;
       };
       admin_billboard_delete: { Args: { p_id: string }; Returns: boolean };
       admin_billboard_metrics: { Args: Record<never, never>; Returns: Json };

@@ -320,3 +320,19 @@ export function mergePages(pages: readonly (readonly ScoredCandidate[])[]): Scor
   }
   return merged;
 }
+
+/**
+ * Admin pins (rank 1..3) lead the feed in strict rank order; every other post
+ * keeps its ranked position. This is the single presentation rule both web and
+ * Android mirror — the database guarantees at most one pin per rank.
+ */
+export function orderFeedWithPinned<T extends { id: string; pinRank?: number | null }>(
+  posts: readonly T[],
+): T[] {
+  const pinned = posts
+    .filter((post): post is T & { pinRank: number } => typeof post.pinRank === 'number')
+    .sort((a, b) => a.pinRank - b.pinRank);
+  if (pinned.length === 0) return [...posts];
+  const pinnedIds = new Set(pinned.map((post) => post.id));
+  return [...pinned, ...posts.filter((post) => !pinnedIds.has(post.id))];
+}

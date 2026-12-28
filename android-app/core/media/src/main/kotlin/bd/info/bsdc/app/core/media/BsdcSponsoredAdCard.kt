@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -66,7 +64,6 @@ import bd.info.bsdc.app.core.network.BsdcSecurePrefs
 import bd.info.bsdc.app.core.network.SupabaseRestClient
 import bd.info.bsdc.app.core.network.fetchServedAds
 import bd.info.bsdc.app.core.network.recordAdEvent
-import bd.info.bsdc.app.core.network.submitAdFeedback
 import coil3.ImageLoader
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -111,31 +108,13 @@ object BsdcAdHiddenStore {
             .takeLast(40)
     }.getOrDefault(emptyList())
 
-    fun add(context: Context, creativeId: String) {
-        val clean = creativeId.trim()
-        if (!UUID_PATTERN.matches(clean)) return
+    /** Ads are strictly non-removable: erase anything persisted under the old hide policy. */
+    fun clear(context: Context) {
         runCatching {
-            val next = (read(context) + clean).distinct().takeLast(40)
-            BsdcSecurePrefs.open(context, PREFS_NAME)
-                .edit()
-                .putString(KEY_HIDDEN_IDS, next.joinToString(","))
-                .apply()
+            BsdcSecurePrefs.open(context, PREFS_NAME).edit().remove(KEY_HIDDEN_IDS).apply()
         }
     }
 }
-
-private data class AdFeedbackChoice(
-    val reason: String,
-    val en: String,
-    val bn: String,
-)
-
-private val AD_FEEDBACK_CHOICES = listOf(
-    AdFeedbackChoice("not_relevant", "Not relevant", "প্রাসঙ্গিক নয়"),
-    AdFeedbackChoice("seen_too_often", "Seen too often", "বারবার দেখছি"),
-    AdFeedbackChoice("already_bought", "Already joined", "যুক্ত আছি"),
-    AdFeedbackChoice("inappropriate", "Report ad", "রিপোর্ট করুন"),
-)
 
 /**
  * Self-contained native sponsored slot backed by the 0207 algorithmic auction
@@ -265,6 +244,14 @@ fun BsdcAdSlot(
         visibleSinceMs = 0L
     }
 
+    // Ads are strictly non-removable: once per composition, erase any hides
+    // persisted under the retired close-button policy so every unit is
+    // deliverable again, exactly like the web's wipe of the same state.
+    LaunchedEffect(context) {
+        BsdcAdHiddenStore.clear(context)
+        localHidden = emptySet()
+    }
+
     val visiblePool = remember(ads, localHidden, refreshTick, context, sessionRevision) {
         val persistedHidden = BsdcAdHiddenStore.read(context).toSet()
         val hidden = persistedHidden.toSet() + localHidden + session.hiddenIds()
@@ -365,17 +352,6 @@ fun BsdcAdSlot(
         } else {
             null
         },
-        onHide = { reason ->
-            val cid = activeAd.creativeId
-            session.hide(slotId, cid)
-            localHidden = localHidden + cid
-            BsdcAdHiddenStore.add(context, cid)
-            scope.launch {
-                // Succeeds for authenticated members; cleanly ignored for guests.
-                supabase.submitAdFeedback(creativeId = cid, reason = reason)
-            }
-            refreshTick += 1
-        },
     )
 }
 
@@ -390,7 +366,6 @@ fun BsdcSponsoredAdCard(
     placement: AdPlacement = AdPlacement.FEED,
     onViewabilityChanged: (Boolean) -> Unit = {},
     onSecondaryClick: (() -> Unit)? = null,
-    onHide: ((String) -> Unit)? = null,
 ) {
     val bn = language == AppLanguage.BN
     val tokens = BsdcThemeTokens.colors
@@ -524,22 +499,6 @@ fun BsdcSponsoredAdCard(
                                 modifier = Modifier.size(16.dp),
                             )
                         }
-                        if (onHide != null) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .clickable(role = Role.Button) { onHide("hide") },
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.VisibilityOff,
-                                    contentDescription = if (bn) "বিজ্ঞাপন লুকান" else "Hide ad",
-                                    tint = tokens.mutedText,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
                     }
                 }
 
@@ -569,30 +528,6 @@ fun BsdcSponsoredAdCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = tokens.mutedText,
                             )
-                            if (onHide != null) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    AD_FEEDBACK_CHOICES.forEach { choice ->
-                                        Surface(
-                                            onClick = {
-                                                infoOpen = false
-                                                onHide(choice.reason)
-                                            },
-                                            shape = RoundedCornerShape(999.dp),
-                                            color = MaterialTheme.colorScheme.surface,
-                                            border = BorderStroke(1.dp, tokens.border),
-                                        ) {
-                                            Text(
-                                                text = if (bn) choice.bn else choice.en,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
                         }
                     }
                 }

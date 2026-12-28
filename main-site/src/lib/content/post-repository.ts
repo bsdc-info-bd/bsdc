@@ -67,6 +67,8 @@ export interface Post {
   createdAt: string;
   author: PostAuthor | null;
   tags: string[];
+  /** Admin pin rank 1..3, or null. Pinned posts lead the feed in rank order. */
+  pinRank?: number | null;
   media: PostMediaItem[];
   poll: PollOption[];
   /**
@@ -165,6 +167,7 @@ export function toPost(row: JoinedPostRow): Post {
     language: row.language === 'en' ? 'en' : 'bn',
     readingTime: row.reading_time,
     views: row.views_count,
+    pinRank: typeof row.pin_rank === 'number' ? row.pin_rank : null,
     likes: row.likes_count,
     comments: row.comments_count,
     isSensitive: row.is_sensitive,

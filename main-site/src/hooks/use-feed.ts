@@ -4,7 +4,6 @@ import type { Post } from '@/lib/content/post-repository';
 import {
   fetchCandidates,
   fetchFeedPreferences,
-  fetchNewPostCount,
   hydratePosts,
   recordImpression,
   saveFeedPreferences,
@@ -19,13 +18,13 @@ import {
   type FeedPreferences,
   type FilterReport,
   type ScoredCandidate,
+  orderFeedWithPinned,
 } from '@/lib/feed/ranking';
 import { useAuthStore } from '@/store/auth-store';
 import { coverLedOrder } from '@/lib/feed/cover-ranking';
 
 /** Candidates are fetched generously because filtering removes a good share. */
 const CANDIDATE_PAGE_SIZE = 60;
-const NEW_POST_POLL_MS = 60_000;
 
 interface FeedPage {
   ranked: ScoredCandidate[];
@@ -83,7 +82,6 @@ export interface UseFeedResult {
   includeSeen: boolean;
   loadMore: () => void;
   refresh: () => void;
-  newPostCount: number;
   observe: (postId: string) => (node: HTMLElement | null) => void;
 }
 
@@ -200,7 +198,8 @@ export function useFeed(algorithm: FeedAlgorithm): UseFeedResult {
       ],
     };
   }, [pages, ranked]);
-  const posts = orderedFeed.posts;
+  // Admin pins lead the feed in strict rank order before any ranked position.
+  const posts = useMemo(() => orderFeedWithPinned(orderedFeed.posts), [orderedFeed.posts]);
 
   const firstReport = pages[0]?.report ?? null;
   const reason = useMemo<FeedEmptyReason>(
@@ -217,15 +216,6 @@ export function useFeed(algorithm: FeedAlgorithm): UseFeedResult {
       firstReport.removed.sensitive;
     return removedOther > 0;
   }, [uid, posts, firstReport]);
-
-  const firstPublishedAt = posts[0]?.publishedAt ?? null;
-  const { data: newPostCount = 0 } = useQuery({
-    queryKey: ['feed-new-count', uid, firstPublishedAt],
-    queryFn: () => fetchNewPostCount(firstPublishedAt ?? new Date().toISOString()),
-    enabled: firstPublishedAt !== null,
-    refetchInterval: NEW_POST_POLL_MS,
-    staleTime: NEW_POST_POLL_MS,
-  });
 
   // Impressions: one per post per session, only after it is really visible.
   const observer = useRef<IntersectionObserver | null>(null);
@@ -286,7 +276,6 @@ export function useFeed(algorithm: FeedAlgorithm): UseFeedResult {
       if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
     },
     refresh,
-    newPostCount,
     observe,
   };
 }

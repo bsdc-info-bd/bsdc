@@ -72,12 +72,6 @@ export async function hydratePosts(ids: readonly string[]): Promise<Post[]> {
   return posts.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
 }
 
-export async function fetchNewPostCount(since: string): Promise<number> {
-  const { data, error } = await getSupabase().rpc('feed_new_count', { p_since: since });
-  if (error) throw toDataError(error);
-  return typeof data === 'number' ? data : 0;
-}
-
 /** Impressions also feed topic affinity, so reading teaches the ranking. */
 export async function recordImpression(postId: string): Promise<void> {
   const { error } = await getSupabase().rpc('record_feed_impression', { p_post_id: postId });
