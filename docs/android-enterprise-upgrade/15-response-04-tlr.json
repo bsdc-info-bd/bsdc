@@ -42,28 +42,19 @@
         "AND-0198"
       ],
       "source_refs": [
-        "android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedNewPostCount.kt",
-        "android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedRepository.kt",
-        "android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedScreen.kt"
+        "android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedScreen.kt",
+        "android-app/feature/feed/src/main/kotlin/bd/info/bsdc/app/feature/feed/FeedRepository.kt"
       ],
       "test_refs": [
         {
-          "path": "android-app/feature/feed/src/test/kotlin/bd/info/bsdc/app/feature/feed/FeedNewPostCountTest.kt",
-          "case": "acceptsNonNegativeIntegerResponsesWithWhitespace"
-        },
-        {
-          "path": "android-app/feature/feed/src/test/kotlin/bd/info/bsdc/app/feature/feed/FeedNewPostCountTest.kt",
-          "case": "invalidAndNegativeResponsesAreUnknownRatherThanZero"
-        },
-        {
           "path": "android-app/feature/feed/src/test/kotlin/bd/info/bsdc/app/feature/feed/FeedPagingContractTest.kt",
-          "case": "theNewPostsPillRefreshesRepeatedlyAndDoesNotTreatAnRpcFailureAsZero"
+          "case": "theNewPostsPollerIsGoneAndAdminPinningIsWiredThroughTheRpc"
         }
       ],
       "acceptance_ids": [
         "R04-AC-02"
       ],
-      "evidence_status": "strict_parser_and_polling_contracts_authored_android_execution_pending"
+      "evidence_status": "refresh_pill_retired_pagination_and_pull_to_refresh_are_the_update_paths"
     },
     {
       "kind": "feature",
