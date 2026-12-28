@@ -3153,6 +3153,10 @@ export type Database = {
         Args: { p_id: string; p_approved: boolean; p_published: boolean };
         Returns: boolean;
       };
+      admin_pin_post: {
+        Args: { p_post_id: string; p_rank: number | null };
+        Returns: undefined;
+      };
       admin_billboard_delete: { Args: { p_id: string }; Returns: boolean };
       admin_billboard_metrics: { Args: Record<never, never>; Returns: Json };
       serve_ads: {

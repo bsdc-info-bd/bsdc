@@ -2,6 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BillboardView } from '@/components/billboards/BillboardSlot';
 import { useBillboardSlot } from '@/hooks/use-billboards';
 import { useBillboardBreakpoint } from '@/hooks/use-billboard-breakpoint';
+import {
+  billboardSheetMayOpen,
+  billboardSheetRecordClose,
+  billboardSheetRecordShow,
+} from '@/lib/billboards/billboard-sheet-cadence';
 
 export interface BillboardBottomSheetProps {
   /** Inventory placement the sheet presents; `mobile_popup` is the default. */
@@ -47,7 +52,15 @@ export function BillboardBottomSheet({
 
   useEffect(() => {
     if (breakpoint !== 'mobile' || billboardId === null || dismissedForView) return;
-    timerRef.current = setTimeout(() => setOpen(true), openDelayMs);
+    // The cadence keeps the sheet from spamming: at most two presentations
+    // per session, and never within the cooldown after a close. When the
+    // cadence says no, the slot still keeps its inventory — the unit renders
+    // in every other surface it is allocated to.
+    if (!billboardSheetMayOpen()) return;
+    timerRef.current = setTimeout(() => {
+      setOpen(true);
+      billboardSheetRecordShow();
+    }, openDelayMs);
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -61,6 +74,7 @@ export function BillboardBottomSheet({
       if (event.key === 'Escape') {
         setOpen(false);
         setDismissedForView(true);
+        billboardSheetRecordClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -70,6 +84,7 @@ export function BillboardBottomSheet({
   const close = useCallback(() => {
     setOpen(false);
     setDismissedForView(true);
+    billboardSheetRecordClose();
   }, []);
 
   if (breakpoint !== 'mobile' || !billboard || !open) return null;

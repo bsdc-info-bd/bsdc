@@ -7,6 +7,7 @@ import {
   Trash2,
   Settings,
   User as UserIcon,
+  Activity as ActivityIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +17,7 @@ import { signOutNow } from '@/lib/auth/sign-out';
 import { isCoverActive } from '@/lib/badge/badge-types';
 import { profilePath, ROUTES } from '@/lib/site';
 import { useAuthStore } from '@/store/auth-store';
+import { useActivitySheetStore } from '@/store/activity-sheet-store';
 import { useProfileStore } from '@/store/profile-store';
 
 /** Avatar menu for members; a sign-in call to action for guests. */
@@ -95,6 +97,18 @@ export function AccountMenu() {
             <UserIcon size={16} aria-hidden="true" />
             {t('profile.tabs.about')}
           </Link>
+          <button
+            role="menuitem"
+            type="button"
+            className="fab-tap flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm hover:bg-surface-2"
+            onClick={() => {
+              setOpen(false);
+              useActivitySheetStore.getState().setOpen(true);
+            }}
+          >
+            <ActivityIcon size={16} aria-hidden="true" />
+            {t('menu.yourActivity', 'Your activity')}
+          </button>
           {!username ? (
             <Link
               role="menuitem"

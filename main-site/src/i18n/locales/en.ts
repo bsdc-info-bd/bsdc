@@ -1529,7 +1529,21 @@ export const en = {
       tooManyTags: 'Too many tags.',
     },
   },
+  menu: {
+    yourActivity: 'Your activity',
+  },
   post: {
+    pinPost: 'Pin post',
+    managePin: 'Manage pin',
+    pinTitle: 'Pin this post',
+    pinHint:
+      'Pinned posts lead the community feed in priority order (1 first). Giving a rank that is already taken shifts the other pins down; a pin pushed past rank 3 is released.',
+    pinRank: 'Priority rank',
+    pinRankN: 'Rank {{rank}}',
+    currentRank: 'this post',
+    unpin: 'Unpin',
+    applyPin: 'Apply',
+    pinError: 'Could not update the pin.',
     metaFallback: 'A contribution from the BSDC Developer Community.',
     notFoundTitle: 'This post is not available',
     notFoundBody: 'It may have been removed, or it may be visible only to its author.',
@@ -1622,6 +1636,8 @@ export const en = {
     rss: 'RSS feed',
   },
   personalization: {
+    dismissSheet: 'Dismiss activity sheet',
+    closeSheet: 'Close activity sheet',
     eyebrow: 'Your activity',
     title: 'Made for your BSDC path',
     description:
