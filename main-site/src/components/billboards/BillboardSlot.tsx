@@ -131,6 +131,43 @@ export function BillboardView({ billboard, slotRef, onClick, className }: Billbo
   );
 }
 
+/**
+ * The evergreen house unit. When delivery genuinely cannot happen — the
+ * request failed after retries, or no eligible unit exists for this placement
+ * right now — the slot still renders a real billboard instead of collapsing.
+ * It is a static house promotion: no network, no impression tracking, and it
+ * is never labelled "Sponsored" because it is not one.
+ */
+function EvergreenBillboard({ className }: { className?: string | undefined }) {
+  return (
+    <aside
+      aria-label="BSDC billboard"
+      data-evergreen="true"
+      className={cn(
+        'relative overflow-hidden rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] p-4 text-[#111111]',
+        className,
+      )}
+    >
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#4B5563]">
+          BSDC
+        </span>
+      </div>
+      <p className="text-sm leading-relaxed">
+        A fast, open developer network built in Bangladesh for the world: write, ask, share code and
+        build your public reputation — free, in Bangla and in English.
+      </p>
+      <a
+        href="/about"
+        className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        Discover BSDC
+        <ArrowUpRight size={14} aria-hidden="true" />
+      </a>
+    </aside>
+  );
+}
+
 /** One native billboard. Paid campaigns continue to use AdSlot exclusively. */
 export function BillboardSlot({
   placement,
@@ -140,14 +177,17 @@ export function BillboardSlot({
   pageKey,
   className,
 }: BillboardSlotProps) {
-  const { billboard, ref, onClick } = useBillboardSlot(placement, {
+  const { billboard, evergreen, ref, onClick } = useBillboardSlot(placement, {
     path,
     tags,
     slotIndex,
     pageKey,
   });
-  if (!billboard) return null;
-  return (
-    <BillboardView billboard={billboard} slotRef={ref} onClick={onClick} className={className} />
-  );
+  if (billboard) {
+    return (
+      <BillboardView billboard={billboard} slotRef={ref} onClick={onClick} className={className} />
+    );
+  }
+  if (evergreen) return <EvergreenBillboard className={className} />;
+  return null;
 }

@@ -3,9 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore }
 import {
   createBillboardEventKey,
   fetchBillboards,
-  getHiddenBillboards,
   recordBillboardEvent,
-  rememberHiddenBillboard,
   resolveBillboardPageKey,
 } from '@/lib/billboards/billboard-repository';
 import {
@@ -25,10 +23,11 @@ const VIEWABLE_MS = 1000;
 
 export interface BillboardSlotResult {
   billboard: ServedBillboard | null;
+  /** True when the slot must fall back to the evergreen house unit. */
+  evergreen: boolean;
   isLoading: boolean;
   ref: (node: HTMLElement | null) => void;
   onClick: () => void;
-  onDismiss: () => void;
 }
 
 export interface BillboardSlotOptions {
@@ -41,8 +40,10 @@ export interface BillboardSlotOptions {
 
 /**
  * Delivery is placement-scoped. An impression is sent only after the element
- * has been at least 50% visible for one uninterrupted second. Clicks and
- * dismissals are asynchronous and never block navigation or hiding the unit.
+ * has been at least 50% visible for one uninterrupted second. Clicks are
+ * asynchronous and never block navigation. Billboards are part of the page and
+ * are never dismissable: the evergreen house unit fills the slot whenever the
+ * network or the inventory cannot deliver one.
  */
 export function useBillboardSlot(
   placement: BillboardPlacement,
@@ -51,7 +52,6 @@ export function useBillboardSlot(
   const uid = useAuthStore((state) => state.user?.uid ?? null);
   const queryClient = useQueryClient();
   const [node, setNode] = useState<HTMLElement | null>(null);
-  const [localHidden, setLocalHidden] = useState<readonly string[]>([]);
   const reported = useRef(false);
   const impressionPending = useRef(false);
   const impressionEventKey = useRef<string | null>(null);
@@ -97,9 +97,16 @@ export function useBillboardSlot(
     staleTime: 30_000,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
+    // Billboards must be the most durable thing on the page: a dropped
+    // request is retried with backoff, and returning to the tab recovers a
+    // slot that failed while it was hidden. The server keeps page-session
+    // refetches idempotent, so these retries never reshuffle a live slot.
+    retry: 3,
+    retryDelay: (attempt) => Math.min(500 * 2 ** attempt, 8_000) + Math.floor(Math.random() * 250),
+    refetchOnWindowFocus: true,
   });
 
-  const hidden = new Set([...getHiddenBillboards(), ...localHidden, ...session.hiddenIds()]);
+  const hidden = new Set(session.hiddenIds());
   const billboard = selectBillboardPageSlot(
     query.data ?? [],
     slotIndex,
@@ -231,32 +238,14 @@ export function useBillboardSlot(
     ).catch(() => undefined);
   }, [billboard, pageKey]);
 
-  const onDismiss = useCallback(() => {
-    if (!billboard) return;
-    // Every billboard hides on request, dismissible or not: a unit without a
-    // working close control is a unit a member cannot remove, which reads as
-    // "stuck". Only dismissible units record a dismissal event — the database
-    // rejects dismiss events for non-dismissible rows — but the hide itself is
-    // remembered locally either way.
-    setLocalHidden((previous) => [...previous, billboard.id]);
-    rememberHiddenBillboard(billboard.id);
-    session.hide(slotId, billboard.id);
-    if (billboard.dismissible) {
-      void recordBillboardEvent(
-        billboard.id,
-        'dismiss',
-        0,
-        visibleNow.current,
-        undefined,
-        pageKey,
-      ).catch(() => undefined);
-    }
-    void queryClient.invalidateQueries({ queryKey: ['billboards'] });
-  }, [billboard, pageKey, queryClient, session, slotId]);
+  // The slot falls back to the evergreen house unit when delivery genuinely
+  // cannot happen: the request failed after retries, or no eligible unit
+  // exists for this placement and viewer right now. While the first fetch is
+  // still in flight the slot stays empty to avoid a flash of fallback content.
+  const evergreen = query.isError || (!query.isLoading && billboard === null);
 
-  return { billboard, isLoading: query.isLoading, ref: setNode, onClick, onDismiss };
+  return { billboard, evergreen, isLoading: query.isLoading, ref: setNode, onClick };
 }
-
 export function useBillboardMetrics(enabled: boolean) {
   return useQuery({
     queryKey: ['billboard-metrics', enabled],

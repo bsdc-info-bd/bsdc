@@ -22,17 +22,19 @@ describe('native billboard page budgets', () => {
     expect(MAX_PAID_ADS_PER_PAGE).toBe(3);
   });
 
-  it('serves the bottom sheet plus feed slots on phones and right-rail slots on wide feeds', () => {
+  it('serves the bottom sheet on phones and right-rail slots from tablet upward', () => {
     expect(billboardPlacementsForSurface('feed', 'mobile')).toEqual([
       'feed_first',
       'mobile_popup',
       'feed_second',
     ]);
-    expect(billboardPlacementsForSurface('feed', 'wide')).toEqual([
-      'feed_first',
-      'sidebar_right_1',
-      'sidebar_right_2',
-    ]);
+    for (const breakpoint of ['tablet', 'desktop', 'wide'] as const) {
+      expect(billboardPlacementsForSurface('feed', breakpoint)).toEqual([
+        'feed_first',
+        'sidebar_right_1',
+        'sidebar_right_2',
+      ]);
+    }
   });
 
   it('uses the mobile bottom sheet on phones or article/author surfaces otherwise', () => {

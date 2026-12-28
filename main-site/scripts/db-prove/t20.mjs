@@ -148,6 +148,10 @@ const before = await makeDb({
     '0221_',
     '0222_',
     '0223_',
+    // 0224 rewrites the billboard serving functions, which only exist in the
+    // complete history; the billboard contract is proven by t218 on the full
+    // replay.
+    '0224_',
   ],
 });
 await before.exec(`

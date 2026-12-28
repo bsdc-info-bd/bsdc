@@ -500,6 +500,7 @@ export const en = {
     boundaryBody:
       'The error has been recorded. You can retry this screen, or return to the home page.',
     autoRetry: 'Retrying this screen automatically…',
+    reloadPage: 'Reload page',
     // Shown only when the page's own code could not be loaded, which in practice
     // means the tab is older than the deployment it is talking to.
     staleBuildTitle: 'This page needs a fresh copy',
