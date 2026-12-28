@@ -19,7 +19,7 @@ export default defineConfig({
   server: { host: '0.0.0.0', allowedHosts: ['.e2b.app'], port: 5190, fs: { allow: ['..'] } },
   preview: { host: '0.0.0.0', port: 5190 },
   build: {
-    target: 'es2022',
+    target: 'es2019',
     sourcemap: false,
     rollupOptions: {
       // Two documents, two entry points. §13.3's embeddable answer is a

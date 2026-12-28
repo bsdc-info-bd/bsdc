@@ -5,10 +5,59 @@
  * it validates what Cloudflare will actually receive, not just workflow inputs.
  */
 import { readFile, readdir, mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 const fail = (message) => { console.error(`::error::${message}`); process.exitCode = 1; };
+
+/**
+ * Resolve acorn from an app's own node_modules (vite/rollup ship it), falling
+ * back to main-site's for the dependency-free self-test directory.
+ */
+function loadAcorn(appDir) {
+  const repoRoot = path.resolve(fileURLToPath(import.meta.url), '../..');
+  for (const base of [appDir, path.join(repoRoot, 'main-site')]) {
+    try {
+      return createRequire(path.resolve(base, 'package.json')).resolve('acorn');
+    } catch {
+      /* try the next base */
+    }
+  }
+  return null;
+}
+
+/**
+ * The bundle must be parseable by the oldest browser engine we support. The
+ * build target is ES2019 (Chrome 73+, which covers every Android TV Chromium
+ * and every device class we care about). A file that still contains ES2022
+ * syntax — class fields, static blocks — would throw a SyntaxError in the
+ * entry module on those engines, killing hydration and, because component CSS
+ * is loaded from the JS chunks, the page's styles too. Parse every built JS
+ * file at ES2020 (which allows dynamic `import()`, supported since Chrome 63
+ * and therefore safe below the ES2019 floor) and fail closed on any newer
+ * syntax. Optional chaining and nullish coalescing are ES2020 too, but esbuild
+ * at target es2019 transpiles them away, so they never reach the bundle.
+ */
+async function assertEs2019Syntax(jsFiles, appDir) {
+  const acornPath = loadAcorn(appDir);
+  if (!acornPath) {
+    console.error('::warning::acorn not resolvable; skipping ES2019 syntax guard');
+    return;
+  }
+  const { default: acorn } = await import(acornPath);
+  for (const file of jsFiles) {
+    const source = await readFile(file, 'utf8');
+    try {
+      acorn.parse(source, { ecmaVersion: 2020, sourceType: 'module', allowReturnOutsideFunction: true });
+    } catch (error) {
+      throw new Error(
+        `${path.relative(process.cwd(), file)} contains syntax newer than ES2020 (${error.message}); the build target must stay at or below es2019 for older browser engines`,
+      );
+    }
+  }
+}
 async function filesUnder(dir) {
   const out = [];
   for (const ent of await readdir(dir, { withFileTypes: true })) {
@@ -35,6 +84,8 @@ export async function verifyBundle(appDir, expectedProjectId, requireBuildId = f
   if (/\bbadc-bd\b/.test(bundle) && expectedProjectId !== 'badc-bd') {
     throw new Error(`Stale Firebase project ID badc-bd found in ${dist}`);
   }
+  // Fail closed on any ES2020+ syntax: it breaks the oldest engines we support.
+  await assertEs2019Syntax(jsFiles, appDir);
   const stampFile = path.join(dist, 'build-id.json');
   try {
     const stamp = JSON.parse(await readFile(stampFile, 'utf8'));

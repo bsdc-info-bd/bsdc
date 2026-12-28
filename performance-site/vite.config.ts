@@ -19,7 +19,7 @@ export default defineConfig({
   server: { host: '0.0.0.0', allowedHosts: ['.e2b.app'], port: 5192, fs: { allow: ['..'] } },
   preview: { host: '0.0.0.0', port: 5192 },
   build: {
-    target: 'es2022',
+    target: 'es2019',
     sourcemap: false,
     rollupOptions: {
       output: {
