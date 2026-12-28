@@ -196,3 +196,15 @@ enum class ReportReason(val wireValue: String, val labelEn: String, val labelBn:
 
     fun label(language: AppLanguage): String = if (language == AppLanguage.BN) labelBn else labelEn
 }
+
+/**
+ * Admin pins lead the feed in strict rank order (1 -> 2 -> 3); every other post keeps
+ * its existing order. The database guarantees at most one pin per rank, so the sort is
+ * total. Mirrors the web feed's `orderFeedWithPinned`.
+ */
+fun orderPinnedFirst(posts: List<FeedPost>): List<FeedPost> {
+    val pinned = posts.filter { it.pinRank != null }.sortedBy { it.pinRank ?: 4 }
+    if (pinned.isEmpty()) return posts
+    val pinnedIds = pinned.mapTo(HashSet()) { it.id }
+    return pinned + posts.filter { it.id !in pinnedIds }
+}

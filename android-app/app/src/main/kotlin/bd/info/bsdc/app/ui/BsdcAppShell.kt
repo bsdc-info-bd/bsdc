@@ -802,6 +802,10 @@ fun BsdcAppShell(
                                         repository = container.feedRepository,
                                         imageLoader = container.imageLoader,
                                         viewerUid = authState.session?.uid,
+                                        viewerIsAdmin = liveStaffRole ==
+                                            bd.info.bsdc.app.core.model.BsdcRole.ADMIN ||
+                                            liveStaffRole ==
+                                            bd.info.bsdc.app.core.model.BsdcRole.OWNER,
                                         language = language,
                                         suggestionRails = suggestionRails,
                                         onOpenSuggestion = { token ->

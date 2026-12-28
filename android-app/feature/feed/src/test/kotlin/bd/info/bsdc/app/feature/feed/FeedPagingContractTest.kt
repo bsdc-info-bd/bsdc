@@ -130,8 +130,12 @@ class FeedPagingContractTest {
         assertTrue(screen.contains("status.fromCache = bundle.isFromOfflineCache"))
         assertTrue(screen.contains("if (bundle.isFromOfflineCache) {"))
         assertTrue(screen.contains("paging.reachedEnd = false"))
-        assertTrue(screen.contains("if (!bundle.isFromOfflineCache) status.newPostCount = 0"))
-        assertTrue(screen.contains("newPostCountTab != tab"))
+        assertFalse(
+            "the floating new-posts refresh pill is removed from the feed; pagination and " +
+                "pull-to-refresh are the update paths",
+            screen.contains("newPostCount"),
+        )
+        assertTrue(screen.contains("orderPinnedFirst("))
         assertTrue(screen.contains("paging.reachedEnd = !bundle.isFromOfflineCache &&"))
     }
 
@@ -165,13 +169,22 @@ class FeedPagingContractTest {
     }
 
     @Test
-    fun theNewPostsPillRefreshesRepeatedlyAndDoesNotTreatAnRpcFailureAsZero() {
-        assertTrue(repository.contains("suspend fun fetchNewPostCount(sinceIso: String): Int?"))
-        assertTrue(repository.contains("catch (err: CancellationException)"))
-        assertTrue(repository.contains("FeedNewPostCount.parse(raw)"))
-        assertTrue(screen.contains("LaunchedEffect(selectedTab, posts.firstOrNull()?.publishedAt)"))
-        assertTrue(screen.contains("while (true) {\n            delay(25_000L)"))
-        assertTrue(screen.contains("repository.fetchNewPostCount(newest)?.let"))
+    fun theNewPostsPollerIsGoneAndAdminPinningIsWiredThroughTheRpc() {
+        assertFalse(
+            "the feed must not poll feed_new_count anymore",
+            repository.contains("feed_new_count"),
+        )
+        assertFalse(
+            "the pill-side polling loop must be gone from the screen",
+            screen.contains("fetchNewPostCount"),
+        )
+        // Admin pinning: the screen goes through the repository, the repository
+        // through admin_pin_post, and the feed reloads after a successful pin.
+        assertTrue(repository.contains("admin_pin_post"))
+        assertTrue(repository.contains("suspend fun setPostPin(postId: String, rank: Int?): Boolean"))
+        assertTrue(screen.contains("repository.setPostPin(target.id, rank)"))
+        assertTrue(screen.contains("repository.setPostPin(target.id, null)"))
+        assertTrue(screen.contains("viewerIsAdmin"))
     }
 
     @Test

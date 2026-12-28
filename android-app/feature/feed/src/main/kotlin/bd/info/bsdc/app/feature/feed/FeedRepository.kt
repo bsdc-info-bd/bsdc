@@ -128,6 +128,7 @@ private data class PostJoinedDto(
     @SerialName("allow_comments") val allowComments: Boolean = true,
     @SerialName("published_at") val publishedAt: String? = null,
     @SerialName("created_at") val createdAt: String = "",
+    @SerialName("pin_rank") val pinRank: Int? = null,
     val profiles: AuthorJoinDto? = null,
     @SerialName("post_tags") val postTags: List<TagJoinDto>? = null,
     @SerialName("poll_options") val pollOptions: List<PollOptDto>? = null,
@@ -603,20 +604,28 @@ class FeedRepository(
         database.postDao().findById(clean)?.let { BsdcDatabaseMappers.toDomain(it) }
     }
 
-    suspend fun fetchNewPostCount(sinceIso: String): Int? = withContext(Dispatchers.IO) {
-        if (sinceIso.isBlank()) return@withContext null
-        val raw = try {
+    /**
+     * Sets or clears the admin pin on a post through the `admin_pin_post` RPC.
+     * The server enforces the admin role, the 1..3 range, one pin per rank and
+     * shifts colliding pins down; `null` unpins. Returns false on transport or
+     * authorization failure so the caller can show a recovery message.
+     */
+    suspend fun setPostPin(postId: String, rank: Int?): Boolean = withContext(Dispatchers.IO) {
+        try {
             supabase.rpcText(
-                "feed_new_count",
-                buildJsonObject { put("p_since", sinceIso) },
-                requireAuth = false,
+                "admin_pin_post",
+                buildJsonObject {
+                    put("p_post_id", postId)
+                    if (rank != null) put("p_rank", rank)
+                },
+                requireAuth = true,
             )
+            true
         } catch (err: CancellationException) {
             throw err
         } catch (_: Exception) {
-            return@withContext null
+            false
         }
-        FeedNewPostCount.parse(raw)
     }
 
     private fun reactionKind(value: String?): ReactionKind? =
@@ -1489,6 +1498,8 @@ class FeedRepository(
                 allowComments = dto.allowComments,
                 publishedAt = dto.publishedAt.orEmpty(),
                 createdAt = dto.createdAt,
+                // Admin pin rank 1..3; anything else on the wire is treated as unpinned.
+                pinRank = dto.pinRank?.takeIf { it in 1..3 },
                 author = dto.profiles?.takeIf { it.uid.isNotBlank() }?.let { prof ->
                     PostAuthorSummary(
                         uid = prof.uid,
