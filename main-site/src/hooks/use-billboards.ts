@@ -117,22 +117,24 @@ export function useBillboardSlot(
   );
   const billboardId = billboard?.id;
 
+  // Claims are the only sibling coordination; refetch healing is left to the
+  // poll interval and window-focus refetch. Invalidating the whole billboard
+  // cache from claim/release transitions used to chain into a refetch ->
+  // recompose -> claim loop (the React #185 "maximum update depth" crashes on
+  // the feed), so a released claim no longer invalidates anything.
   useEffect(() => {
     if (billboardId) {
       session.claim(slotId, billboardId);
     } else {
-      const hadClaim = session.claimFor(slotId) !== undefined;
       session.release(slotId);
-      if (hadClaim) void queryClient.invalidateQueries({ queryKey: ['billboards'] });
     }
-  }, [billboardId, queryClient, session, slotId]);
+  }, [billboardId, session, slotId]);
 
   useEffect(
     () => () => {
       session.release(slotId);
-      void queryClient.invalidateQueries({ queryKey: ['billboards'] });
     },
-    [queryClient, session, slotId],
+    [session, slotId],
   );
 
   useEffect(() => {

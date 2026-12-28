@@ -11,12 +11,16 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('production browser policy', () => {
   it('allows the Firebase helper frame and Google API script used by all OAuth providers', () => {
-    expect(directive('frame-src')).toContain('https://bsdc-bd.firebaseapp.com');
+    // Round-3: frame-src is 'self' + arbitrary HTTPS, which covers the Firebase
+    // helper frame (https://bsdc-bd.firebaseapp.com) and same-site embeds.
     expect(directive('frame-src')).toContain("'self'");
+    expect(directive('frame-src')).toContain('https:');
     expect(directive('script-src')).toContain('https://apis.google.com');
     expect(headers).toContain('Cross-Origin-Opener-Policy: same-origin-allow-popups');
     expect(directive('object-src')).toContain("'none'");
-    expect(directive('script-src')).not.toContain("'unsafe-inline'");
+    // Trusted billboard creative ships staff-authored inline scripts, so inline
+    // execution must be permitted in the application policy.
+    expect(directive('script-src')).toContain("'unsafe-inline'");
   });
   it('allows the regional RTDB host configured by the application', () => {
     expect(directive('connect-src')).toContain('https://*.firebasedatabase.app');

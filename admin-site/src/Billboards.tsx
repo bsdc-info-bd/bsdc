@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactElement,
   type ReactNode,
@@ -24,8 +25,9 @@ import {
   useCorporateEnv,
   useToast,
 } from '@kit';
-import { SafeMarkup, safeUrl } from './safe-markup';
+import { safeUrl } from './safe-markup';
 import { BillboardImageField } from './BillboardImageField';
+import { activateBillboardScripts, prepareTrustedBillboardHtml } from './trusted-creative';
 import {
   BILLBOARD_PLACEMENTS,
   EMPTY_BILLBOARD,
@@ -52,10 +54,26 @@ const PLACEMENT_LABELS: Record<BillboardPlacement, string> = {
   mobile_slide: 'Mobile · slide banner',
 };
 
-/** Markdown is parsed first, then passed through the same safe React renderer. */
+/** Markdown is parsed and rendered exactly as the readers render it: trusted. */
 function MarkdownPreview({ markdown }: { markdown: string }): ReactNode {
   const html = useMemo(() => marked.parse(markdown, { async: false }) as string, [markdown]);
-  return <SafeMarkup html={html} />;
+  return <TrustedHtml html={html} />;
+}
+
+/**
+ * Trusted staff creative, rendered exactly as readers see it: raw HTML5 with
+ * inline styles, `<style>`, `<svg>`, responsive `<iframe>` embeds, arbitrary
+ * HTTPS images — and `<script>` nodes activated once on mount by the same
+ * wrapper the main site uses. Nothing is sanitized here; the role-gated
+ * `admin_billboard_upsert` RPC is the trust boundary.
+ */
+function TrustedHtml({ html }: { html: string }): ReactElement {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const trusted = useMemo(() => prepareTrustedBillboardHtml(html), [html]);
+  useEffect(() => {
+    activateBillboardScripts(ref.current);
+  }, [trusted]);
+  return <div ref={ref} dangerouslySetInnerHTML={{ __html: trusted }} />;
 }
 
 function Preview({
@@ -74,7 +92,7 @@ function Preview({
           {mode === 'desktop' ? 'Desktop preview' : 'Mobile preview'}
         </Badge>
         <span className="kit-small">
-          Safe subset only · no scripts, event handlers or unsafe URLs
+          Trusted staff creative · rendered exactly as readers see it, scripts included
         </span>
       </div>
       <div
@@ -126,7 +144,7 @@ function Preview({
                 <MarkdownPreview markdown={draft.bodyMarkdown} />
               </div>
             ) : null}
-            {draft.bodyHtml ? <SafeMarkup html={draft.bodyHtml} /> : null}
+            {draft.bodyHtml ? <TrustedHtml html={draft.bodyHtml} /> : null}
             {href ? (
               <a
                 href={href}
@@ -225,6 +243,37 @@ export function Billboards(): ReactElement {
       setBusy(false);
     }
   };
+  // One action for the common case: persist the edit AND (re)publish it, so a
+  // change to a live unit reflects immediately instead of silently sitting as
+  // an unapproved draft after the edit reset its published state.
+  const saveAndPublish = async (): Promise<void> => {
+    const problems = validateBillboardDraft(draft);
+    if (problems.length > 0) {
+      setFormError(problems.join(' '));
+      return;
+    }
+    setBusy(true);
+    setFormError('');
+    try {
+      const id = await callRpc<string>(env, 'admin_billboard_upsert', {
+        p_id: selectedId,
+        p_data: draftPayload(draft),
+      });
+      setSelectedId(id);
+      await callRpc(env, 'admin_billboard_review', {
+        p_id: id,
+        p_approved: true,
+        p_published: true,
+      });
+      success('Billboard saved and live.');
+      reload();
+    } catch (error) {
+      setFormError(messageOf(error));
+      toastError(messageOf(error));
+    } finally {
+      setBusy(false);
+    }
+  };
   const review = async (approved: boolean, published: boolean): Promise<void> => {
     if (!selectedId) return;
     setBusy(true);
@@ -271,7 +320,8 @@ export function Billboards(): ReactElement {
       <Banner tone="neutral" title="Native billboards, separate from paid campaigns">
         <p className="kit-small">
           Create and approve house placements here. Android consumes these placements; it has no
-          authoring UI. Markdown and the sanitized HTML/CSS subset are the only authoring formats.
+          authoring UI. Markdown and raw HTML5 (styles, scripts, SVG, iframe embeds) are trusted
+          staff formats — the role-gated upsert RPC is the trust boundary.
         </p>
       </Banner>
       {state.status === 'loading' ? (
@@ -433,14 +483,14 @@ export function Billboards(): ReactElement {
                   rows={5}
                   value={draft.bodyMarkdown}
                   onChange={(event) => update('bodyMarkdown', event.target.value)}
-                  hint="Safe Markdown; raw HTML is sanitized to the allowed subset."
+                  hint="Trusted Markdown — rendered exactly as readers see it."
                 />
                 <TextArea
                   label="Custom HTML (optional)"
                   rows={4}
                   value={draft.bodyHtml}
                   onChange={(event) => update('bodyHtml', event.target.value)}
-                  hint="Allowlisted tags and layout-safe CSS only. Scripts, frames, handlers and unsafe URLs are rejected."
+                  hint="Raw HTML5 — styles, scripts, SVG, iframe embeds and handlers execute exactly as written."
                 />
                 <BillboardImageField
                   imageUrl={draft.imageUrl}
@@ -551,6 +601,14 @@ export function Billboards(): ReactElement {
                     }}
                   >
                     {busy ? 'Saving…' : 'Save draft'}
+                  </Button>
+                  <Button
+                    disabled={busy}
+                    onClick={() => {
+                      void saveAndPublish();
+                    }}
+                  >
+                    {busy ? 'Working…' : 'Save & publish live'}
                   </Button>
                   {selectedId ? (
                     <>

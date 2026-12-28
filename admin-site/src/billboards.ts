@@ -1,38 +1,3 @@
-export const BILLBOARD_ALLOWED_MARKUP = new Set([
-  'p',
-  'br',
-  'hr',
-  'strong',
-  'b',
-  'em',
-  'i',
-  'u',
-  'blockquote',
-  'ul',
-  'ol',
-  'li',
-  'a',
-  'code',
-  'pre',
-  'span',
-  'div',
-  'h2',
-  'h3',
-  'h4',
-  'img',
-]);
-
-const RAW_HTML_TAG = /<\s*\/?\s*([a-zA-Z][a-zA-Z0-9]*)(?=\s|\/?>)/g;
-
-/** Raw HTML in either authoring field must use the same safe element subset. */
-export function hasDisallowedBillboardMarkup(value: string): boolean {
-  for (const match of value.matchAll(RAW_HTML_TAG)) {
-    const tag = match[1]?.toLowerCase();
-    if (!tag || !BILLBOARD_ALLOWED_MARKUP.has(tag)) return true;
-  }
-  return false;
-}
-
 export const BILLBOARD_PLACEMENTS = [
   'sidebar_left_1',
   'sidebar_right_1',
@@ -239,16 +204,6 @@ export function validateBillboardDraft(draft: BillboardDraft): string[] {
     problems.push('Body exceeds the safe field limit.');
   if (!['', 'Sponsored', 'Announcement'].includes(draft.badgeLabel)) {
     problems.push('Badge must be Sponsored, Announcement, or empty.');
-  }
-  const unsafeMarkup =
-    /<\s*(script|iframe|object|embed|style|link|meta|form|input)\b|<[^>]*[\s/]on[a-z]+\s*=|javascript\s*:|vbscript\s*:|data\s*:|srcdoc\s*=|formaction\s*=|http\s*:|url\s*\(|expression\s*\(|@import|behavior\s*:|-moz-binding/i;
-  if (
-    unsafeMarkup.test(draft.bodyMarkdown) ||
-    unsafeMarkup.test(draft.bodyHtml) ||
-    hasDisallowedBillboardMarkup(draft.bodyMarkdown) ||
-    hasDisallowedBillboardMarkup(draft.bodyHtml)
-  ) {
-    problems.push('Body contains markup outside the approved safe subset.');
   }
   const imageUrl = draft.imageUrl.trim();
   if (

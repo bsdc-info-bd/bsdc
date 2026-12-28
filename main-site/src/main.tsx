@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { installGlobalErrorRecorder } from '@/lib/site/error-ledger';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from 'react-error-boundary';
@@ -103,6 +104,10 @@ const container: HTMLElement = rootElement;
  * `home.heading` keys in front of the visitor instead.
  */
 function mount(): void {
+  // The uncaught-error ring captures full stacks for errors React Router
+  // boundaries only see as messages (the React #185 class), so support can see
+  // WHICH component tree looped.
+  installGlobalErrorRecorder(() => `${window.location.pathname}${window.location.search}`);
   createRoot(container).render(
     <StrictMode>
       <ErrorBoundary FallbackComponent={AppCrashFallback}>

@@ -1,8 +1,11 @@
 import { ArrowUpRight } from 'lucide-react';
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { MediaImage } from '@/components/media/MediaImage';
 import { useBillboardSlot } from '@/hooks/use-billboards';
-import { sanitizeBillboardDocument } from '@/lib/billboards/billboard-content';
+import {
+  activateBillboardScripts,
+  prepareTrustedBillboardHtml,
+} from '@/lib/billboards/billboard-content';
 import {
   safeBillboardAccent,
   safeBillboardImage,
@@ -18,7 +21,7 @@ function BillboardMarkdown({ markdown }: { markdown: string }) {
     let active = true;
     void import('@/lib/content/markdown')
       .then(({ renderMarkdown }) => {
-        if (active) setHtml(sanitizeBillboardDocument(renderMarkdown(markdown)));
+        if (active) setHtml(prepareTrustedBillboardHtml(renderMarkdown(markdown)));
       })
       .catch(() => {
         if (active) setHtml('');
@@ -56,6 +59,15 @@ export interface BillboardViewProps {
  * presentation action — nothing is suppressed and no dismissal is recorded.
  */
 export function BillboardView({ billboard, slotRef, onClick, className }: BillboardViewProps) {
+  // Billboard creative is trusted staff-authored markup (see
+  // prepareTrustedBillboardHtml): raw HTML, <style>, <svg>, <iframe> and
+  // <script> all render. Scripts inserted through innerHTML stay inert, so the
+  // dedicated activation wrapper runs them once the markup is in the DOM.
+  const trustedBodyRef = useRef<HTMLDivElement | null>(null);
+  const trustedHtml = prepareTrustedBillboardHtml(billboard.bodyHtml);
+  useEffect(() => {
+    activateBillboardScripts(trustedBodyRef.current);
+  }, [trustedHtml, billboard.bodyMarkdown]);
   const href = safeBillboardUrl(billboard.ctaUrl);
   const image = safeBillboardImage(billboard.imageUrl);
   const accent = safeBillboardAccent(billboard.accentColor);
@@ -108,8 +120,9 @@ export function BillboardView({ billboard, slotRef, onClick, className }: Billbo
         <div className="min-w-0 flex-1">
           {billboard.bodyHtml ? (
             <div
+              ref={trustedBodyRef}
               className="billboard-custom-html text-sm"
-              dangerouslySetInnerHTML={{ __html: sanitizeBillboardDocument(billboard.bodyHtml) }}
+              dangerouslySetInnerHTML={{ __html: trustedHtml }}
             />
           ) : null}
           {billboard.bodyMarkdown ? <BillboardMarkdown markdown={billboard.bodyMarkdown} /> : null}
