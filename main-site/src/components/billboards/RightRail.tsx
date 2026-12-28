@@ -115,7 +115,7 @@ export function RightRail() {
       aria-label="Billboards, active discussions, ads and trending guides"
       className="hidden w-full min-w-0 flex-col gap-4 md:flex md:w-[320px] md:shrink-0"
     >
-      <div className="md:sticky md:top-20 md:flex md:max-h-[calc(100dvh-6rem)] md:flex-col md:gap-4 md:overflow-y-auto md:overscroll-contain md:pr-1 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
+      <div className="md:sticky md:top-20 md:flex md:max-h-[calc(100dvh-6rem)] md:flex-col md:gap-4 md:overflow-y-auto md:overscroll-contain md:pr-1 md:[&>*]:shrink-0 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
         {/* Reader-requested order: the top billboard leads, active discussions
             follow, the second billboard returns, then the ad campaign. */}
         {includesBillboardPlacement(placements, 'sidebar_right_1') ? (

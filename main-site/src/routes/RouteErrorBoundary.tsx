@@ -92,7 +92,20 @@ export default function RouteErrorBoundary() {
         description={stale ? t('errors.staleBuildBody') : t('errors.boundaryBody')}
         action={
           <div className="flex flex-wrap justify-center gap-2">
-            <Button onClick={() => window.location.reload()}>{t('common.retry')}</Button>
+            {/* A graduated ladder: remount the route first — it is cheap and
+                fixes a transient failure without losing the whole page — then
+                a full reload, then the way home. The automatic retry has
+                already been spent when this screen is visible. */}
+            <Button
+              onClick={() => {
+                void navigate(`${location.pathname}${location.search}`, { replace: true });
+              }}
+            >
+              {t('common.retry')}
+            </Button>
+            <Button variant="outline" onClick={() => window.location.reload()}>
+              {t('errors.reloadPage')}
+            </Button>
             <LinkButton to={ROUTES.home} variant="outline">
               {t('common.backHome')}
             </LinkButton>
