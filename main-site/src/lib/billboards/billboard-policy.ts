@@ -13,8 +13,9 @@ export type BillboardBreakpoint = 'mobile' | 'tablet' | 'desktop' | 'wide';
 export type BillboardSurface = 'feed' | 'post' | 'profile';
 
 const FEED_MOBILE = ['feed_first', 'mobile_popup', 'feed_second'] as const;
-const FEED_COLUMNS = ['feed_first', 'feed_second'] as const;
-const FEED_WIDE = ['feed_first', 'sidebar_right_1', 'sidebar_right_2'] as const;
+/** From tablet upward the feed carries the lead slot plus both rail slots. */
+const FEED_COLUMNS = ['feed_first', 'sidebar_right_1', 'sidebar_right_2'] as const;
+const FEED_WIDE = FEED_COLUMNS;
 const POST_MOBILE = ['mobile_popup'] as const;
 const POST_COLUMNS = ['post_footer', 'post_comments_top'] as const;
 const POST_AUTHOR = ['post_footer', 'post_comments_top', 'sidebar_right_1'] as const;

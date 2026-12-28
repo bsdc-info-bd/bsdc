@@ -250,11 +250,11 @@ export default function HomePage() {
  */
 const PERSONALIZATION_GRID: Record<ActivityLayout, string> = {
   focused:
-    'lg:grid-cols-[13rem_minmax(0,700px)] xl:grid-cols-[minmax(0,13rem)_minmax(0,700px)_320px]',
+    'md:grid-cols-[minmax(0,1fr)_320px] lg:grid-cols-[13rem_minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,13rem)_minmax(0,700px)_320px]',
   balanced:
-    'lg:grid-cols-[13rem_minmax(0,700px)] xl:grid-cols-[minmax(0,13rem)_minmax(0,700px)_320px]',
+    'md:grid-cols-[minmax(0,1fr)_320px] lg:grid-cols-[13rem_minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,13rem)_minmax(0,700px)_320px]',
   explorer:
-    'lg:grid-cols-[13rem_minmax(0,700px)] xl:grid-cols-[minmax(0,13rem)_minmax(0,700px)_320px]',
+    'md:grid-cols-[minmax(0,1fr)_320px] lg:grid-cols-[13rem_minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,13rem)_minmax(0,700px)_320px]',
 };
 
 function FeedLayout({
@@ -292,7 +292,7 @@ function FeedLayout({
         >
           {rail}
         </aside>
-        <div className="order-1 mx-auto w-full min-w-0 max-w-[700px] lg:order-none">{children}</div>
+        <div className="order-1 mx-auto w-full min-w-0 max-w-[700px] md:order-none">{children}</div>
         <RightRail />
       </div>
     </section>
