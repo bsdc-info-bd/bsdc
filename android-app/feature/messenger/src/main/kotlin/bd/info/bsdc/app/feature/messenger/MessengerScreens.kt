@@ -1127,17 +1127,6 @@ private fun ConversationThreadScreen(
                             contentDescription = null,
                             onClick = { menuExpanded = true },
                         )
-                        Icon(Icons.Rounded.Search, contentDescription = null)
-                    }
-                    if (pins.isNotEmpty()) {
-                        IconButton(onClick = { showPinsSheet = true }) {
-                            Icon(Icons.Rounded.PushPin, contentDescription = null)
-                        }
-                    }
-                    Box {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Rounded.MoreVert, contentDescription = null)
-                        }
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                             DropdownMenuItem(
                                 text = { Text(if (bn) "সদস্য (${BanglaDigitFormatter.formatCount(members.size.toLong(), language)})" else "Members (${members.size})") },

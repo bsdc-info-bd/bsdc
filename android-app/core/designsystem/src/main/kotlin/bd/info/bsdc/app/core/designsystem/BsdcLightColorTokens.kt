@@ -247,8 +247,10 @@ data class BsdcLightExtendedColors(
     val textPrimary: Color = BsdcLightColors.TextPrimary,
     val textSecondary: Color = BsdcLightColors.TextSecondary,
     val textTertiary: Color = BsdcLightColors.TextTertiary,
+    val textOnBrand: Color = BsdcLightColors.TextOnBrand,
     val borderDefault: Color = BsdcLightColors.BorderDefault,
     val borderStrong: Color = BsdcLightColors.BorderStrong,
+    val borderSubtle: Color = BsdcLightColors.BorderSubtle,
 
     val brandPrimary: Color = BsdcLightColors.BrandPrimary,
     val brandPrimaryVariant: Color = BsdcLightColors.BrandPrimaryVariant,
@@ -268,6 +270,7 @@ data class BsdcLightExtendedColors(
 
     val codeBackground: Color = BsdcLightColors.CodeBackground,
     val codeText: Color = BsdcLightColors.CodeText,
+    val codeLineNumber: Color = BsdcLightColors.CodeLineNumber,
     val codeInlineBackground: Color = BsdcLightColors.CodeInlineBackground,
     val codeInlineBorder: Color = BsdcLightColors.CodeInlineBorder,
 
