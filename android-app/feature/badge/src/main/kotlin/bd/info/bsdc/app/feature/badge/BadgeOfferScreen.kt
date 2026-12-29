@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcEmptyState
@@ -108,6 +109,7 @@ fun BadgeOfferScreen(
             BsdcLightTopBar(
                 title = s.offerTitle,
                 onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
             )
         },
     ) { padding ->

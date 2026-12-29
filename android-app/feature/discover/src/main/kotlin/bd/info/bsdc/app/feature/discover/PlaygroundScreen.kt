@@ -58,6 +58,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcLightIconAction
 import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcCodeTextStyle
 import bd.info.bsdc.app.core.designsystem.BsdcPalette
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
@@ -207,6 +208,7 @@ fun PlaygroundScreen(
             BsdcLightTopBar(
                 title = if (bn) "কোড প্লেগ্রাউন্ড" else "Code Playground",
                 onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
                 actions = {
                     if (onPostAsSnippet != null) {
                         BsdcLightIconAction(

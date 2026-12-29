@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcEmptyState
 import bd.info.bsdc.app.core.designsystem.BsdcFormChoice
@@ -110,6 +111,7 @@ fun BadgeApplyScreen(
             BsdcLightTopBar(
                 title = s.applyTitle,
                 onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
             )
         },
     ) { padding ->

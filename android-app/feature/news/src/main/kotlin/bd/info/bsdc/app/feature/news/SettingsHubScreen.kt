@@ -43,6 +43,7 @@ import bd.info.bsdc.app.core.common.BanglaDigitFormatter
 import bd.info.bsdc.app.core.common.BsdcErrorMapper
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
@@ -242,6 +243,7 @@ fun SettingsHubScreen(
             BsdcLightTopBar(
                 title = if (bn) "সেটিংস হাব (৮ প্যানেল)" else "Settings Hub",
                 onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
             )
         },
     ) { innerPadding ->
@@ -754,6 +756,7 @@ fun BsdcLegalInfoScreen(
             BsdcLightTopBar(
                 title = title,
                 onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
             )
         },
     ) { innerPadding ->

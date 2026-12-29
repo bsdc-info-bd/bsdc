@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
@@ -121,6 +122,7 @@ fun MyJobApplicationsScreen(
             BsdcLightTopBar(
                 title = if (bn) "আমার চাকরির আবেদন" else "My Job Applications",
                 onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
             )
         },
     ) { padding ->
@@ -353,6 +355,7 @@ fun SavedOpportunitiesScreen(
             BsdcLightTopBar(
                 title = if (bn) "সংরক্ষিত সুযোগসমূহ" else "Saved Opportunities",
                 onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
             )
         },
     ) { padding ->

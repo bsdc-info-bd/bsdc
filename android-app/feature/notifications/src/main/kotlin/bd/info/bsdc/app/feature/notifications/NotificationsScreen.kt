@@ -69,6 +69,7 @@ import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
 import bd.info.bsdc.app.core.designsystem.BsdcLightIconAction
 import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcVerifiedNudgeCard
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.model.AppLanguage
@@ -166,6 +167,7 @@ fun NotificationsScreen(
             BsdcLightTopBar(
                 title = if (bn) "বিজ্ঞপ্তি" else "Notifications",
                 onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
                 actions = {
                     if (items.any { it.isUnread }) {
                         BsdcLightIconAction(

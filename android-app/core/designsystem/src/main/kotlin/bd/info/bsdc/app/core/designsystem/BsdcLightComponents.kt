@@ -143,6 +143,7 @@ fun BsdcLightTopBar(
     subtitle: String? = null,
     leadingIcon: ImageVector? = null,
     onBack: (() -> Unit)? = null,
+    navigationIcon: @Composable (() -> Unit)? = null,
     onTitleClick: (() -> Unit)? = null,
     actions: @Composable () -> Unit = {},
     scrollBehavior: TopAppBarScrollBehavior? = null,
@@ -189,7 +190,9 @@ fun BsdcLightTopBar(
             }
         },
         navigationIcon = {
-            if (onBack != null) {
+            if (navigationIcon != null) {
+                navigationIcon.invoke()
+            } else if (onBack != null) {
                 BsdcBackButton(onClick = onBack)
             }
         },

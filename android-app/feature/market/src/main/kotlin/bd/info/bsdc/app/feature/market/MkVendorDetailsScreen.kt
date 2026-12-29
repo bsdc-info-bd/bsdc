@@ -57,6 +57,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcEmptyState
 import bd.info.bsdc.app.core.designsystem.BsdcTone
@@ -139,6 +140,7 @@ fun MkVendorDetailsScreen(
             BsdcLightTopBar(
                 title = vendor.name,
                 onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
             )
         },
     ) { innerPadding ->

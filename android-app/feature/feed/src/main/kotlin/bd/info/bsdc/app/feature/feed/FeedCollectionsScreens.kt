@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
@@ -222,6 +223,7 @@ fun TagFeedScreen(
                 title = "#$cleanTag",
                 leadingIcon = Icons.Rounded.Tag,
                 onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
             )
         },
     ) { padding ->
@@ -521,6 +523,7 @@ fun BookmarksScreen(
             BsdcLightTopBar(
                 title = if (bn) "সংরক্ষিত পোস্ট" else "Bookmarks",
                 onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
             )
         },
     ) { padding ->
@@ -706,6 +709,7 @@ fun TrashScreen(
             BsdcLightTopBar(
                 title = if (bn) "ট্র্যাশ (৩০ দিন)" else "Trash (30-day recovery)",
                 onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
             )
         },
     ) { padding ->

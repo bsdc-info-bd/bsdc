@@ -45,6 +45,7 @@ import bd.info.bsdc.app.core.common.BsdcErrorMapper
 import bd.info.bsdc.app.core.designsystem.BsdcAuroraSurface
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
@@ -100,6 +101,7 @@ fun SystemDiagnosticsAndSettingsScreen(
             BsdcLightTopBar(
                 title = if (bn) "সেটিংস, শপ, নিউজ ও ডায়াগনস্টিকস" else "Settings, Store, News & System",
                 onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
             )
         },
         modifier = modifier,
