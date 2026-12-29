@@ -1,5 +1,5 @@
 /** Proof for 0227: real-time affinity engine, four suggestion engines, and digests. */
-import { as, asOwner, check, expectFail, failureCount, makeDb, summary } from './lib.mjs';
+import { as, check, expectFail, failureCount, makeDb, summary } from './lib.mjs';
 
 const db = await makeDb();
 const uid = 'affinity-test-member';
