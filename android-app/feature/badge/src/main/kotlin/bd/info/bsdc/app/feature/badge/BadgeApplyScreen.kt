@@ -12,7 +12,6 @@ import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,7 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import bd.info.bsdc.app.core.designsystem.BsdcBackButton
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcEmptyState
 import bd.info.bsdc.app.core.designsystem.BsdcFormChoice
@@ -108,11 +107,9 @@ fun BadgeApplyScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
-                title = { Text(s.applyTitle) },
+            BsdcLightTopBar(
+                title = s.applyTitle,
+                onBack = onBack,
             )
         },
     ) { padding ->

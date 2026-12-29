@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
@@ -56,9 +57,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,6 +91,8 @@ import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcConfirmDialog
 import bd.info.bsdc.app.core.designsystem.BsdcIconPillButton
+import bd.info.bsdc.app.core.designsystem.BsdcLightIconAction
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
 import bd.info.bsdc.app.core.designsystem.BsdcResponsiveContainer
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
@@ -424,54 +427,39 @@ fun PostDetailScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = post?.title?.ifBlank { if (bn) "পোস্ট" else "Post" } ?: if (bn) "পোস্ট" else "Post",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                },
-                navigationIcon = {
-                    BsdcBackButton(onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onBack()
-                        })
+            BsdcLightTopBar(
+                title = post?.title?.ifBlank { if (bn) "পোস্ট" else "Post" } ?: if (bn) "পোস্ট" else "Post",
+                onBack = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onBack()
                 },
                 actions = {
                     val activePost = post
                     if (activePost != null) {
                         if (onEditPost != null && viewerUid != null && viewerUid == activePost.author?.uid) {
-                            BsdcIconPillButton(
+                            BsdcLightIconAction(
                                 icon = Icons.Rounded.Edit,
                                 contentDescription = if (bn) "পোস্ট সম্পাদনা" else "Edit post",
-                                label = if (bn) "সম্পাদনা" else "Edit",
-                                active = true,
                                 onClick = { onEditPost(activePost.id) },
                             )
                         }
-                        BsdcIconPillButton(
+                        BsdcLightIconAction(
                             icon = if (interaction.bookmarked) {
                                 Icons.Rounded.Bookmark
                             } else {
                                 Icons.Rounded.BookmarkBorder
                             },
                             contentDescription = if (bn) "বুকমার্ক" else "Bookmark",
-                            active = interaction.bookmarked,
                             onClick = { applyOptimisticPostBookmark(activePost) },
                         )
-                        IconButton(
+                        BsdcLightIconAction(
+                            icon = Icons.Rounded.MoreHoriz,
+                            contentDescription = if (bn) "আরও অপশন" else "More actions",
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 showMoreSheet = true
                             },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreHoriz,
-                                contentDescription = if (bn) "আরও অপশন" else "More actions",
-                            )
-                        }
+                        )
                     }
                 },
             )
@@ -657,11 +645,12 @@ fun PostDetailScreen(
                                 )
                             }
                         }
-                        IconButton(
-                            enabled = viewerUid != null && !uploadingImage && !submittingComment &&
-                                (commentDraft.text.trim().isNotEmpty() || commentImage != null),
+                        val canSendComment = viewerUid != null && !uploadingImage && !submittingComment &&
+                            (commentDraft.text.trim().isNotEmpty() || commentImage != null)
+                        Surface(
                             onClick = {
-                                val uid = viewerUid ?: return@IconButton
+                                if (!canSendComment) return@Surface
+                                val uid = viewerUid ?: return@Surface
                                 submittingComment = true
                                 scope.launch {
                                     runCatching {
@@ -685,8 +674,17 @@ fun PostDetailScreen(
                                     submittingComment = false
                                 }
                             },
+                            enabled = canSendComment,
+                            shape = CircleShape,
+                            modifier = Modifier.size(40.dp),
+                            color = if (canSendComment) tokens.brandStrong else tokens.surfaceElevated,
                         ) {
-                            Icon(Icons.Rounded.Send, contentDescription = "Send comment", tint = tokens.brandStrong)
+                            Icon(
+                                imageVector = Icons.Rounded.Send,
+                                contentDescription = "Send comment",
+                                tint = if (canSendComment) Color.White else tokens.mutedText,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
                 }

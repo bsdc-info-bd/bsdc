@@ -48,7 +48,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -1192,23 +1192,16 @@ fun PostComposerScreen(
         Scaffold(
             modifier = modifier.fillMaxSize(),
             topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = when {
-                                isEditing && bn -> "পোস্ট সম্পাদনা"
-                                isEditing -> "Edit post"
-                                bn -> "নতুন পোস্ট"
-                                else -> "New post"
-                            },
-                            fontWeight = FontWeight.Bold,
-                        )
+                BsdcLightTopBar(
+                    title = when {
+                        isEditing && bn -> "পোস্ট সম্পাদনা"
+                        isEditing -> "Edit post"
+                        bn -> "নতুন পোস্ট"
+                        else -> "New post"
                     },
-                    navigationIcon = {
-                        BsdcBackButton(onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                requestNavigateBack()
-                            })
+                    onBack = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        requestNavigateBack()
                     },
                 )
             },

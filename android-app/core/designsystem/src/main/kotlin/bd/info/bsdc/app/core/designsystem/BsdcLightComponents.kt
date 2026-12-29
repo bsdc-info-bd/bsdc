@@ -157,13 +157,21 @@ fun BsdcLightTopBar(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
+    onTitleClick: (() -> Unit)? = null,
     actions: @Composable () -> Unit = {},
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
     val colors = BsdcLightThemeTokens.colors
     TopAppBar(
         title = {
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Column(
+                modifier = if (onTitleClick != null) {
+                    Modifier.clickable { onTitleClick() }
+                } else {
+                    Modifier
+                },
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
