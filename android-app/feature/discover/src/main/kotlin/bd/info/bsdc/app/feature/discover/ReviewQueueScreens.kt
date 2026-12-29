@@ -23,7 +23,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import bd.info.bsdc.app.core.designsystem.BsdcBackButton
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcEmptyState
@@ -112,28 +111,10 @@ fun JobApplicationsScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
-                title = {
-                    Column {
-                        Text(
-                            text = if (bn) "আবেদন পর্যালোচনা" else "Application Queue",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        job?.title?.takeIf { it.isNotBlank() }?.let { t ->
-                            Text(
-                                text = t,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = tokens.mutedText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                },
+            BsdcLightTopBar(
+                title = if (bn) "আবেদন পর্যালোচনা" else "Application Queue",
+                subtitle = job?.title?.takeIf { it.isNotBlank() },
+                onBack = onBack,
             )
         },
     ) { padding ->
@@ -372,24 +353,10 @@ fun GigProposalsScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
-                title = {
-                    Column {
-                        Text(if (bn) "প্রস্তাব পর্যালোচনা" else "Proposal Queue")
-                        gig?.title?.takeIf { it.isNotBlank() }?.let { t ->
-                            Text(
-                                text = t,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = tokens.mutedText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                },
+            BsdcLightTopBar(
+                title = if (bn) "প্রস্তাব পর্যালোচনা" else "Proposal Queue",
+                subtitle = gig?.title?.takeIf { it.isNotBlank() },
+                onBack = onBack,
             )
         },
     ) { padding ->

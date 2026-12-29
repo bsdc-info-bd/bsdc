@@ -19,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,8 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
-import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcButton
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcTone
@@ -62,9 +61,9 @@ fun SystemCheckScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                title = { Text(if (bn) "সিস্টেম ডায়াগনস্টিকস" else "System diagnostics") },
-                navigationIcon = { BsdcBackButton(onClick = onBack) },
+            BsdcLightTopBar(
+                title = if (bn) "সিস্টেম ডায়াগনস্টিকস" else "System diagnostics",
+                onBack = onBack,
             )
         },
     ) { innerPadding ->

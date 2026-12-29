@@ -725,8 +725,11 @@ fun BsdcAppShell(
                                 }
                             },
                             colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = BsdcThemeTokens.colors.glassBg,
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                                navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
                             ),
+                            contentWindowInsets = WindowInsets.statusBars,
                         )
                     },
                     bottomBar = {

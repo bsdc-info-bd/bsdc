@@ -40,7 +40,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,8 +55,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcButton
+import bd.info.bsdc.app.core.designsystem.BsdcLightIconAction
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
 import bd.info.bsdc.app.core.designsystem.BsdcCodeTextStyle
 import bd.info.bsdc.app.core.designsystem.BsdcPalette
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
@@ -204,19 +204,16 @@ fun PlaygroundScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
-                title = { Text(if (bn) "কোড প্লেগ্রাউন্ড" else "Code Playground") },
+            BsdcLightTopBar(
+                title = if (bn) "কোড প্লেগ্রাউন্ড" else "Code Playground",
+                onBack = onBack,
                 actions = {
                     if (onPostAsSnippet != null) {
-                        IconButton(onClick = { onPostAsSnippet(code, selectedLang.wire) }) {
-                            Icon(
-                                Icons.Rounded.Code,
-                                contentDescription = if (bn) "স্নিপেট হিসেবে পোস্ট করুন" else "Post as code snippet",
-                            )
-                        }
+                        BsdcLightIconAction(
+                            icon = Icons.Rounded.Code,
+                            contentDescription = if (bn) "স্নিপেট হিসেবে পোস্ট করুন" else "Post as code snippet",
+                            onClick = { onPostAsSnippet(code, selectedLang.wire) },
+                        )
                     }
                 },
             )

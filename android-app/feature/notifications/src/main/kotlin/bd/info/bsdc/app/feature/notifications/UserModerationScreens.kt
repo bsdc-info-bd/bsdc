@@ -19,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,7 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import bd.info.bsdc.app.core.designsystem.BsdcBackButton
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
@@ -95,16 +94,9 @@ fun UserModerationScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = if (bn) "মডারেশন ও স্ট্যান্ডিং" else "Moderation & Standing",
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
+            BsdcLightTopBar(
+                title = if (bn) "মডারেশন ও স্ট্যান্ডিং" else "Moderation & Standing",
+                onBack = onBack,
             )
         },
     ) { innerPadding ->
@@ -281,13 +273,8 @@ fun AccessRestrictedScreen(
     val bn = language == AppLanguage.BN
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = if (bn) "অ্যাক্সেস সীমিত" else "Access Restricted",
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
+            BsdcLightTopBar(
+                title = if (bn) "অ্যাক্সেস সীমিত" else "Access Restricted",
             )
         },
     ) { innerPadding ->

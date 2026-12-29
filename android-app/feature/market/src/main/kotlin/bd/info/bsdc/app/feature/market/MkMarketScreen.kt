@@ -40,7 +40,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,7 +59,8 @@ import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
 import bd.info.bsdc.app.core.media.BsdcAdSlot
 import bd.info.bsdc.app.core.media.BsdcMediaRepository
-import bd.info.bsdc.app.core.designsystem.BsdcBackButton
+import bd.info.bsdc.app.core.designsystem.BsdcLightIconAction
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
@@ -166,33 +166,30 @@ fun MkMarketScreen(
             current is MkRoute.Checkout
         )
 
+    val marketTitle = when (current) {
+        is MkRoute.Shops -> mkText(bn, "Marketplace", "মার্কেটপ্লেস")
+        is MkRoute.Vendor -> mkText(bn, "Shop", "দোকান")
+        is MkRoute.VendorDetails -> mkText(bn, "Shop details", "দোকানের তথ্য")
+        is MkRoute.Product -> mkText(bn, "Product", "পণ্য")
+        MkRoute.Cart -> mkText(bn, "Cart", "কার্ট")
+        is MkRoute.Checkout -> mkText(bn, "Checkout", "অর্ডার নিশ্চিত")
+        MkRoute.Orders -> mkText(bn, "My orders", "আমার অর্ডার")
+        MkRoute.Console -> mkText(bn, "My shop", "আমার দোকান")
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = when (current) {
-                            is MkRoute.Shops -> mkText(bn, "Marketplace", "মার্কেটপ্লেস")
-                            is MkRoute.Vendor -> mkText(bn, "Shop", "দোকান")
-                            is MkRoute.VendorDetails -> mkText(bn, "Shop details", "দোকানের তথ্য")
-                            is MkRoute.Product -> mkText(bn, "Product", "পণ্য")
-                            MkRoute.Cart -> mkText(bn, "Cart", "কার্ট")
-                            is MkRoute.Checkout -> mkText(bn, "Checkout", "অর্ডার নিশ্চিত")
-                            MkRoute.Orders -> mkText(bn, "My orders", "আমার অর্ডার")
-                            MkRoute.Console -> mkText(bn, "My shop", "আমার দোকান")
-                        },
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                },
-                navigationIcon = {
-                    BsdcBackButton(onClick = { if (!popOrLeave()) onBack() })
-                },
+            BsdcLightTopBar(
+                title = marketTitle,
+                onBack = { if (!popOrLeave()) onBack() },
                 actions = {
                     if (current is MkRoute.Shops) {
-                        IconButton(onClick = onOpenAds) {
-                            Icon(Icons.Rounded.Campaign, contentDescription = mkText(bn, "Ads", "বিজ্ঞাপন"))
-                        }
+                        BsdcLightIconAction(
+                            icon = Icons.Rounded.Campaign,
+                            contentDescription = mkText(bn, "Ads", "বিজ্ঞাপন"),
+                            onClick = onOpenAds,
+                        )
                     }
                 },
             )

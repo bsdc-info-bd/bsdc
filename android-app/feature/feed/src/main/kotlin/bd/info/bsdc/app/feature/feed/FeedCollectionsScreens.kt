@@ -36,7 +36,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,7 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import bd.info.bsdc.app.core.designsystem.BsdcBackButton
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
@@ -219,19 +218,10 @@ fun TagFeedScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(Icons.Rounded.Tag, contentDescription = null, tint = tokens.brandStrong)
-                        Text("#$cleanTag", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                },
+            BsdcLightTopBar(
+                title = "#$cleanTag",
+                leadingIcon = Icons.Rounded.Tag,
+                onBack = onBack,
             )
         },
     ) { padding ->
@@ -528,11 +518,9 @@ fun BookmarksScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
-                title = { Text(if (bn) "সংরক্ষিত পোস্ট" else "Bookmarks") },
+            BsdcLightTopBar(
+                title = if (bn) "সংরক্ষিত পোস্ট" else "Bookmarks",
+                onBack = onBack,
             )
         },
     ) { padding ->
@@ -715,11 +703,9 @@ fun TrashScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
-                title = { Text(if (bn) "ট্র্যাশ (৩০ দিন)" else "Trash (30-day recovery)") },
+            BsdcLightTopBar(
+                title = if (bn) "ট্র্যাশ (৩০ দিন)" else "Trash (30-day recovery)",
+                onBack = onBack,
             )
         },
     ) { padding ->
