@@ -247,17 +247,15 @@ async function runAffinityCron(env: Env, at: number): Promise<void> {
   // one today. The RPC is idempotent per (uid, date, cadence).
   const localDate = new Date(at).toISOString().slice(0, 10);
   try {
-    const result = await callRpc<Array<{
-      uid: string;
-      digest_created: boolean;
-      post_count: number;
-      opportunity_count: number;
-      tag_count: number;
-    }>>(
-      env,
-      'bsdc.generate_personalized_digests',
-      { p_date: localDate, p_cadence: 'daily' },
-    );
+    const result = await callRpc<
+      Array<{
+        uid: string;
+        digest_created: boolean;
+        post_count: number;
+        opportunity_count: number;
+        tag_count: number;
+      }>
+    >(env, 'bsdc.generate_personalized_digests', { p_date: localDate, p_cadence: 'daily' });
     if (Array.isArray(result) && result.length > 0) {
       console.warn(
         `personalized digests: users=${result.length} created=${result.filter((r) => r.digest_created).length}`,
@@ -271,17 +269,15 @@ async function runAffinityCron(env: Env, at: number): Promise<void> {
   const dayOfWeek = new Date(at).getUTCDay();
   if (dayOfWeek === 0) {
     try {
-      const result = await callRpc<Array<{
-        uid: string;
-        digest_created: boolean;
-        post_count: number;
-        opportunity_count: number;
-        tag_count: number;
-      }>>(
-        env,
-        'bsdc.generate_personalized_digests',
-        { p_date: localDate, p_cadence: 'weekly' },
-      );
+      const result = await callRpc<
+        Array<{
+          uid: string;
+          digest_created: boolean;
+          post_count: number;
+          opportunity_count: number;
+          tag_count: number;
+        }>
+      >(env, 'bsdc.generate_personalized_digests', { p_date: localDate, p_cadence: 'weekly' });
       if (Array.isArray(result) && result.length > 0) {
         console.warn(
           `weekly personalized digests: users=${result.length} created=${result.filter((r) => r.digest_created).length}`,

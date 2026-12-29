@@ -9,6 +9,7 @@
     "admin_billboard_upsert",
     "my_push_subscriptions",
     "push_public_config",
+    "record_post_view",
     "register_push_subscription",
     "unregister_push_subscription"
   ],
