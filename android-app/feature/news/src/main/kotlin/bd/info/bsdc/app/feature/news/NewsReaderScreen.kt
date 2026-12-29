@@ -1,6 +1,7 @@
 package bd.info.bsdc.app.feature.news
 
-import bd.info.bsdc.app.core.designsystem.BsdcBackButton
+import bd.info.bsdc.app.core.designsystem.BsdcLightIconAction
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Bitmap
@@ -26,7 +27,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -84,65 +84,47 @@ fun NewsReaderScreen(
 
     Scaffold(
         topBar = {
-            Column {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text(
-                                text = pageTitle,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "news.bsdc.info.bd",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    navigationIcon = {
-                        BsdcBackButton(onClick = {
-                                val wv = webViewRef
-                                if (wv != null && wv.canGoBack()) {
-                                    wv.goBack()
-                                } else {
-                                    onBack()
-                                }
-                            })
-                    },
-                    actions = {
-                        IconButton(
-                            onClick = {
-                                val nextZoom = if (textZoom >= 130) 100 else textZoom + 15
-                                textZoom = NewsWebSecurityEngine.clampTextZoom(nextZoom)
-                                webViewRef?.settings?.textZoom = textZoom
-                            },
-                        ) {
-                            Icon(Icons.Rounded.FormatSize, contentDescription = "Text size")
-                        }
-                        IconButton(onClick = { webViewRef?.reload() }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Reload")
-                        }
-                        IconButton(
-                            onClick = {
-                                val share = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, "$pageTitle\n$currentUrl")
-                                }
-                                context.startActivity(Intent.createChooser(share, pageTitle))
-                            },
-                        ) {
-                            Icon(Icons.Rounded.Share, contentDescription = "Share")
-                        }
-                    },
-                )
+            BsdcLightTopBar(
+                title = pageTitle,
+                subtitle = "news.bsdc.info.bd",
+                onBack = {
+                    val wv = webViewRef
+                    if (wv != null && wv.canGoBack()) wv.goBack() else onBack()
+                },
+                actions = {
+                    BsdcLightIconAction(
+                        icon = Icons.Rounded.FormatSize,
+                        contentDescription = "Text size",
+                        onClick = {
+                            val nextZoom = if (textZoom >= 130) 100 else textZoom + 15
+                            textZoom = NewsWebSecurityEngine.clampTextZoom(nextZoom)
+                            webViewRef?.settings?.textZoom = textZoom
+                        },
+                    )
+                    BsdcLightIconAction(
+                        icon = Icons.Rounded.Refresh,
+                        contentDescription = "Reload",
+                        onClick = { webViewRef?.reload() },
+                    )
+                    BsdcLightIconAction(
+                        icon = Icons.Rounded.Share,
+                        contentDescription = "Share",
+                        onClick = {
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, "$pageTitle\n$currentUrl")
+                            }
+                            context.startActivity(Intent.createChooser(share, pageTitle))
+                        },
+                    )
+                },
+            )
                 if (progress in 1..99) {
                     LinearProgressIndicator(
                         progress = { progress / 100f },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-            }
         },
         modifier = modifier,
     ) { innerPadding ->

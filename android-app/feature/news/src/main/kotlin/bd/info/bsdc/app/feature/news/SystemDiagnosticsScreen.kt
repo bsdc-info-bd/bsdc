@@ -31,7 +31,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,8 +43,9 @@ import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
 import bd.info.bsdc.app.core.common.BsdcErrorMapper
 import bd.info.bsdc.app.core.designsystem.BsdcAuroraSurface
-import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcButton
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
@@ -98,13 +98,10 @@ fun SystemDiagnosticsAndSettingsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(if (bn) "সেটিংস, শপ, নিউজ ও ডায়াগনস্টিকস" else "Settings, Store, News & System")
-                },
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
+            BsdcLightTopBar(
+                title = if (bn) "সেটিংস, শপ, নিউজ ও ডায়াগনস্টিকস" else "Settings, Store, News & System",
+                onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
             )
         },
         modifier = modifier,

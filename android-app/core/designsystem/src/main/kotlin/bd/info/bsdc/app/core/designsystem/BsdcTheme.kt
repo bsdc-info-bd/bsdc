@@ -53,9 +53,13 @@ private fun readAnimationScale(context: android.content.Context): Float =
     )
 
 /**
- * BSDC Android's only app theme. Dark, system-following, dynamic, and high-contrast
- * palettes are deliberately not part of the product. Language and reduced-motion
- * preferences remain independent accessibility settings.
+ * BSDC Android's only app theme. Crisp, airy, ultra-modern Light Theme powered by
+ * Material 3 Expressive. Emerald/Forest Green is retained strictly as a brand accent
+ * on a Slate-tinted canvas. Language and reduced-motion preferences remain independent
+ * accessibility settings.
+ *
+ * The visual contract is defined in [BsdcExpressiveColorScheme], [BsdcLightTypography],
+ * and [BsdcLightColors] — all in the light theme design system.
  */
 @Composable
 fun BsdcTheme(
@@ -68,14 +72,15 @@ fun BsdcTheme(
     val reducedMotion = effectiveMotion == MotionPreference.REDUCED
 
     CompositionLocalProvider(
+        LocalBsdcLightColors provides BsdcLightExtendedColorsInstance,
         LocalBsdcColors provides LightExtendedColors,
         LocalReducedMotion provides reducedMotion,
         LocalMotionPreference provides effectiveMotion,
         LocalAppLanguage provides language,
     ) {
         MaterialTheme(
-            colorScheme = BsdcLightColorScheme,
-            typography = BsdcTypography,
+            colorScheme = BsdcExpressiveColorScheme,
+            typography = BsdcLightTypography,
             content = content,
         )
     }

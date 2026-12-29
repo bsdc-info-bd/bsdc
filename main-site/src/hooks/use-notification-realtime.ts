@@ -65,14 +65,21 @@ export function useNotificationRealtime(): void {
             if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 
             const currentPath = pathRef.current;
+            // Notifications on the /notifications page are already visible in
+            // the inbox, so a toast is redundant there.
             if (currentPath === ROUTES.notifications) return;
-            if (
-              row.kind === 'message' &&
-              row.conversation_id &&
-              currentPath.startsWith(`${ROUTES.messages}/${row.conversation_id}`)
-            ) {
-              return;
-            }
+            // Messenger chatbox: the user is IN the conversation that just
+            // received a message. Facebook and Instagram show a live toast
+            // for incoming messages even when the chat is open — the message
+            // arrives as a new event in the thread, and the toast confirms
+            // it arrived on the other end. We therefore NO LONGER suppress
+            // messenger notifications when the user is in the chatbox; the
+            // in-app toast fires so the user sees the arrival even while
+            // viewing the thread.
+            //
+            // The notification data (query invalidation) was already applied
+            // above via refreshAll(), so the conversation list and message
+            // threads are already live. The toast here is the confirmation.
 
             const label = t(`notifications.kinds.${row.kind}`, {
               actor: t('notifications.someone'),

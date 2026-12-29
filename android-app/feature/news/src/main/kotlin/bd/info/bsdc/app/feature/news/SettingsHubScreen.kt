@@ -28,7 +28,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,8 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
 import bd.info.bsdc.app.core.common.BsdcErrorMapper
-import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
@@ -240,16 +240,10 @@ fun SettingsHubScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = if (bn) "সেটিংস হাব (৮ প্যানেল)" else "Settings Hub",
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
+            BsdcLightTopBar(
+                title = if (bn) "সেটিংস হাব (৮ প্যানেল)" else "Settings Hub",
+                onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
             )
         },
     ) { innerPadding ->
@@ -759,11 +753,10 @@ fun BsdcLegalInfoScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
+            BsdcLightTopBar(
+                title = title,
+                onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
             )
         },
     ) { innerPadding ->

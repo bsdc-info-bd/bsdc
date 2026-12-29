@@ -6,36 +6,65 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * Exact BSDC Spatial Emerald 2.0 light semantic brand palette synced 1:1 with
- * `main-site/src/styles/base.css`. BSDC Android intentionally has one light theme.
+ * BSDC Light Theme — Spatial Emerald 2.0 (Material 3 Expressive).
+ *
+ * Exact color tokens for the redesigned BSDC Android application. The legacy
+ * dense-green-on-white palette has been replaced with a crisp, airy, GitHub/Linear-
+ * inspired light surface hierarchy. Emerald/Forest Green is retained strictly as a
+ * refined brand accent on a Slate-tinted canvas.
+ *
+ * These values are the design contract: every screen, component, and test references
+ * them by name — never by raw hex — so the entire app re-themes from this single file.
+ *
+ * ## Surface Hierarchy
+ *  | Token          | Hex       | Usage                              |
+ *  |----------------|-----------|-------------------------------------|
+ *  | LightBg        | #F8FAFC   | Full-screen canvas (Slate 50)       |
+ *  | LightSurface   | #FFFFFF   | Cards, sheets, dialogs             |
+ *  | LightSurface2  | #F1F5F9   | Input fields, insets, chips (Slate 100) |
+ *  | LightBorder    | #E2E8F0   | 1dp hairline borders (Slate 200)   |
+ *  | LightText      | #0F172A   | Headings, body (Slate 900)         |
+ *  | LightTextMuted | #475569   | Muted labels, captions (Slate 600) |
+ *
+ * ## Brand Accent (Emerald)
+ *  | Token          | Hex       | Usage                              |
+ *  |----------------|-----------|-------------------------------------|
+ *  | LightGreen900  | #0B4A32   | Deep emerald text on containers    |
+ *  | LightGreen800  | #0F6B43   | Primary CTA, active states         |
+ *  | LightGreen700  | #0A5537   | Hover state                        |
+ *  | LightGreen500  | #059669   | Interactive highlights, links      |
+ *  | LightGreen300  | #B8DCC8   | Disabled primary                   |
  */
 object BsdcPalette {
-    val LightBg = Color(0xFFFFFFFF)
-    val LightSurface = Color(0xFFF2F7F5)
-    val LightSurface2 = Color(0xFFE8F0EC)
-    val LightBorder = Color(0xFFD7E3DC)
-    val LightText = Color(0xFF10241B)
-    val LightTextMuted = Color(0xFF5C6F66)
+    // ── Surfaces ──────────────────────────────────────────────────────────────────
+    val LightBg = Color(0xFFF8FAFC)
+    val LightSurface = Color(0xFFFFFFFF)
+    val LightSurface2 = Color(0xFFF1F5F9)
+    val LightBorder = Color(0xFFE2E8F0)
+    val LightText = Color(0xFF0F172A)
+    val LightTextMuted = Color(0xFF475569)
 
-    val LightGreen900 = Color(0xFF081C15)
-    val LightGreen800 = Color(0xFF1B4332)
-    val LightGreen700 = Color(0xFF2D6A4F)
-    val LightGreen500 = Color(0xFF40916C)
-    val LightGreen300 = Color(0xFF74C69D)
-    val LightGreen200 = Color(0xFF52B788)
+    // ── Brand Accent (Emerald) ─────────────────────────────────────────────────────
+    val LightGreen900 = Color(0xFF0B4A32)
+    val LightGreen800 = Color(0xFF0F6B43)
+    val LightGreen700 = Color(0xFF0A5537)
+    val LightGreen500 = Color(0xFF059669)
+    val LightGreen300 = Color(0xFFB8DCC8)
+    val LightGreen200 = Color(0xFFE8F5EF)
 
+    // ── Semantic ───────────────────────────────────────────────────────────────────
     val LightBlue = Color(0xFF1877F2)
     val LightBlueText = Color(0xFF1461C9)
     val LightBlueFill = Color(0xFF1461C9)
-    val LightBlueSoft = Color(0xFFE7F0FE)
+    val LightBlueSoft = Color(0xFFEFF6FF)
     val LightDanger = Color(0xFFD9363E)
     val LightDangerText = Color(0xFFC22B33)
     val LightDangerSoft = Color(0xFFFBE9EA)
     val LightWarn = Color(0xFFE5A50A)
     val LightWarnText = Color(0xFF7A5600)
     val LightWarnSoft = Color(0xFFFDF3D9)
-    val LightOnline = Color(0xFF31A24C)
-    val ChatOutgoing = Color(0xFF245D44)
+    val LightOnline = Color(0xFF059669)
+    val ChatOutgoing = Color(0xFF0F6B43)
 
     // Tag chips, violet & teal - wash/ink pairs synced with base.css
     // (--bsdc-tag-violet-*, --bsdc-tag-teal-*). Every pair clears 4.5:1.
@@ -43,16 +72,24 @@ object BsdcPalette {
     val LightTagViolet = Color(0xFF5B21B6)
     val LightTagTealSoft = Color(0xFFD5F5EF)
     val LightTagTeal = Color(0xFF0F766E)
-
-
 }
 
+/**
+ * Extended semantic color set consumed by every screen via [BsdcThemeTokens.colors].
+ * Field names are stable — only the hex values have changed to the new light theme.
+ */
 @Immutable
 data class BsdcExtendedColors(
+    /** Slate 100 (#F1F5F9) — subtle inline backgrounds, input fields, nested containers.
+     *  Cards use MaterialTheme.colorScheme.surface (#FFFFFF) directly. */
     val surfaceElevated: Color,
+    /** Slate 200 — 1dp hairline borders on all cards and inputs. */
     val border: Color,
+    /** Slate 600 — muted labels, captions, metadata. */
     val mutedText: Color,
+    /** Emerald #0F6B43 — primary brand, CTAs, active states. */
     val brandStrong: Color,
+    /** Emerald-tinted #E8F5EF — soft container background for chips, badges. */
     val brandSoft: Color,
     val accentBlue: Color,
     val accentBlueSoft: Color,
@@ -62,29 +99,34 @@ data class BsdcExtendedColors(
     val warnSoft: Color,
     val online: Color,
     val chatOutgoing: Color,
-    // Tag-chip violet/teal pairs use the fixed light theme's values.
+    // Tag-chip violet/teal pairs
     val tagViolet: Color = BsdcPalette.LightTagViolet,
     val tagVioletSoft: Color = BsdcPalette.LightTagVioletSoft,
     val tagTeal: Color = BsdcPalette.LightTagTeal,
     val tagTealSoft: Color = BsdcPalette.LightTagTealSoft,
-    // Spatial Emerald 2.0 extended depth, glass, specular, aurora & foil tokens
-    val glassBg: Color = Color(0xCCF8FCFA),
-    val glassBorder: Color = Color(0x2E2D6A4F),
-    val specular: Color = Color(0xADFFFFFF),
-    val aurora1: Color = Color(0x3852B788),
-    val aurora2: Color = Color(0x241461C9),
-    val aurora3: Color = Color(0x47B7E4C7),
-    val foil1: Color = Color(0xFF1B4332),
+    // Extended depth, glass, specular, aurora & foil tokens — tuned for the
+    // new airy light theme (subtle, not heavy).
+    val glassBg: Color = Color(0xCCF8FAFC),
+    val glassBorder: Color = Color(0x1E0F6B43),
+    val specular: Color = Color(0x80FFFFFF),
+    val aurora1: Color = Color(0x1852B788),
+    val aurora2: Color = Color(0x101461C9),
+    val aurora3: Color = Color(0x20B7E4C7),
+    val foil1: Color = Color(0xFF0F6B43),
     val foil2: Color = Color(0xFF52B788),
-    val foil3: Color = Color(0xFF1461C9),
+    val foil3: Color = Color(0xFF2563EB),
 )
 
+/**
+ * The single resolved extended color instance. Every screen reads from this via
+ * [BsdcThemeTokens.colors]. Updating these values re-themes the entire app.
+ */
 val LightExtendedColors = BsdcExtendedColors(
     surfaceElevated = BsdcPalette.LightSurface2,
     border = BsdcPalette.LightBorder,
     mutedText = BsdcPalette.LightTextMuted,
     brandStrong = BsdcPalette.LightGreen800,
-    brandSoft = BsdcPalette.LightSurface2,
+    brandSoft = BsdcPalette.LightGreen200,
     accentBlue = BsdcPalette.LightBlueText,
     accentBlueSoft = BsdcPalette.LightBlueSoft,
     danger = BsdcPalette.LightDangerText,
@@ -93,25 +135,29 @@ val LightExtendedColors = BsdcExtendedColors(
     warnSoft = BsdcPalette.LightWarnSoft,
     online = BsdcPalette.LightOnline,
     chatOutgoing = BsdcPalette.ChatOutgoing,
-    glassBg = Color(0xCCF8FCFA),
-    glassBorder = Color(0x2E2D6A4F),
-    specular = Color(0xADFFFFFF),
-    aurora1 = Color(0x3852B788),
-    aurora2 = Color(0x241461C9),
-    aurora3 = Color(0x47B7E4C7),
-    foil1 = Color(0xFF1B4332),
+    glassBg = Color(0xCCF8FAFC),
+    glassBorder = Color(0x1E0F6B43),
+    specular = Color(0x80FFFFFF),
+    aurora1 = Color(0x1852B788),
+    aurora2 = Color(0x101461C9),
+    aurora3 = Color(0x20B7E4C7),
+    foil1 = Color(0xFF0F6B43),
     foil2 = Color(0xFF52B788),
-    foil3 = Color(0xFF1461C9),
+    foil3 = Color(0xFF2563EB),
 )
 
+/**
+ * Material 3 light color scheme for the BSDC Light Theme.
+ * Maps every M3 role to the new light theme tokens — no raw hex in components.
+ */
 val BsdcLightColorScheme = lightColorScheme(
     primary = BsdcPalette.LightGreen800,
     onPrimary = Color.White,
-    primaryContainer = BsdcPalette.LightSurface2,
+    primaryContainer = BsdcPalette.LightGreen200,
     onPrimaryContainer = BsdcPalette.LightGreen900,
     secondary = BsdcPalette.LightGreen700,
     onSecondary = Color.White,
-    secondaryContainer = BsdcPalette.LightSurface,
+    secondaryContainer = BsdcPalette.LightGreen200,
     onSecondaryContainer = BsdcPalette.LightGreen900,
     tertiary = BsdcPalette.LightBlueFill,
     onTertiary = Color.White,
@@ -119,9 +165,9 @@ val BsdcLightColorScheme = lightColorScheme(
     onTertiaryContainer = BsdcPalette.LightGreen900,
     background = BsdcPalette.LightBg,
     onBackground = BsdcPalette.LightText,
-    surface = BsdcPalette.LightBg,
+    surface = BsdcPalette.LightSurface,
     onSurface = BsdcPalette.LightText,
-    surfaceVariant = BsdcPalette.LightSurface,
+    surfaceVariant = BsdcPalette.LightSurface2,
     onSurfaceVariant = BsdcPalette.LightTextMuted,
     outline = BsdcPalette.LightBorder,
     outlineVariant = BsdcPalette.LightSurface2,

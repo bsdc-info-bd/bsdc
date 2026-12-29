@@ -76,8 +76,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -101,8 +99,9 @@ import androidx.compose.ui.unit.dp
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
 import bd.info.bsdc.app.core.common.VerifiedBadgeRule
 import bd.info.bsdc.app.core.designsystem.BsdcAnimatedEntrance
-import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
+import bd.info.bsdc.app.core.designsystem.BsdcLightIconAction
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcEmptyState
@@ -446,47 +445,26 @@ fun MemberProfileScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    val handle = profile?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
-                    Column {
-                        Text(
-                            text = profile?.displayName ?: (if (bn) "প্রোফাইল" else "Profile"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (!handle.isNullOrBlank()) {
-                            Text(
-                                text = handle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ext.mutedText,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
+            val handle = profile?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
+            BsdcLightTopBar(
+                title = profile?.displayName ?: (if (bn) "প্রোফাইল" else "Profile"),
+                subtitle = handle,
+                onBack = onBack,
                 actions = {
                     profile?.let { p ->
                         val isSelf = viewerUid != null && viewerUid == p.uid
-                        IconButton(onClick = { shareProfile(p) }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Share,
-                                contentDescription = if (bn) "শেয়ার" else "Share",
-                            )
-                        }
+                        BsdcLightIconAction(
+                            icon = Icons.Rounded.Share,
+                            contentDescription = if (bn) "শেয়ার" else "Share",
+                            onClick = { shareProfile(p) },
+                        )
                         if (!isSelf) {
                             Box {
-                                IconButton(onClick = { moreMenuExpanded = true }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MoreVert,
-                                        contentDescription = if (bn) "আরও" else "More",
-                                    )
-                                }
+                                BsdcLightIconAction(
+                                    icon = Icons.Rounded.MoreVert,
+                                    contentDescription = if (bn) "আরও" else "More",
+                                    onClick = { moreMenuExpanded = true },
+                                )
                                 DropdownMenu(
                                     expanded = moreMenuExpanded,
                                     onDismissRequest = { moreMenuExpanded = false },
@@ -508,9 +486,6 @@ fun MemberProfileScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
             )
         },
         modifier = modifier,

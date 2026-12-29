@@ -39,7 +39,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,7 +60,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
 import bd.info.bsdc.app.core.common.VerifiedBadgeRule
-import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
@@ -69,6 +67,9 @@ import bd.info.bsdc.app.core.designsystem.BsdcEmptyState
 import bd.info.bsdc.app.core.designsystem.BsdcStatusBanner
 import bd.info.bsdc.app.core.designsystem.BsdcThemeTokens
 import bd.info.bsdc.app.core.designsystem.BsdcTone
+import bd.info.bsdc.app.core.designsystem.BsdcLightIconAction
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
+import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcVerifiedNudgeCard
 import bd.info.bsdc.app.core.media.BsdcAvatar
 import bd.info.bsdc.app.core.model.AppLanguage
@@ -163,16 +164,15 @@ fun NotificationsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
-                title = {
-                    Text(if (bn) "বিজ্ঞপ্তি" else "Notifications")
-                },
+            BsdcLightTopBar(
+                title = if (bn) "বিজ্ঞপ্তি" else "Notifications",
+                onBack = onBack,
+                navigationIcon = { BsdcBackButton(onClick = onBack) },
                 actions = {
                     if (items.any { it.isUnread }) {
-                        IconButton(
+                        BsdcLightIconAction(
+                            icon = Icons.Rounded.DoneAll,
+                            contentDescription = if (bn) "সব পঠিত" else "Mark all read",
                             onClick = {
                                 scope.launch {
                                     runCatching { repository.markInboxRead(null) }
@@ -180,15 +180,12 @@ fun NotificationsScreen(
                                         .onFailure { err -> errorMsg = err.message ?: (if (bn) "আপডেট ব্যর্থ" else "Failed to mark read.") }
                                 }
                             },
-                        ) {
-                            Icon(
-                                Icons.Rounded.DoneAll,
-                                contentDescription = if (bn) "সব পঠিত" else "Mark all read",
-                            )
-                        }
+                        )
                     }
                     if (items.any { !it.isUnread }) {
-                        IconButton(
+                        BsdcLightIconAction(
+                            icon = Icons.Rounded.DeleteSweep,
+                            contentDescription = if (bn) "পঠিত মুছুন" else "Clear read",
                             onClick = {
                                 scope.launch {
                                     runCatching { repository.clearInbox() }
@@ -196,20 +193,14 @@ fun NotificationsScreen(
                                         .onFailure { err -> errorMsg = err.message ?: (if (bn) "মুছে ফেলা যায়নি" else "Failed to clear notifications.") }
                                 }
                             },
-                        ) {
-                            Icon(
-                                Icons.Rounded.DeleteSweep,
-                                contentDescription = if (bn) "পঠিত মুছুন" else "Clear read",
-                            )
-                        }
+                        )
                     }
                     if (!viewerUid.isNullOrBlank()) {
-                        IconButton(onClick = { showPrefsSheet = true }) {
-                            Icon(
-                                Icons.Rounded.Tune,
-                                contentDescription = if (bn) "বিজ্ঞপ্তি সেটিংস" else "Notification settings",
-                            )
-                        }
+                        BsdcLightIconAction(
+                            icon = Icons.Rounded.Tune,
+                            contentDescription = if (bn) "বিজ্ঞপ্তি সেটিংস" else "Notification settings",
+                            onClick = { showPrefsSheet = true },
+                        )
                     }
                 },
             )

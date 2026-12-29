@@ -69,7 +69,7 @@ def columns_of(body):
 
 
 VIEW_RE = re.compile(
-    r'create\s+(?:or\s+replace\s+)?(?:materialized\s+)?view\s+'
+    r'create\s+(?:or\s+replace\s+)?(?:materialized\s+)?view\s+(?:if\s+not\s+exists\s+)?'
     r'([a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*)\s+as\s+select(.*?)\bfrom\b',
     re.I | re.S,
 )

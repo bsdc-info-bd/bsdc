@@ -155,6 +155,9 @@ const before = await makeDb({
     // 0226 rebuilds the billboard upsert function, which needs the billboards
     // table from 0218; like 0224 it is proven by t218 on the full replay.
     '0226_',
+    // 0227 builds the affinity engine on tag_follows (created by 0216) and
+    // other later tables; it is proven by t227 on the full replay.
+    '0227_',
   ],
 });
 await before.exec(`

@@ -4,6 +4,7 @@ import { toDataError } from '@/lib/supabase/errors';
 import type { PollOptionRow, PostRow, TagRow } from '@/lib/supabase/types';
 import type { DraftMedia, PostDraft, PostKind, PostStatus, Visibility } from './content-types';
 import { extractMentions, normalizeTag, readingTimeMinutes, toExcerpt, uniqueSlug } from './text';
+import { useAuthStore } from '@/store/auth-store';
 
 /** A post joined with everything a page needs to render it in one round trip. */
 export interface PostAuthor {
@@ -567,5 +568,12 @@ export async function fetchMyPollVote(postId: string, uid: string): Promise<stri
 
 /** View counting is fire-and-forget: it must never block a reader. */
 export async function registerPostView(postId: string): Promise<void> {
-  await getSupabase().rpc('increment_post_view', { p_post_id: postId });
+  // Increment the view counter for the public feed score, and record the
+  // implicit +1 affinity signal so the personalization engine sees the read.
+  const supabase = getSupabase();
+  await supabase.rpc('increment_post_view', { p_post_id: postId });
+  const uid = useAuthStore.getState().user?.uid;
+  if (uid) {
+    await supabase.rpc('record_post_view', { p_post_id: postId, p_uid: uid });
+  }
 }

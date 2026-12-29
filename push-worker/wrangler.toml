@@ -104,7 +104,12 @@ dataset = "bsdc_push_delivery"
 # eventually". A run with nothing pending exits in a few milliseconds.
 # ---------------------------------------------------------------------------
 [triggers]
-crons = ["* * * * *"]
+# Real-time dispatch is event-driven: a Supabase pg_net webhook triggers the
+# push worker's /webhook endpoint the moment a notification is inserted,
+# replacing the former 1-minute polling cron. This hourly cron handles the
+# periodic work the webhook cannot: digest scheduling, materialized-view
+# refresh, and a safety-net delivery pass for any rows the webhook missed.
+crons = ["0 * * * *"]
 
 # ---------------------------------------------------------------------------
 # Optional burst path. Create the queue once with:

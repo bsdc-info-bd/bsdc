@@ -32,7 +32,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,7 +46,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import bd.info.bsdc.app.core.designsystem.BsdcBackButton
+import bd.info.bsdc.app.core.designsystem.BsdcLightIconAction
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
@@ -218,34 +218,17 @@ fun StaffConsoleScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AdminPanelSettings,
-                            contentDescription = null,
-                            tint = colors.brandStrong,
-                        )
-                        Text(
-                            text = if (bn) "স্টাফ কনসোল" else "Staff Console",
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
+            BsdcLightTopBar(
+                title = if (bn) "স্টাফ কনসোল" else "Staff Console",
+                leadingIcon = Icons.Rounded.AdminPanelSettings,
+                onBack = onBack,
                 actions = {
                     if (authority.isStaff) {
-                        IconButton(onClick = { reloadNonce += 1 }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = if (bn) "রিফ্রেশ" else "Refresh",
-                            )
-                        }
+                        BsdcLightIconAction(
+                            icon = Icons.Rounded.Refresh,
+                            contentDescription = if (bn) "রিফ্রেশ" else "Refresh",
+                            onClick = { reloadNonce += 1 },
+                        )
                     }
                 },
             )

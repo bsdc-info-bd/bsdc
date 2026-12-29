@@ -90,7 +90,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -126,8 +125,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.info.bsdc.app.core.common.BanglaDigitFormatter
-import bd.info.bsdc.app.core.designsystem.BsdcBackButton
 import bd.info.bsdc.app.core.designsystem.BsdcBadge
+import bd.info.bsdc.app.core.designsystem.BsdcLightIconAction
+import bd.info.bsdc.app.core.designsystem.BsdcLightTopBar
 import bd.info.bsdc.app.core.designsystem.BsdcButton
 import bd.info.bsdc.app.core.designsystem.BsdcCard
 import bd.info.bsdc.app.core.designsystem.BsdcEmptyState
@@ -1092,52 +1092,41 @@ private fun ConversationThreadScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
-                title = {
-                    Column(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !peerProfileTarget.isNullOrBlank()) {
-                                peerProfileTarget?.let(onOpenProfileHandle)
-                            },
-                    ) {
-                        Text(headerTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val sub = when {
-                            typingUids.isNotEmpty() -> if (bn) "টাইপ করছেন..." else "typing..."
-                            presenceUids.isNotEmpty() && liveStatus == LiveChannelStatus.LIVE -> {
-                                val count = BanglaDigitFormatter.formatCount(presenceUids.size.toLong(), language)
-                                if (bn) "$count জন অনলাইনে" else "$count online"
-                            }
-                            liveStatus == LiveChannelStatus.LIVE -> if (bn) "লাইভ সংযুক্ত" else "Live"
-                            else -> if (bn) "অফলাইন/সিঙ্ক হচ্ছে" else "Syncing"
-                        }
-                        Text(
-                            text = sub,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (typingUids.isNotEmpty() || presenceUids.isNotEmpty()) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                BsdcThemeTokens.colors.mutedText
-                            },
+            val sub = when {
+                typingUids.isNotEmpty() -> if (bn) "টাইপ করছেন..." else "typing..."
+                presenceUids.isNotEmpty() && liveStatus == LiveChannelStatus.LIVE -> {
+                    val count = BanglaDigitFormatter.formatCount(presenceUids.size.toLong(), language)
+                    if (bn) "$count জন অনলাইনে" else "$count online"
+                }
+                liveStatus == LiveChannelStatus.LIVE -> if (bn) "লাইভ সংযুক্ত" else "Live"
+                else -> if (bn) "অফলাইন/সিঙ্ক হচ্ছে" else "Syncing"
+            }
+            BsdcLightTopBar(
+                title = headerTitle,
+                subtitle = sub,
+                onBack = onBack,
+                onTitleClick = if (!peerProfileTarget.isNullOrBlank()) {
+                    { peerProfileTarget?.let(onOpenProfileHandle) }
+                } else null,
+                actions = {
+                    BsdcLightIconAction(
+                        icon = Icons.Rounded.Search,
+                        contentDescription = "Search",
+                        onClick = { searchingInThread = !searchingInThread },
+                    )
+                    if (pins.isNotEmpty()) {
+                        BsdcLightIconAction(
+                            icon = Icons.Rounded.PushPin,
+                            contentDescription = "Pins",
+                            onClick = { showPinsSheet = true },
                         )
                     }
-                },
-                actions = {
-                    IconButton(onClick = { searchingInThread = !searchingInThread }) {
-                        Icon(Icons.Rounded.Search, contentDescription = null)
-                    }
-                    if (pins.isNotEmpty()) {
-                        IconButton(onClick = { showPinsSheet = true }) {
-                            Icon(Icons.Rounded.PushPin, contentDescription = null)
-                        }
-                    }
                     Box {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Rounded.MoreVert, contentDescription = null)
-                        }
+                        BsdcLightIconAction(
+                            icon = Icons.Rounded.MoreVert,
+                            contentDescription = "More",
+                            onClick = { menuExpanded = true },
+                        )
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                             DropdownMenuItem(
                                 text = { Text(if (bn) "সদস্য (${BanglaDigitFormatter.formatCount(members.size.toLong(), language)})" else "Members (${members.size})") },

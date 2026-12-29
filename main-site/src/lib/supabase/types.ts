@@ -2949,6 +2949,7 @@ export type Database = {
         Returns: Json;
       };
       increment_post_view: { Args: { p_post_id: string }; Returns: undefined };
+      record_post_view: { Args: { p_post_id: string; p_uid: string }; Returns: boolean };
       record_feed_impression: { Args: { p_post_id: string }; Returns: undefined };
       prune_feed_seen: { Args: { p_days: number }; Returns: number };
       feed_new_count: { Args: { p_since: string }; Returns: number };
@@ -3830,6 +3831,75 @@ export type Database = {
           daily_target: number;
           fallback_enabled: boolean;
         }>;
+      };
+      get_recommended_posts: {
+        Args: { p_uid: string; p_limit?: number | null };
+        Returns: Array<{
+          post_id: string;
+          slug: string;
+          title: string;
+          excerpt: string;
+          author_uid: string;
+          author_name: string;
+          tags: string[];
+          score: number;
+          reason: string;
+        }>;
+      };
+      get_suggested_tags: {
+        Args: { p_uid: string; p_limit?: number | null };
+        Returns: Array<{
+          tag_slug: string;
+          reason: string;
+          score: number;
+        }>;
+      };
+      get_suggested_developers: {
+        Args: { p_uid: string; p_limit?: number | null };
+        Returns: Array<{
+          uid: string;
+          username: string;
+          display_name: string;
+          avatar_url: string;
+          location: string;
+          skills: string[];
+          reason: string;
+          score: number;
+        }>;
+      };
+      get_suggested_opportunities: {
+        Args: { p_uid: string; p_limit?: number | null };
+        Returns: Array<{
+          opportunity_id: string;
+          opportunity_type: string;
+          title: string;
+          company: string;
+          location: string;
+          skills: string[];
+          level: string;
+          reason: string;
+          score: number;
+        }>;
+      };
+      get_personalized_suggestions: {
+        Args: { p_uid: string; p_limit?: number | null };
+        Returns: Json;
+      };
+      notify_suggestion_posts: {
+        Args: { p_uid: string; p_limit?: number | null };
+        Returns: number;
+      };
+      notify_suggestion_tags: {
+        Args: { p_uid: string; p_limit?: number | null };
+        Returns: number;
+      };
+      notify_suggestion_developers: {
+        Args: { p_uid: string; p_limit?: number | null };
+        Returns: number;
+      };
+      notify_suggestion_opportunities: {
+        Args: { p_uid: string; p_limit?: number | null };
+        Returns: number;
       };
       my_member_insights: {
         Args: { p_timezone?: string | null };
