@@ -1199,10 +1199,8 @@ fun PostComposerScreen(
                         bn -> "নতুন পোস্ট"
                         else -> "New post"
                     },
-                    onBack = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        requestNavigateBack()
-                    },
+                    onBack = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); if (hasUnsavedChanges && !publishing) showDiscardDialog = true else onBack() },
+                    navigationIcon = { BsdcBackButton(onClick = onBack) },
                 )
             },
         ) { innerPadding ->
