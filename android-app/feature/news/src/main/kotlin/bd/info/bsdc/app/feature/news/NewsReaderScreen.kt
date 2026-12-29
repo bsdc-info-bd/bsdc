@@ -89,11 +89,7 @@ fun NewsReaderScreen(
                 subtitle = "news.bsdc.info.bd",
                 onBack = {
                     val wv = webViewRef
-                    if (wv != null && wv.canGoBack()) {
-                        wv.goBack()
-                    } else {
-                        onBack()
-                    }
+                    if (wv != null && wv.canGoBack()) wv.goBack() else onBack()
                 },
                 actions = {
                     BsdcLightIconAction(

@@ -1,9 +1,6 @@
 package bd.info.bsdc.app.core.designsystem
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -35,7 +32,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -78,7 +74,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -195,7 +190,7 @@ fun BsdcLightTopBar(
         },
         navigationIcon = {
             if (onBack != null) {
-                BsdcLightBackButton(onBack = onBack)
+                BsdcBackButton(onClick = onBack)
             }
         },
         actions = { actions() },
@@ -207,49 +202,6 @@ fun BsdcLightTopBar(
         ),
         modifier = modifier,
     )
-}
-
-/**
- * Crisp 40dp circular back button with spring press animation and haptic feedback.
- * Uses [Icons.AutoMirrored.Rounded.ArrowBack] for correct mirroring on RTL layouts.
- */
-@Composable
-fun BsdcLightBackButton(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptic = LocalHapticFeedback.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val scope = rememberCoroutineScope()
-    val pressScale = remember { Animatable(1f) }
-
-    Surface(
-        onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            scope.launch {
-                pressScale.snapTo(0.88f)
-                pressScale.animateTo(
-                    targetValue = 1f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                )
-            }
-            onBack()
-        },
-        interactionSource = interactionSource,
-        shape = CircleShape,
-        modifier = modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .border(1.dp, BsdcLightThemeTokens.colors.borderDefault, CircleShape),
-        color = BsdcLightThemeTokens.colors.surface,
-    ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-            contentDescription = "Back",
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(22.dp),
-        )
-    }
 }
 
 /** A single contextual action icon in the top app bar. */
