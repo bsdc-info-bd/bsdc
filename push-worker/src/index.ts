@@ -43,7 +43,7 @@
  * work is bounded per run so a backlog is drained over several minutes rather
  * than by one request that exceeds the subrequest limit.
  */
-import { DatabaseUnavailable } from './api';
+import { DatabaseUnavailable, callRpc } from './api';
 import type { Env } from './env';
 import {
   deliveryKeys,
@@ -74,7 +74,7 @@ import {
   type InternalRunContext,
 } from './mesh';
 import { verifyMeshRequest } from './mesh-http';
-import { handleMessengerRequest, isMessengerRow } from './msg';
+import { handleMessengerRequest, isMessengerRow, MESSENGER_KINDS } from './msg';
 import { reportDelivery, type TelemetryContext } from './telemetry';
 import { createDueStreakReminders } from './reminders';
 import {
@@ -141,6 +141,43 @@ async function runTransportFor(
   return runPush(env, options);
 }
 
+/**
+ * Dispatches a real-time notification event received at `/webhook` to the
+ * mesh. Messenger events go through the msg pipeline; all others run the
+ * instant delivery pass. Both paths fan out to every bound transport worker
+ * in parallel so the notification reaches all devices on all workers at once.
+ *
+ * The event body carries `kind`, `uid`, `id`, `post_id`, `comment_id`,
+ * `url` from the pg_net webhook trigger. The engine reads the notification
+ * rows from the database by uid — the webhook is a wake signal, not the
+ * payload, so the worker re-reads the authoritative state.
+ */
+async function dispatchWebhookEvent(
+  env: Env,
+  body: Record<string, unknown>,
+  eventKind: string,
+): Promise<RunStats> {
+  const started = Date.now();
+  // Messenger events (message, group_message, call, call_missed,
+  // reaction_message, read_receipt, or any /messages URL) route through the
+  // msg pipeline with the messenger filter, which delivers them immediately
+  // even for digest-mode members.
+  const isMessenger =
+    MESSENGER_KINDS.has(eventKind) ||
+    (typeof body['url'] === 'string' && body['url'].startsWith('/messages'));
+  const filter = isMessenger
+    ? { keep: isMessengerRow }
+    : { keep: (row: { kind: string; url?: string | null }) => !isMessengerRow(row) };
+  const options: EngineOptions = {
+    limit: runLimit(body['limit']),
+    gate: isMessenger ? 'off' : 'instant',
+    filter,
+  };
+  const stats = await runMesh(env, options);
+  stats.milliseconds = Date.now() - started;
+  return stats;
+}
+
 /** A load shard's `/shard/run` pass: the rows whose uid hashes to this shard. */
 async function runShardRequest(request: Request, env: Env): Promise<Response> {
   if (!verifyMeshRequest(env, request)) return jsonResponse({ error: 'forbidden' }, 403);
@@ -192,6 +229,70 @@ async function runScheduledSmart(env: Env, at: number): Promise<void> {
   }
 }
 
+/**
+ * The affinity engine's periodic work: refresh materialized views and
+ * generate personalized digests. This runs on the hourly cron alongside
+ * the delivery pass — the pg_net webhook handles real-time dispatch, the
+ * cron handles the scheduled/batch work the webhook cannot.
+ */
+async function runAffinityCron(env: Env, at: number): Promise<void> {
+  // Refresh the tag co-occurrence and trending materialized views.
+  try {
+    await callRpc(env, 'bsdc.refresh_tag_materialized_views', {});
+  } catch {
+    console.warn('affinity materialized view refresh failed');
+  }
+
+  // Generate daily personalized digests for members who have not received
+  // one today. The RPC is idempotent per (uid, date, cadence).
+  const localDate = new Date(at).toISOString().slice(0, 10);
+  try {
+    const result = await callRpc<Array<{
+      uid: string;
+      digest_created: boolean;
+      post_count: number;
+      opportunity_count: number;
+      tag_count: number;
+    }>>(
+      env,
+      'bsdc.generate_personalized_digests',
+      { p_date: localDate, p_cadence: 'daily' },
+    );
+    if (Array.isArray(result) && result.length > 0) {
+      console.warn(
+        `personalized digests: users=${result.length} created=${result.filter((r) => r.digest_created).length}`,
+      );
+    }
+  } catch {
+    console.warn('personalized digest generation failed');
+  }
+
+  // Generate weekly digests on Sundays (day 0 in ISO).
+  const dayOfWeek = new Date(at).getUTCDay();
+  if (dayOfWeek === 0) {
+    try {
+      const result = await callRpc<Array<{
+        uid: string;
+        digest_created: boolean;
+        post_count: number;
+        opportunity_count: number;
+        tag_count: number;
+      }>>(
+        env,
+        'bsdc.generate_personalized_digests',
+        { p_date: localDate, p_cadence: 'weekly' },
+      );
+      if (Array.isArray(result) && result.length > 0) {
+        console.warn(
+          `weekly personalized digests: users=${result.length} created=${result.filter((r) => r.digest_created).length}`,
+        );
+      }
+    } catch {
+      console.warn('weekly personalized digest generation failed');
+    }
+  }
+}
+
 export default {
   /** The cron. Every minute, and it costs nothing when nothing is waiting. */
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
@@ -222,6 +323,7 @@ export default {
     const optionalStages = Promise.all([
       createDueStreakReminders(env, controller.scheduledTime).catch(() => 0),
       runScheduledSmart(env, controller.scheduledTime).catch(() => undefined),
+      runAffinityCron(env, controller.scheduledTime).catch(() => undefined),
       armDigestAlarm(env).catch(() => undefined),
     ]);
     const delivery = runHub(env).then((stats) => {
@@ -304,6 +406,42 @@ export default {
     if (url.pathname === '/ingest') {
       if (role !== 'hub') return json({ error: 'not found' }, 404);
       return handleSmartIngest(request, env);
+    }
+    // The real-time event intake. A Supabase pg_net webhook trigger fires
+    // this endpoint the moment a notification row is inserted — replacing
+    // the 1-minute cron poll with zero-latency event-driven dispatch. The
+    // worker fans the event out to all mesh transports in parallel.
+    if (url.pathname === '/webhook' && request.method === 'POST') {
+      if (role !== 'hub') return json({ error: 'not found' }, 404);
+      const secret = (env.PUSH_FLUSH_SECRET ?? '').trim();
+      if (secret.length < 32) {
+        return json({ error: 'push is not configured on this deployment' }, 503);
+      }
+      if (!sameSecret(bearerOf(request), secret)) {
+        return json({ error: 'forbidden' }, 403);
+      }
+      const body = await readJsonBody(request);
+      if (body === null) return jsonResponse({ error: 'invalid request body' }, 400);
+      const eventKind = typeof body['kind'] === 'string' ? body['kind'] : '';
+      // Messenger events route to the msg pipeline for immediate delivery;
+      // everything else runs the instant delivery pass. Both dispatch to
+      // all mesh workers in parallel via the service bindings.
+      if (ctx !== undefined) {
+        ctx.waitUntil(
+          dispatchWebhookEvent(env, body, eventKind)
+            .then((stats) => {
+              if (stats.waiting > 0 || stats.sent > 0) {
+                console.warn(
+                  `webhook dispatch: kind=${eventKind} waiting=${stats.waiting} devices=${stats.devices} sent=${stats.sent} ms=${stats.milliseconds}`,
+                );
+              }
+            })
+            .catch(() => {
+              console.error('webhook dispatch failed: unexpected error');
+            }),
+        );
+      }
+      return jsonResponse({ accepted: true, kind: eventKind }, 202);
     }
     if ((role === 'load-1' || role === 'load-2') && url.pathname === '/shard/run') {
       if (request.method !== 'POST') return jsonResponse({ error: 'method not allowed' }, 405);

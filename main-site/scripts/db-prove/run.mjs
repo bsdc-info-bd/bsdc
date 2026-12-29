@@ -277,6 +277,10 @@ const HARNESSES = [
   ['t219.mjs', '0219: organization, series, scheduling, governance and revision visibility'],
   ['t220.mjs', '0220: multi-reaction compatibility, feeds, reading lists and threaded comments'],
   ['t221.mjs', '0221: atomic publishing, tag semantics, podcasts and classifieds'],
+  [
+    't227.mjs',
+    '0227: real-time affinity engine, four suggestion engines, digests and event-driven dispatch',
+  ],
   ['rls-proof-run.mjs', "the repository's own scripts/rls-proof.sql, the CI gate"],
 ];
 
