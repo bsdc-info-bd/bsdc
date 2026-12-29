@@ -9,7 +9,7 @@ class AppThemeTest {
         assertEquals(BsdcLightColorScheme, AppLightColorScheme)
         assertEquals(BsdcPalette.LightBg, BsdcLightColorScheme.background)
         assertEquals(BsdcPalette.LightText, BsdcLightColorScheme.onBackground)
-        assertEquals(BsdcPalette.LightSurface, BsdcLightColorScheme.surfaceVariant)
+        assertEquals(BsdcPalette.LightSurface2, BsdcLightColorScheme.surfaceVariant)
     }
 
     @Test
@@ -17,7 +17,7 @@ class AppThemeTest {
         assertEquals(BsdcPalette.LightBorder, LightExtendedColors.border)
         assertEquals(BsdcPalette.LightSurface2, LightExtendedColors.surfaceElevated)
         assertEquals(BsdcPalette.LightGreen800, LightExtendedColors.brandStrong)
-        assertEquals(BsdcPalette.LightSurface2, LightExtendedColors.brandSoft)
+        assertEquals(BsdcPalette.LightGreen200, LightExtendedColors.brandSoft)
         assertEquals(BsdcPalette.LightTextMuted, BsdcLightColorScheme.onSurfaceVariant)
     }
 }

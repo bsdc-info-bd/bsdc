@@ -229,7 +229,6 @@ fun StaffConsoleScreen(
                             contentDescription = if (bn) "রিফ্রেশ" else "Refresh",
                             onClick = { reloadNonce += 1 },
                         )
-                        }
                     }
                 },
             )
