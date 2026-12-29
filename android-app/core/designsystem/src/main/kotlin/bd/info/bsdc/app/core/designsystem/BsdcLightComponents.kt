@@ -645,6 +645,7 @@ fun bsdcLightTagTone(slug: String): BsdcTone {
  *    sufficient contrast ratio.
  *  - Cramped input → 24dp pill geometry with comfortable internal padding.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BsdcLightFloatingInputBar(
     value: String,
