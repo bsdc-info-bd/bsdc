@@ -139,7 +139,7 @@ fun BsdcButton(
             modifier = scaleMod,
             enabled = enabled && !busy,
             interactionSource = interactionSource,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, BsdcThemeTokens.colors.border),
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
         ) {
@@ -151,7 +151,7 @@ fun BsdcButton(
             modifier = scaleMod,
             enabled = enabled && !busy,
             interactionSource = interactionSource,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -207,7 +207,9 @@ fun BsdcCard(
     val colors = BsdcThemeTokens.colors
     val reducedMotion = BsdcThemeTokens.reducedMotion
     val cardShape = remember { RoundedCornerShape(22.dp) }
-    val cardColor = if (elevated) colors.surfaceElevated else MaterialTheme.colorScheme.surfaceVariant
+    // Light Theme: all cards are pure white (#FFFFFF) with 2dp ambient shadow and
+    // a 1dp hairline border. Elevated cards get 3dp shadow for hierarchy.
+    val cardColor = MaterialTheme.colorScheme.surface
     // Keep `animateContentSize` opt-in so scrolling LazyColumns never run clip + layout animations
     // on every recycled card as images and async summaries bind at 60/120 Hz.
     val animMod = if (animateSize && !reducedMotion) {
@@ -217,10 +219,10 @@ fun BsdcCard(
     } else {
         Modifier
     }
-    val borderStroke = remember(colors.border, colors.glassBorder, elevated) {
+    val borderStroke = remember(colors.border, elevated) {
         BorderStroke(
             width = 1.dp,
-            color = if (elevated) colors.glassBorder else colors.border,
+            color = colors.border,
         )
     }
 
@@ -239,8 +241,8 @@ fun BsdcCard(
                 .then(animMod),
             shape = cardShape,
             color = cardColor,
-            tonalElevation = if (elevated) 2.dp else 0.dp,
-            shadowElevation = if (elevated) 3.dp else 0.dp,
+            tonalElevation = if (elevated) 1.dp else 1.dp,
+            shadowElevation = if (elevated) 3.dp else 2.dp,
             border = borderStroke,
         ) {
             Column(
@@ -256,8 +258,8 @@ fun BsdcCard(
                 .then(animMod),
             shape = cardShape,
             color = cardColor,
-            tonalElevation = if (elevated) 2.dp else 0.dp,
-            shadowElevation = if (elevated) 2.dp else 0.dp,
+            tonalElevation = if (elevated) 1.dp else 1.dp,
+            shadowElevation = if (elevated) 3.dp else 2.dp,
             border = borderStroke,
         ) {
             Column(
@@ -325,7 +327,7 @@ fun BsdcMetricTile(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        color = ext.surfaceElevated.copy(alpha = 0.72f),
+        color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, ext.border),
     ) {
         Column(
@@ -375,7 +377,7 @@ fun BsdcBadge(
         BsdcTone.INFO -> ext.accentBlueSoft to ext.accentBlue
         BsdcTone.VIOLET -> ext.tagVioletSoft to ext.tagViolet
         BsdcTone.TEAL -> ext.tagTealSoft to ext.tagTeal
-        BsdcTone.NEUTRAL -> ext.surfaceElevated to ext.mutedText
+        BsdcTone.NEUTRAL -> MaterialTheme.colorScheme.surfaceVariant to ext.mutedText
     }
     Surface(
         modifier = modifier,
@@ -410,7 +412,7 @@ fun BsdcStatusBanner(
         BsdcTone.INFO -> Triple(ext.accentBlueSoft, ext.accentBlue.copy(alpha = 0.35f), ext.accentBlue)
         BsdcTone.VIOLET -> Triple(ext.tagVioletSoft, ext.tagViolet.copy(alpha = 0.35f), ext.tagViolet)
         BsdcTone.TEAL -> Triple(ext.tagTealSoft, ext.tagTeal.copy(alpha = 0.35f), ext.tagTeal)
-        BsdcTone.NEUTRAL -> Triple(ext.surfaceElevated, ext.border, MaterialTheme.colorScheme.onSurface)
+        BsdcTone.NEUTRAL -> Triple(MaterialTheme.colorScheme.surfaceVariant, ext.border, MaterialTheme.colorScheme.onSurface)
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -787,7 +789,7 @@ fun BsdcFilterPill(
             if (!countLabel.isNullOrBlank()) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (selected) fg.copy(alpha = 0.2f) else ext.surfaceElevated,
+                    color = if (selected) fg.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
                 ) {
                     Text(
                         text = countLabel,
@@ -819,7 +821,7 @@ fun BsdcInfoPill(
         BsdcTone.BAD -> ext.dangerSoft to ext.danger
         BsdcTone.VIOLET -> ext.tagVioletSoft to ext.tagViolet
         BsdcTone.TEAL -> ext.tagTealSoft to ext.tagTeal
-        BsdcTone.NEUTRAL -> ext.surfaceElevated.copy(alpha = 0.85f) to MaterialTheme.colorScheme.onSurface
+        BsdcTone.NEUTRAL -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurface
     }
     Surface(
         modifier = modifier,
@@ -873,7 +875,7 @@ fun BsdcActionTile(
         BsdcTone.BAD -> ext.dangerSoft to ext.danger
         BsdcTone.VIOLET -> ext.tagVioletSoft to ext.tagViolet
         BsdcTone.TEAL -> ext.tagTealSoft to ext.tagTeal
-        BsdcTone.NEUTRAL -> ext.surfaceElevated to MaterialTheme.colorScheme.primary
+        BsdcTone.NEUTRAL -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.primary
     }
     Surface(
         onClick = onClick,
@@ -1085,7 +1087,7 @@ fun BsdcActionSheetItem(
         BsdcTone.BAD -> Triple(ext.dangerSoft, ext.danger, ext.danger)
         BsdcTone.VIOLET -> Triple(ext.tagVioletSoft, ext.tagViolet, ext.tagViolet)
         BsdcTone.TEAL -> Triple(ext.tagTealSoft, ext.tagTeal, ext.tagTeal)
-        BsdcTone.NEUTRAL -> Triple(ext.surfaceElevated, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurface)
+        BsdcTone.NEUTRAL -> Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurface)
     }
 
     Row(
