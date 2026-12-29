@@ -53,9 +53,9 @@ object BsdcPalette {
     val LightGreen200 = Color(0xFFE8F5EF)
 
     // ── Semantic ───────────────────────────────────────────────────────────────────
-    val LightBlue = Color(0xFF2563EB)
-    val LightBlueText = Color(0xFF2563EB)
-    val LightBlueFill = Color(0xFF2563EB)
+    val LightBlue = Color(0xFF1877F2)
+    val LightBlueText = Color(0xFF1461C9)
+    val LightBlueFill = Color(0xFF1461C9)
     val LightBlueSoft = Color(0xFFEFF6FF)
     val LightDanger = Color(0xFFC62626)
     val LightDangerText = Color(0xFFC62626)

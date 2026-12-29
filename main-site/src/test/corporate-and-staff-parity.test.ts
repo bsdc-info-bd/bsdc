@@ -124,6 +124,7 @@ describe('Response 9 — Corporate Spatial Emerald 2.0, vf-site & Android :featu
       'admin_billboard_upsert',
       'my_push_subscriptions',
       'push_public_config',
+      'record_post_view',
       'register_push_subscription',
       'unregister_push_subscription',
     ]);
