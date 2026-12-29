@@ -751,11 +751,9 @@ fun BsdcLegalInfoScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    BsdcBackButton(onClick = onBack)
-                },
+            BsdcLightTopBar(
+                title = title,
+                onBack = onBack,
             )
         },
     ) { innerPadding ->
