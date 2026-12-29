@@ -120,11 +120,9 @@ fun NewsReaderScreen(
                             }
                             context.startActivity(Intent.createChooser(share, pageTitle))
                         },
-                    ) {
-                            Icon(Icons.Rounded.Share, contentDescription = "Share")
-                        }
-                    },
-                )
+                    )
+                },
+            )
                 if (progress in 1..99) {
                     LinearProgressIndicator(
                         progress = { progress / 100f },
