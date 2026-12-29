@@ -129,7 +129,6 @@ fun NewsReaderScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-            }
         },
         modifier = modifier,
     ) { innerPadding ->
