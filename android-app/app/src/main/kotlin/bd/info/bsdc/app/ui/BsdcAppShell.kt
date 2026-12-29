@@ -729,7 +729,6 @@ fun BsdcAppShell(
                                 titleContentColor = MaterialTheme.colorScheme.onSurface,
                                 navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
                             ),
-                            contentWindowInsets = WindowInsets.statusBars,
                         )
                     },
                     bottomBar = {

@@ -297,18 +297,3 @@ data class BsdcLightExtendedColors(
 
 /** The single resolved instance used by the theme. */
 val BsdcLightExtendedColorsInstance = BsdcLightExtendedColors()
-
-/**
- * Semantic tone categories for tag chips and content accents.
- * Each tone maps to a soft background + ink text pair for consistent
- * color-coding across the app (mirrors the web `tagTone()` system).
- */
-enum class BsdcTone {
-    OK,      // Emerald — success, primary tags
-    INFO,    // Blue — informational, links
-    WARN,    // Amber — warnings, streaks
-    BAD,     // Rose — errors, destructive
-    VIOLET,  // Purple — creative, design
-    TEAL,    // Teal — technical, code
-    NEUTRAL, // Slate — default, uncategorized
-}

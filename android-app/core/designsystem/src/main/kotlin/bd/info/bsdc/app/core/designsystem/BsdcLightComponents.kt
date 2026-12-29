@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -93,15 +92,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-
-/**
- * Shimmer placeholder modifier for skeleton loaders.
- * Renders a subtle [BsdcLightColors.SurfaceVariant] fill with a faint border,
- * used as the base for animated shimmer skeleton cards.
- */
-private fun Modifier.bsdcShimmerPlaceholder(): Modifier =
-    this.background(BsdcLightColors.SurfaceVariant)
-        .border(1.dp, BsdcLightColors.BorderDefault.copy(alpha = 0.4f))
 
 /**
  * BSDC Light Theme — Core Component Architecture.
@@ -215,7 +205,6 @@ fun BsdcLightTopBar(
             titleContentColor = MaterialTheme.colorScheme.onSurface,
             navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
         ),
-        contentWindowInsets = WindowInsets.statusBars,
         modifier = modifier,
     )
 }
@@ -333,8 +322,6 @@ fun BsdcLightBottomNav(
         modifier = modifier.fillMaxWidth(),
         containerColor = colors.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, colors.borderDefault),
-        contentWindowInsets = WindowInsets.navigationBars,
     ) {
         items.forEachIndexed { index, item ->
             NavigationBarItem(
@@ -712,7 +699,7 @@ fun BsdcLightFloatingInputBar(
                 textStyle = MaterialTheme.typography.bodyMedium.copy(
                     color = colors.textPrimary,
                 ),
-                colors = androidx.compose.material3.TextFieldDefaults.textFieldColors(
+                colors = androidx.compose.material3.TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent,
                     unfocusedContainerColor = Color.Transparent,
                     focusedBorderColor = Color.Transparent,
@@ -920,7 +907,7 @@ fun BsdcLightMarkdownEditor(
                             color = colors.textPrimary,
                             fontFamily = BsdcFontFamilies.Sans,
                         ),
-                        colors = androidx.compose.material3.TextFieldDefaults.textFieldColors(
+                        colors = androidx.compose.material3.TextFieldDefaults.colors(
                             focusedContainerColor = colors.surface,
                             unfocusedContainerColor = colors.surface,
                             focusedBorderColor = colors.brandPrimaryVariant,
