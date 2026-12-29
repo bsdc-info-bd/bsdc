@@ -1,6 +1,5 @@
 package bd.info.bsdc.app.core.designsystem
 
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -40,7 +39,6 @@ val LocalBsdcLightColors = staticCompositionLocalOf { BsdcLightExtendedColorsIns
  * The Material 3 color scheme for the BSDC Light Theme.
  * Every M3 role is mapped to a BSDC light token — no raw hex in components.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 val BsdcExpressiveColorScheme = lightColorScheme(
     // ── Primary (Emerald brand) ─────────────────────────────────────────────────
     primary = BsdcLightColors.BrandPrimary,
@@ -69,21 +67,6 @@ val BsdcExpressiveColorScheme = lightColorScheme(
 
     surfaceVariant = BsdcLightColors.SurfaceVariant,
     onSurfaceVariant = BsdcLightColors.TextSecondary,
-
-    surfaceContainer = BsdcLightColors.SurfaceContainer,
-    onSurfaceContainer = BsdcLightColors.TextPrimary,
-
-    surfaceContainerLow = BsdcLightColors.SurfaceContainerLow,
-    onSurfaceContainerLow = BsdcLightColors.TextPrimary,
-
-    surfaceContainerMedium = BsdcLightColors.SurfaceContainerMedium,
-    onSurfaceContainerMedium = BsdcLightColors.TextPrimary,
-
-    surfaceContainerHigh = BsdcLightColors.SurfaceVariant,
-    onSurfaceContainerHigh = BsdcLightColors.TextPrimary,
-
-    surfaceTint = BsdcLightColors.BrandPrimary,
-    onSurfaceTint = BsdcLightColors.TextOnBrand,
 
     // ── Outlines & Borders ───────────────────────────────────────────────────────
     outline = BsdcLightColors.BorderDefault,

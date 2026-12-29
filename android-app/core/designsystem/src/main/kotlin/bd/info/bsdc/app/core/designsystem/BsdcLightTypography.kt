@@ -1,6 +1,5 @@
 package bd.info.bsdc.app.core.designsystem
 
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -74,7 +73,6 @@ object BsdcFontFamilies {
  * The complete typography scale for the BSDC Light Theme.
  * Every text element in the app references one of these styles.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 val BsdcLightTypography = Typography(
     // ── Display (splash, onboarding, article hero) ───────────────────────────────
     displayLarge = TextStyle(
@@ -204,14 +202,6 @@ val BsdcLightTypography = Typography(
         lineHeight = 14.sp,
         letterSpacing = 0.1.sp,
         color = BsdcLightColors.TextSecondary,
-    ),
-    labelXSmall = TextStyle(
-        fontFamily = BsdcFontFamilies.Sans,
-        fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        lineHeight = 12.sp,
-        letterSpacing = 0.2.sp,
-        color = BsdcLightColors.TextTertiary,
     ),
 )
 
