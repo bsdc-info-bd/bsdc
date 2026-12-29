@@ -702,8 +702,8 @@ fun BsdcLightFloatingInputBar(
                 colors = androidx.compose.material3.TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent,
                     unfocusedContainerColor = Color.Transparent,
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
                     focusedTextColor = colors.textPrimary,
                     unfocusedTextColor = colors.textPrimary,
                     cursorColor = colors.brandPrimaryVariant,
@@ -910,8 +910,8 @@ fun BsdcLightMarkdownEditor(
                         colors = androidx.compose.material3.TextFieldDefaults.colors(
                             focusedContainerColor = colors.surface,
                             unfocusedContainerColor = colors.surface,
-                            focusedBorderColor = colors.brandPrimaryVariant,
-                            unfocusedBorderColor = colors.borderDefault,
+                            focusedIndicatorColor = colors.brandPrimaryVariant,
+                            unfocusedIndicatorColor = colors.borderDefault,
                             focusedTextColor = colors.textPrimary,
                             unfocusedTextColor = colors.textPrimary,
                             cursorColor = colors.brandPrimaryVariant,
