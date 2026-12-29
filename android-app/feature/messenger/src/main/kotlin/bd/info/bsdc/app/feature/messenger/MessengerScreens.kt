@@ -1111,20 +1111,20 @@ private fun ConversationThreadScreen(
                 actions = {
                     BsdcLightIconAction(
                         icon = Icons.Rounded.Search,
-                        contentDescription = null,
+                        contentDescription = "Search",
                         onClick = { searchingInThread = !searchingInThread },
                     )
                     if (pins.isNotEmpty()) {
                         BsdcLightIconAction(
                             icon = Icons.Rounded.PushPin,
-                            contentDescription = null,
+                            contentDescription = "Pins",
                             onClick = { showPinsSheet = true },
                         )
                     }
                     Box {
                         BsdcLightIconAction(
                             icon = Icons.Rounded.MoreVert,
-                            contentDescription = null,
+                            contentDescription = "More",
                             onClick = { menuExpanded = true },
                         )
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
