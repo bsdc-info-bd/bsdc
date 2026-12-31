@@ -12,6 +12,7 @@ import {
 import {
   applyCachePolicy,
   edgeRecordJsonLd,
+  edgeRecordShell,
   isPublicBuildAssetPath,
   onRequest,
   seoLookupPathFor,
@@ -632,5 +633,86 @@ describe('enterprise response headers (Vary, canonical Link, X-Robots-Tag)', () 
     const res = await onRequest(ctx);
     expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     expect(res.headers.get('vary')).toContain('User-Agent');
+  });
+});
+
+describe('edgeRecordShell carries the record itself (no empty bot view)', () => {
+  const meta = {
+    path: '/p/full-body-post',
+    title: 'Full Body Post',
+    description: 'A short summary.',
+    image_url: '',
+    canonical: 'https://www.bsdc.info.bd/p/full-body-post',
+    robots: 'index,follow',
+    source: 'post',
+  };
+
+  it('writes the full article body, byline and tag links', () => {
+    const html = edgeRecordShell(meta, 'https://www.bsdc.info.bd', undefined, {
+      kind: 'post',
+      body: 'First full paragraph of the article.\n\nSecond full paragraph with the conclusion.',
+      author_name: 'Ada Dev',
+      author_username: 'ada',
+      published_at: '2026-12-30T08:00:00Z',
+      tags: ['react', 'typescript', 'Bad Tag'],
+    });
+    expect(html).toContain('<h1>Full Body Post</h1>');
+    expect(html).toContain('First full paragraph of the article.');
+    expect(html).toContain('Second full paragraph with the conclusion.');
+    expect(html).toContain('href="https://www.bsdc.info.bd/@ada"');
+    expect(html).toContain('<time datetime="2026-12-30T08:00:00Z">2026-12-30</time>');
+    expect(html).toContain('href="https://www.bsdc.info.bd/tag/react"');
+    expect(html).not.toContain('Bad Tag');
+    expect(html).not.toContain('A short summary.</p><ul>');
+  });
+
+  it('falls back to the description paragraph when no body exists yet (pre-0231)', () => {
+    const html = edgeRecordShell(meta, 'https://www.bsdc.info.bd', undefined, null);
+    expect(html).toContain('<p>A short summary.</p>');
+    expect(html).toContain('<nav aria-label="Sections">');
+  });
+
+  it('renders per-kind facts: job salary, vendor location, project links', () => {
+    const job = edgeRecordShell(
+      { ...meta, path: '/jobs/x', title: 'Job X' },
+      'https://www.bsdc.info.bd',
+      undefined,
+      {
+        kind: 'job',
+        body: 'Build things with us.',
+        company: 'Acme',
+        job_type: 'full_time',
+        work_mode: 'remote',
+        salary_min: 60000,
+        salary_max: 90000,
+        salary_currency: 'BDT',
+        salary_period: 'month',
+      },
+    );
+    expect(job).toContain('Build things with us.');
+    expect(job).toContain('60,000\u201390,000 BDT/month');
+
+    const project = edgeRecordShell(
+      { ...meta, path: '/projects/x', title: 'Proj X' },
+      'https://www.bsdc.info.bd',
+      undefined,
+      {
+        kind: 'project',
+        tagline: 'A neat tool.',
+        tech: ['TypeScript'],
+        repo_url: 'https://github.com/example/tool',
+      },
+    );
+    // Projects carry no `body` in the entity: the description fallback leads.
+    expect(project).toContain('github.com/example/tool');
+  });
+
+  it('escapes author-supplied body text', () => {
+    const html = edgeRecordShell(meta, 'https://www.bsdc.info.bd', undefined, {
+      kind: 'post',
+      body: 'Safe <img src=x onerror=alert(1)> text.',
+    });
+    expect(html).not.toContain('<img src=x');
+    expect(html).toContain('&lt;img');
   });
 });

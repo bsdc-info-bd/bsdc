@@ -287,6 +287,7 @@ const HARNESSES = [
   ['t228.mjs', '0228: seo_entity_for_path rich entities and the IndexNow queue'],
   ['t229.mjs', '0229: ratings attributed to the reviewed thing (vendor, not product)'],
   ['t230.mjs', '0230: IndexNow tables locked by deny-all RLS policies'],
+  ['t231.mjs', '0231: full-length bodies in seo_entity_for_path for the crawlable shell'],
   ['rls-proof-run.mjs', "the repository's own scripts/rls-proof.sql, the CI gate"],
 ];
 

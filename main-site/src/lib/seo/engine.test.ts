@@ -42,8 +42,10 @@ import {
   // assertions as the HTML the application renders.
 } from '../../../scripts/prerender.mjs';
 import { en } from '../../i18n/locales/en';
+import openingsJson from './prerender-openings.json';
 
 const ORIGIN = 'https://www.bsdc.info.bd';
+const OPENINGS = openingsJson as unknown as Record<string, readonly string[]>;
 
 /** The hero a route claims — or a failure that says which route had none. */
 function heroOf(route: StaticRoute) {
@@ -557,20 +559,41 @@ describe('JSON Feed discovery and honest store ratings', () => {
   });
 });
 
-describe('the /about prerender opening carries the entity paragraph (LCP parity)', () => {
-  it('opens with the same entity text the React page renders first', () => {
+describe('prerender openings carry each page\u2019s own copy (no empty shells)', () => {
+  it('opens /about with the entity paragraph React renders first', () => {
     const about = STATIC_ROUTES.find((route) => route.path === '/about');
-    expect(about).toBeDefined();
-    // The shell is the first paint; if its largest block is missing there,
-    // the browser records React's later paint of the same paragraph as LCP
-    // and /about falls under the Lighthouse floor. Opening order must match
-    // AboutPage's render order: entity section first, then mission.
-    expect(about?.opening?.[0]).toBe(en.about.entityBody);
-    expect(about?.opening?.[1]).toBe(en.about.missionBody);
-    const shell = renderShell(about as StaticRoute, STATIC_ROUTES);
+    if (!about) throw new Error('missing /about static route');
+    const opening = OPENINGS['/about'];
+    expect(opening?.[0]).toBe(en.about.entityBody);
+    expect(opening?.[1]).toBe(en.about.missionBody);
+    const shell = renderShell({ ...about, opening }, STATIC_ROUTES);
     expect(shell).toContain(escapeHtml(en.about.entityBody));
-    expect(shell.indexOf(escapeHtml(en.about.entityBody))).toBeLessThan(
-      shell.indexOf(escapeHtml(en.about.missionBody)),
+    expect(shell.indexOf(escapeHtml(en.about.missionBody))).toBeGreaterThan(
+      shell.indexOf(escapeHtml(en.about.entityBody)),
     );
+  });
+
+  it('keeps every opening paragraph verbatim catalogue copy', () => {
+    const catalogue = new Set<string>();
+    const visit = (value: unknown): void => {
+      if (typeof value === 'string') catalogue.add(value);
+      else if (Array.isArray(value)) value.forEach(visit);
+      else if (value !== null && typeof value === 'object') Object.values(value).forEach(visit);
+    };
+    visit(en);
+    expect(Object.keys(OPENINGS).length).toBeGreaterThanOrEqual(16);
+    for (const [path, paragraphs] of Object.entries(OPENINGS)) {
+      expect(paragraphs.length, path).toBeGreaterThan(0);
+      for (const paragraph of paragraphs) {
+        expect(catalogue.has(paragraph), `${path}: ${paragraph.slice(0, 48)}`).toBe(true);
+      }
+    }
+  });
+
+  it('gives every static route except the marketplace a non-empty opening', () => {
+    for (const route of STATIC_ROUTES) {
+      if (route.path === '/marketplace') continue;
+      expect(OPENINGS[route.path]?.length ?? 0, route.path).toBeGreaterThan(0);
+    }
   });
 });

@@ -10,9 +10,24 @@ import {
 import { isEdgeNoindexPath, matchAppRoute } from '../src/lib/seo/app-routes';
 import { evaluateEdgeIp, isPreviewOrLocalHost, type EdgeIpEnv } from './_edge-ip-security';
 import {
+  countTags,
+  DIRECTORY_FEED_BY_PATH,
+  DIRECTORY_FEED_LIMIT,
+  DIRECTORY_TAG_LIMIT,
+  directoryFeedRestQuery,
+  directoryFeedRpc,
+  renderDirectoryFeed,
+  renderDirectoryFeedJsonLd,
+  type DirectoryFeedKey,
+} from './_lib/directory-feed';
+import {
   articleMetaFromEntity,
   buildEdgeRecordGraph,
   clipText,
+  asNumber,
+  asString,
+  asStringArray,
+  bodyParagraphsHtml,
   detectBot,
   isSeoPreviewRequest,
   ogImageUrl,
@@ -258,7 +273,12 @@ export function edgeRecordJsonLd(
   });
 }
 
-function edgeRecordShell(meta: SeoRow, origin: string, image?: string): string {
+export function edgeRecordShell(
+  meta: SeoRow,
+  origin: string,
+  image?: string,
+  entity?: Record<string, unknown> | null,
+): string {
   const base = origin.replace(/\/+$/, '');
   const sections = [
     ['/', 'Home'],
@@ -279,16 +299,170 @@ function edgeRecordShell(meta: SeoRow, origin: string, image?: string): string {
     !image.endsWith('/og/og-image.png')
       ? `<figure><img src="${escapeHtml(image)}" alt="${escapeHtml(meta.title)}" width="1200" height="630" /></figure>`
       : '';
+
+  // The record itself, complete: byline, the full body (0231) as paragraphs,
+  // and the structured facts a reader needs without the app. An entity the
+  // database could not enrich (or a pre-0231 deployment) degrades to the
+  // meta description paragraph — never to an empty shell.
+  const e = entity ?? {};
+  const kind = asString(e.kind);
+  const facts: string[] = [];
+  const fact = (label: string, value: string): void => {
+    if (value.trim() !== '') {
+      facts.push(`<li><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value)}</li>`);
+    }
+  };
+  const listFact = (label: string, values: readonly string[]): void => {
+    const clean = values.map((value) => value.trim()).filter((value) => value !== '');
+    if (clean.length > 0) fact(label, clean.join(', '));
+  };
+  const linkFact = (label: string, url: string): void => {
+    if (/^https:\/\/[^\s"'<>]+$/.test(url)) {
+      facts.push(
+        `<li><strong>${escapeHtml(label)}:</strong> <a href="${escapeHtml(url)}">${escapeHtml(url.replace(/^https?:\/\//, ''))}</a></li>`,
+      );
+    }
+  };
+  const amount = (value: number | null): string =>
+    value === null ? '' : value.toLocaleString('en-US');
+  const rangeOrSingle = (lo: string, hi: string): string =>
+    lo !== '' && hi !== '' && lo !== hi ? `${lo}\u2013${hi}` : lo || hi;
+
+  const bodyHtml = bodyParagraphsHtml(asString(e.body) || asString(e.bio));
+  const lead = bodyHtml === '' ? `<p>${escapeHtml(meta.description)}</p>` : bodyHtml;
+
+  const username = asString(e.author_username) || asString(e.username);
+  const authorName = asString(e.author_name) || asString(e.display_name);
+  const bylineParts: string[] = [];
+  if (authorName !== '') {
+    bylineParts.push(
+      /^[A-Za-z0-9_.-]+$/.test(username)
+        ? `By <a href="${base}/@${encodeURIComponent(username)}">${escapeHtml(authorName)}</a>`
+        : `By ${escapeHtml(authorName)}`,
+    );
+  }
+  const published = asString(e.published_at);
+  if (published !== '') {
+    bylineParts.push(
+      `<time datetime="${escapeHtml(published)}">${escapeHtml(published.slice(0, 10))}</time>`,
+    );
+  }
+  const byline = bylineParts.length > 0 ? `<p>${bylineParts.join(' \u00b7 ')}</p>` : '';
+
+  switch (kind) {
+    case 'post': {
+      const tags = asStringArray(e.tags).filter((tag) => /^[a-z0-9-]+$/.test(tag));
+      if (tags.length > 0) {
+        facts.push(
+          `<li><strong>Tags:</strong> ${tags.map((tag) => `<a href="${base}/tag/${tag}">#${escapeHtml(tag)}</a>`).join(' \u00b7 ')}</li>`,
+        );
+      }
+      break;
+    }
+    case 'profile': {
+      listFact('Skills', asStringArray(e.skills));
+      listFact('Interests', asStringArray(e.interests));
+      fact('Location', asString(e.location));
+      linkFact('Website', asString(e.website));
+      fact('Followers', amount(asNumber(e.followers_count)));
+      fact('Posts', amount(asNumber(e.posts_count)));
+      break;
+    }
+    case 'job': {
+      fact('Company', asString(e.company));
+      fact(
+        'Type',
+        [asString(e.job_type).replace(/_/g, ' '), asString(e.work_mode), asString(e.level)]
+          .filter((part) => part !== '')
+          .join(' \u00b7 '),
+      );
+      fact(
+        'Location',
+        [asString(e.city), asString(e.country)].filter((part) => part !== '').join(', '),
+      );
+      fact(
+        'Salary',
+        [
+          rangeOrSingle(amount(asNumber(e.salary_min)), amount(asNumber(e.salary_max))),
+          `${asString(e.salary_currency)}${asString(e.salary_period) !== '' ? `/${asString(e.salary_period)}` : ''}`,
+        ]
+          .filter((part) => part !== '')
+          .join(' '),
+      );
+      listFact('Skills', asStringArray(e.skills));
+      break;
+    }
+    case 'gig': {
+      fact(
+        'Budget',
+        [
+          rangeOrSingle(amount(asNumber(e.budget_min)), amount(asNumber(e.budget_max))),
+          asString(e.currency),
+        ]
+          .filter((part) => part !== '')
+          .join(' '),
+      );
+      fact(
+        'Duration',
+        asNumber(e.duration_days) !== null ? `${asNumber(e.duration_days)} days` : '',
+      );
+      listFact('Skills', asStringArray(e.skills));
+      break;
+    }
+    case 'product': {
+      const price = asNumber(e.price);
+      fact('Price', price !== null ? `${amount(price)} ${asString(e.currency) || 'BDT'}` : '');
+      fact('Seller', asString(e.vendor_name) || asString(e.brand));
+      fact('Availability', asString(e.status).replace(/_/g, ' '));
+      break;
+    }
+    case 'vendor': {
+      fact('Location', asString(e.place_label) || asString(e.city));
+      break;
+    }
+    case 'event': {
+      fact('Starts', asString(e.starts_at).replace('T', ' ').slice(0, 16));
+      fact('Mode', asString(e.mode));
+      fact('Venue', [asString(e.venue), asString(e.city)].filter((part) => part !== '').join(', '));
+      break;
+    }
+    case 'project': {
+      listFact('Tech', asStringArray(e.tech));
+      fact('License', asString(e.license));
+      linkFact('Code', asString(e.repo_url));
+      linkFact('Demo', asString(e.demo_url));
+      break;
+    }
+    case 'course': {
+      fact('Level', asString(e.level));
+      fact('Lessons', amount(asNumber(e.lesson_count)));
+      fact(
+        'Duration',
+        asNumber(e.duration_minutes) !== null ? `${asNumber(e.duration_minutes)} minutes` : '',
+      );
+      break;
+    }
+    case 'group': {
+      fact('Members', amount(asNumber(e.members_count)));
+      fact('Posts', amount(asNumber(e.posts_count)));
+      break;
+    }
+    default:
+      break;
+  }
+  const factsHtml = facts.length > 0 ? `<ul>${facts.join('')}</ul>` : '';
+
   return [
     '<article>',
     cover,
     `<h1>${escapeHtml(meta.title)}</h1>`,
-    `<p>${escapeHtml(meta.description)}</p>`,
+    byline,
+    lead,
+    factsHtml,
     '</article>',
     `<nav aria-label="Sections"><ul>${sections}</ul></nav>`,
   ].join('');
 }
-
 /** The newest public posts, as the anonymous visitor would read them. */
 async function fetchHomeFeed(env: RpcEnv, limit: number): Promise<HomeFeedPost[]> {
   const target = resolveSupabasePublic(env);
@@ -307,6 +481,45 @@ async function fetchHomeFeed(env: RpcEnv, limit: number): Promise<HomeFeedPost[]
     return Array.isArray(rows) ? rows : [];
   } catch {
     // An unreachable database costs the feed copy, never the page.
+    return [];
+  }
+}
+
+type DirectoryRow = Readonly<Record<string, unknown>>;
+
+/**
+ * A directory landing's first listing, read the way the browser reads it:
+ * the public RPC for the sections that have one, the same RLS-filtered REST
+ * read otherwise, and tag counts aggregated here from the newest published
+ * public posts. Any failure is an empty list — the prerendered shell (with
+ * the page's own opening copy) is served exactly as built.
+ */
+async function fetchDirectoryFeed(env: RpcEnv, key: DirectoryFeedKey): Promise<DirectoryRow[]> {
+  const rpcCall = directoryFeedRpc(key, DIRECTORY_FEED_LIMIT);
+  if (rpcCall !== null) {
+    const rows = await rpc<DirectoryRow[]>(env, rpcCall.name, { ...rpcCall.args });
+    return Array.isArray(rows) ? rows : [];
+  }
+  const query = directoryFeedRestQuery(key, key === 'tags' ? 200 : DIRECTORY_FEED_LIMIT);
+  if (query === null) return [];
+  const target = resolveSupabasePublic(env);
+  if (target === null) return [];
+  try {
+    const response = await fetchWithTimeout(
+      `${target.base}/rest/v1/${query}`,
+      {
+        headers: supabaseAnonHeaders(target.key),
+      },
+      5_000,
+    );
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => undefined);
+      return [];
+    }
+    const rows = (await response.json()) as DirectoryRow[];
+    if (!Array.isArray(rows)) return [];
+    return key === 'tags' ? countTags(rows, DIRECTORY_TAG_LIMIT) : rows;
+  } catch {
     return [];
   }
 }
@@ -614,6 +827,36 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
     return attachResponseHeaders(response, extraHeaders);
   }
 
+  // 1c. Directory landings carry their first real listing in the HTML —
+  // the home-feed pattern per section. The prerender marked the slot; the
+  // database's own public read fills it. Empty stays exactly as built.
+  const directoryKey = DIRECTORY_FEED_BY_PATH[pathname];
+  if (
+    directoryKey !== undefined &&
+    context.request.method === 'GET' &&
+    response.status === 200 &&
+    contentType.includes('text/html')
+  ) {
+    try {
+      const rows = await fetchDirectoryFeed(context.env, directoryKey);
+      const origin = siteOrigin(context.env, context.request);
+      const feedHtml = renderDirectoryFeed(directoryKey, rows, origin);
+      if (feedHtml !== '') {
+        const transformed = new HTMLRewriter()
+          .on(`div[data-prerender-feed="${directoryKey}"]`, new ReplaceInner(feedHtml))
+          .on('head', new AppendHtml(renderDirectoryFeedJsonLd(directoryKey, rows, origin)))
+          .transform(response);
+        return attachResponseHeaders(transformed, {
+          ...extraHeaders,
+          'cache-control': 'public, max-age=0, must-revalidate, s-maxage=300',
+        });
+      }
+    } catch {
+      // Never crash a directory landing over its listing copy.
+    }
+    return attachResponseHeaders(response, extraHeaders);
+  }
+
   if (!contentType.includes('text/html')) {
     return attachResponseHeaders(response, extraHeaders);
   }
@@ -767,7 +1010,9 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
       .on(
         'div[data-prerender="true"]',
         new ReplaceInner(
-          isNoindex ? '' : edgeRecordShell(meta, origin, hasCustomImage ? image : undefined),
+          isNoindex
+            ? ''
+            : edgeRecordShell(meta, origin, hasCustomImage ? image : undefined, entity),
         ),
       );
 

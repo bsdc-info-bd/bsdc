@@ -28,13 +28,6 @@ export interface StaticRoute {
   readonly priority: number;
   readonly heading: string;
   readonly summary: string;
-  /**
-   * The page's own opening paragraphs, in render order. The prerender shell
-   * paints these verbatim (`scripts/prerender.mjs` renderShell) so the first
-   * paint is already the page — without them the browser records React's
-   * later, taller paint as LCP. engine.test pins /about's to the catalogue.
-   */
-  readonly opening?: readonly string[] | undefined;
   readonly type: string;
   /** A first-screen callout that mirrors the route's interactive component order. */
   readonly callout?: { readonly title: string; readonly body: string } | undefined;

@@ -302,3 +302,42 @@ the §2 format, and a non-empty semantic body with JavaScript disabled.
   `JSON.parse` (16 KB ceiling) — the shape the parity ratchet
   (`scripts/check-parity.mjs`) requires of new edge files; unbounded raw
   JSON body reads remain baselined legacy drift and may not grow.
+
+---
+
+## 8. Full-content shells — no blank HTML anywhere
+
+The rule since this pass: **the initial HTML is the page, for every public
+route** — a reader, crawler or link-preview fetcher that never runs a script
+gets the words themselves, loaded dynamically server-side, never an empty
+region waiting on JavaScript.
+
+- **Records** (`functions/_middleware.ts` `edgeRecordShell`): the shell now
+  carries the record complete — cover, byline (author link + date), the
+  **full body** as escaped paragraphs (`bodyParagraphsHtml`, 60k cap) and
+  the structured facts per kind (salary, budget, price, skills, venue,
+  links, counts). Migration **0231** raises `seo_entity_for_path`'s body
+  caps to the columns' limits under a new `body` key; the clipped
+  `description` used for meta/JSON-LD is unchanged. A pre-0231 database
+  degrades to the description paragraph, never to nothing. Proof:
+  `scripts/db-prove/t231.mjs` (10 checks) + shell tests in
+  `functions/_middleware.test.ts`.
+- **Static pages** (`src/lib/seo/prerender-openings.json`): every
+  prerendered route except the marketplace opens with the page's own copy
+  in component render order — full legal texts included (privacy 33
+  paragraphs, terms 20, account-deletion 12, guidelines 8, about 8).
+  Openings live outside the client bundle (build-time merge in
+  `scripts/prerender.mjs`); `engine.test.ts` pins every paragraph to
+  verbatim English-catalogue copy and requires a non-empty opening on
+  every static route but `/marketplace`.
+- **Directories** (`functions/_lib/directory-feed.ts`): jobs, freelance,
+  learn, groups, events, projects and the tag directory carry their first
+  real listing in the initial HTML — the database's own public reads
+  (`job_board`, `course_catalog`, `group_directory`, `event_calendar`
+  RPCs; open gigs / starred projects over REST; tag counts over recent
+  published posts), rendered as linked articles + an ItemList, edge-cached
+  five minutes like the home feed. An empty database leaves the
+  prerendered opening copy exactly as built.
+
+Operator prerequisite unchanged plus one: apply migrations **0228–0231**
+live (0231 is what lets record shells carry full article text).

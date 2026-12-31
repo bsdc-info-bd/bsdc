@@ -121,11 +121,11 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
-function asString(value: unknown): string {
+export function asString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function asStringArray(value: unknown): string[] {
+export function asStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter((entry): entry is string => typeof entry === 'string')
@@ -133,7 +133,7 @@ function asStringArray(value: unknown): string[] {
     .filter((entry) => entry.length > 0);
 }
 
-function asNumber(value: unknown): number | null {
+export function asNumber(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string' && value.trim() !== '') {
     const parsed = Number(value);
@@ -898,6 +898,23 @@ export function buildEntityNode(input: {
 }
 
 /** The full `<script>` graph string the middleware appends to `<head>`. */
+/**
+ * A record's own words as crawlable paragraphs for the edge shell: blank
+ * lines break paragraphs, single newlines fold, everything is escaped, and
+ * the total is capped so a pathological body cannot bloat the document.
+ * Markdown markers stay as text — the hydrated app renders rich text; the
+ * shell's job is that the words themselves are server-side, complete, and
+ * readable with no script at all.
+ */
+export function bodyParagraphsHtml(body: string, maxChars = 60_000): string {
+  const paragraphs = body
+    .slice(0, maxChars)
+    .split(/\n{2,}/)
+    .map((part) => part.replace(/\s*\n\s*/g, ' ').trim())
+    .filter((part) => part !== '');
+  return paragraphs.map((part) => `<p>${escapeHtml(part)}</p>`).join('');
+}
+
 export function buildEdgeRecordGraph(input: {
   readonly seoPath: string;
   readonly meta: EdgeSeoMeta;

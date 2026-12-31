@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildEdgeRecordGraph,
+  bodyParagraphsHtml,
   buildEntityNode,
   buildJsonFeed,
   crumbsForPath,
@@ -609,5 +610,30 @@ describe('enterprise graph depth: honest ratings, speakable articles, counters',
     }
     expect(JSON.stringify(graph)).not.toContain('undefined');
     expect(nodeOfType(graph, 'BreadcrumbList')).toBeDefined();
+  });
+});
+
+describe('bodyParagraphsHtml (the record’s own words, server-side)', () => {
+  it('breaks blank lines into paragraphs and folds single newlines', () => {
+    const html = bodyParagraphsHtml('First para\ncontinues here.\n\nSecond para.');
+    expect(html).toBe('<p>First para continues here.</p><p>Second para.</p>');
+  });
+
+  it('escapes markup so a body can never inject elements', () => {
+    const html = bodyParagraphsHtml('Hello <script>alert(1)</script> & bye');
+    expect(html).toBe('<p>Hello &lt;script&gt;alert(1)&lt;/script&gt; &amp; bye</p>');
+    expect(html).not.toContain('<script>');
+  });
+
+  it('carries a long body in full up to the documented cap', () => {
+    const body = `${'x'.repeat(14990)}TAIL`;
+    const html = bodyParagraphsHtml(body);
+    expect(html).toContain('TAIL');
+    expect(bodyParagraphsHtml('y'.repeat(70_000), 60_000)).toHaveLength(60_007);
+  });
+
+  it('returns empty for a blank body so callers can fall back', () => {
+    expect(bodyParagraphsHtml('   \n\n  ')).toBe('');
+    expect(bodyParagraphsHtml('')).toBe('');
   });
 });

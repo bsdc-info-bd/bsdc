@@ -22,6 +22,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(here, '..');
 const distDir = resolve(appRoot, 'dist');
 const routesFile = resolve(appRoot, 'src/lib/seo/static-routes.json');
+// Opening paragraphs live outside the client bundle (they can run to full
+// legal-page length): prerender merges them onto routes by path at build
+// time, so the shipped JS never pays for text only a crawler reads.
+const openingsFile = resolve(appRoot, 'src/lib/seo/prerender-openings.json');
 
 const SITE_URL = process.env.SITE_URL ?? 'https://www.bsdc.info.bd';
 const SITE_NAME = 'BSDC DEVELOPER COMMUNITY';
@@ -431,6 +435,19 @@ const HERO_SHAPES = {
     ].join(''),
 };
 
+/** Directory landings whose first listing the edge injects server-side
+ * (the home feed pattern, per section) — see functions/_lib/directory-feed.ts.
+ * The marker key travels in `data-prerender-feed` for the middleware. */
+const SECTION_FEED_KEYS = {
+  '/jobs': 'jobs',
+  '/freelance': 'freelance',
+  '/learn': 'learn',
+  '/groups': 'groups',
+  '/events': 'events',
+  '/projects': 'projects',
+  '/tags': 'tags',
+};
+
 export function renderShell(route, routes) {
   const links = routes
     .filter((other) => other.path !== route.path)
@@ -441,7 +458,8 @@ export function renderShell(route, routes) {
     .join('');
   // The home page keeps the marker the edge function fills with the live
   // feed; every other route is complete as it stands.
-  const feedMarker = route.path === '/' ? '<div data-prerender-feed="home"></div>' : '';
+  const feedKey = route.path === '/' ? 'home' : SECTION_FEED_KEYS[route.path];
+  const feedMarker = feedKey !== undefined ? `<div data-prerender-feed="${feedKey}"></div>` : '';
   /**
    * Styled with the page's own classes, not bare tags.
    *
@@ -604,6 +622,13 @@ export function renderRobots(disallow, origin = SITE_URL) {
 
 async function main() {
   const { routes, disallow } = JSON.parse(await readFile(routesFile, 'utf8'));
+  let openings = {};
+  try {
+    openings = JSON.parse(await readFile(openingsFile, 'utf8'));
+  } catch {
+    // A missing openings file degrades to heading+summary shells, never a
+    // failed build — the same posture as the optional Vite manifest below.
+  }
   const template = await readFile(join(distDir, 'index.html'), 'utf8');
   let manifest = {};
   try {
@@ -615,6 +640,7 @@ async function main() {
   const styles = await readStylesheets(template, distDir);
 
   for (const route of routes) {
+    if (Array.isArray(openings[route.path])) route.opening = openings[route.path];
     // Anything the template already preloads (the entry chunk, the vendor
     // split) is not named twice.
     const preload = modulePreloadTags(
