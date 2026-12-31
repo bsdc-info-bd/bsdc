@@ -41,6 +41,7 @@ import {
   // written declaration file, so the HTML it writes is held to the same
   // assertions as the HTML the application renders.
 } from '../../../scripts/prerender.mjs';
+import { en } from '../../i18n/locales/en';
 
 const ORIGIN = 'https://www.bsdc.info.bd';
 
@@ -553,5 +554,23 @@ describe('JSON Feed discovery and honest store ratings', () => {
     });
     expect(store).not.toHaveProperty('priceRange');
     expect(store['aggregateRating']).toMatchObject({ ratingValue: 4.5, reviewCount: 2 });
+  });
+});
+
+describe('the /about prerender opening carries the entity paragraph (LCP parity)', () => {
+  it('opens with the same entity text the React page renders first', () => {
+    const about = STATIC_ROUTES.find((route) => route.path === '/about');
+    expect(about).toBeDefined();
+    // The shell is the first paint; if its largest block is missing there,
+    // the browser records React's later paint of the same paragraph as LCP
+    // and /about falls under the Lighthouse floor. Opening order must match
+    // AboutPage's render order: entity section first, then mission.
+    expect(about?.opening?.[0]).toBe(en.about.entityBody);
+    expect(about?.opening?.[1]).toBe(en.about.missionBody);
+    const shell = renderShell(about as StaticRoute, STATIC_ROUTES);
+    expect(shell).toContain(escapeHtml(en.about.entityBody));
+    expect(shell.indexOf(escapeHtml(en.about.entityBody))).toBeLessThan(
+      shell.indexOf(escapeHtml(en.about.missionBody)),
+    );
   });
 });
