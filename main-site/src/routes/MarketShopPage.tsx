@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Seo } from '@/components/seo/Seo';
+import { buildVendorStoreJsonLd } from '@/lib/seo/engine';
 import { MarketNav } from '@/components/mk/customer/MarketNav';
 import { ProductCard } from '@/components/mk/customer/ProductCard';
 import { EmptyState, PageSkeleton } from '@/design-system';
@@ -111,6 +112,28 @@ export default function MarketShopPage() {
         title={data.vendor.name}
         description={data.vendor.description || copy.buyer.marketLead}
         path={`/marketplace/shop/${slug}`}
+        {...(data.vendor.cover_url
+          ? { image: data.vendor.cover_url }
+          : data.vendor.logo_url
+            ? { image: data.vendor.logo_url }
+            : {})}
+        breadcrumbs={[
+          { name: 'Home', path: '/' },
+          { name: 'Marketplace', path: '/marketplace' },
+          { name: data.vendor.name, path: `/marketplace/shop/${slug}` },
+        ]}
+        jsonLd={[
+          buildVendorStoreJsonLd({
+            name: data.vendor.name,
+            slug,
+            ...(data.vendor.description ? { description: data.vendor.description } : {}),
+            ...(data.vendor.cover_url || data.vendor.logo_url
+              ? { image: data.vendor.cover_url || data.vendor.logo_url }
+              : {}),
+            ratingValue: data.rating,
+            reviewCount: data.review_count,
+          }),
+        ]}
       />
       <MarketNav copy={copy} />
 

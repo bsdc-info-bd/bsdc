@@ -8,8 +8,22 @@ import {
   type HomeFeedPost,
 } from '../src/lib/seo/home-feed';
 import { isEdgeNoindexPath, matchAppRoute } from '../src/lib/seo/app-routes';
-import { SITE, SOCIAL_URLS } from '../src/lib/site';
 import { evaluateEdgeIp, isPreviewOrLocalHost, type EdgeIpEnv } from './_edge-ip-security';
+import {
+  articleMetaFromEntity,
+  buildEdgeRecordGraph,
+  detectBot,
+  isSeoPreviewRequest,
+  ogImageUrl,
+  ogTypeForSeoPath,
+  organizationNode,
+  pruneJsonLd,
+  verificationMetaTags,
+  websiteNode,
+  type VerificationEnv,
+} from './_lib/seo';
+
+export { detectBot, isSeoPreviewRequest } from './_lib/seo';
 import {
   fetchWithTimeout,
   resolveSupabasePublic,
@@ -33,6 +47,11 @@ import {
  * image written into the head. React writes the same values again on
  * hydration; the difference is that a crawler or a link preview fetcher that
  * never runs a script now gets them too.
+ *
+ * Every HTML response is classified by User-Agent (`x-bsdc-seo-bot`:
+ * search | social | preview | human) and `?__seo_preview=1` forces the
+ * crawler view for instant verification of any URL. Record pages with no
+ * uploaded cover image point `og:image` at the dynamic `/api/og` card.
  *
  * The home page gets the same treatment for its feed: the newest public posts
  * are written into the shell as real articles and as an ItemList, so the front
@@ -177,41 +196,38 @@ function edgeAlternateLangUrl(canonical: string, lang: 'bn' | 'en'): string {
   }
 }
 
-function ogTypeForPath(seoPath: string): 'article' | 'profile' | 'website' {
-  if (seoPath.startsWith('/p/') || seoPath.startsWith('/learn/')) return 'article';
-  if (seoPath.startsWith('/@')) return 'profile';
-  return 'website';
+function ogTypeForPath(seoPath: string): string {
+  return ogTypeForSeoPath(seoPath);
 }
 
+/**
+ * The JSON-LD graph for a database-backed record. Comment permalinks keep
+ * their dedicated Comment shape (the parent post is the `about`); every
+ * other record delegates to the shared edge builders in `_lib/seo.ts`,
+ * which enrich the node from `seo_entity_for_path` when it is available
+ * and fall back to the generic WebPage shape when it is not.
+ */
 export function edgeRecordJsonLd(
   seoPath: string,
   meta: SeoRow,
   canonical: string,
   image: string,
   origin: string,
+  entity?: Record<string, unknown> | null,
 ): string {
   const base = origin.replace(/\/+$/, '');
-  let entityType = 'WebPage';
-  if (seoPath.startsWith('/p/')) entityType = 'Article';
-  else if (seoPath.startsWith('/projects/')) entityType = 'SoftwareSourceCode';
-  else if (seoPath.startsWith('/badge/')) entityType = 'Achievement';
-  else if (
-    seoPath.startsWith('/tag/') ||
-    seoPath.startsWith('/g/') ||
-    DATABASE_SEO_PAGES.has(seoPath)
-  ) {
-    entityType = 'CollectionPage';
-  } else if (seoPath.startsWith('/@')) entityType = 'ProfilePage';
-
-  const modified =
-    typeof meta.updated_at === 'string' && meta.updated_at.trim().length > 0
-      ? { dateModified: meta.updated_at.trim() }
-      : {};
-  const parentCanonical = canonical.split('/comments/')[0] || canonical;
-
-  const node: Record<string, unknown> =
-    meta.source === 'comment'
-      ? {
+  if (meta.source === 'comment') {
+    const modified =
+      typeof meta.updated_at === 'string' && meta.updated_at.trim().length > 0
+        ? { dateModified: meta.updated_at.trim() }
+        : {};
+    const parentCanonical = canonical.split('/comments/')[0] || canonical;
+    const graph = pruneJsonLd({
+      '@context': 'https://schema.org',
+      '@graph': [
+        organizationNode(origin),
+        websiteNode(origin),
+        {
           '@type': 'Comment',
           '@id': canonical,
           url: canonical,
@@ -219,88 +235,29 @@ export function edgeRecordJsonLd(
           text: meta.description,
           image,
           ...modified,
-          about: {
-            '@type': 'CreativeWork',
-            url: parentCanonical,
-          },
+          about: { '@type': 'CreativeWork', url: parentCanonical },
           publisher: { '@id': `${base}/#organization` },
-        }
-      : entityType === 'ProfilePage'
-        ? {
-            '@type': 'ProfilePage',
-            url: canonical,
-            mainEntity: {
-              '@type': 'Person',
-              name: meta.title,
-              description: meta.description,
-              url: canonical,
-              image,
-            },
-          }
-        : entityType === 'Article'
-          ? {
-              '@type': 'Article',
-              headline: meta.title,
-              description: meta.description,
-              url: canonical,
-              image,
-              ...modified,
-              mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },
-              publisher: { '@id': `${base}/#organization` },
-            }
-          : {
-              '@type': entityType,
-              name: meta.title,
-              description: meta.description,
-              url: canonical,
-              image,
-              ...(entityType === 'SoftwareSourceCode' ? modified : {}),
-            };
-
-  const graph = {
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'Organization',
-        '@id': `${base}/#organization`,
-        name: SITE.name,
-        alternateName: [SITE.shortName, SITE.fullName],
-        legalName: SITE.fullName,
-        url: `${base}/`,
-        logo: `${base}/icons/icon-512.png`,
-        sameAs: [...SOCIAL_URLS, SITE.repository, SITE.altUrl],
-        contactPoint: [
-          {
-            '@type': 'ContactPoint',
-            contactType: 'customer support',
-            email: SITE.emails.primary,
-            availableLanguage: ['bn', 'en'],
-          },
-          {
-            '@type': 'ContactPoint',
-            contactType: 'sales',
-            email: SITE.emails.secondary,
-            availableLanguage: ['bn', 'en'],
-          },
-        ],
-      },
-      {
-        '@type': 'WebSite',
-        '@id': `${base}/#website`,
-        url: `${base}/`,
-        name: SITE.name,
-        alternateName: SITE.shortName,
-        description: SITE.tagline.en,
-        publisher: { '@id': `${base}/#organization` },
-      },
-      node,
-    ],
-  };
-
-  return `<script type="application/ld+json">${JSON.stringify(graph).replace(/</g, '\\u003c')}</script>`;
+        },
+      ],
+    });
+    return `<script type="application/ld+json">${JSON.stringify(graph).replace(/</g, '\\u003c')}</script>`;
+  }
+  return buildEdgeRecordGraph({
+    seoPath,
+    meta: {
+      title: meta.title,
+      description: meta.description,
+      source: meta.source,
+      updated_at: meta.updated_at,
+    },
+    canonical,
+    image,
+    origin,
+    entity: entity ?? null,
+  });
 }
 
-function edgeRecordShell(meta: SeoRow, origin: string): string {
+function edgeRecordShell(meta: SeoRow, origin: string, image?: string): string {
   const base = origin.replace(/\/+$/, '');
   const sections = [
     ['/', 'Home'],
@@ -315,8 +272,15 @@ function edgeRecordShell(meta: SeoRow, origin: string): string {
     .map(([href, label]) => `<li><a href="${base}${href}">${label}</a></li>`)
     .join('');
 
+  const cover =
+    image !== undefined &&
+    /^https:\/\/[^\s"'<>]+$/.test(image) &&
+    !image.endsWith('/og/og-image.png')
+      ? `<figure><img src="${escapeHtml(image)}" alt="${escapeHtml(meta.title)}" width="1200" height="630" /></figure>`
+      : '';
   return [
     '<article>',
+    cover,
     `<h1>${escapeHtml(meta.title)}</h1>`,
     `<p>${escapeHtml(meta.description)}</p>`,
     '</article>',
@@ -510,6 +474,14 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
   const pathname = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : '/';
   const isPreviewOrLocal = isPreviewOrLocalHost(url.hostname);
   const extraHeaders: Record<string, string> = {};
+  // Crawler / link-preview classification. The rewrite below runs for every
+  // reader (a human without JavaScript gets the same crawlable shell), but
+  // the category is recorded on every response, and ?__seo_preview=1 forces
+  // the crawler view so any URL can be verified exactly as a bot sees it.
+  const bot = detectBot(context.request.headers.get('user-agent'));
+  extraHeaders['x-bsdc-seo-bot'] = bot.category;
+  if (bot.token !== '') extraHeaders['x-bsdc-seo-bot-token'] = bot.token;
+  if (isSeoPreviewRequest(url)) extraHeaders['x-bsdc-seo-preview'] = '1';
 
   // Prevent search engines from indexing branch or commit preview aliases.
   if (isPreviewOrLocal && url.hostname.toLowerCase().endsWith('.pages.dev')) {
@@ -607,6 +579,12 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
           // and the JSON-LD can wait behind it.
           .on('head', new AppendHtml(renderHomeFeedPreload(posts)))
           .on('head', new AppendHtml(renderHomeFeedJsonLd(posts, origin)))
+          .on(
+            'head',
+            new AppendHtml(
+              verificationMetaTags(context.env as unknown as VerificationEnv).join('\n    '),
+            ),
+          )
           .transform(response);
         // Five minutes at the edge: the page is the same for everybody, and the
         // feed is one query per five minutes rather than one per visitor. The
@@ -692,6 +670,21 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
     const canonicalPath =
       lookupPath !== seoPath ? seoPath : meta.canonical === '' ? seoPath : meta.canonical;
     const canonical = `${origin}${canonicalPath}`;
+    // Rich entity (author, dates, price, skills…) for the JSON-LD graph and
+    // article meta. A missing/unmigrated RPC returns null and the generic
+    // graph below is used — enrichment must never break the page.
+    const entityValue =
+      meta.robots === 'noindex' || meta.source === 'missing'
+        ? null
+        : await rpc<unknown>(context.env, 'seo_entity_for_path', { p_path: lookupPath });
+    const entity: Record<string, unknown> | null =
+      entityValue !== null && typeof entityValue === 'object' && !Array.isArray(entityValue)
+        ? (entityValue as Record<string, unknown>)
+        : Array.isArray(entityValue) &&
+            entityValue[0] !== null &&
+            typeof entityValue[0] === 'object'
+          ? (entityValue[0] as Record<string, unknown>)
+          : null;
     const rawImage = typeof meta.image_url === 'string' ? meta.image_url.trim() : '';
     const image =
       rawImage === ''
@@ -702,6 +695,20 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
             ? rawImage.replace(/^http:\/\//i, 'https://')
             : `${origin}${rawImage.startsWith('/') ? rawImage : `/${rawImage}`}`;
     const isNoindex = meta.robots === 'noindex' || meta.source === 'missing';
+    // No uploaded cover -> the dynamic /api/og card carries this record's
+    // own title instead of the generic site image.
+    const hasCustomImage =
+      rawImage !== '' && rawImage !== '/og/og-image.png' && !image.endsWith('/og/og-image.png');
+    const effectiveImage =
+      !isNoindex && !hasCustomImage
+        ? ogImageUrl(origin, {
+            title: meta.title,
+            description: meta.description,
+            type: ogTypeForPath(seoPath),
+            path: seoPath,
+          })
+        : image;
+    const dynamicOg = effectiveImage !== image;
 
     let rewriter = new HTMLRewriter()
       .on('title', new SetText(meta.title))
@@ -710,10 +717,15 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
       .on('meta[property="og:title"]', new SetAttribute('content', meta.title))
       .on('meta[property="og:description"]', new SetAttribute('content', meta.description))
       .on('meta[property="og:url"]', new SetAttribute('content', canonical))
-      .on('meta[property="og:image"]', new SetAttribute('content', image))
+      .on('meta[property="og:image"]', new SetAttribute('content', effectiveImage))
+      .on('meta[property="og:image:secure_url"]', new SetAttribute('content', effectiveImage))
+      .on(
+        'meta[property="og:image:type"]',
+        new SetAttribute('content', dynamicOg ? 'image/svg+xml' : 'image/png'),
+      )
       .on('meta[name="twitter:title"]', new SetAttribute('content', meta.title))
       .on('meta[name="twitter:description"]', new SetAttribute('content', meta.description))
-      .on('meta[name="twitter:image"]', new SetAttribute('content', image))
+      .on('meta[name="twitter:image"]', new SetAttribute('content', effectiveImage))
       .on(
         'meta[name="robots"]',
         new SetAttribute(
@@ -734,14 +746,38 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
       .on('script[type="application/ld+json"]', new RemoveElement())
       .on(
         'div[data-prerender="true"]',
-        new ReplaceInner(isNoindex ? '' : edgeRecordShell(meta, origin)),
+        new ReplaceInner(
+          isNoindex ? '' : edgeRecordShell(meta, origin, hasCustomImage ? image : undefined),
+        ),
       );
 
     if (!isNoindex) {
       rewriter = rewriter.on(
         'head',
-        new AppendHtml(edgeRecordJsonLd(seoPath, meta, canonical, image, origin)),
+        new AppendHtml(edgeRecordJsonLd(seoPath, meta, canonical, effectiveImage, origin, entity)),
       );
+      const articleMeta = articleMetaFromEntity(entity);
+      const articleTags = [
+        articleMeta.published !== ''
+          ? `<meta property="article:published_time" content="${articleMeta.published}" />`
+          : '',
+        articleMeta.modified !== ''
+          ? `<meta property="article:modified_time" content="${articleMeta.modified}" />`
+          : '',
+        articleMeta.section !== ''
+          ? `<meta property="article:section" content="${escapeHtml(articleMeta.section)}" />`
+          : '',
+        ...articleMeta.tags.map(
+          (tag) => `<meta property="article:tag" content="${escapeHtml(tag)}" />`,
+        ),
+      ].filter((tag) => tag !== '');
+      if (articleTags.length > 0) {
+        rewriter = rewriter.on('head', new AppendHtml(articleTags.join('\n    ')));
+      }
+    }
+    const verificationTags = verificationMetaTags(context.env as unknown as VerificationEnv);
+    if (verificationTags.length > 0) {
+      rewriter = rewriter.on('head', new AppendHtml(verificationTags.join('\n    ')));
     }
 
     const described = rewriter.transform(response);

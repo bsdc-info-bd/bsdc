@@ -466,3 +466,45 @@ describe('deployment cache policy (a cached document must never ask for dead chu
     expect(head).toMatch(/<meta name="bsdc-build" content="(dev|[0-9a-f]{7,40})" \/>/);
   });
 });
+
+describe('bot classification and SEO preview switch', () => {
+  it('records the crawler category on the response for a Googlebot fetch', async () => {
+    const { ctx } = makeContext(
+      'https://arena-230811ac-bsdc.bsdc.pages.dev/',
+      {},
+      {
+        'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+      },
+    );
+    const res = await onRequest(ctx);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-bsdc-seo-bot')).toBe('search');
+    expect(res.headers.get('x-bsdc-seo-bot-token')).toBe('googlebot');
+  });
+
+  it('forces the crawler view with ?__seo_preview=1 and says so in a header', async () => {
+    const { ctx } = makeContext(
+      'https://arena-230811ac-bsdc.bsdc.pages.dev/?__seo_preview=1',
+      {},
+      {
+        'user-agent': 'Mozilla/5.0 Chrome/130.0 Safari/537.36',
+      },
+    );
+    const res = await onRequest(ctx);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-bsdc-seo-preview')).toBe('1');
+    expect(res.headers.get('x-bsdc-seo-bot')).toBe('human');
+  });
+
+  it('classifies social link-preview fetchers as social bots', async () => {
+    const { ctx } = makeContext(
+      'https://arena-230811ac-bsdc.bsdc.pages.dev/',
+      {},
+      {
+        'user-agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+      },
+    );
+    const res = await onRequest(ctx);
+    expect(res.headers.get('x-bsdc-seo-bot')).toBe('social');
+  });
+});

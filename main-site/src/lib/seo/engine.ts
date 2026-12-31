@@ -60,7 +60,81 @@ export const STATIC_ROUTES: readonly StaticRoute[] = staticRoutes.routes;
 export const DISALLOWED_PATHS: readonly string[] = staticRoutes.disallow;
 
 /** Parameters that identify a campaign, not a page. */
-const TRACKING = /^(utm_|fbclid$|gclid$|mc_cid$|mc_eid$|ref$|igshid$)/i;
+const TRACKING = /^(utm_|fbclid$|gclid$|mc_cid$|mc_eid$|ref$|igshid$|__seo_preview$)/i;
+
+/** The homepage title, exactly as search engines and link previews show it. */
+export const HOME_TITLE = 'BSDC DEVELOPER COMMUNITY — Official Portal';
+
+/** Trailing brand suffixes older copy appended by hand (`— BSDC`, `| BSDC …`). */
+const BRAND_SUFFIX =
+  /[\s|—–-]+(?:BSDC(?:\s+DEVELOPER\s+COMMUNITY)?|Bangladesh Software Development Community)\s*$/i;
+
+/**
+ * The one title format every surface uses: `{Page} | BSDC DEVELOPER COMMUNITY`,
+ * with the homepage as `BSDC DEVELOPER COMMUNITY — Official Portal`. Any brand
+ * suffix the page copy already carries is stripped first, so applying this to
+ * an already-formatted title is a no-op (the prerender and the hydrated app
+ * rely on that idempotence to agree byte-for-byte).
+ *
+ * Callers clip the base title to ~62 characters before formatting; the brand
+ * suffix is never clipped away.
+ */
+export function formatSeoTitle(title: string, path = ''): string {
+  const cleanPath = canonicalPath(path).split('?')[0] ?? '/';
+  if (cleanPath === '/') return HOME_TITLE;
+  const base = (title ?? '')
+    .replace(BRAND_SUFFIX, '')
+    .trim()
+    .replace(/[\s|—–-]+$/, '');
+  if (base === '') return SITE.name;
+  return `${base} | ${SITE.name}`;
+}
+
+/** Encyclopedic Organization description shared by every JSON-LD graph. */
+export const ORGANIZATION_DESCRIPTION =
+  'BSDC Developer Community — Bangladesh Software Development Community — is an open ' +
+  'software development community platform based in Bangladesh and operated by RRC ' +
+  'Development. It provides public posts and articles, developer profiles, groups and ' +
+  'communities, events, jobs and freelance work, open-source projects, courses, and a ' +
+  'marketplace for Bangladeshi and worldwide software developers.';
+
+export const KNOWS_ABOUT: readonly string[] = [
+  'Software Engineering',
+  'Web Development',
+  'Mobile App Development',
+  'Open Source Software',
+  'Cloud Computing',
+  'Artificial Intelligence',
+  'Bangladesh Tech Ecosystem',
+];
+
+export const CRUNCHBASE_URL = 'https://www.crunchbase.com/organization/rrc-development';
+
+/**
+ * Search-engine verification tokens configured at build time
+ * (`VITE_GOOGLE_SITE_VERIFICATION`, `VITE_BING_VERIFICATION`,
+ * `VITE_YANDEX_VERIFICATION`, `VITE_PINTEREST_VERIFICATION`). Empty in every
+ * environment that has not set them, so no placeholder meta is ever emitted.
+ * `scripts/prerender.mjs` reads the same names from `process.env`.
+ */
+export function verificationMetaTagsFromEnv(): readonly {
+  readonly name: string;
+  readonly content: string;
+}[] {
+  const env = import.meta.env as Record<string, string | undefined>;
+  const table: readonly (readonly [string, string])[] = [
+    ['google-site-verification', 'VITE_GOOGLE_SITE_VERIFICATION'],
+    ['msvalidate.01', 'VITE_BING_VERIFICATION'],
+    ['yandex-verification', 'VITE_YANDEX_VERIFICATION'],
+    ['p:domain_verify', 'VITE_PINTEREST_VERIFICATION'],
+  ];
+  const tags: { name: string; content: string }[] = [];
+  for (const [name, key] of table) {
+    const content = (env[key] ?? '').trim();
+    if (content !== '') tags.push({ name, content });
+  }
+  return tags;
+}
 
 /**
  * The canonical form of a path: lower case, no fragment, no trailing slash,
@@ -168,7 +242,9 @@ export function metaForPath(path: string): PageMeta {
   const private_ = isPrivatePath(canonical);
   return {
     path: canonical,
-    title: clipText(route?.title ?? SITE.name, 70),
+    // Clip the page's own words, then add the brand suffix whole: clipping
+    // after formatting would amputate the suffix on long titles.
+    title: formatSeoTitle(clipText(route?.title ?? SITE.name, 62), canonical),
     description: clipText(route?.description ?? SITE.tagline.en, 180),
     image: '/og/og-image.png',
     robots: private_ ? 'noindex,nofollow' : 'index,follow,max-image-preview:large',
@@ -258,16 +334,46 @@ export function staticSitemap(origin: string = SITE.url): string {
 
 export function robotsTxt(origin: string = SITE.url): string {
   const base = origin.replace(/\/+$/, '');
+  // `/api/` and `/auth/` lead: crawlers must never spend budget on endpoints
+  // or sign-in flows, and several engines obey only the first matching group.
+  const disallowed = [...new Set(['/api/', '/auth/', ...DISALLOWED_PATHS])].sort();
+  const coreDisallows = ['/api/', '/auth/', '/settings', '/messages'];
   return [
     '# BSDC DEVELOPER COMMUNITY',
     `# ${base}`,
     '',
     'User-agent: *',
     'Allow: /',
-    ...[...DISALLOWED_PATHS].sort().map((path) => `Disallow: ${path}`),
+    ...disallowed.map((path) => `Disallow: ${path}`),
     '',
     '# Crawl the pages, not the search results.',
     'Disallow: /search?',
+    '',
+    '# Search engines: the same public web, the same private doors closed.',
+    'User-agent: Googlebot',
+    'Allow: /',
+    ...coreDisallows.map((path) => `Disallow: ${path}`),
+    '',
+    'User-agent: Bingbot',
+    'Allow: /',
+    ...coreDisallows.map((path) => `Disallow: ${path}`),
+    '',
+    'User-agent: Applebot',
+    'Allow: /',
+    ...coreDisallows.map((path) => `Disallow: ${path}`),
+    '',
+    '# Link-preview fetchers may read every public page.',
+    'User-agent: facebookexternalhit',
+    'Allow: /',
+    ...coreDisallows.map((path) => `Disallow: ${path}`),
+    '',
+    'User-agent: Twitterbot',
+    'Allow: /',
+    ...coreDisallows.map((path) => `Disallow: ${path}`),
+    '',
+    'User-agent: LinkedInBot',
+    'Allow: /',
+    ...coreDisallows.map((path) => `Disallow: ${path}`),
     '',
     `Sitemap: ${base}/sitemap.xml`,
     '',
@@ -525,6 +631,204 @@ export function buildVendorStoreJsonLd(
   });
 }
 
+/* -------------------------------------------------------------------------- */
+/* Route-entity builders (client mirror of functions/_lib/seo.ts)             */
+/* -------------------------------------------------------------------------- */
+
+/** Pure lipstick: an absolute URL or undefined — never a placeholder. */
+function absoluteOrUndefined(value: string | undefined, origin: string): string | undefined {
+  const trimmed = (value ?? '').trim();
+  if (trimmed === '') return undefined;
+  return trimmed.startsWith('http') ? trimmed : absoluteUrl(trimmed, origin);
+}
+
+/** Schema.org Product for a marketplace or shop listing. Price in major units. */
+export function buildProductJsonLd(
+  input: {
+    readonly name: string;
+    readonly description?: string;
+    readonly path: string;
+    readonly image?: string;
+    readonly price?: number | null;
+    readonly currency?: string;
+    readonly sku?: string;
+    readonly brand?: string;
+    readonly category?: string;
+    readonly inStock?: boolean;
+    readonly ratingValue?: number | null;
+    readonly reviewCount?: number | null;
+  },
+  origin: string = SITE.url,
+): Record<string, unknown> {
+  const url = absoluteUrl(input.path, origin);
+  return pruneJsonLd({
+    '@type': 'Product',
+    '@id': `${url}#product`,
+    name: input.name,
+    description: input.description ? clipText(input.description, 240) : undefined,
+    url,
+    image: absoluteOrUndefined(input.image, origin),
+    sku: input.sku?.trim() ? input.sku.trim() : undefined,
+    brand: { '@type': 'Brand', name: input.brand?.trim() || SITE.name },
+    category: input.category?.trim() ? input.category.trim() : undefined,
+    ...(input.price !== null && input.price !== undefined
+      ? {
+          offers: {
+            '@type': 'Offer',
+            url,
+            priceCurrency: input.currency?.trim() || 'BDT',
+            price: input.price,
+            availability:
+              input.inStock === false
+                ? 'https://schema.org/OutOfStock'
+                : 'https://schema.org/InStock',
+            itemCondition: 'https://schema.org/NewCondition',
+            hasMerchantReturnPolicy: {
+              '@type': 'MerchantReturnPolicy',
+              applicableCountry: 'BD',
+              returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+            },
+            shippingDetails: {
+              '@type': 'OfferShippingDetails',
+              shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'BD' },
+            },
+          },
+        }
+      : {}),
+    ...(input.ratingValue && input.ratingValue > 0 && input.reviewCount && input.reviewCount > 0
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: Number(input.ratingValue.toFixed(2)),
+            reviewCount: input.reviewCount,
+          },
+        }
+      : {}),
+  });
+}
+
+/** Pure Schema.org ProfilePage wrapping a developer Person. */
+export function buildProfilePageJsonLd(
+  input: {
+    readonly name: string;
+    readonly username?: string;
+    readonly path: string;
+    readonly image?: string;
+    readonly description?: string;
+    readonly jobTitle?: string;
+    readonly knowsAbout?: readonly string[];
+    readonly website?: string;
+    readonly location?: string;
+  },
+  origin: string = SITE.url,
+): Record<string, unknown> {
+  const url = absoluteUrl(input.path, origin);
+  const base = origin.replace(/\/+$/, '');
+  const username = (input.username ?? '').trim();
+  return pruneJsonLd({
+    '@type': 'ProfilePage',
+    '@id': `${url}#profile`,
+    url,
+    mainEntity: {
+      '@type': 'Person',
+      '@id': username ? `${base}/@${encodeURIComponent(username)}` : `${url}#person`,
+      name: input.name,
+      alternateName: username ? `@${username}` : undefined,
+      description: input.description ? clipText(input.description, 280) : undefined,
+      url,
+      image: absoluteOrUndefined(input.image, origin),
+      jobTitle: input.jobTitle?.trim() ? input.jobTitle.trim() : undefined,
+      knowsAbout: [...(input.knowsAbout ?? [])].filter((skill) => skill.trim() !== ''),
+      ...(input.website?.trim() ? { sameAs: [input.website.trim()] } : {}),
+      ...(input.location?.trim()
+        ? {
+            address: {
+              '@type': 'PostalAddress',
+              addressLocality: input.location.trim(),
+              addressCountry: 'BD',
+            },
+          }
+        : {}),
+    },
+  });
+}
+
+/** Pure Schema.org SoftwareApplication node for projects and playground apps. */
+export function buildSoftwareApplicationJsonLd(
+  input: {
+    readonly name: string;
+    readonly path: string;
+    readonly description?: string;
+    readonly image?: string;
+    readonly operatingSystem?: string;
+    readonly applicationCategory?: string;
+    readonly codeRepository?: string;
+    readonly programmingLanguage?: readonly string[];
+    readonly price?: number | null;
+    readonly currency?: string;
+    readonly ratingValue?: number | null;
+    readonly reviewCount?: number | null;
+  },
+  origin: string = SITE.url,
+): Record<string, unknown> {
+  const url = absoluteUrl(input.path, origin);
+  return pruneJsonLd({
+    '@type': 'SoftwareApplication',
+    '@id': `${url}#software`,
+    name: input.name,
+    description: input.description ? clipText(input.description, 240) : undefined,
+    url,
+    image: absoluteOrUndefined(input.image, origin),
+    operatingSystem: input.operatingSystem?.trim() || 'Web',
+    applicationCategory: input.applicationCategory?.trim() || 'DeveloperApplication',
+    ...(input.codeRepository?.trim() ? { codeRepository: input.codeRepository.trim() } : {}),
+    programmingLanguage: [...(input.programmingLanguage ?? [])].filter(
+      (lang) => lang.trim() !== '',
+    ),
+    offers: {
+      '@type': 'Offer',
+      priceCurrency: input.currency?.trim() || 'BDT',
+      price: input.price ?? 0,
+      availability: 'https://schema.org/InStock',
+    },
+    ...(input.ratingValue && input.ratingValue > 0 && input.reviewCount && input.reviewCount > 0
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: Number(input.ratingValue.toFixed(2)),
+            reviewCount: input.reviewCount,
+          },
+        }
+      : {}),
+  });
+}
+
+/** Pure Schema.org VideoObject node for embedded video content. */
+export function buildVideoObjectJsonLd(
+  input: {
+    readonly name: string;
+    readonly description?: string;
+    readonly thumbnailUrl?: string;
+    readonly uploadDate: string;
+    readonly duration?: string;
+    readonly contentUrl?: string;
+    readonly embedUrl?: string;
+  },
+  origin: string = SITE.url,
+): Record<string, unknown> {
+  return pruneJsonLd({
+    '@type': 'VideoObject',
+    '@id': `${absoluteOrUndefined(input.embedUrl ?? input.contentUrl, origin) ?? origin}/#video`,
+    name: clipText(input.name, 140),
+    description: input.description ? clipText(input.description, 300) : undefined,
+    thumbnailUrl: absoluteOrUndefined(input.thumbnailUrl, origin),
+    uploadDate: input.uploadDate,
+    duration: input.duration?.trim() ? input.duration.trim() : undefined,
+    contentUrl: absoluteOrUndefined(input.contentUrl, origin),
+    embedUrl: absoluteOrUndefined(input.embedUrl, origin),
+  });
+}
+
 /** The head of a prerendered page, as a string the build writes into HTML. */
 /**
  * The stamp of the deployment this bundle was built by: the CI commit sha when
@@ -542,18 +846,29 @@ export function buildStamp(): string {
 export function headTags(meta: PageMeta, origin: string = SITE.url): string {
   const canonical = absoluteUrl(meta.path, origin);
   const image = absoluteUrl(meta.image, origin);
+  const title = formatSeoTitle(meta.title, meta.path);
+  const verification = verificationMetaTagsFromEnv().map(
+    (tag) => `<meta name="${escapeHtml(tag.name)}" content="${escapeHtml(tag.content)}" />`,
+  );
   return [
     `<meta name="bsdc-build" content="${escapeHtml(buildStamp())}" />`,
-    `<title>${escapeHtml(meta.title)}</title>`,
+    ...verification,
+    `<title>${escapeHtml(title)}</title>`,
     `<meta name="description" content="${escapeHtml(meta.description)}" />`,
+    `<meta name="application-name" content="${escapeHtml(SITE.name)}" />`,
+    `<meta name="apple-mobile-web-app-title" content="${escapeHtml(SITE.name)}" />`,
+    `<meta name="author" content="${escapeHtml(SITE.name)}" />`,
+    `<meta name="publisher" content="${escapeHtml(SITE.parentOrganization)}" />`,
     `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
     `<meta name="robots" content="${meta.robots}" />`,
+    `<meta name="googlebot" content="${meta.robots}" />`,
+    `<meta name="bingbot" content="${meta.robots}" />`,
     `<link rel="alternate" hreflang="bn" href="${escapeHtml(alternateLangUrl(canonical, 'bn'))}" />`,
     `<link rel="alternate" hreflang="en" href="${escapeHtml(alternateLangUrl(canonical, 'en'))}" />`,
     `<link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical)}" />`,
     `<meta property="og:site_name" content="${escapeHtml(SITE.name)}" />`,
     `<meta property="og:type" content="${escapeHtml(meta.type)}" />`,
-    `<meta property="og:title" content="${escapeHtml(meta.title)}" />`,
+    `<meta property="og:title" content="${escapeHtml(title)}" />`,
     `<meta property="og:description" content="${escapeHtml(meta.description)}" />`,
     `<meta property="og:url" content="${escapeHtml(canonical)}" />`,
     `<meta property="og:image" content="${escapeHtml(image)}" />`,
@@ -561,11 +876,13 @@ export function headTags(meta: PageMeta, origin: string = SITE.url): string {
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
     `<meta property="og:image:alt" content="BSDC DEVELOPER COMMUNITY — Developer Platform" />`,
+    `<meta property="og:image:type" content="image/png" />`,
     `<meta property="og:locale" content="bn_BD" />`,
     `<meta property="og:locale:alternate" content="en_US" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:site" content="@bsdcrrc" />`,
-    `<meta name="twitter:title" content="${escapeHtml(meta.title)}" />`,
+    `<meta name="twitter:creator" content="@bsdcrrc" />`,
+    `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(meta.description)}" />`,
     `<meta name="twitter:image" content="${escapeHtml(image)}" />`,
     `<meta name="twitter:image:alt" content="BSDC DEVELOPER COMMUNITY — Developer Platform" />`,

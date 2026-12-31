@@ -1,13 +1,5 @@
-import {
-  escapeXml,
-  fetchWithTimeout,
-  resolveSupabasePublic,
-  rpc,
-  siteOrigin,
-  supabaseAnonHeaders,
-  xmlResponse,
-  type RpcEnv,
-} from './_rpc';
+import { escapeXml, siteOrigin, xmlResponse, type RpcEnv } from './_rpc';
+import { fetchPublicPosts } from './_lib/public-posts';
 import { SITE } from '../src/lib/site';
 
 /**
@@ -16,74 +8,13 @@ import { SITE } from '../src/lib/site';
  * The database function applies the same public-post and public-channel rules
  * as the sitemap. The feed contains enough context for a reader to identify a
  * post, its author, topics, cover and discussion without opening the site first.
+ * The row fetching lives in `_lib/public-posts.ts`, shared with `/feed.json`.
  */
-interface RssPostRow {
-  slug: string;
-  title: string;
-  excerpt: string;
-  body: string;
-  cover_url: string;
-  published_at: string | null;
-  updated_at: string;
-  language: string;
-  author_name: string;
-  author_username: string | null;
-  tags: string[] | null;
-  comments_count: number;
-}
-
 const TAG_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 function dateHeader(value: string | null): string {
   const date = new Date(value ?? '');
   return Number.isNaN(date.getTime()) ? '' : date.toUTCString();
-}
-
-interface LegacyPostRow {
-  slug: string;
-  title: string;
-  excerpt: string;
-  published_at: string | null;
-  updated_at: string;
-  post_tags?: { tag_slug: string }[] | null;
-}
-
-/** Preserve the old feed if the detailed RPC has not been deployed yet. */
-async function fetchLegacyPosts(env: RpcEnv, tag: string): Promise<RssPostRow[]> {
-  const target = resolveSupabasePublic(env);
-  if (target === null) return [];
-  const select = tag
-    ? 'slug,title,excerpt,published_at,updated_at,post_tags!inner(tag_slug)'
-    : 'slug,title,excerpt,published_at,updated_at';
-  const query =
-    `posts?select=${select}` +
-    '&status=eq.published&visibility=eq.public&deleted_at=is.null&channel_id=is.null' +
-    (tag ? `&post_tags.tag_slug=eq.${encodeURIComponent(tag)}` : '') +
-    '&order=published_at.desc.nullslast&limit=50';
-  try {
-    const response = await fetchWithTimeout(
-      `${target.base}/rest/v1/${query}`,
-      { headers: supabaseAnonHeaders(target.key) },
-      6_000,
-    );
-    if (!response.ok) {
-      void response.body?.cancel().catch(() => undefined);
-      return [];
-    }
-    const rows = (await response.json()) as LegacyPostRow[];
-    return rows.map((row) => ({
-      ...row,
-      body: row.excerpt,
-      cover_url: '',
-      language: 'bn',
-      author_name: 'BSDC member',
-      author_username: null,
-      tags: (row.post_tags ?? []).map((rowTag) => rowTag.tag_slug),
-      comments_count: 0,
-    }));
-  } catch {
-    return [];
-  }
 }
 
 export const onRequestGet: PagesFunction<RpcEnv> = async (context) => {
@@ -94,13 +25,7 @@ export const onRequestGet: PagesFunction<RpcEnv> = async (context) => {
     return new Response('Invalid tag', { status: 400 });
   }
 
-  const detailedPosts = await rpc<RssPostRow[]>(context.env, 'rss_posts', {
-    p_limit: 50,
-    p_tag: tag,
-  });
-  // Null means the RPC is unavailable; an empty array is a successful empty
-  // feed and must not trigger a second, potentially different query.
-  const posts = detailedPosts ?? (await fetchLegacyPosts(context.env, tag));
+  const posts = await fetchPublicPosts(context.env, tag);
 
   const items = posts
     .map((post) => {

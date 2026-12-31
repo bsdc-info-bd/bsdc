@@ -26,6 +26,67 @@ const routesFile = resolve(appRoot, 'src/lib/seo/static-routes.json');
 const SITE_URL = process.env.SITE_URL ?? 'https://www.bsdc.info.bd';
 const SITE_NAME = 'BSDC DEVELOPER COMMUNITY';
 const SITE_TAGLINE = 'A fast, open developer network built in Bangladesh for the world';
+const HOME_TITLE = 'BSDC DEVELOPER COMMUNITY — Official Portal';
+const CRUNCHBASE_URL = 'https://www.crunchbase.com/organization/rrc-development';
+const KNOWS_ABOUT = [
+  'Software Engineering',
+  'Web Development',
+  'Mobile App Development',
+  'Open Source Software',
+  'Cloud Computing',
+  'Artificial Intelligence',
+  'Bangladesh Tech Ecosystem',
+];
+const ORGANIZATION_DESCRIPTION =
+  'BSDC Developer Community — Bangladesh Software Development Community — is an open ' +
+  'software development community platform based in Bangladesh and operated by RRC ' +
+  'Development. It provides public posts and articles, developer profiles, groups and ' +
+  'communities, events, jobs and freelance work, open-source projects, courses, and a ' +
+  'marketplace for Bangladeshi and worldwide software developers.';
+const BRAND_SUFFIX =
+  /[\s|—–-]+(?:BSDC(?:\s+DEVELOPER\s+COMMUNITY)?|Bangladesh Software Development Community)\s*$/i;
+
+/** Cuts a sentence to fit a search result, on a word boundary (engine.clipText). */
+export function clipText(text, limit) {
+  const flat = String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (flat.length <= limit || limit < 2) return flat;
+  const cut = flat.slice(0, limit - 1);
+  const space = cut.lastIndexOf(' ');
+  const body = space > limit / 2 ? cut.slice(0, space) : cut;
+  return `${body.replace(/[\s,;:.-]+$/, '')}…`;
+}
+
+/** `{Page} | BSDC DEVELOPER COMMUNITY` — identical to engine.formatSeoTitle. */
+export function formatSeoTitle(title, path = '') {
+  const cleanPath = String(path ?? '').split('?')[0] || '/';
+  if (cleanPath === '/') return HOME_TITLE;
+  const base = String(title ?? '')
+    .replace(BRAND_SUFFIX, '')
+    .trim()
+    .replace(/[\s|—–-]+$/, '');
+  return base === '' ? SITE_NAME : `${base} | ${SITE_NAME}`;
+}
+
+/** Verification tokens from the build environment (engine reads VITE_ names). */
+export function verificationMetaTags(env = process.env) {
+  const table = [
+    ['google-site-verification', 'VITE_GOOGLE_SITE_VERIFICATION', 'GOOGLE_SITE_VERIFICATION'],
+    ['msvalidate.01', 'VITE_BING_VERIFICATION', 'BING_VERIFICATION'],
+    ['yandex-verification', 'VITE_YANDEX_VERIFICATION', 'YANDEX_VERIFICATION'],
+    ['p:domain_verify', 'VITE_PINTEREST_VERIFICATION', 'PINTEREST_VERIFICATION'],
+  ];
+  const tags = [];
+  for (const [name, viteKey, plainKey] of table) {
+    const content = String(env[viteKey] ?? env[plainKey] ?? '').trim();
+    if (content !== '') {
+      tags.push(`<meta name="${escapeHtml(name)}" content="${escapeHtml(content)}" />`);
+    }
+  }
+  return tags;
+}
+
 // Keep in sync with SOCIAL_URLS in src/lib/site.ts.
 const SOCIAL_SAME_AS = [
   'https://www.facebook.com/bsdc.rrc/',
@@ -86,22 +147,31 @@ export function buildStamp() {
   return /^[0-9a-f]{7,40}$/i.test(sha) ? sha : 'dev';
 }
 
-/** The head of one page: identical in shape to `headTags()` in the engine. */
+/** The head of one page: identical to `headTags(metaForPath(path))` in the engine. */
 export function renderHead(route, origin = SITE_URL) {
   const canonical = absoluteUrl(route.path, origin);
   const image = `${origin.replace(/\/+$/, '')}/og/og-image.png`;
+  const title = formatSeoTitle(clipText(route.title, 62), route.path);
+  const robots = 'index,follow,max-image-preview:large';
   return [
     `<meta name="bsdc-build" content="${escapeHtml(buildStamp())}" />`,
-    `<title>${escapeHtml(route.title)}</title>`,
+    ...verificationMetaTags(),
+    `<title>${escapeHtml(title)}</title>`,
     `<meta name="description" content="${escapeHtml(route.description)}" />`,
+    `<meta name="application-name" content="${escapeHtml(SITE_NAME)}" />`,
+    `<meta name="apple-mobile-web-app-title" content="${escapeHtml(SITE_NAME)}" />`,
+    `<meta name="author" content="${escapeHtml(SITE_NAME)}" />`,
+    `<meta name="publisher" content="RRC Development" />`,
     `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
-    `<meta name="robots" content="index,follow,max-image-preview:large" />`,
+    `<meta name="robots" content="${robots}" />`,
+    `<meta name="googlebot" content="${robots}" />`,
+    `<meta name="bingbot" content="${robots}" />`,
     `<link rel="alternate" hreflang="bn" href="${escapeHtml(alternateLangUrl(canonical, 'bn'))}" />`,
     `<link rel="alternate" hreflang="en" href="${escapeHtml(alternateLangUrl(canonical, 'en'))}" />`,
     `<link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical)}" />`,
     `<meta property="og:site_name" content="${escapeHtml(SITE_NAME)}" />`,
     `<meta property="og:type" content="${escapeHtml(route.type)}" />`,
-    `<meta property="og:title" content="${escapeHtml(route.title)}" />`,
+    `<meta property="og:title" content="${escapeHtml(title)}" />`,
     `<meta property="og:description" content="${escapeHtml(route.description)}" />`,
     `<meta property="og:url" content="${escapeHtml(canonical)}" />`,
     `<meta property="og:image" content="${escapeHtml(image)}" />`,
@@ -109,11 +179,13 @@ export function renderHead(route, origin = SITE_URL) {
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
     `<meta property="og:image:alt" content="BSDC DEVELOPER COMMUNITY — Developer Platform" />`,
+    `<meta property="og:image:type" content="image/png" />`,
     `<meta property="og:locale" content="bn_BD" />`,
     `<meta property="og:locale:alternate" content="en_US" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:site" content="@bsdcrrc" />`,
-    `<meta name="twitter:title" content="${escapeHtml(route.title)}" />`,
+    `<meta name="twitter:creator" content="@bsdcrrc" />`,
+    `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(route.description)}" />`,
     `<meta name="twitter:image" content="${escapeHtml(image)}" />`,
     `<meta name="twitter:image:alt" content="BSDC DEVELOPER COMMUNITY — Developer Platform" />`,
@@ -208,24 +280,49 @@ export function renderJsonLd(route, origin = SITE_URL) {
       '@type': 'Organization',
       '@id': `${base}/#organization`,
       name: SITE_NAME,
-      alternateName: ['BSDC', 'Bangladesh Software Development Community'],
+      alternateName: ['BSDC', 'Bangladesh Software Development Community', 'BSDC Dev Community'],
       legalName: 'Bangladesh Software Development Community',
       url: `${base}/`,
-      logo: `${base}/icons/icon-512.png`,
-      parentOrganization: { '@type': 'Organization', name: 'RRC Development' },
+      description: ORGANIZATION_DESCRIPTION,
+      logo: {
+        '@type': 'ImageObject',
+        '@id': `${base}/#logo`,
+        url: `${base}/icons/icon-512.png`,
+        contentUrl: `${base}/icons/icon-512.png`,
+        width: 512,
+        height: 512,
+        caption: SITE_NAME,
+      },
+      founder: {
+        '@type': 'Person',
+        '@id': `${base}/#founder`,
+        name: 'Rizwan Rahim Chowdhury',
+        jobTitle: 'CEO & Founder',
+        url: 'https://rrc.cloud.bsdc.info.bd',
+      },
+      parentOrganization: {
+        '@type': 'Organization',
+        '@id': `${base}/#parent-organization`,
+        name: 'RRC Development',
+        url: `${base}/`,
+        sameAs: [CRUNCHBASE_URL],
+      },
+      address: { '@type': 'PostalAddress', addressCountry: 'BD' },
+      knowsAbout: KNOWS_ABOUT,
       sameAs: SOCIAL_SAME_AS,
       contactPoint: [
         {
           '@type': 'ContactPoint',
           contactType: 'customer support',
           email: 'hello@bsdc.info.bd',
-          availableLanguage: ['bn', 'en'],
+          areaServed: ['BD', 'Worldwide'],
+          availableLanguage: ['English', 'Bengali'],
         },
         {
           '@type': 'ContactPoint',
           contactType: 'sales',
           email: 'rrc@bsdc.info.bd',
-          availableLanguage: ['bn', 'en'],
+          availableLanguage: ['English', 'Bengali'],
         },
       ],
     },
@@ -247,10 +344,28 @@ export function renderJsonLd(route, origin = SITE_URL) {
       '@type': 'WebPage',
       '@id': `${absoluteUrl(route.path, origin)}#webpage`,
       url: absoluteUrl(route.path, origin),
-      name: route.title,
+      name: formatSeoTitle(clipText(route.title, 62), route.path),
       description: route.description,
       isPartOf: { '@id': `${base}/#website` },
+      ...(route.path === '/about' ? { mainEntity: { '@id': `${base}/#organization` } } : {}),
     },
+    ...(route.path !== '/'
+      ? [
+          {
+            '@type': 'BreadcrumbList',
+            '@id': `${absoluteUrl(route.path, origin)}#breadcrumb`,
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Home', item: `${base}/` },
+              {
+                '@type': 'ListItem',
+                position: 2,
+                name: route.heading,
+                item: absoluteUrl(route.path, origin),
+              },
+            ],
+          },
+        ]
+      : []),
   ];
   return `<script type="application/ld+json">${JSON.stringify({
     '@context': 'https://schema.org',
@@ -413,6 +528,10 @@ export function stripTemplateHead(template) {
     .replace(/<title>[\s\S]*?<\/title>\s*/i, '')
     .replace(/[ \t]*<meta\s+name="description"[\s\S]*?\/>\s*/i, '')
     .replace(/[ \t]*<meta\s+name="robots"[^>]*>\s*/i, '')
+    .replace(
+      /[ \t]*<meta\s+name="(?:application-name|apple-mobile-web-app-title|publisher|author|googlebot|bingbot|google-site-verification|msvalidate\.01|yandex-verification|p:domain_verify)"[^>]*>\s*/gi,
+      '',
+    )
     .replace(/[ \t]*<link\s+rel="canonical"[^>]*>\s*/i, '')
     .replace(/[ \t]*<meta\s+property="og:[\s\S]*?\/>\s*/gi, '')
     .replace(/[ \t]*<meta\s+name="twitter:[\s\S]*?\/>\s*/gi, '')
@@ -451,17 +570,33 @@ ${entries}
 
 export function renderRobots(disallow, origin = SITE_URL) {
   const base = origin.replace(/\/+$/, '');
+  const disallowed = [...new Set(['/api/', '/auth/', ...disallow])].sort();
+  const coreDisallows = ['/api/', '/auth/', '/settings', '/messages'];
+  const namedGroup = (agent) => [
+    `User-agent: ${agent}`,
+    'Allow: /',
+    ...coreDisallows.map((path) => `Disallow: ${path}`),
+    '',
+  ];
   return [
     '# BSDC DEVELOPER COMMUNITY',
     `# ${base}`,
     '',
     'User-agent: *',
     'Allow: /',
-    ...[...disallow].sort().map((path) => `Disallow: ${path}`),
+    ...disallowed.map((path) => `Disallow: ${path}`),
     '',
     '# Crawl the pages, not the search results.',
     'Disallow: /search?',
     '',
+    '# Search engines: the same public web, the same private doors closed.',
+    ...namedGroup('Googlebot'),
+    ...namedGroup('Bingbot'),
+    ...namedGroup('Applebot'),
+    '# Link-preview fetchers may read every public page.',
+    ...namedGroup('facebookexternalhit'),
+    ...namedGroup('Twitterbot'),
+    ...namedGroup('LinkedInBot'),
     `Sitemap: ${base}/sitemap.xml`,
     '',
   ].join('\n');

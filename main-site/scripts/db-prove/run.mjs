@@ -281,6 +281,7 @@ const HARNESSES = [
     't227.mjs',
     '0227: real-time affinity engine, four suggestion engines, digests and event-driven dispatch',
   ],
+  ['t228.mjs', '0228: seo_entity_for_path rich entities and the IndexNow queue'],
   ['rls-proof-run.mjs', "the repository's own scripts/rls-proof.sql, the CI gate"],
 ];
 

@@ -25,9 +25,11 @@ export default function AboutPage() {
         jsonLd={[
           {
             '@type': 'AboutPage',
+            '@id': `${SITE.url}${ROUTES.about}#aboutpage`,
             name: t('about.heading'),
             description: t('about.metaDescription'),
             url: `${SITE.url}${ROUTES.about}`,
+            mainEntity: { '@id': `${SITE.url}/#organization` },
             sameAs: SOCIAL_URLS,
           },
           {
@@ -49,6 +51,13 @@ export default function AboutPage() {
           <HolographicBadge3D label={SITE.shortName} subtitle={SITE.parentOrganization} size="sm" />
           <h1 className="mt-3 text-3xl sm:pe-40">{t('about.heading')}</h1>
         </AmbientAurora3D>
+
+        <section className="mt-6">
+          <SectionHeading title={t('about.entityTitle')} level={2} />
+          <Prose>
+            <p>{t('about.entityBody')}</p>
+          </Prose>
+        </section>
 
         <section className="mt-6">
           <SectionHeading title={t('about.missionTitle')} level={2} />

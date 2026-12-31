@@ -7,11 +7,16 @@ import {
   type StaticRoute,
   absoluteUrl,
   breadcrumbJsonLd,
+  buildProductJsonLd,
+  buildProfilePageJsonLd,
+  buildSoftwareApplicationJsonLd,
+  buildVideoObjectJsonLd,
   canonicalPath,
   clipText,
   escapeHtml,
   escapeXml,
   findStaticRoute,
+  formatSeoTitle,
   headTags,
   isPrivatePath,
   metaForPath,
@@ -403,5 +408,128 @@ describe('the build-time prerender and the application agree', () => {
     expect(html.match(/property="og:url"/g)).toHaveLength(1);
     expect(html.match(/name="twitter:image"/g)).toHaveLength(1);
     expect(html).toContain('href="https://www.bsdc.info.bd/about"');
+  });
+});
+
+describe('enterprise title, canonical and head signals', () => {
+  it('formats every title the same way, idempotently', () => {
+    expect(formatSeoTitle('Privacy Policy — BSDC', '/privacy')).toBe(
+      'Privacy Policy | BSDC DEVELOPER COMMUNITY',
+    );
+    expect(formatSeoTitle('Privacy Policy | BSDC DEVELOPER COMMUNITY', '/privacy')).toBe(
+      'Privacy Policy | BSDC DEVELOPER COMMUNITY',
+    );
+    expect(formatSeoTitle('Anything', '/')).toBe('BSDC DEVELOPER COMMUNITY — Official Portal');
+    expect(formatSeoTitle('', '/about')).toBe('BSDC DEVELOPER COMMUNITY');
+    expect(metaForPath('/').title).toBe('BSDC DEVELOPER COMMUNITY — Official Portal');
+    expect(metaForPath('/about').title.endsWith('| BSDC DEVELOPER COMMUNITY')).toBe(true);
+  });
+
+  it('never lets the SEO-preview switch into a canonical URL', () => {
+    expect(canonicalPath('/p/hello?__seo_preview=1&utm_source=news')).toBe('/p/hello');
+    expect(canonicalPath('/p/hello?lang=en&__seo_preview=1')).toBe('/p/hello?lang=en');
+  });
+
+  it('emits the full technical and social head on every static route', () => {
+    const head = headTags(metaForPath('/about'), ORIGIN);
+    for (const fragment of [
+      '<meta name="application-name" content="BSDC DEVELOPER COMMUNITY" />',
+      '<meta name="apple-mobile-web-app-title" content="BSDC DEVELOPER COMMUNITY" />',
+      '<meta name="publisher" content="RRC Development" />',
+      '<meta name="bingbot"',
+      '<meta property="og:image:type" content="image/png" />',
+      '<meta name="twitter:creator" content="@bsdcrrc" />',
+      '<title>About BSDC — who we are and who runs it | BSDC DEVELOPER COMMUNITY</title>',
+    ]) {
+      expect(head).toContain(fragment);
+    }
+    // No placeholder verification meta is ever invented.
+    expect(head).not.toContain('google-site-verification');
+    expect(head).not.toContain('example.com');
+    expect(head).not.toContain('undefined');
+  });
+
+  it('declares explicit crawler groups in robots.txt', () => {
+    const txt = robotsTxt(ORIGIN);
+    expect(txt).toContain('User-agent: Googlebot');
+    expect(txt).toContain('User-agent: Bingbot');
+    expect(txt).toContain('User-agent: facebookexternalhit');
+    expect(txt).toContain('Disallow: /api/');
+    expect(txt).toContain('Disallow: /auth/');
+  });
+});
+
+describe('route-entity JSON-LD builders', () => {
+  it('builds a pruned Product with offers only when a price exists', () => {
+    const priced = buildProductJsonLd(
+      {
+        name: 'Keyboard',
+        description: 'Hot-swap.',
+        path: '/marketplace/product/1',
+        price: 4250,
+        currency: 'BDT',
+        sku: 'kb-1',
+        brand: 'Dhaka Gear',
+        inStock: true,
+        ratingValue: 4.8,
+        reviewCount: 12,
+      },
+      ORIGIN,
+    );
+    expect(priced['@type']).toBe('Product');
+    expect(priced['@id']).toBe(`${ORIGIN}/marketplace/product/1#product`);
+    const offers = priced['offers'] as Record<string, unknown>;
+    expect(offers['price']).toBe(4250);
+    expect(offers['availability']).toBe('https://schema.org/InStock');
+    expect(JSON.stringify(priced)).not.toContain('example.com');
+
+    const bare = buildProductJsonLd({ name: 'Keyboard', path: '/shop/keyboard' }, ORIGIN);
+    expect(bare['offers']).toBeUndefined();
+    expect(bare['image']).toBeUndefined();
+  });
+
+  it('builds ProfilePage, SoftwareApplication and VideoObject nodes', () => {
+    const profile = buildProfilePageJsonLd(
+      {
+        name: 'Ada Lovelace',
+        username: 'ada',
+        path: '/@ada',
+        description: 'Engineer.',
+        knowsAbout: ['TypeScript', 'React'],
+        website: 'https://ada.example',
+      },
+      ORIGIN,
+    );
+    expect(profile['@type']).toBe('ProfilePage');
+    const person = profile['mainEntity'] as Record<string, unknown>;
+    expect(person['@id']).toBe(`${ORIGIN}/@ada`);
+    expect(person['knowsAbout']).toEqual(['TypeScript', 'React']);
+    expect(person['sameAs']).toEqual(['https://ada.example']);
+
+    const software = buildSoftwareApplicationJsonLd(
+      {
+        name: 'Playground',
+        path: '/playground',
+        codeRepository: 'https://github.com/bsdc-info-bd/bsdc',
+        programmingLanguage: ['TypeScript'],
+      },
+      ORIGIN,
+    );
+    expect(software['@type']).toBe('SoftwareApplication');
+    expect(software['operatingSystem']).toBe('Web');
+    expect((software['offers'] as Record<string, unknown>)['price']).toBe(0);
+
+    const video = buildVideoObjectJsonLd(
+      {
+        name: 'Intro',
+        thumbnailUrl: 'https://i.ibb.co.example/t.jpg',
+        uploadDate: '2026-12-01T00:00:00.000Z',
+        embedUrl: 'https://www.youtube.com/embed/abc',
+      },
+      ORIGIN,
+    );
+    expect(video['@type']).toBe('VideoObject');
+    expect(video['uploadDate']).toBe('2026-12-01T00:00:00.000Z');
+    expect(JSON.stringify(video)).not.toContain('undefined');
   });
 });
