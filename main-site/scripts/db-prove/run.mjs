@@ -272,7 +272,10 @@ const HARNESSES = [
   ['t214.mjs', '0214: cross-platform comment permalinks and channel privacy'],
   ['t215.mjs', '0215: deterministic Mini AI, meaningful streaks and local reminders'],
   ['t216.mjs', '0216: public tag catalog, private follows, followed-tag alerts and safe feeds'],
-  ['t217.mjs', '0217: personalized smart recommendations, bounded fallback and controlled delivery'],
+  [
+    't217.mjs',
+    '0217: personalized smart recommendations, bounded fallback and controlled delivery',
+  ],
   ['t218.mjs', '0218: native billboard authoring, safe delivery and telemetry'],
   ['t219.mjs', '0219: organization, series, scheduling, governance and revision visibility'],
   ['t220.mjs', '0220: multi-reaction compatibility, feeds, reading lists and threaded comments'],
@@ -281,6 +284,10 @@ const HARNESSES = [
     't227.mjs',
     '0227: real-time affinity engine, four suggestion engines, digests and event-driven dispatch',
   ],
+  ['t228.mjs', '0228: seo_entity_for_path rich entities and the IndexNow queue'],
+  ['t229.mjs', '0229: ratings attributed to the reviewed thing (vendor, not product)'],
+  ['t230.mjs', '0230: IndexNow tables locked by deny-all RLS policies'],
+  ['t231.mjs', '0231: full-length bodies in seo_entity_for_path for the crawlable shell'],
   ['rls-proof-run.mjs', "the repository's own scripts/rls-proof.sql, the CI gate"],
 ];
 

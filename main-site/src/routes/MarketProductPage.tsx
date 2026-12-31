@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Seo } from '@/components/seo/Seo';
+import { buildProductJsonLd } from '@/lib/seo/engine';
 import { MarketNav } from '@/components/mk/customer/MarketNav';
 import { QuantityStepper } from '@/components/mk/customer/QuantityStepper';
 import { WishlistButton } from '@/components/mk/customer/WishlistButton';
@@ -96,6 +97,30 @@ export default function MarketProductPage() {
         title={data.name}
         description={data.description.slice(0, 150)}
         path={`/marketplace/product/${id}`}
+        type="product"
+        {...(images[0] !== undefined ? { image: images[0] } : {})}
+        breadcrumbs={[
+          { name: 'Home', path: '/' },
+          { name: 'Marketplace', path: '/marketplace' },
+          { name: data.vendor.name, path: `/marketplace/shop/${shopSlug}` },
+          { name: data.name, path: `/marketplace/product/${id}` },
+        ]}
+        jsonLd={[
+          buildProductJsonLd({
+            name: data.name,
+            description: data.description,
+            path: `/marketplace/product/${id}`,
+            ...(images[0] !== undefined ? { image: images[0] } : {}),
+            price: data.price_poisha / 100,
+            currency: 'BDT',
+            sku: data.id,
+            brand: data.vendor.name,
+            inStock: data.in_stock && data.stock > 0,
+            // Deliberately no aggregateRating: mk_reviews rates the vendor,
+            // not this product, so borrowing the vendor's stars as the
+            // product's rating would misdescribe both (see migration 0229).
+          }),
+        ]}
       />
       <MarketNav copy={copy} />
       <Link

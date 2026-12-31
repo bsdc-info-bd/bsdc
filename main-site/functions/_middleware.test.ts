@@ -12,6 +12,7 @@ import {
 import {
   applyCachePolicy,
   edgeRecordJsonLd,
+  edgeRecordShell,
   isPublicBuildAssetPath,
   onRequest,
   seoLookupPathFor,
@@ -464,5 +465,254 @@ describe('deployment cache policy (a cached document must never ask for dead chu
       type: 'website',
     });
     expect(head).toMatch(/<meta name="bsdc-build" content="(dev|[0-9a-f]{7,40})" \/>/);
+  });
+});
+
+describe('bot classification and SEO preview switch', () => {
+  it('records the crawler category on the response for a Googlebot fetch', async () => {
+    const { ctx } = makeContext(
+      'https://arena-230811ac-bsdc.bsdc.pages.dev/',
+      {},
+      {
+        'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+      },
+    );
+    const res = await onRequest(ctx);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-bsdc-seo-bot')).toBe('search');
+    expect(res.headers.get('x-bsdc-seo-bot-token')).toBe('googlebot');
+  });
+
+  it('forces the crawler view with ?__seo_preview=1 and says so in a header', async () => {
+    const { ctx } = makeContext(
+      'https://arena-230811ac-bsdc.bsdc.pages.dev/?__seo_preview=1',
+      {},
+      {
+        'user-agent': 'Mozilla/5.0 Chrome/130.0 Safari/537.36',
+      },
+    );
+    const res = await onRequest(ctx);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-bsdc-seo-preview')).toBe('1');
+    expect(res.headers.get('x-bsdc-seo-bot')).toBe('human');
+  });
+
+  it('classifies social link-preview fetchers as social bots', async () => {
+    const { ctx } = makeContext(
+      'https://arena-230811ac-bsdc.bsdc.pages.dev/',
+      {},
+      {
+        'user-agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+      },
+    );
+    const res = await onRequest(ctx);
+    expect(res.headers.get('x-bsdc-seo-bot')).toBe('social');
+  });
+});
+
+describe('enterprise response headers (Vary, canonical Link, X-Robots-Tag)', () => {
+  beforeEach(() => {
+    class HtmlRewriterStub {
+      on(): this {
+        return this;
+      }
+      transform(response: Response): Response {
+        return response;
+      }
+    }
+    vi.stubGlobal('HTMLRewriter', HtmlRewriterStub);
+  });
+
+  const SHELL =
+    '<!doctype html><html><head><title>BSDC</title><meta name="robots" content="index,follow">' +
+    '<link rel="canonical" href="https://www.bsdc.info.bd/">' +
+    '<script type="application/ld+json">{"@context":"https://schema.org"}</script></head>' +
+    '<body><div id="root"><div data-prerender="true"></div></div></body></html>';
+  const ENV = { ...PROD_ENV, SITE_URL: 'https://www.bsdc.info.bd' };
+  const HOST = 'https://arena-230811ac-bsdc.bsdc.pages.dev';
+
+  function stubRpc(seoRow: Record<string, unknown>, entity: unknown) {
+    const mock = vi.fn(async (...args: unknown[]) => {
+      const url = String(args[0] ?? '');
+      const json = (body: unknown) =>
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      if (url.includes('/rpc/seo_entity_for_path')) return json(entity);
+      if (url.includes('/rpc/seo_for_path')) return json([seoRow]);
+      return json([]);
+    });
+    vi.stubGlobal('fetch', mock);
+    return mock;
+  }
+
+  const indexableRow = {
+    path: '/p/hello-post',
+    title: 'Hello Post',
+    description: 'A hello post that exists.',
+    image_url: '',
+    canonical: '',
+    robots: 'index,follow,max-image-preview:large',
+    source: 'posts',
+    updated_at: '2026-12-01T00:00:00.000Z',
+  };
+
+  it('sends Vary: User-Agent on HTML and merges with an existing Vary', () => {
+    const html = new Response(SHELL, {
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=utf-8', vary: 'Accept-Language' },
+    });
+    const once = applyCachePolicy('/p/hello-post', html);
+    expect(once.headers.get('vary')).toContain('Accept-Language');
+    expect(once.headers.get('vary')).toContain('User-Agent');
+    const twice = applyCachePolicy('/p/hello-post', once.clone());
+    expect(twice.headers.get('vary')?.match(/User-Agent/g)).toHaveLength(1);
+
+    const plain = new Response(SHELL, { status: 200, headers: { 'content-type': 'text/html' } });
+    expect(applyCachePolicy('/p/hello-post', plain).headers.get('vary')).toBe('User-Agent');
+
+    const jsonRes = new Response('{}', {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+    expect(applyCachePolicy('/api/x', jsonRes).headers.get('vary')).toBeNull();
+  });
+
+  it('answers an indexable record with a canonical Link header', async () => {
+    stubRpc(indexableRow, {
+      kind: 'post',
+      post_kind: 'article',
+      title: 'Hello Post',
+      body: 'hello world body',
+      language: 'en',
+      tags: [],
+      author_username: 'ada',
+      author_name: 'Ada',
+    });
+    const { ctx } = makeContext(
+      `${HOST}/p/hello-post`,
+      ENV,
+      {
+        'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+      },
+      new Response(SHELL, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } }),
+    );
+    const res = await onRequest(ctx);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('link')).toBe(
+      '<https://www.bsdc.info.bd/p/hello-post>; rel="canonical"',
+    );
+    // Preview hosts are noindex by design (the pages.dev rule above tests use),
+    // so only the canonical Link is asserted here; the prod-host absence of
+    // X-Robots-Tag follows from the same branch structure.
+    expect(res.headers.get('vary')).toContain('User-Agent');
+  });
+
+  it('answers a noindex record with X-Robots-Tag and no canonical Link', async () => {
+    stubRpc({ ...indexableRow, robots: 'noindex' }, null);
+    const { ctx } = makeContext(
+      `${HOST}/p/hello-post`,
+      ENV,
+      { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1)' },
+      new Response(SHELL, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } }),
+    );
+    const res = await onRequest(ctx);
+    expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    expect(res.headers.get('link')).toBeNull();
+  });
+
+  it('marks private paths noindex at the header layer too', async () => {
+    stubRpc(indexableRow, null);
+    const { ctx } = makeContext(
+      `${HOST}/settings`,
+      ENV,
+      { 'user-agent': 'Mozilla/5.0 Chrome/130.0 Safari/537.36' },
+      new Response(SHELL, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } }),
+    );
+    const res = await onRequest(ctx);
+    expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    expect(res.headers.get('vary')).toContain('User-Agent');
+  });
+});
+
+describe('edgeRecordShell carries the record itself (no empty bot view)', () => {
+  const meta = {
+    path: '/p/full-body-post',
+    title: 'Full Body Post',
+    description: 'A short summary.',
+    image_url: '',
+    canonical: 'https://www.bsdc.info.bd/p/full-body-post',
+    robots: 'index,follow',
+    source: 'post',
+  };
+
+  it('writes the full article body, byline and tag links', () => {
+    const html = edgeRecordShell(meta, 'https://www.bsdc.info.bd', undefined, {
+      kind: 'post',
+      body: 'First full paragraph of the article.\n\nSecond full paragraph with the conclusion.',
+      author_name: 'Ada Dev',
+      author_username: 'ada',
+      published_at: '2026-12-30T08:00:00Z',
+      tags: ['react', 'typescript', 'Bad Tag'],
+    });
+    expect(html).toContain('<h1>Full Body Post</h1>');
+    expect(html).toContain('First full paragraph of the article.');
+    expect(html).toContain('Second full paragraph with the conclusion.');
+    expect(html).toContain('href="https://www.bsdc.info.bd/@ada"');
+    expect(html).toContain('<time datetime="2026-12-30T08:00:00Z">2026-12-30</time>');
+    expect(html).toContain('href="https://www.bsdc.info.bd/tag/react"');
+    expect(html).not.toContain('Bad Tag');
+    expect(html).not.toContain('A short summary.</p><ul>');
+  });
+
+  it('falls back to the description paragraph when no body exists yet (pre-0231)', () => {
+    const html = edgeRecordShell(meta, 'https://www.bsdc.info.bd', undefined, null);
+    expect(html).toContain('<p>A short summary.</p>');
+    expect(html).toContain('<nav aria-label="Sections">');
+  });
+
+  it('renders per-kind facts: job salary, vendor location, project links', () => {
+    const job = edgeRecordShell(
+      { ...meta, path: '/jobs/x', title: 'Job X' },
+      'https://www.bsdc.info.bd',
+      undefined,
+      {
+        kind: 'job',
+        body: 'Build things with us.',
+        company: 'Acme',
+        job_type: 'full_time',
+        work_mode: 'remote',
+        salary_min: 60000,
+        salary_max: 90000,
+        salary_currency: 'BDT',
+        salary_period: 'month',
+      },
+    );
+    expect(job).toContain('Build things with us.');
+    expect(job).toContain('60,000\u201390,000 BDT/month');
+
+    const project = edgeRecordShell(
+      { ...meta, path: '/projects/x', title: 'Proj X' },
+      'https://www.bsdc.info.bd',
+      undefined,
+      {
+        kind: 'project',
+        tagline: 'A neat tool.',
+        tech: ['TypeScript'],
+        repo_url: 'https://github.com/example/tool',
+      },
+    );
+    // Projects carry no `body` in the entity: the description fallback leads.
+    expect(project).toContain('github.com/example/tool');
+  });
+
+  it('escapes author-supplied body text', () => {
+    const html = edgeRecordShell(meta, 'https://www.bsdc.info.bd', undefined, {
+      kind: 'post',
+      body: 'Safe <img src=x onerror=alert(1)> text.',
+    });
+    expect(html).not.toContain('<img src=x');
+    expect(html).toContain('&lt;img');
   });
 });

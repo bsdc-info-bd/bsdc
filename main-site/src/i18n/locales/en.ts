@@ -206,6 +206,9 @@ export const en = {
     missionTitle: 'Our mission',
     missionBody:
       'To give every developer in Bangladesh — from a student on a small phone in Sylhet to a senior engineer on a large desktop — one free, fast, bilingual place to learn, publish, collaborate, find work and build a public reputation.',
+    entityTitle: 'About BSDC Developer Community',
+    entityBody:
+      'The BSDC Developer Community (Bangladesh Software Development Community) is an open software development community platform based in Bangladesh, operated by RRC Development and founded by Rizwan Rahim Chowdhury, its CEO. BSDC provides public posts and technical articles, developer profiles, groups and communities, events and meetups, jobs and freelance work, open-source projects, structured courses with verifiable certificates, and a marketplace for software products and services. The platform is bilingual — Bangla and English — and is free for members. BSDC serves Bangladeshi software developers as well as the worldwide developer community, and its official accounts are published on its About page.',
     ownerTitle: 'Ownership',
     ownerBody:
       'BSDC is built, owned and operated by RRC Development. The platform is proprietary software; it may not be redeployed by anyone else.',

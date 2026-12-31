@@ -158,6 +158,18 @@ const before = await makeDb({
     // 0227 builds the affinity engine on tag_follows (created by 0216) and
     // other later tables; it is proven by t227 on the full replay.
     '0227_',
+    // 0228 creates seo_entity_for_path whose post branch filters on
+    // p.deleted_at is null — 0050's trash column, the same read that keeps
+    // 0209 out of this history. It cannot be created here; the entity feed
+    // and IndexNow queue are proven by t228 on the full replay. 0229 replaces
+    // the same function (rating attribution) and is skipped identically;
+    // t229 proves it on the full replay. 0230 only adds policies to 0228's
+    // tables, so it is skipped with them (t230 on the full replay). 0231
+    // replaces the same entity function again (full bodies) — same skip.
+    '0228_',
+    '0229_',
+    '0230_',
+    '0231_',
   ],
 });
 await before.exec(`

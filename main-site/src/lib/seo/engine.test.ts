@@ -7,13 +7,20 @@ import {
   type StaticRoute,
   absoluteUrl,
   breadcrumbJsonLd,
+  buildProductJsonLd,
+  buildProfilePageJsonLd,
+  buildSoftwareApplicationJsonLd,
+  buildVideoObjectJsonLd,
+  buildVendorStoreJsonLd,
   canonicalPath,
   clipText,
   escapeHtml,
   escapeXml,
   findStaticRoute,
+  formatSeoTitle,
   headTags,
   isPrivatePath,
+  jsonFeedPathFromRss,
   metaForPath,
   pruneJsonLd,
   robotsTxt,
@@ -34,8 +41,11 @@ import {
   // written declaration file, so the HTML it writes is held to the same
   // assertions as the HTML the application renders.
 } from '../../../scripts/prerender.mjs';
+import { en } from '../../i18n/locales/en';
+import openingsJson from './prerender-openings.json';
 
 const ORIGIN = 'https://www.bsdc.info.bd';
+const OPENINGS = openingsJson as unknown as Record<string, readonly string[]>;
 
 /** The hero a route claims — or a failure that says which route had none. */
 function heroOf(route: StaticRoute) {
@@ -403,5 +413,187 @@ describe('the build-time prerender and the application agree', () => {
     expect(html.match(/property="og:url"/g)).toHaveLength(1);
     expect(html.match(/name="twitter:image"/g)).toHaveLength(1);
     expect(html).toContain('href="https://www.bsdc.info.bd/about"');
+  });
+});
+
+describe('enterprise title, canonical and head signals', () => {
+  it('formats every title the same way, idempotently', () => {
+    expect(formatSeoTitle('Privacy Policy — BSDC', '/privacy')).toBe(
+      'Privacy Policy | BSDC DEVELOPER COMMUNITY',
+    );
+    expect(formatSeoTitle('Privacy Policy | BSDC DEVELOPER COMMUNITY', '/privacy')).toBe(
+      'Privacy Policy | BSDC DEVELOPER COMMUNITY',
+    );
+    expect(formatSeoTitle('Anything', '/')).toBe('BSDC DEVELOPER COMMUNITY — Official Portal');
+    expect(formatSeoTitle('', '/about')).toBe('BSDC DEVELOPER COMMUNITY');
+    expect(metaForPath('/').title).toBe('BSDC DEVELOPER COMMUNITY — Official Portal');
+    expect(metaForPath('/about').title.endsWith('| BSDC DEVELOPER COMMUNITY')).toBe(true);
+  });
+
+  it('never lets the SEO-preview switch into a canonical URL', () => {
+    expect(canonicalPath('/p/hello?__seo_preview=1&utm_source=news')).toBe('/p/hello');
+    expect(canonicalPath('/p/hello?lang=en&__seo_preview=1')).toBe('/p/hello?lang=en');
+  });
+
+  it('emits the full technical and social head on every static route', () => {
+    const head = headTags(metaForPath('/about'), ORIGIN);
+    for (const fragment of [
+      '<meta name="application-name" content="BSDC DEVELOPER COMMUNITY" />',
+      '<meta name="apple-mobile-web-app-title" content="BSDC DEVELOPER COMMUNITY" />',
+      '<meta name="publisher" content="RRC Development" />',
+      '<meta name="bingbot"',
+      '<meta property="og:image:type" content="image/png" />',
+      '<meta name="twitter:creator" content="@bsdcrrc" />',
+      '<title>About BSDC — who we are and who runs it | BSDC DEVELOPER COMMUNITY</title>',
+    ]) {
+      expect(head).toContain(fragment);
+    }
+    // No placeholder verification meta is ever invented.
+    expect(head).not.toContain('google-site-verification');
+    expect(head).not.toContain('example.com');
+    expect(head).not.toContain('undefined');
+  });
+
+  it('declares explicit crawler groups in robots.txt', () => {
+    const txt = robotsTxt(ORIGIN);
+    expect(txt).toContain('User-agent: Googlebot');
+    expect(txt).toContain('User-agent: Bingbot');
+    expect(txt).toContain('User-agent: facebookexternalhit');
+    expect(txt).toContain('Disallow: /api/');
+    expect(txt).toContain('Disallow: /auth/');
+  });
+});
+
+describe('route-entity JSON-LD builders', () => {
+  it('builds a pruned Product with offers only when a price exists', () => {
+    const priced = buildProductJsonLd(
+      {
+        name: 'Keyboard',
+        description: 'Hot-swap.',
+        path: '/marketplace/product/1',
+        price: 4250,
+        currency: 'BDT',
+        sku: 'kb-1',
+        brand: 'Dhaka Gear',
+        inStock: true,
+        ratingValue: 4.8,
+        reviewCount: 12,
+      },
+      ORIGIN,
+    );
+    expect(priced['@type']).toBe('Product');
+    expect(priced['@id']).toBe(`${ORIGIN}/marketplace/product/1#product`);
+    const offers = priced['offers'] as Record<string, unknown>;
+    expect(offers['price']).toBe(4250);
+    expect(offers['availability']).toBe('https://schema.org/InStock');
+    expect(JSON.stringify(priced)).not.toContain('example.com');
+
+    const bare = buildProductJsonLd({ name: 'Keyboard', path: '/shop/keyboard' }, ORIGIN);
+    expect(bare['offers']).toBeUndefined();
+    expect(bare['image']).toBeUndefined();
+  });
+
+  it('builds ProfilePage, SoftwareApplication and VideoObject nodes', () => {
+    const profile = buildProfilePageJsonLd(
+      {
+        name: 'Ada Lovelace',
+        username: 'ada',
+        path: '/@ada',
+        description: 'Engineer.',
+        knowsAbout: ['TypeScript', 'React'],
+        website: 'https://ada.example',
+      },
+      ORIGIN,
+    );
+    expect(profile['@type']).toBe('ProfilePage');
+    const person = profile['mainEntity'] as Record<string, unknown>;
+    expect(person['@id']).toBe(`${ORIGIN}/@ada`);
+    expect(person['knowsAbout']).toEqual(['TypeScript', 'React']);
+    expect(person['sameAs']).toEqual(['https://ada.example']);
+
+    const software = buildSoftwareApplicationJsonLd(
+      {
+        name: 'Playground',
+        path: '/playground',
+        codeRepository: 'https://github.com/bsdc-info-bd/bsdc',
+        programmingLanguage: ['TypeScript'],
+      },
+      ORIGIN,
+    );
+    expect(software['@type']).toBe('SoftwareApplication');
+    expect(software['operatingSystem']).toBe('Web');
+    expect((software['offers'] as Record<string, unknown>)['price']).toBe(0);
+
+    const video = buildVideoObjectJsonLd(
+      {
+        name: 'Intro',
+        thumbnailUrl: 'https://i.ibb.co.example/t.jpg',
+        uploadDate: '2026-12-01T00:00:00.000Z',
+        embedUrl: 'https://www.youtube.com/embed/abc',
+      },
+      ORIGIN,
+    );
+    expect(video['@type']).toBe('VideoObject');
+    expect(video['uploadDate']).toBe('2026-12-01T00:00:00.000Z');
+    expect(JSON.stringify(video)).not.toContain('undefined');
+  });
+});
+
+describe('JSON Feed discovery and honest store ratings', () => {
+  it('derives the JSON Feed twin of an RSS path, query included', () => {
+    expect(jsonFeedPathFromRss('/rss.xml')).toBe('/feed.json');
+    expect(jsonFeedPathFromRss('/rss.xml?tag=react')).toBe('/feed.json?tag=react');
+    expect(jsonFeedPathFromRss('/feed.json')).toBeNull();
+    expect(jsonFeedPathFromRss('/about')).toBeNull();
+  });
+
+  it('never fills priceRange with a currency code on the Store node', () => {
+    const store = buildVendorStoreJsonLd({
+      slug: 'acme-store',
+      name: 'Acme Store',
+      ratingValue: 4.5,
+      reviewCount: 2,
+    });
+    expect(store).not.toHaveProperty('priceRange');
+    expect(store['aggregateRating']).toMatchObject({ ratingValue: 4.5, reviewCount: 2 });
+  });
+});
+
+describe('prerender openings carry each page\u2019s own copy (no empty shells)', () => {
+  it('opens /about with the entity paragraph React renders first', () => {
+    const about = STATIC_ROUTES.find((route) => route.path === '/about');
+    if (!about) throw new Error('missing /about static route');
+    const opening = OPENINGS['/about'];
+    expect(opening?.[0]).toBe(en.about.entityBody);
+    expect(opening?.[1]).toBe(en.about.missionBody);
+    const shell = renderShell({ ...about, opening }, STATIC_ROUTES);
+    expect(shell).toContain(escapeHtml(en.about.entityBody));
+    expect(shell.indexOf(escapeHtml(en.about.missionBody))).toBeGreaterThan(
+      shell.indexOf(escapeHtml(en.about.entityBody)),
+    );
+  });
+
+  it('keeps every opening paragraph verbatim catalogue copy', () => {
+    const catalogue = new Set<string>();
+    const visit = (value: unknown): void => {
+      if (typeof value === 'string') catalogue.add(value);
+      else if (Array.isArray(value)) value.forEach(visit);
+      else if (value !== null && typeof value === 'object') Object.values(value).forEach(visit);
+    };
+    visit(en);
+    expect(Object.keys(OPENINGS).length).toBeGreaterThanOrEqual(16);
+    for (const [path, paragraphs] of Object.entries(OPENINGS)) {
+      expect(paragraphs.length, path).toBeGreaterThan(0);
+      for (const paragraph of paragraphs) {
+        expect(catalogue.has(paragraph), `${path}: ${paragraph.slice(0, 48)}`).toBe(true);
+      }
+    }
+  });
+
+  it('gives every static route except the marketplace a non-empty opening', () => {
+    for (const route of STATIC_ROUTES) {
+      if (route.path === '/marketplace') continue;
+      expect(OPENINGS[route.path]?.length ?? 0, route.path).toBeGreaterThan(0);
+    }
   });
 });

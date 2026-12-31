@@ -1,4 +1,11 @@
 # Cloudflare Pages redirects.
 # The SPA fallback is handled by the generated _routes/sw config; explicit
 # canonical host redirects are declared here.
+# Canonical host is www: every canonical URL, sitemap entry, JSON-LD @id and
+# social share URL in this repository uses https://www.bsdc.info.bd. The apex
+# must never serve a second copy of the site — it 301s to www so crawlers and
+# preview fetchers see one host. (The apex domain must be attached to this
+# Pages project, or given a zone-level Redirect Rule to the same target, for
+# this rule to fire; see docs/seo-knowledge-graph.md §4.)
 https://bsdc.pages.dev/* https://www.bsdc.info.bd/:splat 301
+https://bsdc.info.bd/* https://www.bsdc.info.bd/:splat 301

@@ -2,11 +2,17 @@ import { Helmet } from 'react-helmet-async';
 import { useTranslation } from 'react-i18next';
 import { SITE, SOCIAL_URLS } from '@/lib/site';
 import {
+  CRUNCHBASE_URL,
+  KNOWS_ABOUT,
+  ORGANIZATION_DESCRIPTION,
   alternateLangUrl,
   canonicalPath,
   clipText,
+  formatSeoTitle,
   isPrivatePath,
+  jsonFeedPathFromRss,
   pruneJsonLd,
+  verificationMetaTagsFromEnv,
 } from '@/lib/seo/engine';
 
 export interface SeoProps {
@@ -16,9 +22,13 @@ export interface SeoProps {
   path: string;
   image?: string;
   imageAlt?: string;
-  type?: 'website' | 'article' | 'profile';
+  type?: 'website' | 'article' | 'profile' | 'product';
   noindex?: boolean;
   keywords?: readonly string[];
+  /** `article:section` for article-typed pages. */
+  section?: string;
+  /** `article:tag` values for article-typed pages. */
+  tags?: readonly string[];
   publishedTime?: string;
   modifiedTime?: string;
   author?: string;
@@ -53,6 +63,8 @@ export function Seo({
   type = 'website',
   noindex = false,
   keywords,
+  section,
+  tags,
   publishedTime,
   modifiedTime,
   author,
@@ -63,9 +75,16 @@ export function Seo({
   const { i18n } = useTranslation();
   const language = i18n.language === 'bn' ? 'bn' : 'en';
   const canonical = absoluteUrl(canonicalPath(path));
+  const jsonFeedPath = feedPath ? jsonFeedPathFromRss(feedPath) : null;
   const imageUrl = absoluteUrl(image);
   const withheld = noindex || isPrivatePath(path);
-  const clippedTitle = clipText(title, 70);
+  // Clip the page's own words, then format: the brand suffix always survives.
+  const clippedTitle = clipText(formatSeoTitle(clipText(title, 62), path), 100);
+  const verificationTags = verificationMetaTagsFromEnv();
+  const cleanTags = (tags ?? [])
+    .map((tag) => tag.trim())
+    .filter((tag) => tag.length > 0)
+    .slice(0, 8);
   const clippedDescription = clipText(description, 180);
   const resolvedImageAlt = clipText(imageAlt ?? clippedTitle, 140);
   const cleanKeywords = (keywords ?? [])
@@ -132,21 +151,36 @@ export function Seo({
         caption: SITE.name,
       },
       image: { '@id': `${SITE.url}/#logo` },
+      description: ORGANIZATION_DESCRIPTION,
       email: SITE.emails.primary,
-      parentOrganization: { '@type': 'Organization', name: SITE.parentOrganization },
-      founder: { '@type': 'Person', name: SITE.owner.name },
+      parentOrganization: {
+        '@type': 'Organization',
+        '@id': `${SITE.url}/#parent-organization`,
+        name: SITE.parentOrganization,
+        url: `${SITE.url}/`,
+        sameAs: [CRUNCHBASE_URL],
+      },
+      founder: {
+        '@type': 'Person',
+        '@id': `${SITE.url}/#founder`,
+        name: SITE.owner.name,
+        jobTitle: 'CEO & Founder',
+        url: SITE.owner.site,
+      },
       areaServed: { '@type': 'Country', name: 'Bangladesh' },
       address: {
         '@type': 'PostalAddress',
         addressCountry: 'BD',
       },
+      knowsAbout: [...KNOWS_ABOUT],
       knowsLanguage: ['bn', 'en'],
       contactPoint: [
         {
           '@type': 'ContactPoint',
           contactType: 'customer support',
           email: SITE.emails.primary,
-          availableLanguage: ['Bengali', 'English'],
+          areaServed: ['BD', 'Worldwide'],
+          availableLanguage: ['English', 'Bengali'],
         },
         {
           '@type': 'ContactPoint',
@@ -161,7 +195,7 @@ export function Seo({
           availableLanguage: ['Bengali', 'English'],
         },
       ],
-      sameAs: [...SOCIAL_URLS, SITE.repository, SITE.altUrl],
+      sameAs: [...new Set([...SOCIAL_URLS, SITE.repository, SITE.altUrl, CRUNCHBASE_URL])],
     }),
     pruneJsonLd({
       '@type': 'WebSite',
@@ -188,16 +222,32 @@ export function Seo({
       <html lang={language} />
       <title>{clippedTitle}</title>
       <meta name="description" content={clippedDescription} />
+      <meta name="application-name" content={SITE.name} />
+      <meta name="apple-mobile-web-app-title" content={SITE.name} />
+      <meta name="publisher" content={SITE.parentOrganization} />
+      {verificationTags.map((tag) => (
+        <meta key={tag.name} name={tag.name} content={tag.content} />
+      ))}
       {cleanKeywords.length > 0 && <meta name="keywords" content={cleanKeywords.join(', ')} />}
       {author && <meta name="author" content={author} />}
       <link rel="canonical" href={canonical} />
       {feedPath ? (
-        <link
-          rel="alternate"
-          type="application/rss+xml"
-          title={`${clippedTitle} — RSS`}
-          href={absoluteUrl(feedPath)}
-        />
+        <>
+          <link
+            rel="alternate"
+            type="application/rss+xml"
+            title={`${clippedTitle} — RSS`}
+            href={absoluteUrl(feedPath)}
+          />
+          {jsonFeedPath !== null ? (
+            <link
+              rel="alternate"
+              type="application/feed+json"
+              title={`${clippedTitle} — JSON Feed`}
+              href={absoluteUrl(jsonFeedPath)}
+            />
+          ) : null}
+        </>
       ) : null}
       <meta
         name="robots"
@@ -209,6 +259,14 @@ export function Seo({
       />
       <meta
         name="googlebot"
+        content={
+          withheld
+            ? 'noindex,nofollow'
+            : 'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1'
+        }
+      />
+      <meta
+        name="bingbot"
         content={
           withheld
             ? 'noindex,nofollow'
@@ -231,6 +289,7 @@ export function Seo({
       <meta property="og:image:width" content="1200" />
       <meta property="og:image:height" content="630" />
       <meta property="og:image:alt" content={resolvedImageAlt} />
+      <meta property="og:image:type" content="image/png" />
       <meta property="og:locale" content={language === 'bn' ? 'bn_BD' : 'en_US'} />
       <meta property="og:locale:alternate" content={language === 'bn' ? 'en_US' : 'bn_BD'} />
       {type === 'article' && publishedTime && (
@@ -240,9 +299,13 @@ export function Seo({
         <meta property="article:modified_time" content={modifiedTime} />
       )}
       {type === 'article' && author && <meta property="article:author" content={author} />}
+      {type === 'article' && section && <meta property="article:section" content={section} />}
+      {type === 'article' &&
+        cleanTags.map((tag) => <meta key={tag} property="article:tag" content={tag} />)}
 
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:site" content="@bsdcrrc" />
+      <meta name="twitter:creator" content="@bsdcrrc" />
       <meta name="twitter:title" content={clippedTitle} />
       <meta name="twitter:description" content={clippedDescription} />
       <meta name="twitter:image" content={imageUrl} />

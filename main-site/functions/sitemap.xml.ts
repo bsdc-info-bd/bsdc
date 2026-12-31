@@ -36,11 +36,38 @@ export const onRequestGet: PagesFunction<RpcEnv> = async (context) => {
   const files: { loc: string; lastmod: string | null }[] = [
     { loc: `${origin}/sitemap-static.xml`, lastmod: null },
   ];
+  const bySection = new Map(sections.map((section) => [section.section, section]));
+  // Named front-door files (one per content type, submittable as-is in Search
+  // Console). Each covers page 1 of its section(s), so the numbered page-1
+  // file for those sections is replaced — never duplicated — by the named
+  // one; pages 2+ keep their numbered files.
+  const namedFiles: readonly (readonly [string, readonly string[]])[] = [
+    ['sitemap-posts.xml', ['posts']],
+    ['sitemap-profiles.xml', ['profiles']],
+    ['sitemap-jobs.xml', ['jobs', 'gigs']],
+    ['sitemap-marketplace.xml', ['marketproducts', 'shops']],
+    ['sitemap-communities.xml', ['groups', 'projects']],
+  ];
+  const namedCovered = new Set<string>();
+  for (const [file, names] of namedFiles) {
+    const present = names
+      .map((name) => bySection.get(name))
+      .filter((section): section is Section => section !== undefined && section.urls > 0);
+    if (present.length === 0) continue;
+    const lastmod = present
+      .map((section) => section.lastmod)
+      .filter((value): value is string => value !== null)
+      .sort()
+      .at(-1);
+    files.push({ loc: `${origin}/${file}`, lastmod: lastmod ?? null });
+    for (const name of names) namedCovered.add(name);
+  }
   for (const section of sections) {
     // A section with nothing in it is not advertised: an index entry that leads to
     // an empty file tells a crawler the file is stale, which it is not.
     if (section.urls === 0) continue;
     for (let page = 1; page <= Math.max(1, section.pages); page += 1) {
+      if (page === 1 && namedCovered.has(section.section)) continue;
       files.push({
         loc: `${origin}/sitemaps/${section.section}-${page}.xml`,
         lastmod: section.lastmod,
