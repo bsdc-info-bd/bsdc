@@ -10,6 +10,7 @@ import {
   clipText,
   formatSeoTitle,
   isPrivatePath,
+  jsonFeedPathFromRss,
   pruneJsonLd,
   verificationMetaTagsFromEnv,
 } from '@/lib/seo/engine';
@@ -74,6 +75,7 @@ export function Seo({
   const { i18n } = useTranslation();
   const language = i18n.language === 'bn' ? 'bn' : 'en';
   const canonical = absoluteUrl(canonicalPath(path));
+  const jsonFeedPath = feedPath ? jsonFeedPathFromRss(feedPath) : null;
   const imageUrl = absoluteUrl(image);
   const withheld = noindex || isPrivatePath(path);
   // Clip the page's own words, then format: the brand suffix always survives.
@@ -230,12 +232,22 @@ export function Seo({
       {author && <meta name="author" content={author} />}
       <link rel="canonical" href={canonical} />
       {feedPath ? (
-        <link
-          rel="alternate"
-          type="application/rss+xml"
-          title={`${clippedTitle} — RSS`}
-          href={absoluteUrl(feedPath)}
-        />
+        <>
+          <link
+            rel="alternate"
+            type="application/rss+xml"
+            title={`${clippedTitle} — RSS`}
+            href={absoluteUrl(feedPath)}
+          />
+          {jsonFeedPath !== null ? (
+            <link
+              rel="alternate"
+              type="application/feed+json"
+              title={`${clippedTitle} — JSON Feed`}
+              href={absoluteUrl(jsonFeedPath)}
+            />
+          ) : null}
+        </>
       ) : null}
       <meta
         name="robots"

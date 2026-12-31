@@ -116,7 +116,9 @@ export default function MarketProductPage() {
             sku: data.id,
             brand: data.vendor.name,
             inStock: data.in_stock && data.stock > 0,
-            ratingValue: data.rating,
+            // Deliberately no aggregateRating: mk_reviews rates the vendor,
+            // not this product, so borrowing the vendor's stars as the
+            // product's rating would misdescribe both (see migration 0229).
           }),
         ]}
       />

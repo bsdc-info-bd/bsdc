@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildEdgeRecordGraph,
+  buildEntityNode,
   buildJsonFeed,
   crumbsForPath,
   detectBot,
@@ -365,5 +366,248 @@ describe('IndexNow submission', () => {
     );
     expect(refused.ok).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('enterprise graph depth: honest ratings, speakable articles, counters', () => {
+  const articleEntity = {
+    kind: 'post',
+    post_kind: 'article',
+    title: 'Deep Dive',
+    body: 'one two three four five six seven',
+    language: 'en',
+    published_at: '2026-12-01T00:00:00.000Z',
+    tags: ['react'],
+    author_username: 'ada',
+    author_name: 'Ada',
+    comments_count: 3,
+    likes_count: 9,
+  };
+  const articleNode = () =>
+    buildEntityNode({
+      seoPath: '/p/deep-dive',
+      meta: META,
+      canonical: `${ORIGIN}/p/deep-dive`,
+      image: `${ORIGIN}/cover.jpg`,
+      origin: ORIGIN,
+      entity: articleEntity,
+    }) as Record<string, unknown>;
+
+  it('describes the article image as a captioned ImageObject', () => {
+    expect(articleNode()['image']).toEqual({
+      '@type': 'ImageObject',
+      url: `${ORIGIN}/cover.jpg`,
+      caption: 'Deep Dive',
+    });
+  });
+
+  it('adds wordCount, timeRequired and speakable for articles (client parity)', () => {
+    const node = articleNode();
+    expect(node['@type']).toBe('BlogPosting');
+    expect(node['wordCount']).toBe(7);
+    expect(node['timeRequired']).toBe('PT1M');
+    expect(node['speakable']).toEqual({
+      '@type': 'SpeakableSpecification',
+      cssSelector: ['h1', 'article p'],
+    });
+    expect(node['isPartOf']).toEqual({ '@id': `${ORIGIN}/#website` });
+    expect(node['interactionStatistic']).toBeUndefined();
+  });
+
+  it('gives forum posts Like/Comment counters instead of article fields', () => {
+    const node = buildEntityNode({
+      seoPath: '/p/deep-dive',
+      meta: META,
+      canonical: `${ORIGIN}/p/deep-dive`,
+      image: `${ORIGIN}/cover.jpg`,
+      origin: ORIGIN,
+      entity: { ...articleEntity, post_kind: 'post' },
+    }) as Record<string, unknown>;
+    expect(node['@type']).toBe('DiscussionForumPosting');
+    expect(node['speakable']).toBeUndefined();
+    expect(node['wordCount']).toBeUndefined();
+    const stats = node['interactionStatistic'] as Record<string, unknown>[];
+    expect(stats).toHaveLength(2);
+    expect(stats[0]).toMatchObject({
+      interactionType: 'https://schema.org/LikeAction',
+      userInteractionCount: 9,
+    });
+    expect(stats[1]).toMatchObject({
+      interactionType: 'https://schema.org/CommentAction',
+      userInteractionCount: 3,
+    });
+  });
+
+  it('uses an ImageObject for the fallback Article shape too', () => {
+    const node = buildEntityNode({
+      seoPath: '/p/deep-dive',
+      meta: META,
+      canonical: `${ORIGIN}/p/deep-dive`,
+      image: `${ORIGIN}/cover.jpg`,
+      origin: ORIGIN,
+      entity: null,
+    }) as Record<string, unknown>;
+    expect(node['@type']).toBe('Article');
+    expect(node['image']).toMatchObject({ '@type': 'ImageObject', url: `${ORIGIN}/cover.jpg` });
+  });
+
+  it('never lends a vendor rating to a COD product, but honours real ones', () => {
+    const base = {
+      seoPath: '/marketplace/product/abc',
+      meta: META,
+      canonical: `${ORIGIN}/marketplace/product/abc`,
+      image: `${ORIGIN}/p.jpg`,
+      origin: ORIGIN,
+    };
+    const cod = buildEntityNode({
+      ...base,
+      entity: {
+        kind: 'product',
+        name: 'Rice',
+        title: 'Rice',
+        price: 450,
+        stock: 5,
+        status: 'in_stock',
+        vendor_name: 'Store',
+      },
+    }) as Record<string, unknown>;
+    expect(cod['aggregateRating']).toBeUndefined();
+
+    const legacy = buildEntityNode({
+      ...base,
+      entity: {
+        kind: 'product',
+        name: 'Widget',
+        title: 'Widget',
+        price: 250,
+        stock: 5,
+        status: 'active',
+        vendor_name: 'Legacy Shop',
+        rating_value: 4.5,
+        review_count: 2,
+      },
+    }) as Record<string, unknown>;
+    expect(legacy['aggregateRating']).toEqual({
+      '@type': 'AggregateRating',
+      ratingValue: 4.5,
+      reviewCount: 2,
+    });
+  });
+
+  it('carries the vendor aggregateRating on the Store, with no priceRange filler', () => {
+    const base = {
+      seoPath: '/marketplace/shop/acme',
+      meta: META,
+      canonical: `${ORIGIN}/marketplace/shop/acme`,
+      image: `${ORIGIN}/p.jpg`,
+      origin: ORIGIN,
+    };
+    const rated = buildEntityNode({
+      ...base,
+      entity: { kind: 'vendor', name: 'Acme', rating_value: 4, review_count: 2 },
+    }) as Record<string, unknown>;
+    expect(rated['@type']).toBe('Store');
+    expect(rated['aggregateRating']).toEqual({
+      '@type': 'AggregateRating',
+      ratingValue: 4,
+      reviewCount: 2,
+    });
+    expect(rated).not.toHaveProperty('priceRange');
+
+    const quiet = buildEntityNode({
+      ...base,
+      entity: { kind: 'vendor', name: 'Quiet', review_count: 0, rating_value: null },
+    }) as Record<string, unknown>;
+    expect(quiet['aggregateRating']).toBeUndefined();
+    expect(quiet).not.toHaveProperty('priceRange');
+  });
+
+  it('counts followers on the Person only when the profile carries the count', () => {
+    const base = {
+      seoPath: '/@ada',
+      meta: META,
+      canonical: `${ORIGIN}/@ada`,
+      image: `${ORIGIN}/a.jpg`,
+      origin: ORIGIN,
+    };
+    const followed = buildEntityNode({
+      ...base,
+      entity: { kind: 'profile', display_name: 'Ada', username: 'ada', followers_count: 42 },
+    }) as Record<string, unknown>;
+    const person = followed['mainEntity'] as Record<string, unknown>;
+    expect(person['interactionStatistic']).toEqual([
+      {
+        '@type': 'InteractionCounter',
+        interactionType: 'https://schema.org/FollowAction',
+        userInteractionCount: 42,
+      },
+    ]);
+
+    const quiet = buildEntityNode({
+      ...base,
+      entity: { kind: 'profile', display_name: 'Ada', username: 'ada', followers_count: 0 },
+    }) as Record<string, unknown>;
+    expect(
+      (quiet['mainEntity'] as Record<string, unknown>)['interactionStatistic'],
+    ).toBeUndefined();
+  });
+
+  it('marks job postings as directly applicable on BSDC', () => {
+    const node = buildEntityNode({
+      seoPath: '/jobs/react-dev',
+      meta: META,
+      canonical: `${ORIGIN}/jobs/react-dev`,
+      image: `${ORIGIN}/p.jpg`,
+      origin: ORIGIN,
+      entity: {
+        kind: 'job',
+        title: 'React Dev',
+        company: 'Acme',
+        job_type: 'full_time',
+        work_mode: 'remote',
+        id: 'job-1',
+      },
+    }) as Record<string, unknown>;
+    expect(node['@type']).toBe('JobPosting');
+    expect(node['directlyApply']).toBe(true);
+  });
+
+  it('keeps every @id unique and absolute across the whole graph', () => {
+    const graph = graphOf(
+      buildEdgeRecordGraph({
+        seoPath: '/p/deep-dive',
+        meta: META,
+        canonical: `${ORIGIN}/p/deep-dive`,
+        image: `${ORIGIN}/cover.jpg`,
+        origin: ORIGIN,
+        entity: articleEntity,
+      }),
+    );
+    // A definition carries @type beside its @id; a bare { '@id': ... } node is
+    // a reference and may legitimately repeat. Definitions must be unique and
+    // every reference must resolve to a definition in the same graph.
+    const definitions: string[] = [];
+    const references: string[] = [];
+    const walk = (value: unknown): void => {
+      if (Array.isArray(value)) {
+        value.forEach(walk);
+      } else if (value !== null && typeof value === 'object') {
+        const record = value as Record<string, unknown>;
+        if (typeof record['@id'] === 'string') {
+          if ('@type' in record) definitions.push(record['@id']);
+          else references.push(record['@id'] as string);
+        }
+        Object.values(record).forEach(walk);
+      }
+    };
+    walk(graph);
+    expect(definitions.length).toBeGreaterThan(3);
+    expect(new Set(definitions).size).toBe(definitions.length);
+    for (const ref of references) expect(definitions).toContain(ref);
+    for (const id of [...definitions, ...references]) {
+      expect(id.startsWith(ORIGIN)).toBe(true);
+    }
+    expect(JSON.stringify(graph)).not.toContain('undefined');
+    expect(nodeOfType(graph, 'BreadcrumbList')).toBeDefined();
   });
 });

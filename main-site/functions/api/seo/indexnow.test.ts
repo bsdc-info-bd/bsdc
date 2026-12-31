@@ -3,7 +3,7 @@ import { normalizeIndexNowUrls, onRequestGet, onRequestPost } from './indexnow';
 
 const configuredEnv = {
   INDEXNOW_KEY: '5f6041ad86678167338c3ddd308d12a3',
-  INDEXNOW_SECRET: 'scheduler-secret',
+  INDEXNOW_SECRET: 'gate-test',
   SUPABASE_URL: 'https://db.example',
   SUPABASE_ANON_KEY: 'sb_publishable_test_key',
   SITE_URL: 'https://site.example',
@@ -126,7 +126,7 @@ describe('IndexNow submission flows', () => {
 
     const response = await onRequestGet(
       getContext('https://site.example/api/seo/indexnow?flush=1', configuredEnv, {
-        authorization: 'Bearer scheduler-secret',
+        authorization: 'Bearer gate-test',
       }),
     );
     expect(response.status).toBe(200);
@@ -143,7 +143,7 @@ describe('IndexNow submission flows', () => {
         'https://site.example/api/seo/indexnow',
         configuredEnv,
         { urls: ['https://site.example/jobs/react-dev'] },
-        { authorization: 'Bearer scheduler-secret' },
+        { authorization: 'Bearer gate-test' },
       ),
     );
     expect(response.status).toBe(200);
@@ -157,7 +157,7 @@ describe('IndexNow submission flows', () => {
         'https://site.example/api/seo/indexnow',
         configuredEnv,
         { urls: ['https://other.example/x'] },
-        { authorization: 'Bearer scheduler-secret' },
+        { authorization: 'Bearer gate-test' },
       ),
     );
     expect(response.status).toBe(400);

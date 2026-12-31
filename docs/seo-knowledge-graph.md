@@ -265,3 +265,40 @@ node scripts/db-prove/t228.mjs   # entity RPC + queue against a real replayed sc
 Rich Results Test: paste any public record URL. Expect Organization +
 WebSite + the record entity + BreadcrumbList, one canonical, one title in
 the §2 format, and a non-empty semantic body with JavaScript disabled.
+
+---
+
+## 7. Enterprise hardening pass
+
+- **Response headers** (edge, on top of the meta layer): every HTML document
+  carries `Vary: User-Agent` (bot shell vs human shell must never cross-serve
+  from a shared cache), indexable record pages carry
+  `Link: <canonical>; rel="canonical"`, and private/noindex answers carry
+  `X-Robots-Tag: noindex, nofollow` beside the meta directive. Record pages
+  also get record-specific `og:image:alt` / `twitter:image:alt` from the
+  record title.
+- **Rating honesty** (migration 0229): `mk_reviews` rates *vendors*. 0228's
+  COD product branch copied the vendor average onto each product; 0229
+  removes `rating_value`/`review_count` from COD products entirely (no
+  product aggregateRating — there is no per-product review source) and
+  selects them on the vendor branch instead, so the **Store** node carries
+  the real vendor aggregate. Legacy `products` keep their genuine
+  per-product rating. The client `MarketProductPage` stopped lending the
+  vendor's stars to the product to match. Proof: `scripts/db-prove/t229.mjs`
+  (19 checks).
+- **Graph depth at the edge** (parity with `src/lib/seo/post-schema.ts`):
+  article images are captioned `ImageObject`s; BlogPosting/TechArticle gain
+  `wordCount`, `timeRequired`, `speakable` (`h1`, `article p` — the
+  crawlable shell's own selectors) and `isPartOf`; DiscussionForumPosting
+  gains Like/Comment `interactionStatistic`s; a profile `Person` gains a
+  FollowAction counter when `followers_count > 0`; JobPosting declares
+  `directlyApply: true` (applications happen on BSDC); the Store node drops
+  the meaningless `priceRange: 'BDT'`.
+- **Discovery parity**: JSON Feed (`/feed.json`) is advertised beside RSS in
+  the app shell template and by `<Seo feedPath>` (derived with
+  `jsonFeedPathFromRss`), so prerendered, SPA, and edge-served pages all
+  carry both alternates exactly once.
+- **IndexNow endpoint hardening**: the POST body is read as bounded text +
+  `JSON.parse` (16 KB ceiling) — the shape the parity ratchet
+  (`scripts/check-parity.mjs`) requires of new edge files; unbounded raw
+  JSON body reads remain baselined legacy drift and may not grow.

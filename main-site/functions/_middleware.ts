@@ -12,6 +12,7 @@ import { evaluateEdgeIp, isPreviewOrLocalHost, type EdgeIpEnv } from './_edge-ip
 import {
   articleMetaFromEntity,
   buildEdgeRecordGraph,
+  clipText,
   detectBot,
   isSeoPreviewRequest,
   ogImageUrl,
@@ -461,6 +462,17 @@ export function applyCachePolicy(pathname: string, response: Response): Response
       'cache-control',
       edge?.[1] ? `public, max-age=0, must-revalidate, s-maxage=${edge[1]}` : 'no-cache',
     );
+    // The crawlable shell differs by reader (bot vs human), so a shared
+    // cache must key HTML on the User-Agent or one reader inherits the
+    // other's document.
+    const vary = headers.get('vary') ?? '';
+    const varyParts = vary
+      .split(',')
+      .map((part) => part.trim().toLowerCase())
+      .filter((part) => part !== '');
+    if (!varyParts.includes('*') && !varyParts.includes('user-agent')) {
+      headers.set('vary', vary === '' ? 'User-Agent' : `${vary}, User-Agent`);
+    }
   }
   return new Response(response.body, {
     status: response.status,
@@ -626,6 +638,7 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
   // page's `index,follow` meta. Mark them `noindex,nofollow` right at the edge.
   if (isEdgeNoindexPath(pathname)) {
     const noindexUrl = `${origin}${pathname}`;
+    extraHeaders['x-robots-tag'] = 'noindex, nofollow';
     const transformed = new HTMLRewriter()
       .on('meta[name="robots"]', new SetAttribute('content', 'noindex,nofollow'))
       .on('link[rel="canonical"]', new SetAttribute('href', noindexUrl))
@@ -695,6 +708,11 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
             ? rawImage.replace(/^http:\/\//i, 'https://')
             : `${origin}${rawImage.startsWith('/') ? rawImage : `/${rawImage}`}`;
     const isNoindex = meta.robots === 'noindex' || meta.source === 'missing';
+    if (isNoindex) {
+      extraHeaders['x-robots-tag'] = 'noindex, nofollow';
+    } else {
+      extraHeaders['link'] = `<${canonical}>; rel="canonical"`;
+    }
     // No uploaded cover -> the dynamic /api/og card carries this record's
     // own title instead of the generic site image.
     const hasCustomImage =
@@ -718,6 +736,8 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
       .on('meta[property="og:description"]', new SetAttribute('content', meta.description))
       .on('meta[property="og:url"]', new SetAttribute('content', canonical))
       .on('meta[property="og:image"]', new SetAttribute('content', effectiveImage))
+      .on('meta[property="og:image:alt"]', new SetAttribute('content', clipText(meta.title, 120)))
+      .on('meta[name="twitter:image:alt"]', new SetAttribute('content', clipText(meta.title, 120)))
       .on('meta[property="og:image:secure_url"]', new SetAttribute('content', effectiveImage))
       .on(
         'meta[property="og:image:type"]',

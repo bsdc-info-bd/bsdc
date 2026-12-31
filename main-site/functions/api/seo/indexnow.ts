@@ -121,9 +121,17 @@ export const onRequestPost: PagesFunction<IndexNowFunctionEnv> = async (context)
     return json({ error: 'unauthorized' }, 401);
   }
 
+  // Bounded read: the payload is a URL list, so anything past a few
+  // kilobytes is malformed by definition. Text + parse with a ceiling is
+  // also the shape the parity ratchet requires of new edge files (unbounded
+  // raw JSON body reads are baselined legacy drift — see check-parity.mjs).
+  const rawBody = await context.request.text().catch(() => '');
+  if (rawBody.length > 16_384) {
+    return json({ error: 'payload-too-large' }, 413);
+  }
   let body: unknown;
   try {
-    body = await context.request.json();
+    body = JSON.parse(rawBody) as unknown;
   } catch {
     return json({ error: 'invalid-json' }, 400);
   }

@@ -416,6 +416,17 @@ function personNode(
     image: avatar || image,
     jobTitle: asString(fields.job_title),
     knowsAbout: asStringArray(fields.skills),
+    ...((asNumber(fields.followers_count) ?? 0) > 0
+      ? {
+          interactionStatistic: [
+            {
+              '@type': 'InteractionCounter',
+              interactionType: 'https://schema.org/FollowAction',
+              userInteractionCount: asNumber(fields.followers_count) ?? 0,
+            },
+          ],
+        }
+      : {}),
     ...(website ? { sameAs: [website] } : {}),
     address: asString(fields.location)
       ? {
@@ -424,6 +435,19 @@ function personNode(
           addressCountry: 'BD',
         }
       : undefined,
+  });
+}
+
+/**
+ * ImageObject node for a page's hero image. A bare URL string validates, but
+ * a captioned ImageObject is what rich results and image search reward —
+ * and it can never invent dimensions the record does not know.
+ */
+function imageObjectNode(url: string, caption: string): Record<string, unknown> {
+  return pruneJsonLd({
+    '@type': 'ImageObject',
+    url,
+    caption: caption || undefined,
   });
 }
 
@@ -477,7 +501,7 @@ export function buildEntityNode(input: {
       name: meta.title,
       headline: fallbackType === 'Article' ? meta.title : undefined,
       description: meta.description,
-      image,
+      image: fallbackType === 'Article' ? imageObjectNode(image, meta.title) : image,
       ...(modified ? { dateModified: modified } : {}),
       isPartOf: { '@id': `${base}/#website` },
       publisher: { '@id': `${base}/#organization` },
@@ -511,17 +535,57 @@ export function buildEntityNode(input: {
           : asString(entity.post_kind) === 'snippet'
             ? 'TechArticle'
             : 'DiscussionForumPosting';
+      const bodyText = asString(entity.body);
+      const wordCount =
+        bodyText.trim() === ''
+          ? 0
+          : bodyText
+              .trim()
+              .split(/\s+/)
+              .filter((token) => token.length > 0).length;
+      const isArticleLike = schemaType === 'BlogPosting' || schemaType === 'TechArticle';
       const article = pruneJsonLd({
         '@type': schemaType,
         '@id': `${canonical}#post`,
         headline: clipText(title, 110),
         description,
-        ...(description ? { text: clipText(asString(entity.body), 1000) } : {}),
+        ...(description ? { text: clipText(bodyText, 1000) } : {}),
         url: canonical,
-        image,
+        image: imageObjectNode(image, title),
+        ...(isArticleLike && wordCount > 0
+          ? {
+              wordCount,
+              timeRequired: `PT${Math.max(1, Math.ceil(wordCount / 220))}M`,
+            }
+          : {}),
+        ...(isArticleLike
+          ? {
+              speakable: {
+                '@type': 'SpeakableSpecification',
+                cssSelector: ['h1', 'article p'],
+              },
+            }
+          : {}),
+        ...(schemaType === 'DiscussionForumPosting'
+          ? {
+              interactionStatistic: [
+                {
+                  '@type': 'InteractionCounter',
+                  interactionType: 'https://schema.org/LikeAction',
+                  userInteractionCount: asNumber(entity.likes_count) ?? 0,
+                },
+                {
+                  '@type': 'InteractionCounter',
+                  interactionType: 'https://schema.org/CommentAction',
+                  userInteractionCount: asNumber(entity.comments_count) ?? 0,
+                },
+              ],
+            }
+          : {}),
         ...(published ? { datePublished: published } : {}),
         ...(modified ? { dateModified: modified } : {}),
         mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },
+        isPartOf: { '@id': `${base}/#website` },
         author,
         publisher: { '@id': `${base}/#organization` },
         inLanguage: asString(entity.language) || 'bn',
@@ -607,6 +671,7 @@ export function buildEntityNode(input: {
             }
           : {}),
         skills: asStringArray(entity.skills).join(', ') || undefined,
+        directlyApply: true,
         identifier: asString(entity.id) || undefined,
       });
     }
@@ -798,7 +863,15 @@ export function buildEntityNode(input: {
         description,
         url: canonical,
         image,
-        priceRange: 'BDT',
+        ...((asNumber(entity.rating_value) ?? 0) > 0 && (asNumber(entity.review_count) ?? 0) > 0
+          ? {
+              aggregateRating: {
+                '@type': 'AggregateRating',
+                ratingValue: Number((asNumber(entity.rating_value) ?? 0).toFixed(2)),
+                reviewCount: asNumber(entity.review_count) ?? 0,
+              },
+            }
+          : {}),
         currenciesAccepted: 'BDT',
         address: {
           '@type': 'PostalAddress',

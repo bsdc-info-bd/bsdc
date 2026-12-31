@@ -611,7 +611,6 @@ export function buildVendorStoreJsonLd(
     url,
     description: input.description ? clipText(input.description, 240) : undefined,
     image: input.image ? absoluteUrl(input.image, origin) : undefined,
-    priceRange: 'BDT',
     paymentAccepted: 'Cash on Delivery, bKash',
     currenciesAccepted: 'BDT',
     address: {
@@ -841,6 +840,11 @@ export function buildStamp(): string {
   const sha =
     typeof import.meta.env.VITE_BUILD_SHA === 'string' ? import.meta.env.VITE_BUILD_SHA.trim() : '';
   return /^[0-9a-f]{7,40}$/i.test(sha) ? sha : 'dev';
+}
+
+/** The JSON Feed twin of an RSS path: `/rss.xml?tag=x` → `/feed.json?tag=x`. */
+export function jsonFeedPathFromRss(feedPath: string): string | null {
+  return feedPath.includes('rss.xml') ? feedPath.replace('rss.xml', 'feed.json') : null;
 }
 
 export function headTags(meta: PageMeta, origin: string = SITE.url): string {

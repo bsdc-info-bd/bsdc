@@ -11,6 +11,7 @@ import {
   buildProfilePageJsonLd,
   buildSoftwareApplicationJsonLd,
   buildVideoObjectJsonLd,
+  buildVendorStoreJsonLd,
   canonicalPath,
   clipText,
   escapeHtml,
@@ -19,6 +20,7 @@ import {
   formatSeoTitle,
   headTags,
   isPrivatePath,
+  jsonFeedPathFromRss,
   metaForPath,
   pruneJsonLd,
   robotsTxt,
@@ -531,5 +533,25 @@ describe('route-entity JSON-LD builders', () => {
     expect(video['@type']).toBe('VideoObject');
     expect(video['uploadDate']).toBe('2026-12-01T00:00:00.000Z');
     expect(JSON.stringify(video)).not.toContain('undefined');
+  });
+});
+
+describe('JSON Feed discovery and honest store ratings', () => {
+  it('derives the JSON Feed twin of an RSS path, query included', () => {
+    expect(jsonFeedPathFromRss('/rss.xml')).toBe('/feed.json');
+    expect(jsonFeedPathFromRss('/rss.xml?tag=react')).toBe('/feed.json?tag=react');
+    expect(jsonFeedPathFromRss('/feed.json')).toBeNull();
+    expect(jsonFeedPathFromRss('/about')).toBeNull();
+  });
+
+  it('never fills priceRange with a currency code on the Store node', () => {
+    const store = buildVendorStoreJsonLd({
+      slug: 'acme-store',
+      name: 'Acme Store',
+      ratingValue: 4.5,
+      reviewCount: 2,
+    });
+    expect(store).not.toHaveProperty('priceRange');
+    expect(store['aggregateRating']).toMatchObject({ ratingValue: 4.5, reviewCount: 2 });
   });
 });
