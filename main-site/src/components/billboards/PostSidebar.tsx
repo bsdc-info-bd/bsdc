@@ -43,10 +43,7 @@ function ProfileSummary({
   const viewer = useAuthStore((state) => state.user);
   const destination = profilePath(username, uid);
   return (
-    <section
-      className="rounded-lg border border-border bg-surface p-4"
-      aria-label="Author profile"
-    >
+    <section className="rounded-lg border border-border bg-surface p-4" aria-label="Author profile">
       <div className="flex items-center gap-3">
         <Link to={destination} className="shrink-0" aria-label={`View ${name}'s profile`}>
           <Avatar src={avatarUrl} name={name} size="lg" />
