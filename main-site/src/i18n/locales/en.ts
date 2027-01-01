@@ -500,6 +500,7 @@ export const en = {
   errors: {
     generic: 'Something went wrong. Check the details and try again.',
     boundaryTitle: 'Something went wrong on this screen',
+    moduleBody: 'This section could not be loaded. The rest of the page is unaffected.',
     boundaryBody:
       'The error has been recorded. You can retry this screen, or return to the home page.',
     autoRetry: 'Retrying this screen automatically…',

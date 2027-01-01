@@ -43,10 +43,7 @@ function ProfileSummary({
   const viewer = useAuthStore((state) => state.user);
   const destination = profilePath(username, uid);
   return (
-    <section
-      className="rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] p-4"
-      aria-label="Author profile"
-    >
+    <section className="rounded-lg border border-border bg-surface p-4" aria-label="Author profile">
       <div className="flex items-center gap-3">
         <Link to={destination} className="shrink-0" aria-label={`View ${name}'s profile`}>
           <Avatar src={avatarUrl} name={name} size="lg" />
@@ -127,7 +124,7 @@ export function PostSidebar({
       {mobile ? null : (
         <>
           <section
-            className="rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] p-4"
+            className="rounded-lg border border-border bg-surface p-4"
             aria-label={`More from ${name}`}
           >
             <h2 className="text-sm font-bold">More from {name}</h2>
@@ -137,7 +134,7 @@ export function PostSidebar({
                 return (
                   <article
                     key={post.id}
-                    className={index === 0 ? 'border-b border-[#E5E5E5] pb-3' : ''}
+                    className={index === 0 ? 'border-b border-border pb-3' : ''}
                   >
                     <Link to={`/p/${post.slug}`} className="block">
                       {index === 0 && cover ? (

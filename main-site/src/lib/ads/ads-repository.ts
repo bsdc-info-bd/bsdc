@@ -247,11 +247,77 @@ export function resetAdSignatureFallbackForTests(): void {
 }
 
 /** Ads for one slot. Guests are served too; the function leaks no bids. */
+/**
+ * The same-origin edge read (`GET /api/ads/serve`, `functions/api/ads/serve.ts`).
+ *
+ * The endpoint runs the identical `serve_ads` RPC with the identical
+ * argument cleaning and signature fallback, one hop from the reader instead
+ * of a cross-origin round trip. Any failure — endpoint down, malformed
+ * payload, timeout — returns null and the caller falls through to the
+ * direct RPC path below, unchanged. Signature-downgrade learning stays
+ * client-side for that path; the endpoint does its own per-request.
+ */
+async function fetchAdsFromEdge(
+  placement: AdPlacement,
+  limit: number,
+  options: ServeAdsOptions,
+): Promise<ServedAd[] | null> {
+  if (typeof fetch !== 'function') return null;
+  const params = new URLSearchParams({ placement, limit: String(limit) });
+  if (options.language) params.set('language', options.language);
+  if (options.topic && options.topic.trim().length > 0) params.set('topic', options.topic.trim());
+  if (options.city && options.city.trim().length > 0) params.set('city', options.city.trim());
+  if (options.topics && options.topics.length > 0) {
+    const clean = [
+      ...new Set(options.topics.map((item) => item.trim()).filter((item) => item.length > 0)),
+    ].slice(0, 16);
+    if (clean.length > 0) params.set('topics', clean.join(','));
+  }
+  if (options.includeViewerToken) params.set('viewer_token', getOrCreateAdViewerToken());
+  if (options.excludeCreatives && options.excludeCreatives.length > 0) {
+    const cleanIds = [...new Set(options.excludeCreatives.filter((id) => UUID_RE.test(id)))].slice(
+      0,
+      40,
+    );
+    if (cleanIds.length > 0) params.set('exclude', cleanIds.join(','));
+  }
+  if (typeof options.allowFallback === 'boolean') {
+    params.set('allow_fallback', String(options.allowFallback));
+  }
+  if (options.contentLanguage) params.set('content_language', options.contentLanguage);
+  if (options.slotContext && options.slotContext.trim().length > 0) {
+    params.set('slot_context', options.slotContext.trim().slice(0, 48));
+  }
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller === null ? null : setTimeout(() => controller.abort(), 3_000);
+  try {
+    const response = await fetch(`/api/ads/serve?${params.toString()}`, {
+      headers: { accept: 'application/json' },
+      ...(controller === null ? {} : { signal: controller.signal }),
+    });
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => undefined);
+      return null;
+    }
+    const payload = (await response.json()) as { ads?: unknown };
+    if (!Array.isArray(payload.ads)) return null;
+    const rows = payload.ads;
+    if (!rows.every((row) => row !== null && typeof row === 'object')) return null;
+    return (rows as ServedAdRow[]).map(toServed);
+  } catch {
+    return null;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
+
 export async function fetchAds(
   placement: AdPlacement,
   limit = 1,
   options: ServeAdsOptions = {},
 ): Promise<ServedAd[]> {
+  const fromEdge = await fetchAdsFromEdge(placement, limit, options);
+  if (fromEdge !== null) return fromEdge;
   const baseArgs: {
     p_placement: AdPlacement;
     p_limit: number;

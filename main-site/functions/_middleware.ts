@@ -818,7 +818,7 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
         // exist, which renders the whole site without styles or scripts.
         return attachResponseHeaders(transformed, {
           ...extraHeaders,
-          'cache-control': 'public, max-age=0, must-revalidate, s-maxage=300',
+          'cache-control': 'public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=300',
         });
       }
     } catch {
@@ -848,7 +848,7 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
           .transform(response);
         return attachResponseHeaders(transformed, {
           ...extraHeaders,
-          'cache-control': 'public, max-age=0, must-revalidate, s-maxage=300',
+          'cache-control': 'public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=300',
         });
       }
     } catch {

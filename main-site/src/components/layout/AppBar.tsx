@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bell, Menu, MessageSquare, PenSquare, PlusCircle, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
+import { PrefetchLink, PrefetchNavLink } from '@/components/nav/PrefetchLink';
 import { IconButton, LanguageToggle, Logo, Modal } from '@/design-system';
 import { useUnreadNotificationCount } from '@/hooks/use-interactions';
 import { useUnreadMessageCount } from '@/hooks/use-unread-message-count';
@@ -57,10 +58,13 @@ export function AppBar() {
   return (
     <header className="bsdc-app-bar bsdc-glass-elevated fab-safe-top">
       <div className="fab-container flex h-app-bar items-center gap-1 sm:gap-2">
-        <Link to={ROUTES.home} className="fab-tap flex shrink-0 items-center rounded-lg px-1">
+        <PrefetchLink
+          to={ROUTES.home}
+          className="fab-tap flex shrink-0 items-center rounded-lg px-1"
+        >
           <Logo variant="mark" className="h-8 w-8 sm:hidden" title={t('common.brand')} />
           <Logo variant="full" className="hidden h-9 sm:block" title={t('common.brandFull')} />
-        </Link>
+        </PrefetchLink>
 
         <nav
           aria-label={t('a11y.primaryNavigation')}
@@ -69,7 +73,7 @@ export function AppBar() {
           <ul className="flex items-center gap-1">
             {NAV_ITEMS.slice(0, 3).map((item) => (
               <li key={item.to} className="shrink-0">
-                <NavLink
+                <PrefetchNavLink
                   to={item.to}
                   end={item.to === ROUTES.home}
                   className={({ isActive }) =>
@@ -82,7 +86,7 @@ export function AppBar() {
                   }
                 >
                   {t(item.labelKey)}
-                </NavLink>
+                </PrefetchNavLink>
               </li>
             ))}
           </ul>
@@ -97,7 +101,7 @@ export function AppBar() {
             onClick={() => setNavigationOpen(true)}
           />
           {signedIn ? (
-            <Link
+            <PrefetchLink
               className="hidden sm:block"
               to={ROUTES.compose}
               aria-label={t('compose.title')}
@@ -106,12 +110,12 @@ export function AppBar() {
               <span className="fab-tap inline-flex h-11 w-11 items-center justify-center rounded-full text-text hover:bg-surface-2">
                 <PenSquare size={20} aria-hidden="true" />
               </span>
-            </Link>
+            </PrefetchLink>
           ) : null}
           {/* The directories: an event, a job, a gig, a project, a group. On a
               phone this lives in the bottom bar, so the icon stays off it. */}
           {signedIn ? (
-            <Link
+            <PrefetchLink
               to={ROUTES.create}
               aria-label={t('create.title')}
               title={t('create.title')}
@@ -120,7 +124,7 @@ export function AppBar() {
               <span className="fab-tap inline-flex h-11 w-11 items-center justify-center rounded-full text-text hover:bg-surface-2">
                 <PlusCircle size={20} aria-hidden="true" />
               </span>
-            </Link>
+            </PrefetchLink>
           ) : null}
           {/* Visible from md: at sm (480px in this config) the trigger crowds
               the header past its width; the hamburger carries the same region
@@ -154,7 +158,7 @@ export function AppBar() {
           <ul className="grid gap-1 sm:grid-cols-2">
             {menuItems.map((item) => (
               <li key={item.to}>
-                <NavLink
+                <PrefetchNavLink
                   to={item.to}
                   end={item.to === ROUTES.home}
                   onClick={closeNavigation}
@@ -166,7 +170,7 @@ export function AppBar() {
                   }
                 >
                   {t(item.labelKey)}
-                </NavLink>
+                </PrefetchNavLink>
               </li>
             ))}
           </ul>
@@ -185,7 +189,7 @@ function NotificationBell() {
   const unread = useUnreadNotificationCount();
 
   return (
-    <Link
+    <PrefetchLink
       to={ROUTES.notifications}
       aria-label={t('notifications.open')}
       title={t('notifications.open')}
@@ -199,7 +203,7 @@ function NotificationBell() {
           {unread > 99 ? '99+' : unread}
         </span>
       ) : null}
-    </Link>
+    </PrefetchLink>
   );
 }
 
@@ -209,7 +213,7 @@ function MessagesLink() {
   const unread = useUnreadMessageCount();
 
   return (
-    <Link
+    <PrefetchLink
       to={ROUTES.messages}
       aria-label={t('messages.open')}
       title={t('messages.open')}
@@ -223,6 +227,6 @@ function MessagesLink() {
           {unread > 99 ? '99+' : unread}
         </span>
       ) : null}
-    </Link>
+    </PrefetchLink>
   );
 }

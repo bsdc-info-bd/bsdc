@@ -752,7 +752,7 @@ export default function ProfilePage() {
 
         {isSelf ? (
           <section
-            className="mt-6 rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] p-4 lg:hidden"
+            className="mt-6 rounded-lg border border-border bg-surface p-4 lg:hidden"
             aria-label="Your feed and discovery shortcuts"
           >
             <FeedRail />

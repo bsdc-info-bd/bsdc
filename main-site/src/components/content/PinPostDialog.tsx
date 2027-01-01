@@ -110,8 +110,8 @@ export function PinPostDialog({ post, onClose }: { post: Post | null; onClose: (
               className={cn(
                 'flex items-center justify-between rounded-lg border px-3 py-2.5 text-sm transition',
                 active
-                  ? 'border-green-600 bg-green-50 text-green-900'
-                  : 'border-[#E5E5E5] bg-white hover:border-green-300',
+                  ? 'border-green-500 bg-success-soft text-green-900'
+                  : 'border-border bg-white hover:border-green-300',
               )}
             >
               <span className="font-semibold">
@@ -127,7 +127,7 @@ export function PinPostDialog({ post, onClose }: { post: Post | null; onClose: (
         })}
       </div>
       {error ? (
-        <p className="mt-3 text-sm font-medium text-red-700" role="alert">
+        <p className="mt-3 text-sm font-medium text-danger-text" role="alert">
           {error}
         </p>
       ) : null}

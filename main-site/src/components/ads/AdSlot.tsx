@@ -2,6 +2,7 @@ import { ArrowUpRight, BadgeCheck, Info, X } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MediaImage } from '@/components/media/MediaImage';
+import { ModuleErrorBoundary } from '@/components/layout/ModuleErrorBoundary';
 import { readableInkOn } from '@/design-system/color';
 import { useAdSlot } from '@/hooks/use-ads';
 import type { AdLayout, AdPlacement } from '@/lib/ads/ads-types';
@@ -56,7 +57,7 @@ function resolveLayout(
  * dual-CTA support, WCAG-measured accent ink, transparency popover, and
  * negative-feedback hide controls wired into the 0207 quality-score ranker.
  */
-export function AdSlot({
+function AdSlotInner({
   placement,
   topic,
   topics,
@@ -289,5 +290,18 @@ export function AdSlot({
         </div>
       ) : null}
     </aside>
+  );
+}
+
+/**
+ * The exported slot: the ad module isolated from its host page. Paid
+ * inventory is allowed to fail loudly in its own logs, never on the page
+ * around it — a throwing creative renders nothing in its place.
+ */
+export function AdSlot(props: AdSlotProps) {
+  return (
+    <ModuleErrorBoundary moduleName="ad-slot" fallback={null}>
+      <AdSlotInner {...props} />
+    </ModuleErrorBoundary>
   );
 }

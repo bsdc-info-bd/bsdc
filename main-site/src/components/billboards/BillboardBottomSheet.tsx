@@ -104,7 +104,7 @@ export function BillboardBottomSheet({
         onClick={close}
       />
       <div
-        className="relative z-10 w-full rounded-t-2xl bg-[#FFFFFF] pb-[max(env(safe-area-inset-bottom),0.75rem)] shadow-2xl"
+        className="relative z-10 w-full rounded-t-2xl bg-surface pb-[max(env(safe-area-inset-bottom),0.75rem)] shadow-2xl"
         style={{ touchAction: 'none' }}
       >
         {/* Drag handle: the affordance every bottom sheet opens with. Dragging
@@ -112,7 +112,7 @@ export function BillboardBottomSheet({
         <button
           type="button"
           aria-label="Close announcement sheet"
-          className="mx-auto mt-3 block h-1.5 w-12 rounded-full bg-[#D1D5DB] transition hover:bg-[#9CA3AF]"
+          className="mx-auto mt-3 block h-1.5 w-12 rounded-full bg-border transition hover:bg-muted"
           onClick={close}
         />
         <div className="px-4 pt-2">
