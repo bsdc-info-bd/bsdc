@@ -10,6 +10,7 @@ import { useCommandPaletteHotkey } from '@/hooks/use-command-palette-hotkey';
 import { useNotificationRealtime } from '@/hooks/use-notification-realtime';
 import { usePublishPresence } from '@/hooks/use-presence';
 import { useStaleBuildRecovery } from '@/hooks/use-stale-build-recovery';
+import { prefetchPrimaryRoutes } from '@/lib/perf/route-prefetch';
 import { useDeviceTimezoneSync } from '@/hooks/use-member-insights';
 import { useUiStore } from '@/store/ui-store';
 import { AppBar } from './AppBar';
@@ -64,6 +65,11 @@ export function AppShell() {
   // A tab left open across a deploy asks for chunks that build no longer has.
   // Recover there, before the router can turn a click into an error screen.
   useStaleBuildRecovery();
+  // Warm the tab-bar destinations during idle time (once, Save-Data aware)
+  // so the likeliest next navigation never waits on a chunk round trip.
+  useEffect(() => {
+    return prefetchPrimaryRoutes(window.location.pathname);
+  }, []);
   const chrome = chromeFor(useLocation().pathname);
   // Gate heavy overlay chunks (CommandPalette ~50 kB, SmartAlertIsland + framer-motion
   // ~114 kB, VendorOrderAlarmOverlay) until first activation so public pages never pay

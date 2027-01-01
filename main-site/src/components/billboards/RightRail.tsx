@@ -15,8 +15,8 @@ import { tagPath } from '@/lib/tags/trending';
 
 function Widget({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] p-4" aria-label={title}>
-      <h2 className="text-sm font-bold text-[#111111]">{title}</h2>
+    <section className="rounded-lg border border-border bg-surface p-4" aria-label={title}>
+      <h2 className="text-sm font-bold text-text">{title}</h2>
       <div className="mt-3">{children}</div>
     </section>
   );

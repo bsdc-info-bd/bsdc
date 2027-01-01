@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { PrefetchLink, PrefetchNavLink } from '@/components/nav/PrefetchLink';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { PenLine } from 'lucide-react';
@@ -58,7 +58,7 @@ export function FeedRail({ className }: { className?: string }): ReactNode {
 
   type RailItem = { readonly to: string; readonly labelKey: string; readonly fallback: string };
   const railLink = (item: RailItem): ReactNode => (
-    <NavLink
+    <PrefetchNavLink
       key={item.to}
       to={item.to}
       end={item.to === ROUTES.home}
@@ -70,7 +70,7 @@ export function FeedRail({ className }: { className?: string }): ReactNode {
       }
     >
       <span>{t(item.labelKey, { defaultValue: item.fallback })}</span>
-    </NavLink>
+    </PrefetchNavLink>
   );
 
   return (
@@ -83,13 +83,13 @@ export function FeedRail({ className }: { className?: string }): ReactNode {
         {t('rail.more', { defaultValue: 'More places' })}
       </p>
       {MORE.map(railLink)}
-      <Link
+      <PrefetchLink
         to={ROUTES.compose}
         className="fab-tap mt-2 flex items-center justify-center gap-2 rounded-lg border border-primary px-3 py-2 text-sm font-semibold text-success transition-colors duration-150 ease-app hover:bg-success-soft "
       >
         <PenLine size={16} aria-hidden="true" />
         {t('rail.write', { defaultValue: 'Create post' })}
-      </Link>
+      </PrefetchLink>
     </nav>
   );
 }
@@ -139,7 +139,7 @@ export function TrendingTags({ className }: { className?: string }): ReactNode {
         <ul className="flex flex-col gap-1">
           {tags.map((tag) => (
             <li key={tag.slug}>
-              <Link
+              <PrefetchLink
                 to={tagPath(tag.slug)}
                 className="flex items-center justify-between gap-2 rounded-md px-2 py-1 text-sm transition-colors duration-150 ease-app hover:bg-surface-2"
               >
@@ -153,7 +153,7 @@ export function TrendingTags({ className }: { className?: string }): ReactNode {
                   ) : null}
                 </span>
                 <span className="text-2xs text-muted">{tag.posts}</span>
-              </Link>
+              </PrefetchLink>
             </li>
           ))}
         </ul>

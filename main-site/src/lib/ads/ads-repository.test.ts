@@ -140,3 +140,47 @@ describe('fetchAds delivery RPC', () => {
     expect(mocks.rpc.mock.calls[1]?.[1]).not.toHaveProperty('p_slot_placement');
   });
 });
+
+describe('fetchAds edge endpoint first', () => {
+  it('uses /api/ads/serve rows without touching the RPC', async () => {
+    const fetchMock = vi.fn((input: unknown) => {
+      expect(String(input)).toContain('/api/ads/serve?placement=feed');
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ ads: [row] }),
+        body: null,
+      } as Response);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const ads = await fetchAds('feed', 1, { topic: 'community' });
+      expect(ads[0]?.creativeId).toBe('creative-1');
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('falls through to the RPC when the endpoint answers non-ok', async () => {
+    mocks.rpc.mockReturnValue({
+      returns: () => Promise.resolve({ data: [row], error: null }),
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve({
+          ok: false,
+          json: () => Promise.resolve({ error: 'down' }),
+          body: { cancel: () => Promise.resolve() },
+        } as unknown as Response),
+      ),
+    );
+    try {
+      const ads = await fetchAds('feed', 1);
+      expect(ads[0]?.creativeId).toBe('creative-1');
+      expect(mocks.rpc).toHaveBeenCalledWith('serve_ads', expect.anything());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

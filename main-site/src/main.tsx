@@ -105,7 +105,7 @@ const container: HTMLElement = rootElement;
  */
 function mount(): void {
   // The uncaught-error ring captures full stacks for errors React Router
-  // boundaries only see as messages (the React #185 class), so support can see
+  // boundaries only see as messages (the React error-185 class), so support can see
   // WHICH component tree looped.
   installGlobalErrorRecorder(() => `${window.location.pathname}${window.location.search}`);
   createRoot(container).render(

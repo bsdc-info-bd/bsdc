@@ -1,6 +1,7 @@
 import { ArrowUpRight } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { MediaImage } from '@/components/media/MediaImage';
+import { ModuleErrorBoundary } from '@/components/layout/ModuleErrorBoundary';
 import { useBillboardSlot } from '@/hooks/use-billboards';
 import {
   activateBillboardScripts,
@@ -85,12 +86,12 @@ export function BillboardView({ billboard, slotRef, onClick, className }: Billbo
       data-billboard-template={billboard.template}
       style={style}
       className={cn(
-        'relative overflow-hidden rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] p-4 text-[#111111]',
+        'relative overflow-hidden rounded-lg border border-border bg-surface p-4 text-text',
         className,
       )}
     >
       <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#4B5563]">
+        <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
           {badge}
         </span>
       </div>
@@ -157,12 +158,12 @@ function EvergreenBillboard({ className }: { className?: string | undefined }) {
       aria-label="BSDC billboard"
       data-evergreen="true"
       className={cn(
-        'relative overflow-hidden rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] p-4 text-[#111111]',
+        'relative overflow-hidden rounded-lg border border-border bg-surface p-4 text-text',
         className,
       )}
     >
       <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#4B5563]">
+        <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
           BSDC
         </span>
       </div>
@@ -197,8 +198,21 @@ export function BillboardSlot({
     pageKey,
   });
   if (billboard) {
+    // A creative that throws while rendering (trusted markup included) must
+    // never take the host page down: the evergreen house unit stands in.
     return (
-      <BillboardView billboard={billboard} slotRef={ref} onClick={onClick} className={className} />
+      <ModuleErrorBoundary
+        moduleName="billboard"
+        resetKey={`${billboard.placement}:${billboard.id}`}
+        fallback={<EvergreenBillboard className={className} />}
+      >
+        <BillboardView
+          billboard={billboard}
+          slotRef={ref}
+          onClick={onClick}
+          className={className}
+        />
+      </ModuleErrorBoundary>
     );
   }
   if (evergreen) return <EvergreenBillboard className={className} />;

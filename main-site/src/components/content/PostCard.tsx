@@ -124,7 +124,7 @@ export function PostCard({
   return (
     <article
       className={cn(
-        'group relative rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] transition-colors duration-150 ease-app',
+        'group relative rounded-lg border border-border bg-surface transition-colors duration-150 ease-app',
         'hover:border-green-300',
       )}
     >
@@ -176,19 +176,19 @@ export function PostCard({
                       aria-expanded={pinMenuOpen}
                       aria-haspopup="menu"
                       onClick={() => setPinMenuOpen((open) => !open)}
-                      className="rounded-full p-1.5 text-muted transition hover:bg-[#F3F4F6] hover:text-green-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600"
+                      className="rounded-full p-1.5 text-muted transition hover:bg-surface-2 hover:text-green-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500"
                     >
                       <MoreVertical size={16} aria-hidden="true" />
                     </button>
                     {pinMenuOpen ? (
                       <div
                         role="menu"
-                        className="absolute end-0 top-9 z-20 w-52 overflow-hidden rounded-lg border border-[#E5E5E5] bg-white shadow-lg"
+                        className="absolute end-0 top-9 z-20 w-52 overflow-hidden rounded-lg border border-border bg-white shadow-lg"
                       >
                         <button
                           type="button"
                           role="menuitem"
-                          className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-sm hover:bg-green-50"
+                          className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-sm hover:bg-success-soft"
                           onClick={() => {
                             setPinMenuOpen(false);
                             setPinDialogOpen(true);

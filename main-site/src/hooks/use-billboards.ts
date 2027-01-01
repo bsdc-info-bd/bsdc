@@ -120,7 +120,7 @@ export function useBillboardSlot(
   // Claims are the only sibling coordination; refetch healing is left to the
   // poll interval and window-focus refetch. Invalidating the whole billboard
   // cache from claim/release transitions used to chain into a refetch ->
-  // recompose -> claim loop (the React #185 "maximum update depth" crashes on
+  // recompose -> claim loop (the React error 185 "maximum update depth" crashes on
   // the feed), so a released claim no longer invalidates anything.
   useEffect(() => {
     if (billboardId) {

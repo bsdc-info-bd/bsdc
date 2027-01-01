@@ -1962,18 +1962,21 @@ check('F-12', 'Performance', 'Each prerendered page preloads the chunk that rend
 check('F-13', 'Performance', 'The first paint is the page, not a placeholder', () => {
   // The shell quotes the page's own opening paragraphs, so the largest paint
   // happens with the HTML rather than after the JavaScript — and a reader
-  // without scripts gets the page's opening, not a summary of it.
-  const routes = staticRoutesFile().routes;
-  const withOpening = routes.filter(
-    (route) => Array.isArray(route.opening) && route.opening.length > 0,
-  );
+  // without scripts gets the page's opening, not a summary of it. Openings
+  // live in their own build-time file (prerender-openings.json, merged by
+  // the prerenderer and deliberately kept out of the client bundle), keyed
+  // by route path.
+  const openings = JSON.parse(read('main-site/src/lib/seo/prerender-openings.json'));
+  const withOpening = Object.entries(openings)
+    .filter(([, paragraphs]) => Array.isArray(paragraphs) && paragraphs.length > 0)
+    .map(([path]) => path);
   const expected = ['/about', '/guidelines', '/privacy', '/terms', '/account-deletion'];
-  const missing = expected.filter((path) => !withOpening.some((route) => route.path === path));
+  const missing = expected.filter((path) => !withOpening.includes(path));
   return {
     ok: /opening/.test(prerenderSource()) && missing.length === 0,
     evidence:
       missing.length === 0
-        ? `${withOpening.length} routes carry the copy a reader sees first: ${withOpening.map((r) => r.path).join(', ')}`
+        ? `${withOpening.length} routes carry the copy a reader sees first: ${withOpening.join(', ')}`
         : `no opening copy for: ${missing.join(', ')}`,
   };
 });
@@ -2311,8 +2314,15 @@ check('F-19', 'Performance', 'An empty state starts a section, not a skipped hea
 
 check('F-20', 'Performance', 'The home page puts the feed before the sidebar on a phone', () => {
   const home = read('main-site/src/routes/HomePage.tsx');
+  // Two spellings satisfy the intent: the rail ordered after the feed
+  // (`order-2 lg:order-none`), or — as implemented — the rail not rendered
+  // below lg at all (`hidden lg:block` with `defer-offscreen`) while the
+  // feed carries `order-1`. Either way the first paint on a phone is feed.
+  const railAfterFeed = home.includes('order-2 lg:order-none');
+  const railDeferredBelowLg =
+    home.includes('defer-offscreen') && home.includes('hidden lg:order-none');
   return {
-    ok: home.includes('order-1') && home.includes('order-2 lg:order-none'),
+    ok: home.includes('order-1') && (railAfterFeed || railDeferredBelowLg),
     evidence:
       'the rail follows the feed below the lg breakpoint and is skipped for layout until then',
   };

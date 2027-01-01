@@ -1,6 +1,6 @@
 import { CalendarDays, Home, Info, MessageSquare, PlusCircle, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { NavLink } from 'react-router-dom';
+import { PrefetchNavLink } from '@/components/nav/PrefetchLink';
 import { useUnreadMessageCount } from '@/hooks/use-unread-message-count';
 import { ROUTES } from '@/lib/site';
 import { useAuthStore } from '@/store/auth-store';
@@ -42,7 +42,7 @@ export function BottomNav() {
           const showBadge = signedIn && to === ROUTES.messages && unreadMessages > 0;
           return (
             <li key={to} className="flex min-w-0 flex-1">
-              <NavLink to={to} end={to === ROUTES.home} className="bsdc-nav-item fab-tap">
+              <PrefetchNavLink to={to} end={to === ROUTES.home} className="bsdc-nav-item fab-tap">
                 <span className="relative inline-flex items-center justify-center">
                   <Icon size={20} aria-hidden="true" />
                   {showBadge ? (
@@ -52,7 +52,7 @@ export function BottomNav() {
                   ) : null}
                 </span>
                 <span>{t(labelKey)}</span>
-              </NavLink>
+              </PrefetchNavLink>
             </li>
           );
         })}
