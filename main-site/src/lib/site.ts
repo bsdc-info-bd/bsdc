@@ -109,6 +109,7 @@ export const ROUTES = {
   marketOrders: '/marketplace/orders',
   search: '/search',
   learn: '/learn',
+  tips: '/tips',
   verifyCertificate: '/verify',
   notices: '/notices',
   news: '/news',

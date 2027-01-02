@@ -305,6 +305,56 @@ class DiscoverRepository(
         }
     }
 
+    // ---- AI tech tips (0233) — Android twin of lib/tips/tips-repository.ts ----
+
+    /** One published-tips directory page. Filters mirror the web RPC exactly. */
+    suspend fun fetchTips(
+        tag: String? = null,
+        difficulty: String? = null,
+        search: String? = null,
+        page: Int = 1,
+        pageSize: Int = 24,
+    ): Result<List<AiTipSummaryDto>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val raw = supabase.rpcText(
+                "list_ai_tips",
+                params = buildJsonObject {
+                    if (!tag.isNullOrBlank()) put("p_tag", tag)
+                    if (!difficulty.isNullOrBlank()) put("p_difficulty", difficulty)
+                    if (!search.isNullOrBlank()) put("p_search", search)
+                    put("p_page", page)
+                    put("p_page_size", pageSize)
+                },
+                requireAuth = false,
+            )
+            supabase.decode<List<AiTipSummaryDto>>(raw)
+        }
+    }
+
+    /** One published tip by slug, full body included. Null when it does not exist. */
+    suspend fun fetchTip(slug: String): Result<AiTipDetailDto?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val raw = supabase.rpcText(
+                "get_ai_tip",
+                params = buildJsonObject { put("p_slug", slug.trim()) },
+                requireAuth = false,
+            )
+            supabase.decode<List<AiTipDetailDto>>(raw).firstOrNull()
+        }
+    }
+
+    /** Tag chips for the tips directory, most-used first. */
+    suspend fun fetchTipTags(): Result<List<AiTipTagDto>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val raw = supabase.rpcText(
+                "ai_tip_tags",
+                params = buildJsonObject { },
+                requireAuth = false,
+            )
+            supabase.decode<List<AiTipTagDto>>(raw)
+        }
+    }
+
     /** The viewer's role in a group, or their pending request when they are not a member. */
     suspend fun fetchGroupViewer(groupId: String, uid: String): Result<GroupViewerState> = withContext(Dispatchers.IO) {
         runCatching {

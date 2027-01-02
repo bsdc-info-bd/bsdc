@@ -217,7 +217,7 @@ describe('one shard’s pass', () => {
             { status: 200 },
           );
         }
-        if (url.includes('/rest/v1/rpc/push_pending_devices')) {
+        if (url.includes('/rest/v1/rpc/push_claim_devices')) {
           return new Response(JSON.stringify(rows), { status: 200 });
         }
         if (url.includes('/rest/v1/rpc/push_mark_devices'))

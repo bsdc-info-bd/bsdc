@@ -818,7 +818,8 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
         // exist, which renders the whole site without styles or scripts.
         return attachResponseHeaders(transformed, {
           ...extraHeaders,
-          'cache-control': 'public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=300',
+          'cache-control':
+            'public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=300',
         });
       }
     } catch {
@@ -848,11 +849,105 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
           .transform(response);
         return attachResponseHeaders(transformed, {
           ...extraHeaders,
-          'cache-control': 'public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=300',
+          'cache-control':
+            'public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=300',
         });
       }
     } catch {
       // Never crash a directory landing over its listing copy.
+    }
+    return attachResponseHeaders(response, extraHeaders);
+  }
+
+  // 1d. AI tip pages carry their own crawlable shell. A tip is a standalone
+  // published entity (0233) whose title/summary are known only in the
+  // database, so the generic route meta would describe the whole site on
+  // every tip URL. Fetch the one row and rewrite the shell's meta + JSON-LD
+  // to the tip itself; a missing tip falls through to the generic handling
+  // (and the SPA's own not-found state), never to a fabricated description.
+  const tipSlugMatch = /^\/tips\/([a-z0-9][a-z0-9-]{2,79})$/.exec(pathname);
+  if (
+    tipSlugMatch !== null &&
+    context.request.method === 'GET' &&
+    response.status === 200 &&
+    contentType.includes('text/html')
+  ) {
+    try {
+      const tipRows = await rpc<
+        Array<{
+          slug: string;
+          title: string;
+          summary: string;
+          category_tags: string[];
+          difficulty: string;
+          published_at: string | null;
+          updated_at: string;
+        }>
+      >(context.env, 'get_ai_tip', { p_slug: tipSlugMatch[1] });
+      const tip = tipRows?.[0];
+      if (tip !== undefined && tip !== null) {
+        const origin = siteOrigin(context.env, context.request);
+        const canonical = `${origin}/tips/${tip.slug}`;
+        const graph = {
+          '@context': 'https://schema.org',
+          '@graph': [
+            {
+              '@type': 'TechArticle',
+              '@id': canonical,
+              headline: tip.title,
+              description: tip.summary,
+              datePublished: tip.published_at ?? undefined,
+              dateModified: tip.updated_at,
+              proficiencyLevel: tip.difficulty,
+              articleSection: tip.category_tags,
+              author: { '@type': 'Organization', name: 'BSDC' },
+              publisher: { '@type': 'Organization', name: 'BSDC' },
+              mainEntityOfPage: canonical,
+            },
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'AI tech tips', item: `${origin}/tips` },
+                { '@type': 'ListItem', position: 2, name: tip.title, item: canonical },
+              ],
+            },
+          ],
+        };
+        const jsonLd =
+          '<script type="application/ld+json">' +
+          JSON.stringify(graph).replace(/</g, '\\u003c') +
+          '</script>';
+        const transformed = new HTMLRewriter()
+          .on('title', new SetText(tip.title))
+          .on('meta[name="description"]', new SetAttribute('content', clipText(tip.summary, 300)))
+          .on('meta[property="og:type"]', new SetAttribute('content', 'article'))
+          .on('meta[property="og:title"]', new SetAttribute('content', tip.title))
+          .on(
+            'meta[property="og:description"]',
+            new SetAttribute('content', clipText(tip.summary, 300)),
+          )
+          .on('meta[property="og:url"]', new SetAttribute('content', canonical))
+          .on('meta[name="twitter:title"]', new SetAttribute('content', tip.title))
+          .on(
+            'meta[name="twitter:description"]',
+            new SetAttribute('content', clipText(tip.summary, 300)),
+          )
+          .on(
+            'meta[name="robots"]',
+            new SetAttribute('content', 'index,follow,max-image-preview:large'),
+          )
+          .on('link[rel="canonical"]', new SetAttribute('href', canonical))
+          .on('script[type="application/ld+json"]', new RemoveElement())
+          .on('head', new AppendHtml(jsonLd))
+          .transform(response);
+        return attachResponseHeaders(transformed, {
+          ...extraHeaders,
+          'cache-control':
+            'public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=300',
+        });
+      }
+    } catch {
+      // Never crash a tip page over its meta shell.
     }
     return attachResponseHeaders(response, extraHeaders);
   }

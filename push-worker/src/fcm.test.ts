@@ -398,7 +398,7 @@ describe('FCM HTTP v1 delivery', () => {
           const name = url.split('/rest/v1/rpc/')[1] ?? '';
           const args = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
           rpcCalls.push({ name, args });
-          if (name === 'fcm_pending_devices') {
+          if (name === 'fcm_claim_devices') {
             return new Response(
               JSON.stringify([
                 {

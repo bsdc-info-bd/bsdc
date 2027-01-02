@@ -3940,6 +3940,42 @@ export type Database = {
       };
       badge_admin_stats: { Args: never; Returns: Json };
       sync_my_badges: { Args: never; Returns: number };
+      update_my_timezone: { Args: { p_tz: string }; Returns: string };
+      list_ai_tips: {
+        Args: {
+          p_tag?: string;
+          p_difficulty?: string;
+          p_search?: string;
+          p_page?: number;
+          p_page_size?: number;
+        };
+        Returns: {
+          id: string;
+          slug: string;
+          title: string;
+          summary: string;
+          category_tags: string[];
+          difficulty: string;
+          published_at: string | null;
+          total_count: number;
+        }[];
+      };
+      get_ai_tip: {
+        Args: { p_slug: string };
+        Returns: {
+          id: string;
+          slug: string;
+          title: string;
+          summary: string;
+          markdown_body: string;
+          category_tags: string[];
+          difficulty: string;
+          published_at: string | null;
+          updated_at: string;
+          created_at: string;
+        }[];
+      };
+      ai_tip_tags: { Args: never; Returns: { tag: string; tips_count: number }[] };
       leaderboard: {
         Args: { p_sort?: string; p_window?: string; p_limit?: number };
         Returns: {

@@ -170,6 +170,13 @@ const before = await makeDb({
     '0229_',
     '0230_',
     '0231_',
+    // 0232 alters member_reminder_ledger (created by the skipped 0215) for
+    // its streak-window dimension, and 0233 extends the sitemap functions
+    // defined by the skipped 0213/0228 — neither belongs in this pre-trash
+    // history; both are proven on the full replay (t215/t217/t228, and CI's
+    // schema-from-nothing job).
+    '0232_',
+    '0233_',
   ],
 });
 await before.exec(`

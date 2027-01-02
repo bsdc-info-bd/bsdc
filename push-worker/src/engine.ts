@@ -463,6 +463,72 @@ function requireSecret(env: Env): string {
   return secret;
 }
 
+/** Lease window for an atomic device claim (0232): comfortably longer than
+ *  one pass's waves, short enough that a crashed pass frees its devices
+ *  within minutes instead of the whole 72-hour lookback. */
+const CLAIM_LEASE_SECONDS = 300;
+
+/**
+ * Atomic claim first, legacy pending read as the fallback (0232).
+ *
+ * `push_claim_devices`/`fcm_claim_devices` lease each (notification, device)
+ * pair to this pass, so two overlapping passes (cron + wake flush, or the
+ * GitHub fallback tick) can never deliver the same device twice. A database
+ * that has not had 0232 applied answers 404 for the claim routine; the
+ * pre-0232 pending read keeps those deployments delivering until the
+ * migration lands. Rows the cadence gate then holds simply let their lease
+ * lapse — the next pass re-claims them.
+ */
+async function claimOrPending<T>(
+  env: Env,
+  claimName: string,
+  pendingName: string,
+  secret: string,
+  limit: number,
+): Promise<T[]> {
+  try {
+    const claimed = await callRpc<T[] | null>(env, claimName, {
+      p_secret: secret,
+      p_limit: limit,
+      p_lookback_hours: LOOKBACK_HOURS,
+      p_lease_seconds: CLAIM_LEASE_SECONDS,
+    });
+    return Array.isArray(claimed) ? claimed : [];
+  } catch (error) {
+    if (error instanceof DatabaseUnavailable && error.status === 404) {
+      const pending = await callRpc<T[] | null>(env, pendingName, {
+        p_secret: secret,
+        p_limit: limit,
+        p_lookback_hours: LOOKBACK_HOURS,
+      });
+      return Array.isArray(pending) ? pending : [];
+    }
+    throw error;
+  }
+}
+
+/**
+ * Release the leases of rows the cadence gate held back (0232 §5). Without
+ * this, an instant pass that claims and holds a digest-mode member's row
+ * would starve the digest pass later in the same tick for the whole lease.
+ * Fail-soft: a missed release only delays re-claiming until lease expiry.
+ */
+async function releaseHeldClaims(
+  env: Env,
+  claimName: string,
+  secret: string,
+  claimed: readonly { claim_id?: string }[],
+  kept: readonly { claim_id?: string }[],
+): Promise<void> {
+  if (claimed.length === 0) return;
+  const keptIds = new Set(kept.map((row) => row.claim_id).filter((id) => id !== undefined));
+  const heldIds = claimed
+    .map((row) => row.claim_id)
+    .filter((id): id is string => id !== undefined && !keptIds.has(id));
+  if (heldIds.length === 0) return;
+  await callRpc(env, claimName, { p_secret: secret, p_claim_ids: heldIds }).catch(() => null);
+}
+
 /** The Web Push half: RFC 8291-encrypted payloads to browser subscriptions. */
 export async function runWebPush(env: Env, options: EngineOptions = {}): Promise<RunStats> {
   const started = Date.now();
@@ -475,13 +541,13 @@ export async function runWebPush(env: Env, options: EngineOptions = {}): Promise
   const limit = options.limit ?? DEFAULT_LIMIT;
   const gate = options.gate ?? 'off';
 
-  const pending = await callRpc<DeviceRow[] | null>(env, 'push_pending_devices', {
-    p_secret: secret,
-    p_limit: limit,
-    p_lookback_hours: LOOKBACK_HOURS,
-  });
-
-  const rawRows = Array.isArray(pending) ? pending : [];
+  const rawRows = await claimOrPending<DeviceRow>(
+    env,
+    'push_claim_devices',
+    'push_pending_devices',
+    secret,
+    limit,
+  );
   const filteredRows =
     options.filter === undefined ? rawRows : rawRows.filter((row) => options.filter!.keep(row));
   stats.waiting += filteredRows.length;
@@ -491,6 +557,7 @@ export async function runWebPush(env: Env, options: EngineOptions = {}): Promise
   });
   const rows = gated.rows;
   stats.skipped += gated.held;
+  await releaseHeldClaims(env, 'push_release_claims', secret, filteredRows, rows);
 
   if (rows.length > 0) {
     const byEndpoint = new Map<string, DeviceRow[]>();
@@ -633,15 +700,16 @@ export async function runFcm(env: Env, options: EngineOptions = {}): Promise<Run
 
   let rawRows: FcmDeviceRow[] = [];
   try {
-    const pendingFcm = await callRpc<FcmDeviceRow[] | null>(env, 'fcm_pending_devices', {
-      p_secret: secret,
-      p_limit: limit,
-      p_lookback_hours: LOOKBACK_HOURS,
-    });
-    if (Array.isArray(pendingFcm)) rawRows = pendingFcm;
+    rawRows = await claimOrPending<FcmDeviceRow>(
+      env,
+      'fcm_claim_devices',
+      'fcm_pending_devices',
+      secret,
+      limit,
+    );
   } catch (error) {
-    // A database that has not had 0085 applied yet answers 404 for
-    // fcm_pending_devices; treat that as nothing pending rather than a failure.
+    // A database that has not had 0085 applied yet answers 404 for the FCM
+    // routines; treat that as nothing pending rather than a failure.
     if (!(error instanceof DatabaseUnavailable && error.status === 404)) {
       throw error;
     }
@@ -656,6 +724,7 @@ export async function runFcm(env: Env, options: EngineOptions = {}): Promise<Run
   });
   const fcmRows = gated.rows;
   stats.skipped += gated.held;
+  await releaseHeldClaims(env, 'fcm_release_claims', secret, filteredRows, fcmRows);
 
   if (fcmRows.length > 0) {
     const byToken = new Map<string, FcmDeviceRow[]>();

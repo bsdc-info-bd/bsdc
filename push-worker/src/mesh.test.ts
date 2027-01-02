@@ -201,7 +201,7 @@ describe('the hub pass', () => {
         if (url.includes('/rest/v1/rpc/')) {
           const name = url.split('/rest/v1/rpc/')[1] ?? '';
           rpc.push(name);
-          if (name === 'push_pending_devices') {
+          if (name === 'push_claim_devices') {
             return new Response(JSON.stringify([row('u1', { ...keys })]), { status: 200 });
           }
           if (name === 'push_mark_devices') return new Response('1', { status: 200 });
@@ -216,7 +216,7 @@ describe('the hub pass', () => {
     const stats = await runMesh(env);
     expect(stats.sent).toBe(1);
     expect(stats.marked).toBe(1);
-    expect(rpc).toContain('push_pending_devices');
+    expect(rpc).toContain('push_claim_devices');
     expect(profileRead).toBeGreaterThanOrEqual(1);
   });
 
@@ -226,7 +226,10 @@ describe('the hub pass', () => {
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url.includes('/rest/v1/rpc/push_pending_devices')) {
+        if (
+          url.includes('/rest/v1/rpc/push_claim_devices') ||
+          url.includes('/rest/v1/rpc/push_pending_devices')
+        ) {
           return new Response(JSON.stringify([row('u1', { ...keys })]), { status: 200 });
         }
         if (url.includes('/rest/v1/rpc/push_mark_devices'))
@@ -286,7 +289,7 @@ describe('fallback delivery is idempotent', () => {
             { status: 200 },
           );
         }
-        if (url.includes('/rest/v1/rpc/push_pending_devices')) {
+        if (url.includes('/rest/v1/rpc/push_claim_devices')) {
           if (isTransport) transportReads += 1;
           else hubReads += 1;
           return new Response(
@@ -294,7 +297,7 @@ describe('fallback delivery is idempotent', () => {
             { status: 200 },
           );
         }
-        if (url.includes('/rest/v1/rpc/fcm_pending_devices')) {
+        if (url.includes('/rest/v1/rpc/fcm_claim_devices')) {
           return new Response('[]', { status: 200 });
         }
         if (url.includes('/rest/v1/rpc/push_mark_devices')) {
@@ -350,13 +353,13 @@ describe('fallback delivery is idempotent', () => {
             { status: 200 },
           );
         }
-        if (url.includes('/rest/v1/rpc/push_pending_devices')) {
+        if (url.includes('/rest/v1/rpc/push_claim_devices')) {
           return new Response(
             JSON.stringify(rows.filter((item) => !marked.has(item.notification_id))),
             { status: 200 },
           );
         }
-        if (url.includes('/rest/v1/rpc/fcm_pending_devices')) {
+        if (url.includes('/rest/v1/rpc/fcm_claim_devices')) {
           return new Response('[]', { status: 200 });
         }
         if (url.includes('/rest/v1/rpc/push_mark_devices')) {
@@ -415,10 +418,15 @@ describe('direct delivery preferences and messenger rows', () => {
             { status: 200 },
           );
         }
-        if (url.includes('/rest/v1/rpc/push_pending_devices')) {
+        if (
+          url.includes('/rest/v1/rpc/push_claim_devices') ||
+          url.includes('/rest/v1/rpc/push_pending_devices')
+        ) {
+          // The engine claims (0232); the digest candidate read still uses
+          // the pending routine. One stateless stub answers both names.
           return new Response(JSON.stringify([row('u1', { ...keys })]), { status: 200 });
         }
-        if (url.includes('/rest/v1/rpc/fcm_pending_devices')) {
+        if (url.includes('/rest/v1/rpc/fcm_claim_devices')) {
           return new Response('[]', { status: 200 });
         }
         if (url.includes('/rest/v1/rpc/push_mark_devices')) {
@@ -455,7 +463,7 @@ describe('direct delivery preferences and messenger rows', () => {
             { status: 200 },
           );
         }
-        if (url.includes('/rest/v1/rpc/push_pending_devices')) {
+        if (url.includes('/rest/v1/rpc/push_claim_devices')) {
           return new Response(
             JSON.stringify([
               row('u1', {
@@ -468,7 +476,7 @@ describe('direct delivery preferences and messenger rows', () => {
             { status: 200 },
           );
         }
-        if (url.includes('/rest/v1/rpc/fcm_pending_devices')) {
+        if (url.includes('/rest/v1/rpc/fcm_claim_devices')) {
           return new Response('[]', { status: 200 });
         }
         if (url.includes('/rest/v1/rpc/push_mark_devices'))
@@ -709,7 +717,7 @@ describe('the digest gate', () => {
         if (url.includes('/rest/v1/rpc/')) {
           const name = url.split('/rest/v1/rpc/')[1] ?? '';
           rpc.push(name);
-          if (name === 'push_pending_devices') {
+          if (name === 'push_claim_devices') {
             return new Response(
               JSON.stringify([
                 row('u2', { ...keys, notification_id: '00000000-0000-0000-0000-0000000000a1' }),
@@ -845,7 +853,7 @@ describe('internal endpoints and the mail Worker', () => {
       );
       expect(response.status).toBe(200);
     }
-    expect(dbCalls.some((url) => url.includes('push_pending_devices'))).toBe(true);
+    expect(dbCalls.some((url) => url.includes('push_claim_devices'))).toBe(true);
   });
 
   it('parses the internal body: limit, gate, uids and digest wording', () => {
@@ -983,7 +991,7 @@ describe('internal endpoints and the mail Worker', () => {
           const name = url.split('/rest/v1/rpc/')[1] ?? '';
           const args = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
           rpcCalls.push({ name, args });
-          if (name === 'push_pending_devices') {
+          if (name === 'push_claim_devices') {
             return new Response(JSON.stringify(pendingRows), { status: 200 });
           }
           if (name === 'push_mark_device_deliveries') {

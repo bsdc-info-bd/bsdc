@@ -88,6 +88,13 @@ export interface Env {
    * relying on the hub's cron tick alone.
    */
   DIGEST_ALARM?: DurableObjectNamespace;
+  /**
+   * Optional per-member coordinator namespace (`UserNotificationCoordinator`
+   * in `coordinator-do.ts`). When bound, the engagement pass arms one
+   * instance per deferred member (named by uid) at their next allowed
+   * local boundary instead of leaving the retry to the hourly bucket.
+   */
+  COORDINATOR?: DurableObjectNamespace;
   /** Set to `1` to skip service bindings and run the engine in place (hub). */
   MESH_DIRECT?: string;
 }

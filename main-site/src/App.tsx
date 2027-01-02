@@ -70,6 +70,8 @@ const MarketCartPage = lazy(() => import('@/routes/MarketCartPage'));
 const MarketCheckoutPage = lazy(() => import('@/routes/MarketCheckoutPage'));
 const MarketOrdersPage = lazy(() => import('@/routes/MarketOrdersPage'));
 const LearnPage = lazy(() => import('@/routes/LearnPage'));
+const TipsPage = lazy(() => import('@/routes/TipsPage'));
+const TipPage = lazy(() => import('@/routes/TipPage'));
 const CoursePage = lazy(() => import('@/routes/CoursePage'));
 const GalleryPage = lazy(() => import('@/routes/GalleryPage'));
 const SavedOpportunitiesPage = lazy(() => import('@/routes/SavedOpportunitiesPage'));
@@ -280,6 +282,10 @@ const router = createBrowserRouter([
       // Learning. Certificate verification is public and needs no session.
       { path: ROUTES.learn, element: withSuspense(<LearnPage />) },
       { path: '/learn/:slug', element: withSuspense(<CoursePage />) },
+      // AI tech tips: generated standalone entities, public and indexed.
+      // The edge middleware writes their OG/Twitter/JSON-LD shell (block 1d).
+      { path: ROUTES.tips, element: withSuspense(<TipsPage />) },
+      { path: '/tips/:slug', element: withSuspense(<TipPage />) },
       { path: ROUTES.verifyCertificate, element: withSuspense(<VerifyCertificatePage />) },
       { path: '/verify/:code', element: withSuspense(<VerifyCertificatePage />) },
       { path: ROUTES.notices, element: withSuspense(<NoticesPage />) },

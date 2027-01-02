@@ -18,6 +18,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.TimeZone
 
 interface PushRuntimeDependencies {
     fun provideSupabaseRestClient(): SupabaseRestClient
@@ -86,6 +87,19 @@ class BsdcPushRegistrationManager(
             requireAuth = true,
         )
         val tokenHash = rawHash.trim().trim('"')
+        // Zero-friction timezone capture (migration 0232), the Android twin
+        // of the web syncMyTimezone(): the device zone lands in
+        // profiles.timezone/quiet_hours_tz on every registration. Best
+        // effort — a build one migration behind simply never syncs.
+        runCatching {
+            supabase.rpcText(
+                functionName = "update_my_timezone",
+                params = buildJsonObject {
+                    put("p_tz", TimeZone.getDefault().id)
+                },
+                requireAuth = true,
+            )
+        }
         lastRegisteredUid = uid
         lastToken = token
         syncFirestoreDeviceBestEffort(uid, tokenHash, langTag)

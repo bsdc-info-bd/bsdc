@@ -1,0 +1,32 @@
+# bsdc-ai-tips — the Workers AI batch generator for /tips.
+#
+# One daily cron (02:00 UTC ≈ 08:00 Asia/Dhaka) sizes a bounded generation
+# pool from the active-member count, generates that many standalone tips with
+# @cf/meta/llama-3.2-1b-instruct, publishes them through the secret-gated
+# `ai_publish_tips` RPC, records the run for the Neuron circuit breaker, and
+# fans the new tips out through `ai_fanout_tips`. Generation and distribution
+# are separate RPCs: distribution costs zero inference and can be re-run by
+# the push hub cron or the GitHub fallback workflow without touching the model.
+#
+# Required secrets (wrangler secret put, never committed):
+#   SUPABASE_URL, SUPABASE_ANON_KEY (publishable), PUSH_FLUSH_SECRET
+# The AI binding needs no key: it is the Workers AI native binding, and the
+# free tier grants 10,000 Neurons/day to the Cloudflare account.
+
+name = "bsdc-ai-tips"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+workers_dev = false
+
+[ai]
+binding = "AI"
+
+[vars]
+AI_MODEL = "@cf/meta/llama-3.2-1b-instruct"
+# Absolute daily generation ceiling. The pool planner also honours the
+# Neuron circuit breaker (9,000 estimated Neurons) and the remaining daily
+# headroom, so this cap is a backstop, never the operating point.
+AI_DAILY_GENERATION_CAP = "1500"
+
+[triggers]
+crons = ["0 2 * * *"]
