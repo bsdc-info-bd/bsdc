@@ -326,11 +326,11 @@ begin
     -- (cron + GitHub fallback workflow) cannot both mint past the cap.
     insert into bsdc.daily_engagement_quotas (uid, local_date, delivered, updated_at)
     values (v_profile.uid, v_local_date, 0, v_at)
-    on conflict (uid, local_date) do nothing;
+    on conflict do nothing;
 
     select * into v_quota
       from bsdc.daily_engagement_quotas
-     where uid = v_profile.uid and local_date = v_local_date
+     where daily_engagement_quotas.uid = v_profile.uid and local_date = v_local_date
      for update;
 
     select count(*) into v_delivered
@@ -342,7 +342,7 @@ begin
        set delivered = v_delivered,
            quota_target = 6,
            updated_at = v_at
-     where uid = v_profile.uid and local_date = v_local_date;
+     where daily_engagement_quotas.uid = v_profile.uid and local_date = v_local_date;
 
     if v_profile.notification_digest_mode = 'off' then
       continue;
@@ -381,7 +381,9 @@ begin
     end if;
 
     v_slot := mod(coalesce(v_quota.fallback_created, 0), 4);
-    v_target := '/';
+    -- '' (app home) not '/': notifications_target_url_relative (0088)
+    -- requires '^/[^/\\]' or empty, so a bare '/' fails the check.
+    v_target := '';
     if v_slot = 0 then
       v_body := bsdc.bilingual(
         greatest(v_joins_today, 0) || ' developers joined BSDC today — see who is building, and say hello.',
@@ -416,12 +418,10 @@ begin
        'engagement:' || to_char(v_local_date, 'YYYY-MM-DD') || ':' ||
          coalesce(v_quota.fallback_created, 0)::text,
        v_at)
-    on conflict (uid, actor_uid, kind,
-      coalesce(post_id, '00000000-0000-0000-0000-000000000000'::uuid),
-      coalesce(comment_id, '00000000-0000-0000-0000-000000000000'::uuid),
-      coalesce(conversation_id, '00000000-0000-0000-0000-000000000000'::uuid),
-      coalesce(subject_key, ''))
-    do nothing
+    -- Bare ON CONFLICT: the (uid, ...) target list is ambiguous with this
+    -- function's `uid` OUT parameter (42702). The RETURNING guard below is
+    -- what detects a skipped insert, so the bare form is equivalent here.
+    on conflict do nothing
     returning id into v_notification_id;
 
     if v_notification_id is not null then
@@ -430,7 +430,7 @@ begin
              delivered = delivered + 1,
              last_fallback_at = v_at,
              updated_at = v_at
-       where uid = v_profile.uid and local_date = v_local_date;
+       where daily_engagement_quotas.uid = v_profile.uid and local_date = v_local_date;
       uid := v_profile.uid; created := 1; deferred := false;
       return next;
     end if;
@@ -517,6 +517,9 @@ language plpgsql
 security definer
 set search_path = public, bsdc, extensions, pg_temp
 as $$
+-- The RETURNS TABLE column names (uid, notification_id, endpoint/token...)
+-- collide with claim-table columns; prefer columns inside SQL statements.
+#variable_conflict use_column
 declare
   v_lookback integer := greatest(1, least(coalesce(p_lookback_hours, 72), 24 * 14));
   v_limit    integer := greatest(1, least(coalesce(p_limit, 200), 500));
@@ -643,6 +646,9 @@ language plpgsql
 security definer
 set search_path = public, bsdc, extensions, pg_temp
 as $$
+-- The RETURNS TABLE column names (uid, notification_id, endpoint/token...)
+-- collide with claim-table columns; prefer columns inside SQL statements.
+#variable_conflict use_column
 declare
   v_lookback integer := greatest(1, least(coalesce(p_lookback_hours, 72), 24 * 14));
   v_limit    integer := greatest(1, least(coalesce(p_limit, 200), 500));

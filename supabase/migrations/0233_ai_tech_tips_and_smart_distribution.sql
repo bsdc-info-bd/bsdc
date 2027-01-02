@@ -272,7 +272,8 @@ begin
     values
       (v_slug, v_title, v_summary, left(v_body, 60000), coalesce(v_tags, '{}'::text[]),
        v_difficulty, 'published', left(coalesce(p_model, ''), 80), now(), now())
-    on conflict (slug) do nothing
+    -- Bare ON CONFLICT: `(slug)` is ambiguous with this function's `slug` OUT parameter (42702).
+    on conflict do nothing
     returning ai_tech_tips.status into v_out_status;
 
     slug := v_slug;
@@ -431,7 +432,8 @@ begin
 
    insert into bsdc.ai_tip_deliveries (uid, tip_id, local_date, created_at)
     values (v_member.uid, v_tip.id, v_local_date, v_at)
-    on conflict (uid, tip_id) do nothing;
+    -- Bare ON CONFLICT: `(uid, ...)` is ambiguous with the `uid` OUT parameter (42702).
+    on conflict do nothing;
     if not found then
       continue;
     end if;
@@ -442,12 +444,8 @@ begin
     values
       (v_member.uid, null, 'ai_tip', left(coalesce(v_tip.summary, ''), 280),
        '/tips/' || v_tip.slug, v_subject, v_at)
-    on conflict (uid, actor_uid, kind,
-      coalesce(post_id, '00000000-0000-0000-0000-000000000000'::uuid),
-      coalesce(comment_id, '00000000-0000-0000-0000-000000000000'::uuid),
-      coalesce(conversation_id, '00000000-0000-0000-0000-000000000000'::uuid),
-      coalesce(subject_key, ''))
-    do nothing
+    -- Bare ON CONFLICT: `(uid, ...)` is ambiguous with the `uid` OUT parameter (42702).
+    on conflict do nothing
     returning id into v_nid;
 
     tip_slug := v_tip.slug;
