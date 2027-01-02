@@ -88,18 +88,18 @@ grant execute on function public.update_my_timezone(text) to authenticated;
 -- ===========================================================================
 
 alter table public.member_reminder_ledger
-  add column if not exists window text not null default 'morning';
+  add column if not exists "window" text not null default 'morning';
 
 alter table public.member_reminder_ledger
   drop constraint if exists member_reminder_ledger_window_chk;
 alter table public.member_reminder_ledger
   add constraint member_reminder_ledger_window_chk
-  check (window in ('morning', 'evening', 'critical'));
+  check ("window" in ('morning', 'evening', 'critical'));
 
 alter table public.member_reminder_ledger
   drop constraint if exists member_reminder_ledger_pkey;
 alter table public.member_reminder_ledger
-  add primary key (uid, reminder_date, kind, window);
+  add primary key (uid, reminder_date, kind, "window");
 
 create or replace function public.create_due_streak_reminders(
   p_secret text,
@@ -194,15 +194,15 @@ begin
 
     if exists (select 1 from public.member_reminder_ledger l
                where l.uid = v_profile.uid and l.reminder_date = v_local_date
-                 and l.kind = 'streak' and l.window = v_window) then
+                 and l.kind = 'streak' and l."window" = v_window) then
       continue;
     end if;
 
     v_key := 'streak:' || v_profile.uid || ':' || to_char(v_local_date, 'YYYY-MM-DD') || ':' || v_window;
 
-    insert into public.member_reminder_ledger (uid, reminder_date, kind, window, created_at)
+    insert into public.member_reminder_ledger (uid, reminder_date, kind, "window", created_at)
     values (v_profile.uid, v_local_date, 'streak', v_window, v_at)
-    on conflict (uid, reminder_date, kind, window) do nothing;
+    on conflict (uid, reminder_date, kind, "window") do nothing;
     if not found then continue; end if;
 
     v_notification_id := null;
@@ -440,9 +440,9 @@ end;
 $$;
 
 drop function if exists public.ensure_daily_engagement(text, integer, integer, timestamptz, integer);
-revoke all on function public.ensure_daily_engagement(text, integer, integer, timestamptz, text)
+revoke all on function public.ensure_daily_engagement(text, integer, integer, timestamptz, integer, text)
   from public, authenticated;
-grant execute on function public.ensure_daily_engagement(text, integer, integer, timestamptz, text)
+grant execute on function public.ensure_daily_engagement(text, integer, integer, timestamptz, integer, text)
   to anon, service_role;
 
 comment on function public.ensure_daily_engagement(text, integer, integer, timestamptz, int, text) is
