@@ -18,12 +18,15 @@
 --
 -- Signature change, so the old (integer, timestamptz) overload is dropped
 -- first (create-or-replace cannot change arguments), following the 0129
--- precedent. Grants match 0129 exactly. channel_feed keeps its p_before
--- cursor — channel pages are small and were not part of this change.
+-- precedent. The new signature itself is CREATE OR REPLACE so the file is
+-- replay-safe under the apply-twice proofs (Database + Undal CI) — a plain
+-- CREATE FUNCTION passes a single apply and fails the second. Grants match
+-- 0129 exactly. channel_feed keeps its p_before cursor — channel pages are
+-- small and were not part of this change.
 
 drop function if exists public.feed_candidates(integer, timestamptz);
 
-create function public.feed_candidates(
+create or replace function public.feed_candidates(
   p_limit integer default 60,
   p_before_at timestamptz default null,
   p_before_id uuid default null

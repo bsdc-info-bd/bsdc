@@ -10,7 +10,7 @@
  * (instant desc, id desc) order — the old `published_at < cursor` filter
  * duplicated or skipped the tie group at the page boundary.
  */
-import { asAnon, asOwner, check, makeDb, summary } from './lib.mjs';
+import { MIGRATIONS_DIR, asAnon, asOwner, check, makeDb, summary } from './lib.mjs';
 
 const db = await makeDb();
 const author = 't234-author';
@@ -105,5 +105,24 @@ check(
   'resuming mid-tie continues at the next id, not the next instant',
   JSON.stringify(memberPage.rows),
 );
+
+// Replay safety: the Database and Undal CI proofs apply every migration
+// twice. A plain CREATE FUNCTION (or CREATE INDEX without IF NOT EXISTS)
+// passes the first apply and fails the second — exactly how 0234 first
+// shipped. Re-apply the file wholesale, then prove the routine still works.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+const replayed = readFileSync(join(MIGRATIONS_DIR, '0234_feed_keyset_cursor.sql'), 'utf8');
+let replayError = '';
+try {
+  await asOwner(db, replayed);
+} catch (error) {
+  replayError = error instanceof Error ? error.message : String(error);
+}
+check(replayError === '', '0234 replays cleanly (second apply is a no-op)', replayError.slice(0, 200));
+const afterReplay = await db.query(
+  `select post_id from public.feed_candidates(1, null, null)`,
+);
+check(afterReplay.rows.length === 1, 'feed_candidates still answers after replay');
 
 process.exitCode = summary() > 0 ? 1 : 0;
