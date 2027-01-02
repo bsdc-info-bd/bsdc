@@ -14,7 +14,6 @@ import { MIGRATIONS_DIR, asAnon, asOwner, check, makeDb, summary } from './lib.m
 
 const db = await makeDb();
 const author = 't234-author';
-const uid = 't234-reader';
 
 const post = (suffix, slug, publishedAt, createdAt) => `
   insert into public.posts

@@ -44,10 +44,21 @@ class FeedPagingContractTest {
     @Test
     fun loadFeedAcceptsACursorAndForwardsItToBothQueryShapes() {
         assertTrue("loadFeed must take a before cursor", repository.contains("before: String? = null"))
-        // Ranked tabs go through feed_candidates, whose own cursor argument is p_before.
+        // Ranked tabs go through feed_candidates. Since 0234 its cursor is the composite
+        // (instant, id) pair — p_before_at / p_before_id — split out of the opaque pair
+        // cursor the caller carries; the bare-timestamp form now reaches only the kind tabs.
         assertTrue(
-            "the ranked branch must send the cursor as p_before",
-            repository.contains("put(\"p_before\", cursor?.let { JsonPrimitive(it) } ?: JsonNull)"),
+            "the ranked branch must split the pair cursor before calling the RPC",
+            repository.contains("val cursorPair = FeedPagination.parseCursorPair(cursor)"),
+        )
+        assertTrue(
+            "the ranked branch must send the cursor as p_before_at + p_before_id (0234)",
+            repository.contains("put(\"p_before_at\", cursorPair?.first?.let { JsonPrimitive(it) } ?: JsonNull)") &&
+                repository.contains("put(\"p_before_id\", cursorPair?.second?.let { JsonPrimitive(it) } ?: JsonNull)"),
+        )
+        assertFalse(
+            "the retired single-timestamp p_before argument must not return",
+            repository.contains("put(\"p_before\","),
         )
         // The kind tabs are plain PostgREST selects, where the same rule is a `lt.` filter.
         assertTrue(
@@ -69,7 +80,7 @@ class FeedPagingContractTest {
     fun theCursorComesFromTheCandidateSetNotTheRankedOutput() {
         assertTrue(
             "the cursor must be built from candidateRows",
-            repository.contains("orderedTimestamps = candidateRows.map { it.publishedAt.orEmpty() }"),
+            repository.contains("orderedPairs = candidateRows.map { it.publishedAt.orEmpty() to it.postId }"),
         )
         assertFalse(
             "the ranked outcome must not be used as a paging window",
