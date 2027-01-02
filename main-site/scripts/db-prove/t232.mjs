@@ -10,7 +10,68 @@
  * hours; push_claim_devices leases a device exactly once until
  * push_release_claims frees it.
  */
-import { as, asOwner, check, makeDb, summary } from './lib.mjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { as, asOwner, check, makeDb, MIGRATIONS_DIR, summary } from './lib.mjs';
+
+// --- 0. Populated-database replay (the production failure this guards) ----
+// The schema-from-nothing replay runs against an EMPTY profiles table. The
+// original §1 (backfill UPDATE, then ALTER TABLE) passed there and failed on
+// the live database: with rows present, the UPDATE queues deferred FK
+// trigger events for profiles and Postgres refuses the ALTER ("cannot ALTER
+// TABLE ... pending trigger events"). Seed one member BEFORE 0232, replay
+// the file in one transaction exactly as db-push does, and prove the
+// backfill + NOT NULL landing.
+{
+  const preDb = await makeDb({ maxExclusive: '0232' });
+  await asOwner(
+    preDb,
+    `
+    insert into public.profiles
+      (uid, username, display_name, status, quiet_hours_tz,
+       streak_reminders_enabled, streak_reminder_time, quiet_hours_enabled)
+    values ('t232-preseeded', 't232_preseeded', 'Pre Seeded', 'active', 'Asia/Kolkata', false, '09:00', false);
+    `,
+  );
+  const sql0232 = readFileSync(
+    join(MIGRATIONS_DIR, '0232_engagement_quota_claims_and_streak_windows.sql'),
+    'utf8',
+  );
+  let applyError = null;
+  try {
+    await preDb.exec('begin;\n' + sql0232 + '\ncommit;');
+  } catch (e) {
+    applyError = e;
+    await preDb.exec('rollback;').catch(() => {});
+  }
+  check(
+    applyError === null,
+    '0232 applies cleanly on a populated profiles table',
+    String(applyError?.message ?? ''),
+  );
+  if (!applyError) {
+    const seeded = (
+      await preDb.query(`select timezone from public.profiles where uid = 't232-preseeded'`)
+    ).rows[0];
+    check(
+      seeded?.timezone === 'Asia/Kolkata',
+      'timezone backfill takes each member\u2019s quiet_hours_tz',
+      JSON.stringify(seeded),
+    );
+    const col = (
+      await preDb.query(
+        `select is_nullable, column_default from information_schema.columns
+          where table_schema = 'public' and table_name = 'profiles' and column_name = 'timezone'`,
+      )
+    ).rows[0];
+    check(
+      col?.is_nullable === 'NO' && String(col?.column_default).includes('Asia/Dhaka'),
+      'timezone lands NOT NULL with the Asia/Dhaka default',
+      JSON.stringify(col),
+    );
+  }
+  await preDb.close();
+}
 
 const db = await makeDb();
 const secret = 't232_flush_secret_0123456789abcdef0123456789';
