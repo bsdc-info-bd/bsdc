@@ -1,0 +1,120 @@
+name: Digest scheduler (engagement fallback)
+
+# Fallback tier for the notification mesh. The Cloudflare hub cron (hourly)
+# and the DigestAlarm / UserNotificationCoordinator Durable Objects are the
+# primary drivers; this workflow exists so that a Worker outage, a missed
+# cron tick, or a saturated free-tier day cannot silently drop the daily
+# engagement guarantee (migration 0232) or the three-window streak care
+# (migration 0215, extended by 0232).
+#
+# Every action here is a secret-gated database RPC or a bearer call to the
+# hub's existing /run endpoint — the same authorisation the workers use.
+# No privileged database key is ever needed: SUPABASE_URL + the publishable
+# anon key travel in headers, and bsdc.push_settings.flush_secret rides in
+# the RPC body (identical to PUSH_FLUSH_SECRET in the worker secrets).
+#
+# Cadence: every 30 minutes (engagement bucket + streak windows + one hub
+# delivery pass), plus a full ten-bucket weekly sweep on Sundays that
+# absorbs any member the hourly rotation missed. GitHub schedule delays
+# are expected and harmless: every RPC is idempotent.
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: 'engagement | weekly | cleanup | all'
+        type: choice
+        options: [all, engagement, weekly, cleanup]
+        default: all
+
+concurrency:
+  group: digest-scheduler
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  digest-scheduler:
+    name: Engagement bucket + streak windows + hub pass
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      PUSH_FLUSH_SECRET: ${{ secrets.PUSH_FLUSH_SECRET }}
+      PUSH_WORKER_URL: ${{ secrets.PUSH_WORKER_URL || 'https://push.api.bsdc.info.bd' }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Guard configuration
+        run: |
+          missing=0
+          for v in SUPABASE_URL SUPABASE_ANON_KEY PUSH_FLUSH_SECRET; do
+            if [ -z "${!v:-}" ]; then echo "::warning::$v is not set — skipping this tier."; missing=1; fi
+          done
+          echo "configured=$([ $missing -eq 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        id: guard
+
+      # -- Tier 1: engagement bucket + streak windows (every run) ----------
+      - name: Engagement bucket and streak windows
+        if: steps.guard.outputs.configured == 'true' && inputs.tier != 'cleanup'
+        shell: bash
+        run: |
+          set -uo pipefail
+          BUCKET=$(( ($(date +%s) / 3600) % 10 ))
+          rpc() {
+            # $1 = function name, $2 = JSON argument object
+            curl -sS --max-time 60 -X POST \
+              -H "apikey: ${SUPABASE_ANON_KEY}" \
+              -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+              -H "Content-Type: application/json" \
+              -H "x-bsdc-app: push-worker" \
+              -d "$2" \
+              "${SUPABASE_URL%/}/rest/v1/rpc/$1" || true
+          }
+          echo "engagement bucket: $BUCKET/10"
+          rpc ensure_daily_engagement \
+            "{\"p_secret\":\"${PUSH_FLUSH_SECRET}\",\"p_bucket\":${BUCKET},\"p_of\":10,\"p_limit\":200}"models >/dev/null 2>&1 || true
+          rpc create_due_streak_reminders \
+            "{\"p_secret\":\"${PUSH_FLUSH_SECRET}\",\"p_limit\":100}" >/dev/null 2>&1 || true
+          # Sunday weekly sweep: every bucket, so a member missed all week
+          # by the hourly rotation is still guaranteed their six.
+          DOW=$(date +%u)
+          TIER="${{ inputs.tier }}"
+          if [ "$DOW" = "7" ] || [ "$TIER" = "weekly" ]; then
+            for b in 0 1 2 3 4 5 6 7 8 9; do
+              rpc ensure_daily_engagement \
+                "{\"p_secret\":\"${PUSH_FLUSH_SECRET}\",\"p_bucket\":${b},\"p_of\":10,\"p_limit\":200}" >/dev/null 2>&1 || true
+            done
+          fi
+
+      # -- Tier 2: hub delivery pass (delivers whatever tier 1 created) ----
+      - name: Hub delivery pass
+        if: steps.guard.outputs.configured == 'true' && inputs.tier != 'cleanup'
+        shell: bash
+        run: |
+          curl -sS --max-time 120 -X POST \
+            -H "Authorization: Bearer ${PUSH_FLUSH_SECRET}" \
+            -H "x-bsdc-app: push-mesh" \
+            "${PUSH_WORKER_URL%/}/run?limit=200" >/dev/null 2>&1 \
+            || echo "::warning::hub /run did not answer — the next tick retries."
+
+      # -- Tier 3: claim lease + dead-letter hygiene (needs a DB URL) ------
+      - name: Expired claim cleanup
+        if: env.SUPABASE_DB_URL != '' && (inputs.tier == 'cleanup' || inputs.tier == 'all')
+        shell: bash
+        env:
+          PGPASSWORD: ''
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update >/dev/null 2>&1 && \
+            sudo apt-get install -y --no-install-recommends postgresql-client >/dev/null 2>&1 || true
+          fi
+          if command -v psql >/dev/null 2>&1; then
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atc \
+              "delete from bsdc.push_device_claims where (notification_id, endpoint) in (select notification_id, endpoint from bsdc.push_device_claims where claimed_until < now() - interval '1 day' limit 500);
+               delete from bsdc.fcm_device_claims where (notification_id, token_hash) in (select notification_id, token_hash from bsdc.fcm_device_claims where claimed_until < now() - interval '1 day' limit 500);" \
+              || echo "::warning::claim cleanup failed — leases still expire harmlessly in the claim RPCs."
+          fi

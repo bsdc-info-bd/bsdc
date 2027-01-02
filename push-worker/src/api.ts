@@ -14,7 +14,7 @@
  */
 import type { Env } from './env';
 
-export interface DeviceRow {
+export interface DeviceRow extends ClaimLease {
   notification_id: string;
   uid: string;
   endpoint: string;
@@ -31,7 +31,12 @@ export interface DeviceRow {
   created_at: string;
 }
 
-export interface FcmDeviceRow {
+/** Present only on rows returned by the atomic claim routines (0232). */
+export interface ClaimLease {
+  claim_id?: string;
+}
+
+export interface FcmDeviceRow extends ClaimLease {
   notification_id: string;
   uid: string;
   token: string;

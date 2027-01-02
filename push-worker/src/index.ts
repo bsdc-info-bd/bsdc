@@ -66,6 +66,7 @@ import {
   runDigestPass,
 } from './digest-worker';
 import { DigestAlarm } from './digest-do';
+import { UserNotificationCoordinator } from './coordinator-do';
 import {
   handleInternalRun,
   meshHealth,
@@ -77,6 +78,7 @@ import { verifyMeshRequest } from './mesh-http';
 import { handleMessengerRequest, isMessengerRow, MESSENGER_KINDS } from './msg';
 import { reportDelivery, type TelemetryContext } from './telemetry';
 import { createDueStreakReminders } from './reminders';
+import { runEngagementPass } from './engagement';
 import {
   handleSmartIngest,
   runSmartDaily,
@@ -108,7 +110,7 @@ export {
   runLimit,
 };
 export type { Env, EngineGate, EngineOptions, RunStats };
-export { DigestAlarm };
+export { DigestAlarm, UserNotificationCoordinator };
 
 function json(body: unknown, status = 200): Response {
   return jsonResponse(body, status);
@@ -318,6 +320,7 @@ export default {
     // its own failure so one cannot cancel the others.
     const optionalStages = Promise.all([
       createDueStreakReminders(env, controller.scheduledTime).catch(() => 0),
+      runEngagementPass(env, { at: new Date(controller.scheduledTime) }).catch(() => undefined),
       runScheduledSmart(env, controller.scheduledTime).catch(() => undefined),
       runAffinityCron(env, controller.scheduledTime).catch(() => undefined),
       armDigestAlarm(env).catch(() => undefined),

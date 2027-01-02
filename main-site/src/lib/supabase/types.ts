@@ -3940,6 +3940,7 @@ export type Database = {
       };
       badge_admin_stats: { Args: never; Returns: Json };
       sync_my_badges: { Args: never; Returns: number };
+      update_my_timezone: { Args: { p_tz: string }; Returns: string };
       leaderboard: {
         Args: { p_sort?: string; p_window?: string; p_limit?: number };
         Returns: {

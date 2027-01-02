@@ -87,6 +87,14 @@ name = "DIGEST_ALARM"
 class_name = "DigestAlarm"
 script_name = "bsdc-push-digest"
 
+# Per-member engagement coordinator (0232). Class owned by bsdc-push-digest;
+# the hub binds it to arm one instance per deferred member at their next
+# allowed local boundary.
+[[durable_objects.bindings]]
+name = "COORDINATOR"
+class_name = "UserNotificationCoordinator"
+script_name = "bsdc-push-digest"
+
 # ---------------------------------------------------------------------------
 # Delivery telemetry. One data point per pass, written through `ctx.waitUntil`
 # so it never delays a send: worker role, gate, source, and the run counters.

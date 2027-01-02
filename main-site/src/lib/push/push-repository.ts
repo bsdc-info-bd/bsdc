@@ -90,6 +90,22 @@ function toDevice(row: PushDeviceRow | PushSubscriptionRow): PushDevice {
  * Records this device against this member. An endpoint that already exists moves
  * to whoever is signed in now, which is what a shared phone should do.
  */
+/**
+ * Zero-friction timezone capture (0232): the browser's own IANA zone is
+ * synced into `profiles.timezone`/`quiet_hours_tz` whenever push registers.
+ * It is fail-soft by design — a member one migration behind simply never
+ * syncs, and every digest keeps using the column it already had.
+ */
+export async function syncMyTimezone(): Promise<void> {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (typeof zone !== 'string' || zone === '') return;
+    await getSupabase().rpc('update_my_timezone', { p_tz: zone });
+  } catch {
+    // Best-effort: timezone sync must never break device registration.
+  }
+}
+
 export async function registerPushSubscription(
   subscription: PushSubscription,
   language: string,
@@ -183,6 +199,7 @@ export async function registerFcmToken(
     p_language: language === 'en' ? 'en' : 'bn',
   });
   if (error) throw toDataError(error);
+  await syncMyTimezone();
   return typeof data === 'string' ? data : '';
 }
 

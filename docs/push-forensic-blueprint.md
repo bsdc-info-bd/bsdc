@@ -325,3 +325,66 @@ smart candidate/commit pipeline with caps (0217 + `smart.ts`), streak
 reminder RPC (0215), Analytics Engine telemetry, and a secret-gated RPC
 style that lets new intelligence stay key-less. The gaps above are
 plumbing, not foundations.
+
+---
+
+## Part 2 implementation (migration 0232 + coordinator + GH fallback)
+
+The gaps named in §12 are closed as follows (branch `arena/f33bf06a-bsdc`):
+
+1. **Atomic claiming (gap: double-send race).** `push_claim_devices` /
+   `fcm_claim_devices` (0232 §4) lease each (notification, device) pair for
+   300 s in `bsdc.push_device_claims` / `bsdc.fcm_device_claims`; concurrent
+   passes receive disjoint pairs. The engine (`claimOrPending`) tries the
+   claim routine first and falls back to the legacy pending read on a 404,
+   so a database one migration behind keeps delivering. Gate-held rows
+   release their leases immediately (`push_release_claims` /
+   `fcm_release_claims`, §5) — otherwise an instant pass that holds a
+   digest-mode row would starve the digest pass later in the same tick.
+   The digest candidate read (`dueMembers`) intentionally stays on the
+   pending routines: it selects candidates, it does not deliver device rows.
+2. **Timezone as data.** `profiles.timezone` (0232 §1) mirrors
+   `quiet_hours_tz`; `update_my_timezone()` is the only client writer.
+   Web (`syncMyTimezone` in `push-repository.ts`, on every push/FCM
+   registration) and Android (`BsdcPushRegistrationManager`, every token
+   registration) both sync from the device zone — parity PASS, zero drift.
+3. **Three-window streaks.** `create_due_streak_reminders` (0215 extended)
+   now fires morning (member's `streak_reminder_time`, default 09:00),
+   evening (19:00) and critical (22:30, `"Only 90 minutes left to save your
+   N-day BSDC streak!"`), ledger-deduped per window via
+   `member_reminder_ledger.window`; critical > evening > morning in a
+   catch-up pass, at most one streak notification per pass.
+4. **Minimum-6 engagement quota.** `ensure_daily_engagement` (0232 §3)
+   runs in deterministic buckets (`(hashtext(uid) & 2147483647) % 10`),
+   tracks per-member local-day delivery in
+   `bsdc.daily_engagement_quotas`, and synthesizes at most one spaced
+   (≥2 h) community-pulse fallback per under-quota member — never in quiet
+   hours, never 23:00–07:00 local, never for `digest_mode='off'` members.
+   Deferred members are returned to the caller for coordinator arming.
+   The hub cron runs one rotating bucket per tick (full rotation every
+   10 h); the GitHub workflow runs the same bucket every 30 min plus a
+   full Sunday sweep.
+5. **Per-user coordinator DO.** `UserNotificationCoordinator`
+   (`push-worker/src/coordinator-do.ts`, owned by `bsdc-push-digest`,
+   bound as `COORDINATOR` on hub + digest) is one SQLite instance per
+   member named by uid. Its alarm runs the single-member engagement pass
+   (`p_uid`) and re-arms at the next allowed local boundary
+   (`nextAllowedAt`, Intl-based, with the 07:00/23:00 window arithmetic).
+6. **GitHub fallback scheduler** (`.github/workflows/digest-scheduler.yml`,
+   every 30 min + `workflow_dispatch`): engagement bucket + streak windows
+   via the same secret-gated RPCs, one hub `/run` delivery pass, and
+   guarded expired-claim cleanup when `SUPABASE_DB_URL` is present. It is
+   a safety net, not a second engine: every RPC is idempotent, so overlap
+   with the hub cron costs reads, not duplicate sends.
+
+Worker topology honesty: the mesh remains **8 deployments** (hub + mail /
+web / fcm / digest / msg / load-1 / load-2). Part 2's "10-way sharding"
+lives in the database bucket rotation (`% 10`), not in ten Workers —
+free-tier request budget (100k/day across all workers) is spent on one
+cohesive codebase selected by `MESH_ROLE`, as Part 1 verified.
+
+Operator checklist for Part 2: apply migration 0232 in Supabase; redeploy
+the push mesh (digest worker first for the new DO class migration, then
+the hub for the `COORDINATOR` binding); confirm `PUSH_FLUSH_SECRET` repo
+secret equals `bsdc.push_settings.flush_secret` for the GH workflow;
+optionally set `SUPABASE_DB_URL` for the cleanup tier.

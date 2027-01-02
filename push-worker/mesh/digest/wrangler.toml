@@ -48,9 +48,19 @@ service = "bsdc-push-fcm"
 name = "DIGEST_ALARM"
 class_name = "DigestAlarm"
 
+# Per-member engagement coordinator (0292→0232): one instance per member,
+# armed by the hub or the digest worker for the next allowed local boundary.
+[[durable_objects.bindings]]
+name = "COORDINATOR"
+class_name = "UserNotificationCoordinator"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["DigestAlarm"]
+
+[[migrations]]
+tag = "v2-coordinator"
+new_sqlite_classes = ["UserNotificationCoordinator"]
 
 [[analytics_engine_datasets]]
 binding = "PUSH_ANALYTICS"

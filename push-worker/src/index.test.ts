@@ -99,7 +99,7 @@ function stub(rows: DeviceRow[] | null, pushStatus = 201): Harness {
           args = {};
         }
         harness.rpc.push({ name, args });
-        if (name === 'push_pending_devices')
+        if (name === 'push_claim_devices')
           return new Response(JSON.stringify(rows ?? []), { status: 200 });
         if (name === 'push_mark_devices') return new Response(JSON.stringify(2), { status: 200 });
         return new Response('null', { status: 200 });
@@ -128,7 +128,7 @@ describe('the push engine', () => {
     expect(body.waiting).toBe(0);
     expect(body.sent).toBe(0);
     expect(harness.sends).toHaveLength(0);
-    expect(harness.rpc.map((call) => call.name)).toEqual(['push_pending_devices']);
+    expect(harness.rpc.map((call) => call.name)).toEqual(['push_claim_devices']);
   });
 
   it('wakes one device once for one notification, with the words encrypted in', async () => {
@@ -155,7 +155,7 @@ describe('the push engine', () => {
     expect((send?.init.body as Uint8Array).byteLength).toBeGreaterThan(64);
 
     // The secret travels in a body, and marking names the notification.
-    const pending = harness.rpc.find((call) => call.name === 'push_pending_devices');
+    const pending = harness.rpc.find((call) => call.name === 'push_claim_devices');
     expect(pending?.args['p_secret']).toBe('a'.repeat(48));
     const mark = harness.rpc.find((call) => call.name === 'push_mark_devices');
     expect(mark?.args['p_ids']).toEqual(['00000000-0000-0000-0000-000000000001']);
@@ -237,7 +237,7 @@ describe('the push engine', () => {
           const name = url.split('/rest/v1/rpc/')[1] ?? '';
           const args = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
           rpcCalls.push({ name, args });
-          if (name === 'push_pending_devices') {
+          if (name === 'push_claim_devices') {
             return new Response(JSON.stringify(pendingRows), { status: 200 });
           }
           if (name === 'push_mark_device_deliveries') {
@@ -398,7 +398,7 @@ describe('the cron', () => {
           typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
         const name = url.split('/rest/v1/rpc/')[1] ?? '';
         rpc.push(name);
-        if (name === 'push_pending_devices') return new Response('[]', { status: 200 });
+        if (name === 'push_claim_devices') return new Response('[]', { status: 200 });
         return new Response('', { status: 500 });
       }),
     );
@@ -425,7 +425,7 @@ describe('the cron', () => {
     await pending;
     expect(rpc).toContain('create_due_streak_reminders');
     expect(rpc).toContain('personalization_daily_candidates');
-    expect(rpc).toContain('push_pending_devices');
+    expect(rpc).toContain('push_claim_devices');
   });
 });
 
