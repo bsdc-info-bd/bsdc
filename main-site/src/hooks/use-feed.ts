@@ -166,10 +166,7 @@ export function useFeed(algorithm: FeedAlgorithm): UseFeedResult {
       // post into this page nor loses it to the next (0234).
       const oldest = candidates.reduce<FeedCursor | null>((acc, item) => {
         if (acc === null) return { at: item.publishedAt, id: item.postId };
-        if (
-          item.publishedAt < acc.at ||
-          (item.publishedAt === acc.at && item.postId < acc.id)
-        ) {
+        if (item.publishedAt < acc.at || (item.publishedAt === acc.at && item.postId < acc.id)) {
           return { at: item.publishedAt, id: item.postId };
         }
         return acc;

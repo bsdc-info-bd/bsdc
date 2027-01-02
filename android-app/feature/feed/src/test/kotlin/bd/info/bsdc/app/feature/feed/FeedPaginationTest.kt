@@ -200,7 +200,6 @@ class FeedPaginationTest {
         )
         assertNull(FeedPagination.nextCursorPair(fetchedOnPage = 45, pageSize = 45, orderedPairs = emptyList()))
     }
-    }
 
     // --- merging pages ------------------------------------------------------
 

@@ -101,7 +101,12 @@ describe('FeedList first-page window (0234)', () => {
   it('shows 20 posts first, reveals 20 more per scroll, and prefetches near the buffer end', () => {
     const loadMore = vi.fn();
     render(
-      <FeedList feed={makeFeed(45, loadMore)} emptyTitle="Empty" emptyDescription="None" resetKey="ranked" />,
+      <FeedList
+        feed={makeFeed(45, loadMore)}
+        emptyTitle="Empty"
+        emptyDescription="None"
+        resetKey="ranked"
+      />,
     );
     expect(screen.getAllByTestId('post-card')).toHaveLength(20);
     expect(loadMore).not.toHaveBeenCalled();
@@ -135,7 +140,12 @@ describe('FeedList first-page window (0234)', () => {
   it('asks for the next page when the buffer is already exhausted', () => {
     const loadMore = vi.fn();
     render(
-      <FeedList feed={makeFeed(20, loadMore)} emptyTitle="Empty" emptyDescription="None" resetKey="ranked" />,
+      <FeedList
+        feed={makeFeed(20, loadMore)}
+        emptyTitle="Empty"
+        emptyDescription="None"
+        resetKey="ranked"
+      />,
     );
     expect(screen.getAllByTestId('post-card')).toHaveLength(20);
     triggerSentinel();

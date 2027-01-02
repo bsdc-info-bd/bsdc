@@ -166,7 +166,9 @@ export function FeedList({
       {visiblePosts.map((post, index) => {
         const isFirstFeedAd =
           index === 3 ||
-          (visiblePosts.length > 0 && visiblePosts.length <= 3 && index === visiblePosts.length - 1);
+          (visiblePosts.length > 0 &&
+            visiblePosts.length <= 3 &&
+            index === visiblePosts.length - 1);
         const isRecurringFeedAd = index > 3 && (index - 3) % 8 === 0;
         const slotIndex = isFirstFeedAd ? 0 : Math.floor((index - 3) / 8);
         // Three paid placements per feed page; native billboards have their own
