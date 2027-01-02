@@ -388,3 +388,52 @@ the push mesh (digest worker first for the new DO class migration, then
 the hub for the `COORDINATOR` binding); confirm `PUSH_FLUSH_SECRET` repo
 secret equals `bsdc.push_settings.flush_secret` for the GH workflow;
 optionally set `SUPABASE_DB_URL` for the cleanup tier.
+
+---
+
+## Part 3 implementation (Workers AI tips + migration 0233)
+
+**Budget mathematics.** Generation is decoupled from distribution: a tip is
+generated once and matched to members in SQL, so inference cost is a function
+of the daily pool, never the audience. The pool is sized from active members
+`U` (`ai_daily_budget`) through fixed tiers — one-per-member below 50, then
+50 / 100 / 200 / 500 / 1,000 — and bounded by three brakes in
+`ai-digest-worker/src/budget.ts`: the tier, the absolute 1,500/day generation
+cap, and a Neuron circuit breaker at 9,000 estimated Neurons (≈6 per
+generation at `max_tokens` 512; measured usage replaces the estimate when the
+runtime reports it). 1,500 × 6 = 9,000 < 10,000 free-tier Neurons, so the
+worst legal day fits the free tier at 50 users and at 100M users alike.
+`scripts/verify-ai-notifications.mjs` proves this by simulation (10 vs
+10,000,000 members, second-run-same-day included) and that every member
+reaches ≥6 notifications/day with zero tip repeats across a week.
+
+**Pipeline.** Daily cron (`bsdc-ai-tips`, 02:00 UTC) → `ai_daily_budget` →
+`planPoolSize` → `llama-3.2-1b-instruct` waves of 5 → strict-JSON parse +
+schema sanitation (`parseGeneratedTip`: title ≤60, summary ≤140, tags
+sanitized, difficulty enum, markdown ≥120 chars) → `ai_publish_tips`
+(secret-gated; validates again server-side, de-duplicates slugs with `-2`/`-3`
+suffixes, inserts as published) → `ai_record_generation` (feeds the breaker)
+→ `ai_fanout_tips` (≤2/member/day, skills/interests tag overlap then newest,
+`bsdc.ai_tip_deliveries` seen-ledger, smart-daily-target respected) →
+notifications enter the existing mesh via the insert trigger. The GitHub
+fallback workflow also calls `ai_fanout_tips`; overlap is idempotent.
+
+**Publishing surface.** `/tips` (search + tag chips + difficulty filter +
+pagination, filters in the query string) and `/tips/[slug]` (MarkdownView
+with code highlighting, TechArticle JSON-LD, breadcrumbs) read the public
+`list_ai_tips`/`get_ai_tip`/`ai_tip_tags` RPCs. Edge middleware block 1d
+writes the per-tip OG/Twitter/canonical/JSON-LD shell from the same read for
+crawlers; `sitemap_urls`/`sitemap_sections` gained a `tips` section (0213
+definitions extended in 0233) plus `/sitemap-tips.xml`, and tips ride
+`/rss.xml`. Android parity: `BsdcRoute.Tips`/`TipDetail`, native list/detail
+screens over the same RPCs (`DiscoverRepository.fetchTips/fetchTip/
+fetchTipTags`), guest-browsable deep links in `BsdcNavGraph` — parity PASS
+with zero baseline drift.
+
+**Operator checklist for Part 3:** apply migration 0233; deploy
+`bsdc-ai-tips` (deploy.yml `ai-tips-worker` job wires install/typecheck/test/
+deploy + the three secrets from repo secrets); confirm the Workers AI free
+tier is enabled on the account. Note honestly: per-generation Neuron cost is
+estimated, not metered — if Cloudflare's dashboard shows faster draw, lower
+`AI_DAILY_GENERATION_CAP` or `NEURONS_PER_GENERATION_ESTIMATE`; the breaker
+architecture absorbs either without code changes to distribution.

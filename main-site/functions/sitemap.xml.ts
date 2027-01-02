@@ -47,6 +47,7 @@ export const onRequestGet: PagesFunction<RpcEnv> = async (context) => {
     ['sitemap-jobs.xml', ['jobs', 'gigs']],
     ['sitemap-marketplace.xml', ['marketproducts', 'shops']],
     ['sitemap-communities.xml', ['groups', 'projects']],
+    ['sitemap-tips.xml', ['tips']],
   ];
   const namedCovered = new Set<string>();
   for (const [file, names] of namedFiles) {

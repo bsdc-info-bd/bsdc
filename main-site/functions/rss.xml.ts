@@ -1,4 +1,4 @@
-import { escapeXml, siteOrigin, xmlResponse, type RpcEnv } from './_rpc';
+import { escapeXml, rpc, siteOrigin, xmlResponse, type RpcEnv } from './_rpc';
 import { fetchPublicPosts } from './_lib/public-posts';
 import { SITE } from '../src/lib/site';
 
@@ -60,6 +60,43 @@ export const onRequestGet: PagesFunction<RpcEnv> = async (context) => {
     })
     .join('\n');
 
+  // AI tech tips ride the same feed (0233): newest published tips first-class
+  // as items, so subscribers see them without polling the directory. A tag
+  // feed filters tips by the same tag; any read failure simply omits them.
+  const tipRows = await rpc<
+    Array<{
+      slug: string;
+      title: string;
+      summary: string;
+      category_tags: string[];
+      published_at: string | null;
+    }>
+  >(context.env, 'list_ai_tips', {
+    ...(tag.length > 0 ? { p_tag: tag } : {}),
+    p_page: 1,
+    p_page_size: 20,
+  }).catch(() => null);
+  const tipItems = (tipRows ?? [])
+    .map((tip) => {
+      const url = `${origin}/tips/${tip.slug}`;
+      const published = dateHeader(tip.published_at);
+      return [
+        '    <item>',
+        `      <title>${escapeXml(tip.title)}</title>`,
+        `      <link>${escapeXml(url)}</link>`,
+        `      <guid isPermaLink="true">${escapeXml(url)}</guid>`,
+        `      <description>${escapeXml(tip.summary)}</description>`,
+        published === '' ? '' : `      <pubDate>${published}</pubDate>`,
+        ...(Array.isArray(tip.category_tags) ? tip.category_tags : []).map(
+          (value) => `      <category>${escapeXml(value)}</category>`,
+        ),
+        '    </item>',
+      ]
+        .filter((line) => line !== '')
+        .join('\n');
+    })
+    .join('\n');
+
   const feedPath = `${origin}/rss.xml${tag.length > 0 ? `?tag=${encodeURIComponent(tag)}` : ''}`;
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/">
@@ -70,6 +107,7 @@ export const onRequestGet: PagesFunction<RpcEnv> = async (context) => {
     <language>bn-BD</language>
     <atom:link href="${escapeXml(feedPath)}" rel="self" type="application/rss+xml" />
 ${items}
+${tipItems}
   </channel>
 </rss>
 `;

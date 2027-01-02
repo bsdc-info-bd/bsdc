@@ -40,6 +40,14 @@ sealed interface BsdcRoute {
     @Serializable
     data class EventDetail(val slug: String) : BsdcRoute
 
+    /** AI tech tips directory (0233) — public, guest-browsable. */
+    @Serializable
+    data object Tips : BsdcRoute
+
+    /** One AI tech tip by slug. */
+    @Serializable
+    data class TipDetail(val slug: String) : BsdcRoute
+
     @Serializable
     data class JobDetail(val slug: String) : BsdcRoute
 
@@ -609,6 +617,21 @@ internal fun resolveNativePath(rawPath: String): ResolvedDeepLink {
             val projectSlug = extractSlashSlug(p, "/projects/")?.takeUnless { it == "new" }
             val learnSlug = singlePathSegment(p, "/learn/")
             val courseSlug = singlePathSegment(p, "/courses/")
+            val tipSlug = singlePathSegment(p, "/tips/")
+            // AI tech tips (0233): native directory/detail, guest-browsable.
+            // Resolved before the member-handle fallback below so /tips never
+            // becomes the (nonexistent) @tips profile, and push deep links
+            // (/tips/<slug>) open the tip in-app like every other entity.
+            if (cleanPath == "/tips" || tipSlug != null) {
+                ResolvedDeepLink(
+                    allowGuest = true,
+                    stack = if (tipSlug != null) {
+                        listOf(BsdcRoute.Tips, BsdcRoute.TipDetail(tipSlug))
+                    } else {
+                        listOf(BsdcRoute.Tips)
+                    },
+                )
+            } else {
             val knownBrowseRoots = setOf(
                 "/groups", "/g", "/events", "/jobs", "/gigs", "/freelance", "/gig",
                 "/projects", "/courses", "/learn", "/people", "/search",
@@ -694,6 +717,7 @@ internal fun resolveNativePath(rawPath: String): ResolvedDeepLink {
                     discoverSection = section,
                     stack = routes,
                 )
+            }
             }
         }
         else -> ResolvedDeepLink(allowGuest = true, tab = MainTab.HOME)

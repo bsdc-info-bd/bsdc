@@ -79,6 +79,11 @@ jobs:
             "{\"p_secret\":\"${PUSH_FLUSH_SECRET}\",\"p_bucket\":${BUCKET},\"p_of\":10,\"p_limit\":200}"models >/dev/null 2>&1 || true
           rpc create_due_streak_reminders \
             "{\"p_secret\":\"${PUSH_FLUSH_SECRET}\",\"p_limit\":100}" >/dev/null 2>&1 || true
+          # AI tip fan-out (0233): zero-inference tag matching over tips the
+          # bsdc-ai-tips Worker has already published. Idempotent via the
+          # seen-ledger, so overlapping the Worker's own fan-out is safe.
+          rpc ai_fanout_tips \
+            "{\"p_secret\":\"${PUSH_FLUSH_SECRET}\",\"p_limit\":500}" >/dev/null 2>&1 || true
           # Sunday weekly sweep: every bucket, so a member missed all week
           # by the hourly rotation is still guaranteed their six.
           DOW=$(date +%u)

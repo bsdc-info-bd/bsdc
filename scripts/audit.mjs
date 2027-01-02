@@ -63,21 +63,24 @@ const packages = readdirSync(root)
   .filter((name) => existsSync(join(root, name, 'package.json')))
   .sort();
 
-const webApps = packages.filter((name) => name !== 'corporate-kit' && name !== 'push-worker');
+const webApps = packages.filter(
+  (name) => name !== 'corporate-kit' && name !== 'push-worker' && name !== 'ai-digest-worker',
+);
 const consoles = webApps.filter((name) => name !== 'main-site');
 /**
- * The one Cloudflare Worker. It is a deployable unit with its own gates, but it
- * is not a Pages project: it has no index.html, no Vite build and no browser
- * bundle, so every audit that asks a question about a web application skips it.
+ * The Cloudflare Workers. Each is a deployable unit with its own gates, but
+ * none is a Pages project: no index.html, no Vite build, no browser bundle,
+ * so every audit that asks a question about a web application skips them.
+ * `bsdc-ai-tips` (ai-digest-worker) joins `bsdc-push` here in Part 3.
  */
-const workers = packages.filter((name) => name === 'push-worker');
+const workers = packages.filter((name) => name === 'push-worker' || name === 'ai-digest-worker');
 
 /* ------------------------------------------------------------------ *
  * 1. Shape of the delivery
  * ------------------------------------------------------------------ */
 
-check('A-01', 'Delivery', 'Sixteen JS packages and the native Android build carry gates', () => ({
-  ok: packages.length === 16 && has('android-app/settings.gradle.kts'),
+check('A-01', 'Delivery', 'Seventeen JS packages and the native Android build carry gates', () => ({
+  ok: packages.length === 17 && has('android-app/settings.gradle.kts'),
   evidence: `${packages.length} npm packages (${packages.join(', ')}) + native Gradle android-app/`,
 }));
 
@@ -86,15 +89,19 @@ check('A-02', 'Delivery', 'Fourteen web applications are deployable to Pages', (
   evidence: webApps.join(', '),
 }));
 
-check('A-14', 'Delivery', 'The push worker is a deployable unit of its own', () => ({
+check('A-14', 'Delivery', 'The workers are deployable units of their own', () => ({
   ok:
-    workers.length === 1 &&
+    workers.length === 2 &&
     has('push-worker/wrangler.toml') &&
     /crons\s*=\s*\[/.test(read('push-worker/wrangler.toml')) &&
-    has('push-worker/src/index.ts'),
+    has('push-worker/src/index.ts') &&
+    has('ai-digest-worker/wrangler.toml') &&
+    /crons\s*=\s*\[/.test(read('ai-digest-worker/wrangler.toml')) &&
+    has('ai-digest-worker/src/index.ts'),
   evidence:
     'push-worker/ has wrangler.toml with a cron trigger and its own entry point; ' +
-    'it is deployed by deploy.yml and gated by the push-worker job in ci.yml',
+    'ai-digest-worker/ has wrangler.toml with a cron trigger and its own entry point; ' +
+    'both are deployed by deploy.yml and gated by their own jobs in CI',
 }));
 
 check(
@@ -2630,7 +2637,11 @@ check(
     const suite = present ? read(suitePath) : '';
     const workflow = read('.github/workflows/browser.yml');
     const consoleNames = packages.filter(
-      (name) => name !== 'corporate-kit' && name !== 'push-worker' && name !== 'main-site',
+      (name) =>
+        name !== 'corporate-kit' &&
+        name !== 'push-worker' &&
+        name !== 'ai-digest-worker' &&
+        name !== 'main-site',
     );
     const missingFromSuite = consoleNames.filter((name) => !suite.includes(`'${name}'`));
     const buildSection = workflow

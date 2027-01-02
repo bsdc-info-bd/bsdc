@@ -528,6 +528,69 @@ jobs:
   # Runs directly on pushes from any branch (no merge to `main` needed)
   # as well as non-preview manual dispatches.
   # ---------------------------------------------------------------------------
+  ai-tips-worker:
+    name: AI tips worker → bsdc-ai-tips
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' && inputs.target != 'preview'
+    environment:
+      name: production
+    defaults:
+      run:
+        working-directory: ai-digest-worker
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Did the AI worker change?
+        id: changed
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${{ github.event.before }}^{commit}" 2>/dev/null; then
+            if git diff --quiet "${{ github.event.before }}" HEAD -- ../ai-digest-worker; then
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              echo "The AI tips worker did not change in this push."
+            else
+              echo "run=true" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install
+        if: steps.changed.outputs.run == 'true'
+        run: npm install --no-audit --no-fund
+      - name: Typecheck
+        if: steps.changed.outputs.run == 'true'
+        run: npm run typecheck
+      - name: Test
+        if: steps.changed.outputs.run == 'true'
+        run: npm run test
+      - name: Deploy
+        if: steps.changed.outputs.run == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          PUSH_FLUSH_SECRET: ${{ secrets.PUSH_FLUSH_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "::error title=Cloudflare credentials missing::AI tips deployment requires CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID."
+            exit 1
+          fi
+          ./node_modules/.bin/wrangler deploy --keep-vars
+          for pair in "SUPABASE_URL:$SUPABASE_URL" "SUPABASE_ANON_KEY:$SUPABASE_ANON_KEY" "PUSH_FLUSH_SECRET:$PUSH_FLUSH_SECRET"; do
+            name="${pair%%:*}"; value="${pair#*:}"
+            if [ -n "$value" ]; then
+              printf '%s' "$value" | ./node_modules/.bin/wrangler secret put "$name"
+            fi
+          done
+
   push-worker:
     name: Push worker mesh → bsdc-push
     runs-on: ubuntu-latest

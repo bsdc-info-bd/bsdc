@@ -108,6 +108,8 @@ import bd.info.bsdc.app.feature.discover.DigestScreen
 import bd.info.bsdc.app.feature.discover.DiscoverHubScreen
 import bd.info.bsdc.app.feature.discover.DiscoverSection
 import bd.info.bsdc.app.feature.discover.EventDetailScreen
+import bd.info.bsdc.app.feature.discover.TipsListScreen
+import bd.info.bsdc.app.feature.discover.TipDetailScreen
 import bd.info.bsdc.app.feature.discover.LeaderboardScreen
 import bd.info.bsdc.app.feature.discover.GigDetailScreen
 import bd.info.bsdc.app.feature.discover.GroupDetailScreen
@@ -1095,6 +1097,25 @@ fun BsdcAppShell(
                     onSignInRequired = { showAuthModal = true },
                     onOpenExternal = { url -> ExternalLinkHandler.open(context, url) },
                     mediaRepository = container.mediaRepository,
+                )
+            }
+
+            composable<BsdcRoute.Tips> {
+                TipsListScreen(
+                    repository = container.discoverRepository,
+                    language = language,
+                    onBack = { safeNavigateBack() },
+                    onOpenTip = { slug -> openRoute(BsdcRoute.TipDetail(slug)) },
+                )
+            }
+
+            composable<BsdcRoute.TipDetail> { entry ->
+                val route = entry.toRoute<BsdcRoute.TipDetail>()
+                TipDetailScreen(
+                    slug = route.slug,
+                    repository = container.discoverRepository,
+                    language = language,
+                    onBack = { safeNavigateBack() },
                 )
             }
 
