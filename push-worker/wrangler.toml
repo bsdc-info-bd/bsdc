@@ -66,8 +66,11 @@ service = "bsdc-push-digest"
 binding = "PUSH_MSG"
 service = "bsdc-push-msg"
 
-# The two consistent-hash load shards: each owns `hash(uid) % 2` of the uid
-# space for the non-messenger instant pass, with load-1 -> load-2 failover.
+# The consistent-hash load shards (0234): the live roster is whichever of
+# these bindings exist, in order, and each shard owns `hash(uid) % rosterSize`
+# of the uid space for the non-messenger instant pass, with failover to a
+# surviving sibling. `deploy.yml` deploys all four targets before the hub, so
+# binding a new slot never blocks on a missing Worker.
 [[services]]
 binding = "PUSH_LOAD_1"
 service = "bsdc-push-load-1"
@@ -75,6 +78,14 @@ service = "bsdc-push-load-1"
 [[services]]
 binding = "PUSH_LOAD_2"
 service = "bsdc-push-load-2"
+
+[[services]]
+binding = "PUSH_LOAD_3"
+service = "bsdc-push-load-3"
+
+[[services]]
+binding = "PUSH_LOAD_4"
+service = "bsdc-push-load-4"
 
 # ---------------------------------------------------------------------------
 # The event-driven digest alarm. `DigestAlarm` is exported by

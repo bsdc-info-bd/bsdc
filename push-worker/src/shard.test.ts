@@ -3,12 +3,13 @@ import {
   SHARD_COUNT,
   circuitOpen,
   hashUid,
+  parseShardIndex,
   recordFailure,
   recordSuccess,
   resetCircuitBreakers,
   shardOf,
 } from './shard';
-import { runLoadShards, runShardThrough, loadBindingFor } from './mesh';
+import { runLoadShards, runShardThrough, loadBindingFor, shardTargets } from './mesh';
 import { isMessengerRow, partitionMessengerRows, MESSENGER_KINDS } from './msg';
 import { reportDelivery, telemetryRole } from './telemetry';
 import { emptyStats, type RunStats } from './engine';
@@ -78,6 +79,61 @@ describe('consistent-hash sharding', () => {
     expect(sawZero && sawOne).toBe(true);
     expect(loadBindingFor({ ...baseEnv, PUSH_LOAD_1: load1 }, 'u')).toBeDefined();
   });
+
+  it('widens to a four-shard roster when all four slots are bound (0234)', () => {
+    const makeBinding = () => binding(() => new Response('{}'));
+    const load1 = makeBinding();
+    const load2 = makeBinding();
+    const load3 = makeBinding();
+    const load4 = makeBinding();
+    const bindings = [load1, load2, load3, load4];
+    const env = {
+      ...baseEnv,
+      PUSH_LOAD_1: load1,
+      PUSH_LOAD_2: load2,
+      PUSH_LOAD_3: load3,
+      PUSH_LOAD_4: load4,
+    };
+    expect(shardTargets(env).map((t) => [t.name, t.index])).toEqual([
+      ['load-1', 0],
+      ['load-2', 1],
+      ['load-3', 2],
+      ['load-4', 3],
+    ]);
+    const seen = new Set<string>();
+    for (let index = 0; index < 200; index += 1) {
+      const target = loadBindingFor(env, `member-${index}`);
+      expect(target).not.toBeNull();
+      seen.add(target?.name as string);
+      // The binding returned is the one bound in that slot.
+      expect(target?.binding).toBe(bindings[target?.index as number]);
+    }
+    expect(seen.size).toBe(4);
+  });
+
+  it('indexes a non-contiguous roster by position, not by name', () => {
+    const env = {
+      ...baseEnv,
+      PUSH_LOAD_1: binding(() => new Response('{}')),
+      PUSH_LOAD_3: binding(() => new Response('{}')),
+    };
+    expect(shardTargets(env).map((t) => [t.name, t.index])).toEqual([
+      ['load-1', 0],
+      ['load-3', 1],
+    ]);
+    expect(loadBindingFor(env, 'member-1')?.name).toMatch(/^load-[13]$/);
+  });
+
+  it('parses shard indexes from names, with the legacy fallback', () => {
+    expect(parseShardIndex('load-1')).toBe(0);
+    expect(parseShardIndex('load-2')).toBe(1);
+    expect(parseShardIndex('load-3')).toBe(2);
+    expect(parseShardIndex('load-4')).toBe(3);
+    expect(parseShardIndex('LOAD-3')).toBe(2);
+    expect(parseShardIndex('1')).toBe(1);
+    expect(parseShardIndex('all')).toBe(0);
+    expect(parseShardIndex('nonsense')).toBe(0);
+  });
 });
 
 describe('the shard circuit breaker', () => {
@@ -120,6 +176,29 @@ describe('load shard fan-out', () => {
     expect(calls.map((c) => c['shard']).sort()).toEqual(['load-1', 'load-2']);
     expect(calls.every((c) => c['gate'] === 'instant')).toBe(true);
     expect(calls.every((c) => c['of'] === 2)).toBe(true);
+    expect(calls.map((c) => c['index']).sort()).toEqual([0, 1]);
+  });
+
+  it('fans out over a four-shard roster with of=4 and position indexes (0234)', async () => {
+    const calls: Array<Record<string, unknown>> = [];
+    const makeShard = (name: string) =>
+      binding((_url, init) => {
+        calls.push({ name, ...(JSON.parse(String(init.body)) as Record<string, unknown>) });
+        return new Response(JSON.stringify({ waiting: 1, sent: 1, marked: 1 }), { status: 200 });
+      });
+    const env = {
+      ...baseEnv,
+      PUSH_LOAD_1: makeShard('load-1'),
+      PUSH_LOAD_2: makeShard('load-2'),
+      PUSH_LOAD_3: makeShard('load-3'),
+      PUSH_LOAD_4: makeShard('load-4'),
+    };
+    const stats = emptyStats();
+    const coverage = await runLoadShards(env, 100, 's'.repeat(48), stats);
+    expect(coverage).toBe(0b1111);
+    expect(calls.map((c) => c['shard']).sort()).toEqual(['load-1', 'load-2', 'load-3', 'load-4']);
+    expect(calls.every((c) => c['of'] === 4)).toBe(true);
+    expect(calls.map((c) => c['index']).sort()).toEqual([0, 1, 2, 3]);
   });
 
   it('fails a dead shard over to its sibling with an all-shards pass', async () => {

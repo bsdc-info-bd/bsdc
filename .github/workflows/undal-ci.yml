@@ -11,6 +11,12 @@ name: Undal CI
 #
 #   every push / PR touching Undal  -> all gates
 #   workflow_dispatch               -> all gates, optionally with the DB proof
+#
+# Sunset (0234, docs/undal-sunset.md): the Undal Android app and web apps were
+# removed, and with them their gates (Kotlin lint, module-graph and channel
+# parity checks, the site prerender/bundle/secret scans, release-check). What
+# remains — the Workers, packages, schema and deployment planning — keeps the
+# full gate set below.
 
 on:
   push:
@@ -81,34 +87,10 @@ jobs:
         # document that was never written for two responses before this existed.
         run: node undal/scripts/lint-docs.mjs
 
-      - name: No layout floor wider than the 50 px viewport
-        # The brief asks for no structural breakage from 50 px to ultrawide. There is
-        # no browser here, so what can be checked is checked: a fixed min-width, and a
-        # `nowrap` outside the value-and-tab-strip exemptions.
-        run: node undal/scripts/audit-narrow.mjs
-
       - name: No migration commits the caller's transaction
         # `psql --single-transaction` is what makes a proof's fixtures safe, and a bare
         # `commit;` inside a file ends that transaction behind psql's back.
         run: node undal/scripts/lint-txn.mjs
-
-      - name: Kotlin brackets, strings and packages (no JDK needed)
-        # There is no compiler in the code job, and the only thing that has ever parsed a
-        # `.kt` file is the Android workflow minutes later. This catches the four shapes
-        # that account for every Kotlin red push so far.
-        run: node undal/scripts/lint-kotlin.mjs
-
-      - name: The Android module graph points one way
-        # Gradle enforces the layering at compile time; this enforces it in ninety
-        # seconds, and catches the two mistakes a build does not: a dependency added to
-        # the wrong module's build file, and an import in a layer that may not have it.
-        run: node undal/scripts/audit-android-modules.mjs
-
-      - name: The generated Android channels match the platform table
-        # A notification sent to a channel the phone never created is dropped by Android
-        # with no error on either side: FCM returns 200, the Worker logs "delivered", and
-        # the rider hears nothing. The Kotlin is generated; this proves it is not stale.
-        run: node undal/scripts/gen-android-channels.mjs --check
 
       - name: The feature registry matches the routers
         # Generated from `Router.describe()` — 159 routes across 7 Workers. A stale
@@ -594,54 +576,12 @@ jobs:
         working-directory: undal
         run: npm run test --if-present
 
-      - name: Prerender the public site
-        # The site is static output, so a broken page builder is a broken deploy.
-        # Building it here means the failure lands on the push, not on the CDN.
-        if: steps.detect.outputs.present == 'true'
-        working-directory: undal
-        run: npm run build --if-present
-
       - name: Prove edge deploy planning and bundle each Worker with Wrangler
         working-directory: undal
         run: |
           python3 -m unittest discover -s test -p 'test_deploy_edge.py'
           python3 scripts/deploy-edge.py plan
           python3 scripts/deploy-edge.py dry-run
-
-      - name: The tree is releasable
-        # Version agreement across package.json and Gradle, the tag matching the tree when
-        # this is a tag build, and no App Link placeholder surviving into the build.
-        working-directory: undal
-        run: node scripts/release-check.mjs
-
-      - name: Prerendered site meets its weight and link budget
-        # Catches the defect class a prerenderer cannot see: a template referencing a
-        # file the build never wrote. Three brand images were a 404 on the home page
-        # until this gate existed.
-        working-directory: undal
-        run: node scripts/audit-bundle.mjs
-
-      - name: Prerendered site is real HTML
-        if: steps.detect.outputs.present == 'true'
-        run: |
-          set -o pipefail
-          for file in undal/apps/site/dist/index.html undal/apps/site/dist/en/index.html; do
-            test -s "$file" || { echo "::error title=Empty page::$file was not written"; exit 1; }
-            grep -q '<html lang=' "$file" || { echo "::error title=No language::$file has no lang attribute"; exit 1; }
-            grep -q '<main id="main"' "$file" || { echo "::error title=No main landmark::$file has no main"; exit 1; }
-          done
-          echo "Prerendered pages are well-formed."
-
-      - name: No server secret can reach a client bundle
-        if: steps.detect.outputs.present == 'true'
-        run: |
-          set -o pipefail
-          if grep -rnE 'SERVICE_ROLE|FIREBASE_PRIVATE_KEY|IMGBB_API_KEY|CLOUDINARY_API_SECRET' \
-               undal/apps/*/src 2>/dev/null; then
-            echo "::error title=Secret in client bundle::A server-only secret name appears in app source."
-            exit 1
-          fi
-          echo "No server-only secret names in client source."
 
   # ---------------------------------------------------------------------------
   # Result: one required check for branch protection.

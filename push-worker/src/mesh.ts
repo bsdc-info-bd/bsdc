@@ -50,7 +50,7 @@ import { jsonResponse, readJsonBody, runLimit, type WorkerCounters } from './sup
 import { digestGateFrom } from './digest';
 import { runDigestPass, type DigestPassResult } from './digest-worker';
 import { delegateMessenger, isMessengerRow } from './msg';
-import { circuitOpen, recordFailure, recordSuccess, shardOf, SHARD_COUNT } from './shard';
+import { circuitOpen, parseShardIndex, recordFailure, recordSuccess, shardOf } from './shard';
 
 export interface MeshBindings {
   web: boolean;
@@ -83,7 +83,9 @@ export function directMode(env: Env): boolean {
     !bindings.digest &&
     !bindings.msg &&
     !bindings.load1 &&
-    !bindings.load2
+    !bindings.load2 &&
+    env.PUSH_LOAD_3 === undefined &&
+    env.PUSH_LOAD_4 === undefined
   );
 }
 
@@ -109,36 +111,43 @@ function addDigestResult(target: RunStats, source: Partial<DigestPassResult>): v
   target.skipped += source.skipped ?? 0;
 }
 
-/** The binding that owns a member's uid: `hash(uid) % 2`, load-1 or load-2. */
-export function loadBindingFor(
-  env: Env,
-  uid: string,
-): { name: string; binding: Fetcher; index: number } | null {
-  const index = shardOf(uid, SHARD_COUNT);
-  if (index === 0 && env.PUSH_LOAD_1 !== undefined) {
-    return { name: 'load-1', binding: env.PUSH_LOAD_1, index };
-  }
-  if (index === 1 && env.PUSH_LOAD_2 !== undefined) {
-    return { name: 'load-2', binding: env.PUSH_LOAD_2, index };
-  }
-  return null;
-}
-
 interface ShardTarget {
   name: string;
   index: number;
   binding: Fetcher;
 }
 
-function shardTargets(env: Env): ShardTarget[] {
+/**
+ * The live load-shard roster: whichever `PUSH_LOAD_N` bindings exist, in slot
+ * order, indexed by roster position (0234). The roster — not a constant — is
+ * the hash space: with four bound shards a uid lands on `hash(uid) % 4`, with
+ * two on `hash(uid) % 2`, and an unbound middle slot (`load-2` missing,
+ * `load-3` bound) simply does not exist for this deployment. Every pass
+ * recomputes the roster from the environment, so binding a new shard worker
+ * widens distribution on the next deploy with no code change.
+ */
+export function shardTargets(env: Env): ShardTarget[] {
+  const slots: Array<readonly [string, Fetcher | undefined]> = [
+    ['load-1', env.PUSH_LOAD_1],
+    ['load-2', env.PUSH_LOAD_2],
+    ['load-3', env.PUSH_LOAD_3],
+    ['load-4', env.PUSH_LOAD_4],
+  ];
   const targets: ShardTarget[] = [];
-  if (env.PUSH_LOAD_1 !== undefined) {
-    targets.push({ name: 'load-1', index: 0, binding: env.PUSH_LOAD_1 });
-  }
-  if (env.PUSH_LOAD_2 !== undefined) {
-    targets.push({ name: 'load-2', index: 1, binding: env.PUSH_LOAD_2 });
+  for (const [name, binding] of slots) {
+    if (binding !== undefined) targets.push({ name, index: targets.length, binding });
   }
   return targets;
+}
+
+/** The binding that owns a member's uid: `hash(uid) % rosterSize` over the live roster. */
+export function loadBindingFor(
+  env: Env,
+  uid: string,
+): { name: string; binding: Fetcher; index: number } | null {
+  const targets = shardTargets(env);
+  if (targets.length === 0) return null;
+  return targets[shardOf(uid, targets.length)] ?? null;
 }
 
 async function callShard(
@@ -187,7 +196,11 @@ export async function runLoadShards(
           limit,
           gate: 'instant',
           shard: target.name,
-          of: SHARD_COUNT,
+          // The roster position is spelled out (0234): with a non-contiguous
+          // roster `load-4` may sit at position 2 of 3, and the worker must
+          // filter on the position the hub meant, not on its name.
+          index: target.index,
+          of: targets.length,
           skipMessenger,
         }),
       }),
@@ -217,21 +230,21 @@ export async function runLoadShards(
     }
   }
 
-  // Failover load-1 -> load-2: one failed shard's members are handed to a
-  // sibling that just answered, which runs the whole uid space once.
+  // Failover: one failed shard's members are handed to a sibling that just
+  // answered, which runs the whole uid space once.
   if (failed.length > 0 && survivor !== null && failed.length < targets.length) {
     const body = await callShard(survivor, secret, {
       limit,
       gate: 'instant',
       shard: 'all',
-      of: SHARD_COUNT,
+      of: targets.length,
       skipMessenger,
     });
     if (body !== null) {
       addTransportCounters(stats, numericFields(body, TRANSPORT_COUNTER_KEYS));
       if (!deliveryRunIncomplete(body)) {
         recordSuccess(`shard:${survivor.name}`);
-        coverage = (1 << SHARD_COUNT) - 1;
+        coverage = (1 << targets.length) - 1;
       } else {
         recordFailure(`shard:${survivor.name}`);
       }
@@ -262,10 +275,16 @@ export async function runShardThrough(
   gate: 'off' | 'instant' | 'digest',
   limit: number,
   skipMessenger: boolean,
+  indexOverride?: number,
 ): Promise<ShardRunStats> {
   const size = Math.max(1, Math.trunc(of));
   const all = shard === 'all';
-  const index = shard === 'load-2' || shard === '1' ? 1 : 0;
+  // The hub sends the roster position it meant (0234); the name is only the
+  // fallback for older callers, where `load-2` was the sole non-zero name.
+  const index =
+    indexOverride !== undefined && Number.isFinite(indexOverride)
+      ? Math.max(0, Math.trunc(indexOverride))
+      : parseShardIndex(shard);
   const keep = (row: { kind: string; url?: string | null } & { uid?: string }): boolean => {
     if (skipMessenger && isMessengerRow(row)) return false;
     if (all) return true;
@@ -353,7 +372,8 @@ export async function runMesh(env: Env, options: MeshRunOptions = {}): Promise<R
   const fcmBinding = env.PUSH_FCM;
   const digestBinding = env.PUSH_DIGEST;
   const msgBinding = env.PUSH_MSG;
-  const hasShards = env.PUSH_LOAD_1 !== undefined || env.PUSH_LOAD_2 !== undefined;
+  const shardRoster = shardTargets(env);
+  const hasShards = shardRoster.length > 0;
   let answeredDigest = false;
 
   // The digest tick covers members on hourly/daily/weekly; it runs beside the
@@ -400,7 +420,7 @@ export async function runMesh(env: Env, options: MeshRunOptions = {}): Promise<R
       messengerPromise,
       runLoadShards(env, limit, mesh, stats, skipMessenger),
     ]);
-    const allCovered = coverage === (1 << SHARD_COUNT) - 1;
+    const allCovered = coverage === (1 << shardRoster.length) - 1;
     if (!allCovered) {
       // At least one shard did not answer its half: the transports (or the
       // hub's own engine) cover the instant pass. Rows already delivered by a
@@ -591,7 +611,11 @@ export function meshHealth(env: Env): Record<string, unknown> {
       msg: bindings.msg,
       load1: bindings.load1,
       load2: bindings.load2,
+      load3: env.PUSH_LOAD_3 !== undefined,
+      load4: env.PUSH_LOAD_4 !== undefined,
     },
+    /** Live load-shard roster size (0234): the bound `PUSH_LOAD_N` count. */
+    shards: shardTargets(env).length,
     internalSecret: (env.PUSH_INTERNAL_SECRET ?? '').trim().length >= 32,
     alarm: env.DIGEST_ALARM !== undefined,
   };

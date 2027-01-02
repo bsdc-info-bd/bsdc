@@ -1,5 +1,5 @@
 import { CheckCircle2, Compass, Pin, SlidersHorizontal } from 'lucide-react';
-import { Fragment, useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdSlot } from '@/components/ads/AdSlot';
 import { BillboardSlot } from '@/components/billboards/BillboardSlot';
@@ -23,7 +23,18 @@ export interface FeedListProps {
   emptyDescription: string;
   /** Home reserves one paid slot for its sidebar; other feeds use the full budget. */
   maxAds?: number | undefined;
+  /**
+   * When this changes the visible window resets to the first page — the
+   * algorithm tab owns it, so switching tabs never leaves the reader staring
+   * at post forty of a feed they just left.
+   */
+  resetKey?: string;
 }
+
+/** Posts on screen before the first scroll: the first-load budget (0234). */
+export const FEED_FIRST_PAGE = 20;
+/** Posts revealed per scroll-to-bottom step once the first page is showing. */
+export const FEED_REVEAL_STEP = 20;
 
 /** Renders a ranked feed with impression tracking and an infinite sentinel. */
 export function FeedList({
@@ -31,6 +42,7 @@ export function FeedList({
   emptyTitle,
   emptyDescription,
   maxAds = MAX_PAID_ADS_PER_PAGE,
+  resetKey,
 }: FeedListProps) {
   const { t } = useTranslation();
   const breakpoint = useBillboardBreakpoint();
@@ -39,16 +51,35 @@ export function FeedList({
   const paidAdLimit = Math.max(0, Math.min(MAX_PAID_ADS_PER_PAGE, Math.floor(maxAds)));
   const sentinel = useRef<HTMLDivElement | null>(null);
   const { loadMore, hasNextPage, isFetchingNextPage } = feed;
-  // One request quotes the thread for the whole page of cards; each card
-  // reads its own entry from the map.
-  const topComments = useTopComments(feed.posts.map((post) => post.id));
+  // The first screenful is 20 posts; scrolling reveals the next 20 from the
+  // already-ranked buffer, and only when the buffer runs dry does the
+  // sentinel reach the network for the next candidate page (0234). A new
+  // tab (resetKey) starts the window over at the first page.
+  const [visibleCount, setVisibleCount] = useState(FEED_FIRST_PAGE);
+  useEffect(() => {
+    setVisibleCount(FEED_FIRST_PAGE);
+  }, [resetKey]);
+  const visiblePosts = feed.posts.slice(0, visibleCount);
+  // One request quotes the thread for the visible page of cards; each card
+  // reads its own entry from the map. Buffered-but-hidden posts stay out of
+  // the request until they are revealed.
+  const topComments = useTopComments(visiblePosts.map((post) => post.id));
 
   useEffect(() => {
     const node = sentinel.current;
     if (node === null || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadMore();
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        if (visibleCount < feed.posts.length) {
+          const next = Math.min(visibleCount + FEED_REVEAL_STEP, feed.posts.length);
+          setVisibleCount(next);
+          // Nearing the end of the buffer, prefetch the next candidate page
+          // so the following reveal never waits on the network.
+          if (feed.posts.length - next < FEED_REVEAL_STEP) loadMore();
+        } else {
+          loadMore();
+        }
       },
       { rootMargin: '600px 0px' },
     );
@@ -56,7 +87,7 @@ export function FeedList({
     return () => {
       observer.disconnect();
     };
-  }, [loadMore, hasNextPage, isFetchingNextPage]);
+  }, [loadMore, hasNextPage, isFetchingNextPage, visibleCount, feed.posts.length]);
 
   if (feed.isLoading) {
     return <PageSkeleton label={t('feed.loading')} />;
@@ -132,10 +163,10 @@ export function FeedList({
         </Alert>
       ) : null}
 
-      {feed.posts.map((post, index) => {
+      {visiblePosts.map((post, index) => {
         const isFirstFeedAd =
           index === 3 ||
-          (feed.posts.length > 0 && feed.posts.length <= 3 && index === feed.posts.length - 1);
+          (visiblePosts.length > 0 && visiblePosts.length <= 3 && index === visiblePosts.length - 1);
         const isRecurringFeedAd = index > 3 && (index - 3) % 8 === 0;
         const slotIndex = isFirstFeedAd ? 0 : Math.floor((index - 3) / 8);
         // Three paid placements per feed page; native billboards have their own
@@ -194,11 +225,11 @@ export function FeedList({
 
       <div ref={sentinel} aria-hidden className="h-px" />
 
-      {feed.isFetchingNextPage ? (
+      {feed.isFetchingNextPage && visibleCount >= feed.posts.length ? (
         <p className="py-4 text-center text-sm text-muted">{t('feed.loadingMore')}</p>
       ) : null}
 
-      {!feed.hasNextPage ? (
+      {!feed.hasNextPage && visibleCount >= feed.posts.length ? (
         <p className="py-4 text-center text-sm text-muted">{t('feed.end')}</p>
       ) : null}
     </div>

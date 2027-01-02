@@ -130,6 +130,78 @@ class FeedPaginationTest {
         assertNull(FeedPagination.nextCursor(fetchedOnPage = 45, pageSize = 45, orderedTimestamps = emptyList()))
     }
 
+    // --- composite (instant, id) cursor (0234) ------------------------------
+
+    @Test
+    fun compositeCursorPicksTheOldestPair() {
+        assertEquals(
+            "2026-01-02T09:00:00+00:00|b-id",
+            FeedPagination.cursorPairFor(
+                listOf(
+                    "2026-01-04T09:00:00+00:00" to "a-id",
+                    "2026-01-02T09:00:00+00:00" to "b-id",
+                    "2026-01-03T09:00:00+00:00" to "c-id",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun compositeCursorBreaksTiesOnId() {
+        // Same instant three times: the server orders id DESC, so the oldest entry of the
+        // page — its continuation cursor — is the SMALLEST id of the tie group.
+        assertEquals(
+            "2026-01-02T09:00:00+00:00|a-id",
+            FeedPagination.cursorPairFor(
+                listOf(
+                    "2026-01-02T09:00:00+00:00" to "c-id",
+                    "2026-01-02T09:00:00+00:00" to "a-id",
+                    "2026-01-02T09:00:00+00:00" to "b-id",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun compositeCursorIgnoresPairsWithABlankHalf() {
+        assertNull(FeedPagination.cursorPairFor(emptyList()))
+        assertNull(FeedPagination.cursorPairFor(listOf("" to "x-id", "2026-01-02T09:00:00+00:00" to "  ")))
+        assertEquals(
+            "2026-01-02T09:00:00+00:00|x-id",
+            FeedPagination.cursorPairFor(listOf("" to "y-id", "2026-01-02T09:00:00+00:00" to "x-id")),
+        )
+    }
+
+    @Test
+    fun compositeCursorRoundTripsThroughParse() {
+        val cursor = FeedPagination.cursorPairFor(
+            listOf("2026-01-02T09:00:00Z" to "b-id", "2026-01-03T09:00:00Z" to "a-id"),
+        )
+        assertEquals("2026-01-02T09:00:00Z" to "b-id", FeedPagination.parseCursorPair(cursor))
+    }
+
+    @Test
+    fun bareTimestampsAreNotPairCursors() {
+        // A kind tab's single-timestamp cursor fed to the ranked path reads as page one,
+        // never as a guessed pair.
+        assertNull(FeedPagination.parseCursorPair("2026-01-02T09:00:00+00:00"))
+        assertNull(FeedPagination.parseCursorPair(null))
+        assertNull(FeedPagination.parseCursorPair(""))
+        assertNull(FeedPagination.parseCursorPair("2026-01-02T09:00:00+00:00|"))
+    }
+
+    @Test
+    fun compositeNextCursorNeedsAFullPage() {
+        val pairs = listOf("2026-01-02T09:00:00+00:00" to "b-id")
+        assertNull(FeedPagination.nextCursorPair(fetchedOnPage = 44, pageSize = 45, orderedPairs = pairs))
+        assertEquals(
+            "2026-01-02T09:00:00+00:00|b-id",
+            FeedPagination.nextCursorPair(fetchedOnPage = 45, pageSize = 45, orderedPairs = pairs),
+        )
+        assertNull(FeedPagination.nextCursorPair(fetchedOnPage = 45, pageSize = 45, orderedPairs = emptyList()))
+    }
+    }
+
     // --- merging pages ------------------------------------------------------
 
     @Test

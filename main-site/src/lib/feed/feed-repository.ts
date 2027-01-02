@@ -1,4 +1,9 @@
-import { POST_SELECT, toPost, type JoinedPostRow, type Post } from '@/lib/content/post-repository';
+import {
+  FEED_POST_SELECT,
+  toPost,
+  type FeedJoinedPostRow,
+  type Post,
+} from '@/lib/content/post-repository';
 import { getSupabase } from '@/lib/supabase/client';
 import { toDataError } from '@/lib/supabase/errors';
 import {
@@ -42,29 +47,43 @@ function toCandidate(row: CandidateRow): FeedCandidate {
   };
 }
 
+/** The keyset position an older page resumes below (0234). */
+export interface FeedCursor {
+  /** The oldest candidate's feed instant (published_at, coalesced). */
+  at: string;
+  /** The oldest candidate's id — breaks the instant tie exactly. */
+  id: string;
+}
+
 /** Stage one: the database returns only what this viewer is allowed to read. */
 export async function fetchCandidates(
   limit: number,
-  before: string | null,
+  before: FeedCursor | null,
 ): Promise<FeedCandidate[]> {
   const { data, error } = await getSupabase()
-    .rpc('feed_candidates', { p_limit: limit, p_before: before })
+    .rpc('feed_candidates', {
+      p_limit: limit,
+      p_before_at: before?.at ?? null,
+      p_before_id: before?.id ?? null,
+    })
     .returns<CandidateRow[]>();
   if (error) throw toDataError(error);
   return (data ?? []).map(toCandidate);
 }
 
 /**
- * Loads the full posts for an already ranked list of ids and restores that
- * order, because PostgREST returns rows in whatever order it likes.
+ * Loads the lean card rows for an already ranked list of ids and restores
+ * that order, because PostgREST returns rows in whatever order it likes.
+ * Cards never render `body`, so hydration selects FEED_POST_SELECT (0234):
+ * the post page still reads the full row by slug.
  */
 export async function hydratePosts(ids: readonly string[]): Promise<Post[]> {
   if (ids.length === 0) return [];
   const { data, error } = await getSupabase()
     .from('posts')
-    .select(POST_SELECT)
+    .select(FEED_POST_SELECT)
     .in('id', ids)
-    .returns<JoinedPostRow[]>();
+    .returns<FeedJoinedPostRow[]>();
   if (error) throw toDataError(error);
 
   const posts = (data ?? []).map(toPost);

@@ -1,0 +1,31 @@
+# bsdc-push-load-3 — consistent-hash load shard 3 of the notification mesh.
+#
+# Same shape as load-1/load-2 (0234): stateless, no cron, no storage. The hub
+# asks each bound shard over a service binding (PUSH_LOAD_3) with its roster
+# position spelled out, so this worker filters `hash(uid) % rosterSize` for
+# its own slot of the live roster — with four shards bound that is slot 2 of 4.
+# When a sibling does not answer, a survivor is asked once more with
+# `shard: "all"` to cover the whole uid space for that tick. Holds the
+# transport credentials it needs (pushed by deploy.yml) so it can deliver
+# without calling the transport Workers again.
+name = "bsdc-push-load-3"
+main = "../../src/index.ts"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+routes = [{ pattern = "load-3.api.bsdc.info.bd", custom_domain = true }]
+
+[observability]
+enabled = true
+
+[vars]
+MESH_ROLE = "load-3"
+DIGEST_GATE = "instant"
+SITE_URL = "https://www.bsdc.info.bd"
+VERBOSE = "0"
+
+# One delivery data point per pass (role, gate, source, counters), written
+# through `ctx.waitUntil` so it never delays a send. Optional in code.
+[[analytics_engine_datasets]]
+binding = "PUSH_ANALYTICS"
+dataset = "bsdc_push_delivery"

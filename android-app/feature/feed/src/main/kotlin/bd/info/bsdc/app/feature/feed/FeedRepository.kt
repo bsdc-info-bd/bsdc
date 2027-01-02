@@ -253,6 +253,17 @@ class FeedRepository(
                 // what lets every hydration path (feed, single post, by-id) carry attribution without
                 // any of them having to ask separately.
                 ",channels(slug,name,groups(slug,name))"
+
+        /**
+         * The card projection (0234): every column a feed card renders, and neither `body` nor
+         * `code`. [POST_SELECT] stays for the detail fetch (`fetchPostBySlugOrId`), which is the
+         * only path that shows the full markdown; hydrating forty-five full bodies for twenty
+         * cards was the feed's largest payload on the free tier.
+         */
+        private const val FEED_POST_SELECT =
+            "id,author_uid,kind,status,visibility,slug,title,excerpt,cover_url,language,code_language,reading_time,views_count,likes_count,comments_count,is_sensitive,allow_comments,channel_id,published_at,edited_at,deleted_at,created_at,pin_rank," +
+                "profiles:author_uid(uid,username,display_name,avatar_url,verified_until),post_tags(tag_slug),poll_options(id,label,votes,position),post_media(media_id,position,alt_text,media_assets(url,thumb_url,width,height)),channels(slug,name,groups(slug,name))"
+
         private const val COMMENT_SELECT =
             "id,post_id,author_uid,parent_id,root_id,depth,body,status,likes_count,replies_count,is_answer,edited_at,created_at,updated_at," +
                 "image_url,image_thumb_url,image_alt,image_width,image_height," +
@@ -283,11 +294,17 @@ class FeedRepository(
                         FeedTab.FOLLOWING -> "following"
                         else -> "latest"
                     }
+                    // The ranked tabs page on the composite (instant, id) cursor (0234): a bare
+                    // timestamp cursor repeats or skips posts wherever a page boundary falls
+                    // inside a same-instant tie. Kind tabs keep their own single-timestamp
+                    // cursor below — `before` is opaque per tab by design.
+                    val cursorPair = FeedPagination.parseCursorPair(cursor)
                     val candidatesRaw = supabase.rpcText(
                         "feed_candidates",
                         buildJsonObject {
                             put("p_limit", FeedPagination.PAGE_SIZE)
-                            put("p_before", cursor?.let { JsonPrimitive(it) } ?: JsonNull)
+                            put("p_before_at", cursorPair?.first?.let { JsonPrimitive(it) } ?: JsonNull)
+                            put("p_before_id", cursorPair?.second?.let { JsonPrimitive(it) } ?: JsonNull)
                         },
                         requireAuth = false,
                     )
@@ -296,10 +313,10 @@ class FeedRepository(
                     // oldest post the ranking kept. The engine drops and reorders rows, so a cursor
                     // taken from its output would skip every post in between - a feed that quietly
                     // loses content one page at a time.
-                    val pageCursor = FeedPagination.nextCursor(
+                    val pageCursor = FeedPagination.nextCursorPair(
                         fetchedOnPage = candidateRows.size,
                         pageSize = FeedPagination.PAGE_SIZE,
-                        orderedTimestamps = candidateRows.map { it.publishedAt.orEmpty() },
+                        orderedPairs = candidateRows.map { it.publishedAt.orEmpty() to it.postId },
                     )
                     val candidates = candidateRows
                         .map { row ->
@@ -363,7 +380,7 @@ class FeedRepository(
                     val raw = supabase.getJsonText(
                         table = "posts",
                         queryPairs = listOf(
-                            "select" to POST_SELECT,
+                            "select" to FEED_POST_SELECT,
                             "status" to "eq.published",
                             "deleted_at" to "is.null",
                             "kind" to "eq.$kindFilter",
@@ -411,7 +428,11 @@ class FeedRepository(
                 emptyMap()
             }
             return@withContext FeedLoadBundle(
-                posts = page.posts,
+                // The full ranked page is cached above for offline depth, but the member sees
+                // twenty at a time — first screenful and every append alike (0234, web parity).
+                // The cursor already points below the whole candidate page, so capping the
+                // display cannot skip anything.
+                posts = page.posts.take(FeedPagination.DISPLAY_PAGE_SIZE),
                 interactions = interactions,
                 reasonsByPostId = page.reasonsByPostId,
                 isFromOfflineCache = false,
@@ -443,7 +464,7 @@ class FeedRepository(
             else -> cached
         }
         FeedLoadBundle(
-            posts = filteredCached,
+            posts = filteredCached.take(FeedPagination.DISPLAY_PAGE_SIZE),
             interactions = emptyMap(),
             reasonsByPostId = emptyMap(),
             isFromOfflineCache = true,
@@ -456,7 +477,9 @@ class FeedRepository(
         val raw = supabase.getJsonText(
             table = "posts",
             queryPairs = listOf(
-                "select" to POST_SELECT,
+                // Every caller of this helper renders cards (feed, channel room, tag and
+                // bookmark lists); the detail screen fetches the full row itself. Lean here.
+                "select" to FEED_POST_SELECT,
                 "id" to "in.$inClause",
             ),
             requireAuth = false,

@@ -1,21 +1,40 @@
 /**
- * Consistent-hash sharding for the two load shards (`load-1`, `load-2`).
+ * Consistent-hash sharding for the load shards (`load-1`, `load-2`, …).
  *
- * A pending row belongs to exactly one shard: `hash(uid) % 2`. The same member
- * always lands on the same shard, so their devices are never split across two
- * Workers mid-conversation, and moving one member (a rehash) is deterministic
- * on every Worker without a coordination table.
+ * A pending row belongs to exactly one shard: `hash(uid) % rosterSize`. The
+ * same member always lands on the same shard within one roster, so their
+ * devices are never split across two Workers mid-conversation, and moving one
+ * member (a roster change) is deterministic on every Worker without a
+ * coordination table. The live roster is whatever shards the hub has bound
+ * (`PUSH_LOAD_1` … `PUSH_LOAD_4`, see `shardTargets` in `mesh.ts`): adding a
+ * bound shard widens the hash space, removing one narrows it, and either way
+ * every uid maps to exactly one live shard. `SHARD_COUNT` is the roster size
+ * the mesh shipped with and stays the fallback when a caller names no size.
  *
  * Alongside it, a tiny per-isolate circuit breaker: a sibling that keeps failing
  * is skipped for a cooldown instead of being called on every tick, and the
- * caller fails over to the other shard. The breaker is best effort — isolates
- * do not share memory — and that is deliberate: a stale open circuit costs at
- * most one cooldown of local fallback, never a lost notification, and the
- * breaker is only ever consulted to pick *where* to run a pass, not whether.
+ * caller fails over to a surviving shard. The breaker is best effort —
+ * isolates do not share memory — and that is deliberate: a stale open circuit
+ * costs at most one cooldown of local fallback, never a lost notification,
+ * and the breaker is only ever consulted to pick *where* to run a pass, not
+ * whether.
  */
 
-/** How many consistent-hash shards the mesh runs. */
+/** The roster size the mesh shipped with; the live roster is the bound set. */
 export const SHARD_COUNT = 2;
+
+/**
+ * The index a shard name claims: `load-3` → `2`. The hub normally sends the
+ * roster position explicitly (`index` in the `/shard/run` body, 0234); this is
+ * the fallback for older callers and hand calls, where the name was the only
+ * signal. Anything unrecognised claims index `0`, matching the original
+ * two-shard behaviour (`load-2`/`1` were the only non-zero names).
+ */
+export function parseShardIndex(shard: string): number {
+  const match = /^load-(\d+)$/.exec(shard.trim().toLowerCase());
+  if (match !== null) return Math.max(0, Number.parseInt(match[1] as string, 10) - 1);
+  return shard.trim() === '1' ? 1 : 0;
+}
 
 /**
  * FNV-1a, 32-bit. Fast, stable, no dependency, and good enough to balance

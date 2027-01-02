@@ -795,7 +795,7 @@ const runOnRequest: PagesFunction<EdgeIpEnv> = async (context) => {
     contentType.includes('text/html')
   ) {
     try {
-      const posts = await fetchHomeFeed(context.env, 12);
+      const posts = await fetchHomeFeed(context.env, 20);
       if (posts.length > 0) {
         const origin = siteOrigin(context.env, context.request);
         const transformed = new HTMLRewriter()

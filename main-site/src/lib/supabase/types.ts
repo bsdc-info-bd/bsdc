@@ -2954,7 +2954,7 @@ export type Database = {
       prune_feed_seen: { Args: { p_days: number }; Returns: number };
       feed_new_count: { Args: { p_since: string }; Returns: number };
       feed_candidates: {
-        Args: { p_limit: number; p_before: string | null };
+        Args: { p_limit: number; p_before_at: string | null; p_before_id: string | null };
         Returns: FeedCandidateRow[];
       };
       channel_feed: {
