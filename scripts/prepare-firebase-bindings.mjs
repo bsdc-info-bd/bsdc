@@ -179,14 +179,15 @@ export function pushWorkerBindings(source = process.env) {
 }
 
 /**
- * Splits the hub's prepared bindings into the eight Workers of the notification
+ * Splits the hub's prepared bindings into the Workers of the notification
  * mesh.
  *
  * The hub is `bsdc-push`; its siblings are `bsdc-push-web` (RFC 8291 Web
  * Push), `bsdc-push-fcm` (FCM HTTP v1), `bsdc-push-digest` (member digests),
  * `bsdc-push-mail` (digest wording), `bsdc-push-msg` (the messenger pipeline)
- * and the two consistent-hash load shards `bsdc-push-load-1` /
- * `bsdc-push-load-2`. Each gets only the secrets it needs:
+ * and the consistent-hash load shards `bsdc-push-load-1` … `bsdc-push-load-4`
+ * (the live roster is whichever shards the hub has bound, 0234). Each gets
+ * only the secrets it needs:
  *
  *   hub      everything, exactly as the single Worker had
  *   web      the database and VAPID material
@@ -197,7 +198,9 @@ export function pushWorkerBindings(source = process.env) {
  *   msg      the database and BOTH transports: a message goes out immediately
  *            on Web Push and on FCM, never digested
  *   load-1   the database and both transports: it runs the non-messenger
- *   load-2   instant pass for its half of the uid space (`hash(uid) % 2`)
+ *   load-2   instant pass for its slot of the uid space
+ *   load-3   (`hash(uid) % rosterSize`, roster = bound shards)
+ *   load-4
  *
  * `PUSH_INTERNAL_SECRET` and `PUSH_FLUSH_SECRET` both travel to every Worker:
  * whichever one a sibling signs with, the receiver accepts.
@@ -227,6 +230,8 @@ export function splitPushMeshBindings(hubBindings) {
     msg: pick([...database, ...meshBearer, ...bothTransports]),
     'load-1': pick([...database, ...meshBearer, ...bothTransports]),
     'load-2': pick([...database, ...meshBearer, ...bothTransports]),
+    'load-3': pick([...database, ...meshBearer, ...bothTransports]),
+    'load-4': pick([...database, ...meshBearer, ...bothTransports]),
   };
 }
 
@@ -239,6 +244,8 @@ export const PUSH_MESH_DEPLOY_ORDER = [
   ['msg', 'bsdc-push-msg'],
   ['load-1', 'bsdc-push-load-1'],
   ['load-2', 'bsdc-push-load-2'],
+  ['load-3', 'bsdc-push-load-3'],
+  ['load-4', 'bsdc-push-load-4'],
   ['hub', 'bsdc-push'],
 ];
 
@@ -385,11 +392,11 @@ if (process.argv.includes('--self-test')) {
   assert.deepEqual(Object.keys(splitPushMeshBindings({}).mail), []);
   assert.deepEqual(
     PUSH_MESH_DEPLOY_ORDER.map(([role]) => role),
-    ['mail', 'web', 'fcm', 'digest', 'msg', 'load-1', 'load-2', 'hub'],
+    ['mail', 'web', 'fcm', 'digest', 'msg', 'load-1', 'load-2', 'load-3', 'load-4', 'hub'],
   );
-  // The messenger pipeline and both load shards carry both transports and the
-  // database, and no third sibling does.
-  for (const role of ['msg', 'load-1', 'load-2']) {
+  // The messenger pipeline and every load shard carry both transports and the
+  // database, and no other sibling does.
+  for (const role of ['msg', 'load-1', 'load-2', 'load-3', 'load-4']) {
     const scope = split[role];
     assert.ok('SUPABASE_URL' in scope && 'SUPABASE_ANON_KEY' in scope, `${role} database`);
     assert.ok('PUSH_VAPID_PRIVATE_KEY' in scope, `${role} vapid`);
@@ -399,6 +406,8 @@ if (process.argv.includes('--self-test')) {
   }
   assert.deepEqual(split.msg, split['load-1']);
   assert.deepEqual(split['load-2'], split['load-1']);
+  assert.deepEqual(split['load-3'], split['load-1']);
+  assert.deepEqual(split['load-4'], split['load-1']);
   console.log('40 Firebase, runtime and mesh binding checks passed. No credentials printed.');
 } else if (process.argv.includes('--push-mesh-split')) {
   try {

@@ -1,8 +1,8 @@
 name: Deploy
 
-# Ships the fourteen web applications to Cloudflare Pages and the eight Workers
+# Ships the fourteen web applications to Cloudflare Pages and the Workers
 # of the notification mesh: bsdc-push-mail, bsdc-push-web, bsdc-push-fcm,
-# bsdc-push-digest, bsdc-push-msg, bsdc-push-load-1, bsdc-push-load-2 and the
+# bsdc-push-digest, bsdc-push-msg, bsdc-push-load-1 … bsdc-push-load-4 and the
 # hub bsdc-push.
 #
 # One job per application, so a failure in the notice console never stops
@@ -733,6 +733,8 @@ jobs:
           #   bsdc-push-msg      messenger pipeline (no bindings)
           #   bsdc-push-load-1   consistent-hash load shard 1 (no bindings)
           #   bsdc-push-load-2   consistent-hash load shard 2 (no bindings)
+          #   bsdc-push-load-3   consistent-hash load shard 3 (no bindings)
+          #   bsdc-push-load-4   consistent-hash load shard 4 (no bindings)
           #   bsdc-push          the hub, with the cron and the public route
           deploy_worker() {
             local role="$1" config="$2" name="$3"
@@ -754,7 +756,7 @@ jobs:
           }
 
           MESH_FAILED=""
-          for spec in "mail mesh/mail/wrangler.toml bsdc-push-mail" "web mesh/web/wrangler.toml bsdc-push-web" "fcm mesh/fcm/wrangler.toml bsdc-push-fcm" "digest mesh/digest/wrangler.toml bsdc-push-digest" "msg mesh/msg/wrangler.toml bsdc-push-msg" "load-1 mesh/load-1/wrangler.toml bsdc-push-load-1" "load-2 mesh/load-2/wrangler.toml bsdc-push-load-2"; do
+          for spec in "mail mesh/mail/wrangler.toml bsdc-push-mail" "web mesh/web/wrangler.toml bsdc-push-web" "fcm mesh/fcm/wrangler.toml bsdc-push-fcm" "digest mesh/digest/wrangler.toml bsdc-push-digest" "msg mesh/msg/wrangler.toml bsdc-push-msg" "load-1 mesh/load-1/wrangler.toml bsdc-push-load-1" "load-2 mesh/load-2/wrangler.toml bsdc-push-load-2" "load-3 mesh/load-3/wrangler.toml bsdc-push-load-3" "load-4 mesh/load-4/wrangler.toml bsdc-push-load-4"; do
             # shellcheck disable=SC2086
             if ! deploy_worker $spec; then
               MESH_FAILED="$MESH_FAILED ${spec%% *}"
@@ -776,7 +778,7 @@ jobs:
               sleep 3
             fi
             echo "deployed=true" >> "$GITHUB_OUTPUT"
-            echo "- push-worker → bsdc-push mesh (cron every minute on the hub; siblings web, fcm, digest, mail, msg, load-1, load-2; branch ${{ github.ref_name }})" >> "$GITHUB_STEP_SUMMARY"
+            echo "- push-worker → bsdc-push mesh (cron every minute on the hub; siblings web, fcm, digest, mail, msg, load-1, load-2, load-3, load-4; branch ${{ github.ref_name }})" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
@@ -859,7 +861,7 @@ jobs:
 
               // The Wrangler custom_domain setting must result in a live DNS+TLS origin,
               // not merely a successful script upload. Probe every role before green.
-              const meshOrigins = ["push", "mail", "web", "fcm", "digest", "msg", "load-1", "load-2"]
+              const meshOrigins = ["push", "mail", "web", "fcm", "digest", "msg", "load-1", "load-2", "load-3", "load-4"]
                 .map((role) => `https://${role}.api.bsdc.info.bd/health`);
               for (const origin of meshOrigins) {
                 let ready = false;

@@ -1,5 +1,12 @@
 # Undal — monorepo root (zero-CLI)
 
+> **Sunset (0234, 2026-12-31):** the Undal Android app and web apps have been
+> removed; only the Workers and shared packages remain. See
+> [`../docs/undal-sunset.md`](../docs/undal-sunset.md) for what was removed,
+> what kept shipping, and how the workers integrate with the BSDC ecosystem
+> now. The handover documents under `docs/undal/` describe the platform as
+> built and are kept as history.
+
 **Undal** is the standalone, real-time, on-demand multi-vendor food, home-kitchen
 and grocery delivery & pickup platform of the BSDC ecosystem. COD-first, with
 bKash / Nagad / Bank payouts, running entirely on free-tier serverless
@@ -23,11 +30,8 @@ Everything runs in **GitHub Actions**. There is no required local setup.
 |---|---|
 | Change code | Edit the file on GitHub (or via the agent) → commit to your branch |
 | Run tests / typecheck | Push. `undal-ci.yml` runs and reports on the commit |
-| Deploy Workers + Pages | Merge to `main` → `undal-deploy.yml` deploys and smoke-tests `/health` |
+| Deploy Workers | Merge to `main` → `undal-deploy.yml` deploys and smoke-tests `/health` |
 | Migrate the database | Change a file in `supabase/migrations/` → push → `undal-database.yml` proves and applies it |
-| Build a debug APK | Push to `undal/android/**` → artifact on the run page |
-| Release signed APK/AAB | Create tag `undal-android-v1.0.0` → signed artifacts (+ Play upload if configured) |
-| Switch the public domain | Change the `UNDAL_PUBLIC_DOMAIN` secret → re-run `undal-deploy.yml` |
 
 No `npm install`, no `wrangler`, no `gradlew`, no Supabase CLI on a tablet.
 

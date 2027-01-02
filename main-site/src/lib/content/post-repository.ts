@@ -136,13 +136,38 @@ export const POST_SELECT = `
   ${POST_MEDIA_JOIN}
 `;
 
+/**
+ * A post row as the feed needs it: every column a card renders, and neither
+ * `body` nor `code`. Cards show `excerpt`, so the full markdown of sixty
+ * posts was the largest single payload on the home page — most of it thrown
+ * away unread on the free tier's egress and the member's data plan alike.
+ * The post page keeps POST_SELECT; only card hydration goes lean (0234).
+ */
+export type FeedJoinedPostRow = Omit<JoinedPostRow, 'body' | 'code' | 'code_language'> & {
+  body?: string | null;
+  code?: string | null;
+  code_language?: string | null;
+};
+
+export const FEED_POST_SELECT = `
+  id, author_uid, kind, status, visibility, slug, title, excerpt, cover_url,
+  language, code_language, reading_time, views_count, likes_count,
+  comments_count, is_sensitive, allow_comments, channel_id, published_at,
+  edited_at, deleted_at, created_at, pin_rank,
+  ${POST_PROFILE_JOIN},
+  ${POST_CHANNEL_JOIN},
+  ${POST_TAG_JOIN},
+  ${POST_POLL_JOIN},
+  ${POST_MEDIA_JOIN}
+`;
+
 export function assertPostMediaLinked(media: readonly DraftMedia[]): void {
   if (media.some((item) => item.url.trim().length === 0 || item.mediaId.trim().length === 0)) {
     throw new Error('media.errors.recordFailed');
   }
 }
 
-export function toPost(row: JoinedPostRow): Post {
+export function toPost(row: JoinedPostRow | FeedJoinedPostRow): Post {
   const author = row.profiles
     ? {
         uid: row.profiles.uid,
@@ -160,11 +185,11 @@ export function toPost(row: JoinedPostRow): Post {
     status: row.status,
     visibility: row.visibility,
     title: row.title,
-    body: row.body,
+    body: row.body ?? '',
     excerpt: row.excerpt,
     coverUrl: row.cover_url,
-    code: row.code,
-    codeLanguage: row.code_language,
+    code: row.code ?? '',
+    codeLanguage: row.code_language ?? '',
     language: row.language === 'en' ? 'en' : 'bn',
     readingTime: row.reading_time,
     views: row.views_count,

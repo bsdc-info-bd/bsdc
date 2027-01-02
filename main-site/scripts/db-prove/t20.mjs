@@ -177,6 +177,11 @@ const before = await makeDb({
     // schema-from-nothing job).
     '0232_',
     '0233_',
+    // 0234 replaces feed_candidates with the composite-cursor body, whose
+    // `p.deleted_at is null` filter is 0050's trash read — the same column
+    // that keeps 0209/0228 out of this history. The keyset cursor is proven
+    // on the full replay by t234 (and by CI's schema-from-nothing job).
+    '0234_',
   ],
 });
 await before.exec(`

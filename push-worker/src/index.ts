@@ -189,10 +189,14 @@ async function runShardRequest(request: Request, env: Env): Promise<Response> {
   const gate: EngineGate = gateRaw === 'off' || gateRaw === 'digest' ? gateRaw : 'instant';
   const shard = typeof body['shard'] === 'string' ? body['shard'] : 'load-1';
   const of = typeof body['of'] === 'number' && Number.isFinite(body['of']) ? body['of'] : 2;
+  // The hub spells out the roster position (0234) so a non-contiguous roster
+  // filters on the slot meant, not on the one the shard's name implies.
+  const index =
+    typeof body['index'] === 'number' && Number.isFinite(body['index']) ? body['index'] : undefined;
   const limit = runLimit(body['limit']);
   const skipMessenger = body['skipMessenger'] === true;
   try {
-    const stats = await runShardThrough(env, shard, of, gate, limit, skipMessenger);
+    const stats = await runShardThrough(env, shard, of, gate, limit, skipMessenger, index);
     return jsonResponse(stats, 200);
   } catch (error) {
     const status =
@@ -442,7 +446,7 @@ export default {
       }
       return jsonResponse({ accepted: true, kind: eventKind }, 202);
     }
-    if ((role === 'load-1' || role === 'load-2') && url.pathname === '/shard/run') {
+    if (/^load-\d+$/.test(role) && url.pathname === '/shard/run') {
       if (request.method !== 'POST') return jsonResponse({ error: 'method not allowed' }, 405);
       return runShardRequest(request, env);
     }

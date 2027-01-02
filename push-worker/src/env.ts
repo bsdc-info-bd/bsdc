@@ -72,9 +72,15 @@ export interface Env {
   PUSH_DIGEST?: Fetcher;
   /** Service binding from the digest Worker to the mail (wording) Worker. */
   PUSH_MAIL?: Fetcher;
-  /** Service bindings to the two consistent-hash load shards (`load-1`, `load-2`). */
+  /**
+   * Service bindings to the consistent-hash load shards (`load-1` … `load-4`).
+   * The live roster is whichever of these are bound, in order (0234); an
+   * unbound slot is skipped, never waited on.
+   */
   PUSH_LOAD_1?: Fetcher;
   PUSH_LOAD_2?: Fetcher;
+  PUSH_LOAD_3?: Fetcher;
+  PUSH_LOAD_4?: Fetcher;
   /** Service binding to the messenger pipeline Worker (`msg-worker`). */
   PUSH_MSG?: Fetcher;
   /** Optional KV namespace caching the FCM OAuth2 token across isolates (50 minutes). */

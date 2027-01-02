@@ -290,6 +290,7 @@ const HARNESSES = [
   ['t231.mjs', '0231: full-length bodies in seo_entity_for_path for the crawlable shell'],
   ['t232.mjs', '0232: timezone sync, streak windows, engagement quota and atomic device claims'],
   ['t233.mjs', '0233: AI tech tips publishing, budget bookkeeping and tag-matched fan-out'],
+  ['t234.mjs', '0234: feed keyset cursor partitions pages exactly across timestamp ties'],
   ['rls-proof-run.mjs', "the repository's own scripts/rls-proof.sql, the CI gate"],
 ];
 

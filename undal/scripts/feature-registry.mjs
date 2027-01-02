@@ -148,7 +148,15 @@ function table(rows) {
 /** Files under a directory, recursing, without following symlinks. */
 function walk(dir) {
   const out = [];
-  for (const entry of readdirSync(dir)) {
+  // A missing tree is an empty tree (the 0234 sunset removed `apps/`); the
+  // registry describes what exists, so absence contributes no pages.
+  let entries;
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return out;
+  }
+  for (const entry of entries) {
     const path = join(dir, entry);
     if (statSync(path).isDirectory()) out.push(...walk(path));
     else out.push(path);

@@ -22,6 +22,14 @@ object FeedPagination {
     /** Candidates asked for per page. The RPC clamps to 120; 45 is what the feed already used. */
     const val PAGE_SIZE = 45
 
+    /**
+     * Posts actually rendered per pageful — the first screenful and every append after it.
+     * Candidates are fetched [PAGE_SIZE] deep because ranking discards a share, but the member
+     * sees twenty at a time on web and Android alike (0234), so the first paint, the data bill
+     * and the scroll rhythm match across platforms.
+     */
+    const val DISPLAY_PAGE_SIZE = 20
+
     /** Page size for the kind tabs (Questions, Polls, Snippets), which query `posts` directly. */
     const val KIND_PAGE_SIZE = 35
 
@@ -74,6 +82,53 @@ object FeedPagination {
      */
     fun nextCursor(fetchedOnPage: Int, pageSize: Int, orderedTimestamps: Collection<String>): String? =
         if (canLoadMore(fetchedOnPage, pageSize)) cursorFor(orderedTimestamps) else null
+
+    /**
+     * The composite cursor for the ranked tabs (0234): the oldest `(instant, id)` pair the
+     * server returned, encoded `"instant|id"`.
+     *
+     * `feed_candidates` now keyset-pages on `(coalesce(published_at, created_at), id)`, so a
+     * page boundary falling inside a same-instant tie neither repeats nor skips a post — the
+     * failure a bare-timestamp cursor has exactly where imports and scheduled posts pile up.
+     * Same rules as [cursorFor]: the pairs come from the rows the server returned (never the
+     * re-ranked survivors), instants compare by value when all parse, and a pair with a blank
+     * half is not a cursor.
+     */
+    fun cursorPairFor(orderedPairs: List<Pair<String, String>>): String? {
+        val values = orderedPairs
+            .map { it.first.trim() to it.second.trim() }
+            .filter { it.first.isNotEmpty() && it.second.isNotEmpty() }
+        if (values.isEmpty()) return null
+        val timed = values.mapNotNull { (at, id) -> instantOf(at)?.let { instant -> instant to (at to id) } }
+        val oldest: Pair<String, String> = if (timed.size == values.size) {
+            timed.minWithOrNull(
+                compareBy<Pair<Instant, Pair<String, String>>> { it.first }.thenBy { it.second.second },
+            )?.second ?: return null
+        } else {
+            values.minWithOrNull(compareBy<Pair<String, String>> { it.first }.thenBy { it.second }) ?: return null
+        }
+        return "${oldest.first}|${oldest.second}"
+    }
+
+    /** The composite cursor to ask for next, or `null` when the feed is exhausted. */
+    fun nextCursorPair(
+        fetchedOnPage: Int,
+        pageSize: Int,
+        orderedPairs: List<Pair<String, String>>,
+    ): String? = if (canLoadMore(fetchedOnPage, pageSize)) cursorPairFor(orderedPairs) else null
+
+    /**
+     * Splits a [cursorPairFor] cursor back into its `(instant, id)` halves. Anything else —
+     * a bare timestamp from a table-query tab, a blank, garbage — is not a pair cursor and
+     * parses to `null`, which the ranked path treats as page one rather than guessing.
+     */
+    fun parseCursorPair(cursor: String?): Pair<String, String>? {
+        val parts = cursor?.split('|') ?: return null
+        if (parts.size != 2) return null
+        val at = parts[0].trim()
+        val id = parts[1].trim()
+        return if (at.isEmpty() || id.isEmpty()) null else at to id
+    }
 
     /**
      * Appends a page to the feed, dropping anything already in it.

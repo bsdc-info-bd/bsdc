@@ -33,8 +33,12 @@ class DeployEdgeTests(unittest.TestCase):
             ],
         )
         self.assertEqual(list(all_workers)[-1], 'undal-hybrid')
-        self.assertEqual(pages, [{'dir': 'site', 'name': 'undal-site'}])
-        self.assertEqual(edge.plan(target='pages'), ({}, pages))
+        # Sunset (0234): `undal/apps/` was removed, and `plan()` only reports a
+        # Pages project whose `apps/<dir>/package.json` exists — so the list is
+        # empty until an app returns. Workers are the whole deploy surface now.
+        self.assertEqual(pages, [])
+        with self.assertRaises(ValueError):
+            edge.plan(target='pages')
         self.assertEqual(edge.plan(target='workers'), (all_workers, []))
         workers, pages = edge.plan(target='hybrid')
         self.assertEqual(list(workers), ['undal-hybrid'])

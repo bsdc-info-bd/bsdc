@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 // See file-size.mjs: the script must scan the same tree whether it is invoked
 // from the repo root or from `undal/`.
-const SCAN_ROOTS = ['undal', 'packages', 'workers', 'apps'];
+const SCAN_ROOTS = ['undal', 'packages', 'workers'];
 // `checks` holds the SQL proofs: they insert fixtures inside a transaction
 // that is rolled back, on a throwaway database, purely to assert policies and
 // the state machine. That is verification, not seed data.

@@ -111,9 +111,10 @@ public class VerifiedMarkContractTest {
     public void everySelectThatFeedsANameAsksForTheExpiry() throws IOException {
         String feed = read(androidRoot().resolve(FEED_REPOSITORY));
         assertEquals(
-            "the post embed and the comment embed both have to ask for verified_until, or the "
-                + "glyph silently renders nothing on that surface",
-            2,
+            "the post embed, the lean feed-card embed (FEED_POST_SELECT, 0234) and the comment "
+                + "embed all have to ask for verified_until, or the glyph silently renders "
+                + "nothing on that surface",
+            3,
             count(feed, "profiles:author_uid(uid,username,display_name,avatar_url,verified_until)"));
         assertTrue(
             "the joined author row has to decode the column it asks for",

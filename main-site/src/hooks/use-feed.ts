@@ -7,6 +7,7 @@ import {
   hydratePosts,
   recordImpression,
   saveFeedPreferences,
+  type FeedCursor,
 } from '@/lib/feed/feed-repository';
 import {
   DEFAULT_FEED_PREFERENCES,
@@ -29,7 +30,7 @@ const CANDIDATE_PAGE_SIZE = 60;
 interface FeedPage {
   ranked: ScoredCandidate[];
   posts: Post[];
-  cursor: string | null;
+  cursor: FeedCursor | null;
   /** Stage two's counts for the first page, which is what explains an empty feed. */
   report: FilterReport | null;
 }
@@ -126,7 +127,7 @@ export function useFeed(algorithm: FeedAlgorithm): UseFeedResult {
       effective.showSensitive,
       effective.hideSeen,
     ],
-    initialPageParam: null as string | null,
+    initialPageParam: null as FeedCursor | null,
     queryFn: async ({ pageParam }): Promise<FeedPage> => {
       const candidates = await fetchCandidates(CANDIDATE_PAGE_SIZE, pageParam);
       let { ranked, report } = rankFeedWithReport(candidates, effective, uid);
@@ -160,9 +161,15 @@ export function useFeed(algorithm: FeedAlgorithm): UseFeedResult {
         }),
       );
       const posts = ordered.map(({ post }) => post);
-      const oldest = candidates.reduce<string | null>((acc, item) => {
-        if (acc === null) return item.publishedAt;
-        return item.publishedAt < acc ? item.publishedAt : acc;
+      // The next page resumes below the oldest candidate by (instant, id) —
+      // the id breaks same-instant ties, so a boundary tie neither repeats a
+      // post into this page nor loses it to the next (0234).
+      const oldest = candidates.reduce<FeedCursor | null>((acc, item) => {
+        if (acc === null) return { at: item.publishedAt, id: item.postId };
+        if (item.publishedAt < acc.at || (item.publishedAt === acc.at && item.postId < acc.id)) {
+          return { at: item.publishedAt, id: item.postId };
+        }
+        return acc;
       }, null);
       return {
         ranked: ordered.map(({ candidate }) => candidate),

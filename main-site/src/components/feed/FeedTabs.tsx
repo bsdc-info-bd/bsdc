@@ -34,6 +34,7 @@ export function FeedTabs({ signedIn = true, maxAds = MAX_PAID_ADS_PER_PAGE }: Fe
       emptyTitle={t(`feed.empty.${active}.title`)}
       emptyDescription={t(`feed.empty.${active}.description`)}
       maxAds={maxAds}
+      resetKey={active}
     />
   );
 

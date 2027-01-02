@@ -373,14 +373,3 @@ and `role` requires one carrying a listed role.
 
 | Module |
 | --- |
-| `apps/site/src/admin-pages.ts` |
-| `apps/site/src/auth-pages.ts` |
-| `apps/site/src/billing-pages.ts` |
-| `apps/site/src/browse-pages.ts` |
-| `apps/site/src/checkout-pages.ts` |
-| `apps/site/src/command-map-pages.ts` |
-| `apps/site/src/insight-pages.ts` |
-| `apps/site/src/legal-pages.ts` |
-| `apps/site/src/search-pages.ts` |
-| `apps/site/src/vendor-board-pages.ts` |
-| `apps/site/src/vendor-pages.ts` |
