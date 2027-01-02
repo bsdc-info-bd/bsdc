@@ -41,15 +41,17 @@ set search_path = public, bsdc, extensions, pg_temp;
 -- ===========================================================================
 
 alter table public.profiles
-  add column if not exists timezone text;
+  add column if not exists timezone text not null default 'Asia/Dhaka';
 
+-- Backfill AFTER the ALTER, never before: on a populated database the UPDATE
+-- queues deferred FK trigger events for profiles, and Postgres then refuses
+-- ALTER TABLE on it ("cannot ALTER TABLE ... pending trigger events") —
+-- which is exactly how this migration failed against production while the
+-- empty-database CI replay passed. One ALTER up front + this UPDATE last
+-- leaves the final state identical (NOT NULL, default, per-member zone).
 update public.profiles
    set timezone = coalesce(nullif(btrim(coalesce(quiet_hours_tz, '')), ''), 'Asia/Dhaka')
- where timezone is null;
-
-alter table public.profiles
-  alter column timezone set default 'Asia/Dhaka',
-  alter column timezone set not null;
+ where coalesce(nullif(btrim(coalesce(quiet_hours_tz, '')), ''), 'Asia/Dhaka') <> timezone;
 
 comment on column public.profiles.timezone is
   'Member IANA timezone (e.g. Asia/Dhaka). Kept in sync with quiet_hours_tz by update_my_timezone; digest cadence, quiet hours, streaks and the engagement quota all read it through that pair.';
